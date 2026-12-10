@@ -8,6 +8,29 @@
 - **Core thesis: the driving is the ammo.** Drifting, near-misses, airtime and ramming charge Heat;
   weapons spend it. Machine gun ≈ free, rockets cost real Heat, special costs everything.
 
+## Research constraints (Rocket League study, full text at /home/bawes/games/research/rocket-league.md)
+
+Rocket League's feel is an engineering claim — fixed 120 Hz tick, discrete collision, server
+authority — and its readability is free because everything is the ball. A combat game gets neither
+for free. Three findings bind our design:
+
+1. **Heat must never be worth hoarding.** RL's boost only buys mobility, so holding it is strictly
+   wasteful; damage-buying currency invites hiding and saving. Fix: **Heat is a mobility currency
+   first and damage second** — it always powers a nitro boost, weapons spend the same pool, and it
+   bleeds while sitting at cap. Fighting must pay: machine-gun hits also add Heat.
+2. **We must answer "what hit me?"** Damage direction indicator, attacker marker, rocket smoke
+   trails, impact sparks, per-weapon telegraphs. M1 is not done until a hit is attributable in one
+   glance. This is the cost RL never had to pay.
+3. **Every weapon is a force on a rigid body, never a stat roll or hitscan.** Rockets apply impulse
+   to the target and recoil to the shooter; ramming is physics, not a damage formula. Depth then
+   emerges from combinations the way air dribbles did — the devs never designed those either.
+
+Also adopted: ~3 minute rounds with a hard clock and early leave; shared handling presets with
+cosmetics as the only progression surface; a free-play sandbox with identical physics.
+
+Pending decision (not applied): physics tick 60 → 120 Hz, matching RL's anti-penetration reasoning.
+It changes car feel, so it waits until the M0 feel verdict is in, then gets measured headlessly.
+
 ## Rules that follow from the thesis
 
 1. No downtime — ~3 minute rounds, instant respawn, death costs Heat and position, not a restart.
@@ -40,7 +63,7 @@
 | # | Deliverable | Acceptance |
 |---|---|---|
 | M0 | Feel: arena, box car, chase cam, drift + Heat | Human drives 5 min and says the car feels good ← **done, awaiting verdict** |
-| M1 | Combat: MG + rockets, damage, health, kill, respawn | Kill within 30 s of engagement, hits readable |
+| M1 | Combat: MG + rockets (impulse, recoil), damage, health, kill, respawn, Heat-as-mobility | Kill within 30 s of engagement; a hit is attributable at a glance (direction + attacker); hoarding Heat measurably loses |
 | M2 | Juice: explosion stack, tracers, hitstop, tire smoke, skid marks, damage smoke, engine fire | 10 s clip looks like a game |
 | M3 | Art: one arena + one hero car from generated assets | GLBs hold 60 fps on the Windows GPU |
 | M4 | AI: two opponents (chase / kite / flee-to-heal) | Human loses sometimes |

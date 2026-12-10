@@ -1,0 +1,285 @@
+extends Node
+class_name Junkyard
+
+## Builds the Kuwait desert junkyard arena in code: sand ground, container ring,
+## tire stacks, oil drums, concrete barriers, wreck piles, distant dunes.
+
+const CONTAINER := Vector3(2.44, 2.59, 6.06)
+
+static func build(parent: Node3D, seed_value: int = 1234) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	_ground(parent)
+	_ring(parent, rng)
+	_landmarks(parent)
+	_scatter(parent, rng)
+	_dunes(parent, rng)
+
+
+static func _mat(color: Color, roughness: float = 0.9, metallic: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	m.metallic = metallic
+	return m
+
+
+static func _sand_mat() -> StandardMaterial3D:
+	return _mat(Color(0.54, 0.43, 0.29), 1.0, 0.0)
+
+
+static func _ground(parent: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Ground"
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1200.0, 0.6, 1200.0)
+	mesh.mesh = box
+	mesh.material_override = _sand_mat()
+	mesh.position = Vector3(0.0, -0.3, 0.0)
+	body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1200.0, 0.6, 1200.0)
+	cs.shape = shape
+	cs.position = Vector3(0.0, -0.3, 0.0)
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+static func _container(parent: Node3D, pos: Vector3, yaw_deg: float, color: Color) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = CONTAINER
+	mesh.mesh = box
+	mesh.material_override = _mat(color, 0.82, 0.10)
+	body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = CONTAINER
+	cs.shape = shape
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+static func _ring(parent: Node3D, rng: RandomNumberGenerator) -> void:
+	var colors := [
+		Color(0.44, 0.17, 0.07),
+		Color(0.10, 0.21, 0.33),
+		Color(0.20, 0.24, 0.12),
+		Color(0.40, 0.28, 0.12),
+		Color(0.22, 0.22, 0.23),
+	]
+	var ring := Node3D.new()
+	ring.name = "ContainerRing"
+	parent.add_child(ring)
+	var count := 22
+	for i in count:
+		var a := TAU * float(i) / float(count)
+		var r := 56.0 + rng.randf_range(-3.0, 3.0)
+		var pos := Vector3(cos(a) * r, CONTAINER.y * 0.5, sin(a) * r)
+		var yaw := rad_to_deg(a) + 90.0 + rng.randf_range(-8.0, 8.0)
+		_container(ring, pos, yaw, colors[rng.randi() % colors.size()])
+		if rng.randf() < 0.35:
+			var stack := pos + Vector3(0.0, CONTAINER.y, 0.0)
+			_container(ring, stack, yaw + rng.randf_range(-6.0, 6.0), colors[rng.randi() % colors.size()])
+
+
+static func _tire_stack(parent: Node3D, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	for i in 3:
+		var mesh := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.36
+		torus.outer_radius = 0.62
+		torus.rings = 12
+		torus.ring_segments = 8
+		mesh.mesh = torus
+		mesh.material_override = _mat(Color(0.09, 0.09, 0.10), 0.95)
+		mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		mesh.position = Vector3(0.0, 0.16 + float(i) * 0.32, 0.0)
+		body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.62
+	cyl.height = 0.96
+	cs.shape = cyl
+	cs.position = Vector3(0.0, 0.48, 0.0)
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+static func _drum(parent: Node3D, pos: Vector3, burning: bool = false) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var mesh := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.30
+	cyl.bottom_radius = 0.30
+	cyl.height = 0.88
+	cyl.radial_segments = 14
+	mesh.mesh = cyl
+	mesh.material_override = _mat(Color(0.38, 0.30, 0.16), 0.72, 0.4)
+	mesh.position = Vector3(0.0, 0.44, 0.0)
+	body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.30
+	shape.height = 0.88
+	cs.shape = shape
+	cs.position = Vector3(0.0, 0.44, 0.0)
+	body.add_child(cs)
+	if burning:
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.52, 0.18)
+		light.light_energy = 2.2
+		light.omni_range = 6.0
+		light.position = Vector3(0.0, 1.2, 0.0)
+		body.add_child(light)
+	parent.add_child(body)
+
+
+static func _barrier(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	var size := Vector3(0.62, 0.85, 2.2)
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = _mat(Color(0.40, 0.39, 0.35), 0.94)
+	mesh.position = Vector3(0.0, size.y * 0.5, 0.0)
+	body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	cs.position = Vector3(0.0, size.y * 0.5, 0.0)
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+static func _wreck(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	var shell := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1.8, 0.75, 4.1)
+	shell.mesh = box
+	shell.material_override = _mat(Color(0.35, 0.19, 0.12), 0.88, 0.3)
+	shell.position = Vector3(0.0, 0.45, 0.0)
+	shell.rotation_degrees = Vector3(4.0, 0.0, 7.0)
+	body.add_child(shell)
+	var cabin := MeshInstance3D.new()
+	var cab := BoxMesh.new()
+	cab.size = Vector3(1.5, 0.5, 1.7)
+	cabin.mesh = cab
+	cabin.material_override = _mat(Color(0.22, 0.14, 0.10), 0.85, 0.2)
+	cabin.position = Vector3(0.0, 1.0, 0.5)
+	body.add_child(cabin)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.85, 1.2, 4.2)
+	cs.shape = shape
+	cs.position = Vector3(0.0, 0.6, 0.0)
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+static func _landmarks(parent: Node3D) -> void:
+	# Composed set piece ahead of spawn (spawn faces -Z from z=+6) so the first
+	# screenshot reads as a junkyard, not an empty plane.
+	var g := Node3D.new()
+	g.name = "Landmarks"
+	parent.add_child(g)
+	_container(g, Vector3(-9.0, CONTAINER.y * 0.5, -22.0), 12.0, Color(0.55, 0.24, 0.12))
+	_container(g, Vector3(-9.0, CONTAINER.y * 1.5, -22.0), 26.0, Color(0.14, 0.28, 0.40))
+	_container(g, Vector3(11.0, CONTAINER.y * 0.5, -26.0), -18.0, Color(0.28, 0.30, 0.19))
+	_tire_stack(g, Vector3(-2.5, 0.0, -14.0))
+	_tire_stack(g, Vector3(-3.4, 0.0, -16.2))
+	_tire_stack(g, Vector3(3.2, 0.0, -18.5))
+	_drum(g, Vector3(2.0, 0.0, -12.5), true)
+	_drum(g, Vector3(2.9, 0.0, -13.4))
+	_drum(g, Vector3(-6.5, 0.0, -9.0))
+	_barrier(g, Vector3(6.0, 0.0, -8.0), 20.0)
+	_barrier(g, Vector3(7.2, 0.0, -10.4), 20.0)
+	_wreck(g, Vector3(-12.0, 0.0, -14.0), 34.0)
+	_wreck(g, Vector3(14.0, 0.0, -6.0), -62.0)
+	_corridor(g)
+
+
+static func _corridor(parent: Node3D) -> void:
+	# Props flanking the spawn lane, so the first seconds of play are never empty sand.
+	var g := Node3D.new()
+	g.name = "Corridor"
+	parent.add_child(g)
+	for side in [-1.0, 1.0]:
+		_container(g, Vector3(11.0 * side, CONTAINER.y * 0.5, -33.0), 8.0 * side, Color(0.10, 0.21, 0.33))
+		_container(g, Vector3(11.0 * side, CONTAINER.y * 1.5, -33.0), 14.0 * side, Color(0.40, 0.28, 0.12))
+		_container(g, Vector3(13.0 * side, CONTAINER.y * 0.5, -46.0), -6.0 * side, Color(0.44, 0.17, 0.07))
+		_tire_stack(g, Vector3(6.5 * side, 0.0, -11.0))
+		_tire_stack(g, Vector3(7.6 * side, 0.0, -17.5))
+		_tire_stack(g, Vector3(6.0 * side, 0.0, -25.0))
+		_tire_stack(g, Vector3(8.2 * side, 0.0, -31.0))
+		_drum(g, Vector3(4.9 * side, 0.0, -8.5))
+		_drum(g, Vector3(5.4 * side, 0.0, -14.0), side < 0.0)
+		_drum(g, Vector3(5.8 * side, 0.0, -21.5))
+		_barrier(g, Vector3(4.2 * side, 0.0, -19.0), 12.0 * side)
+		_barrier(g, Vector3(4.6 * side, 0.0, -27.5), 12.0 * side)
+		_wreck(g, Vector3(9.5 * side, 0.0, -40.0), 25.0 * side)
+
+
+static func _scatter(parent: Node3D, rng: RandomNumberGenerator) -> void:
+	var g := Node3D.new()
+	g.name = "Scatter"
+	parent.add_child(g)
+	var placed := 0
+	var tries := 0
+	while placed < 34 and tries < 300:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(16.0, 48.0)
+		var p := Vector3(cos(a) * r, 0.0, sin(a) * r)
+		if p.length() < 14.0:
+			continue
+		var roll := rng.randf()
+		if roll < 0.4:
+			_tire_stack(g, p)
+		elif roll < 0.72:
+			_drum(g, p, rng.randf() < 0.12)
+		elif roll < 0.9:
+			_barrier(g, p, rng.randf() * 180.0)
+		else:
+			_wreck(g, p, rng.randf() * 360.0)
+		placed += 1
+
+
+static func _dunes(parent: Node3D, rng: RandomNumberGenerator) -> void:
+	# Rounded crests, half-buried, far out. Boxes read as flat plates on the horizon at
+	# this angle; scaled spheres read as dunes.
+	var g := Node3D.new()
+	g.name = "Dunes"
+	parent.add_child(g)
+	var mat := _mat(Color(0.48, 0.38, 0.25), 1.0)
+	for i in 34:
+		var a := TAU * float(i) / 34.0 + rng.randf_range(-0.09, 0.09)
+		var r := rng.randf_range(210.0, 460.0)
+		var mesh := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		var rad := rng.randf_range(45.0, 115.0)
+		sphere.radius = rad
+		sphere.height = rad * 2.0
+		sphere.radial_segments = 10
+		sphere.rings = 6
+		mesh.mesh = sphere
+		mesh.material_override = mat
+		var yscale := rng.randf_range(0.10, 0.22)
+		mesh.scale = Vector3(1.0, yscale, rng.randf_range(0.6, 1.1))
+		mesh.position = Vector3(cos(a) * r, -rad * yscale * 0.45, sin(a) * r)
+		g.add_child(mesh)

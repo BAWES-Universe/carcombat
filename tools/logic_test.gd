@@ -1,0 +1,110 @@
+extends SceneTree
+# Headless feel test: drives the car with deterministic input and asserts numbers.
+# Usage: godot --headless --path . -s tools/logic_test.gd
+# Exit code = number of failed assertions.
+
+var _car = null
+var _scene = null
+var _phase := 0
+var _t := 0.0
+var _frames := 0
+var _fails := 0
+var _top_speed := 0.0
+var _speed_at_3s := 0.0
+var _heat_after_drift := 0.0
+var _heat_after_coast := 0.0
+var _drift_frames := 0
+var _yaw_start := 0.0
+var _start_pos := Vector3.ZERO
+
+
+func _initialize() -> void:
+	var packed: PackedScene = load("res://main.tscn")
+	_scene = packed.instantiate()
+	root.add_child(_scene)
+	print("TEST_START")
+
+
+func _process(delta: float) -> bool:
+	_frames += 1
+	if _frames > 3600:
+		print("TEST_FAIL watchdog: phases never finished")
+		quit(99)
+		return true
+
+	if _car == null:
+		_car = _scene.get_node_or_null("Car") if _scene else null
+		if _car == null:
+			return false
+		_car.use_override = true
+		_start_pos = _car.global_position
+		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
+		print("TEST_CAR_FOUND frame=", _frames)
+		return false
+
+	_t += delta
+	_top_speed = maxf(_top_speed, _car.speed_kmh)
+
+	if _phase == 0 and _t >= 3.0:
+		_speed_at_3s = _car.speed_kmh
+		print("PHASE_ACCEL 0-3s speed_kmh=", "%.1f" % _speed_at_3s, " top=", "%.1f" % _top_speed)
+		_check("reaches 90 km/h in 3.0 s", _speed_at_3s >= 90.0)
+		_phase = 1
+		_t = 0.0
+		_drift_frames = 0
+		_yaw_start = _car.global_rotation.y
+		_car.override_in = {"throttle": 1.0, "steer": 1.0, "handbrake": true}
+
+	elif _phase == 1:
+		if _car.drifting:
+			_drift_frames += 1
+		if _t >= 1.5:
+			_heat_after_drift = _car.heat
+			var yaw_delta: float = absf(angle_difference(_yaw_start, _car.global_rotation.y))
+			print("PHASE_DRIFT heat=", "%.1f" % _heat_after_drift, " slip=", "%.1f" % _car.slip,
+				" drift_frames=", _drift_frames, " yaw_deg=", "%.1f" % rad_to_deg(yaw_delta),
+				" speed_kmh=", "%.1f" % _car.speed_kmh)
+			_check("handbrake drift gains heat (>5)", _heat_after_drift > 5.0)
+			_check("car yaws when steering (>15 deg)", rad_to_deg(yaw_delta) > 15.0)
+			_check("drift state registered", _drift_frames > 5)
+			_phase = 2
+			_t = 0.0
+			_car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
+
+	elif _phase == 2 and _t >= 2.5:
+		_heat_after_coast = _car.heat
+		print("PHASE_COAST heat=", "%.1f" % _heat_after_coast, " (drift peak ", "%.1f" % _heat_after_drift, ") speed_kmh=", "%.1f" % _car.speed_kmh)
+		_check("heat decays when not drifting", _heat_after_coast < _heat_after_drift)
+		_phase = 3
+		_t = 0.0
+		# Reset to a clean launch so the top-speed run is not polluted by the slide.
+		_car.global_transform = Transform3D(Basis.IDENTITY, _start_pos)
+		_car.linear_velocity = Vector3.ZERO
+		_car.angular_velocity = Vector3.ZERO
+		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
+
+	elif _phase == 3:
+		if _frames % 60 == 0:
+			print("  dbg t=", "%.1f" % _t, " kmh=", "%.1f" % _car.speed_kmh, " grounded=", _car.grounded_wheels,
+				" slip=", "%.1f" % _car.slip, " air=", _car.airborne, " heat=", "%.1f" % _car.heat,
+				" vfwd=", "%.1f" % _car.forward_speed, " pitch=", "%.1f" % rad_to_deg(_car.global_rotation.x),
+				" eng=", int(_car.last_engine_force))
+	if _phase == 3 and _t >= 8.0:
+		var top: float = _car.speed_kmh
+		var upright: float = _car.global_transform.basis.y.dot(Vector3.UP)
+		print("PHASE_TOP speed_kmh=", "%.1f" % top, " upright=", "%.2f" % upright)
+		_check("top speed 140-200 km/h", top > 140.0 and top < 200.0)
+		_check("car stays upright", upright > 0.7)
+		print("TEST_DONE fails=", _fails, " top_speed_kmh=", "%.1f" % _top_speed)
+		quit(_fails)
+		return true
+
+	return false
+
+
+func _check(label: String, ok: bool) -> void:
+	if ok:
+		print("  PASS ", label)
+	else:
+		print("  FAIL ", label)
+		_fails += 1

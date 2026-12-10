@@ -1,0 +1,82 @@
+extends Node3D
+
+const CAR_SCENE := preload("res://scenes/car/car.tscn")
+const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
+const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
+const JUNKYARD := preload("res://scripts/world/junkyard.gd")
+
+var car: RigidBody3D
+var cam
+var hud
+
+
+func _ready() -> void:
+	_build_environment()
+
+	var world := Node3D.new()
+	world.name = "Junkyard"
+	add_child(world)
+	JUNKYARD.build(world, 20261210)
+
+	car = CAR_SCENE.instantiate()
+	car.name = "Car"
+	car.position = Vector3(0.0, 2.2, 6.0)
+	add_child(car)
+
+	cam = CAM_SCRIPT.new()
+	cam.name = "ChaseCam"
+	add_child(cam)
+	cam.target = car
+	cam.current = true
+
+	hud = HUD_SCRIPT.new()
+	hud.name = "HUD"
+	add_child(hud)
+	hud.car = car
+
+	print("WORLD_READY car=", car.name, " props=", world.get_child_count())
+
+
+func _build_environment() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.16, 0.29, 0.52)
+	sky_mat.sky_horizon_color = Color(0.62, 0.55, 0.44)
+	sky_mat.ground_horizon_color = Color(0.55, 0.46, 0.34)
+	sky_mat.ground_bottom_color = Color(0.18, 0.14, 0.10)
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.12
+
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.80
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 3.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.72, 0.60, 0.44)
+	env.fog_light_energy = 0.9
+	env.fog_density = 0.0011
+	env.fog_sky_affect = 0.25
+	env.fog_sun_scatter = 0.35
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.05
+	env.ssao_enabled = true
+
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-19.0, 124.0, 0.0)
+	sun.light_color = Color(1.0, 0.88, 0.70)
+	sun.light_energy = 1.85
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 140.0
+	add_child(sun)

@@ -12,6 +12,7 @@ static func build(parent: Node3D, seed_value: int = 1234) -> void:
 	_ground(parent)
 	_ring(parent, rng)
 	_landmarks(parent)
+	_ramps(parent)
 	_scatter(parent, rng)
 	_dunes(parent, rng)
 
@@ -215,24 +216,66 @@ static func _landmarks(parent: Node3D) -> void:
 
 
 static func _corridor(parent: Node3D) -> void:
-	# Props flanking the spawn lane, so the first seconds of play are never empty sand.
+	# Thin, wide gate: props sit outside a clear 20 m lane so you can experiment down the
+	# middle without clipping something every second.
 	var g := Node3D.new()
 	g.name = "Corridor"
 	parent.add_child(g)
 	for side in [-1.0, 1.0]:
-		_container(g, Vector3(11.0 * side, CONTAINER.y * 0.5, -33.0), 8.0 * side, Color(0.10, 0.21, 0.33))
-		_container(g, Vector3(11.0 * side, CONTAINER.y * 1.5, -33.0), 14.0 * side, Color(0.40, 0.28, 0.12))
-		_container(g, Vector3(13.0 * side, CONTAINER.y * 0.5, -46.0), -6.0 * side, Color(0.44, 0.17, 0.07))
-		_tire_stack(g, Vector3(6.5 * side, 0.0, -11.0))
-		_tire_stack(g, Vector3(7.6 * side, 0.0, -17.5))
-		_tire_stack(g, Vector3(6.0 * side, 0.0, -25.0))
-		_tire_stack(g, Vector3(8.2 * side, 0.0, -31.0))
-		_drum(g, Vector3(4.9 * side, 0.0, -8.5))
-		_drum(g, Vector3(5.4 * side, 0.0, -14.0), side < 0.0)
-		_drum(g, Vector3(5.8 * side, 0.0, -21.5))
-		_barrier(g, Vector3(4.2 * side, 0.0, -19.0), 12.0 * side)
-		_barrier(g, Vector3(4.6 * side, 0.0, -27.5), 12.0 * side)
-		_wreck(g, Vector3(9.5 * side, 0.0, -40.0), 25.0 * side)
+		_container(g, Vector3(15.0 * side, CONTAINER.y * 0.5, -30.0), 10.0 * side, Color(0.10, 0.21, 0.33))
+		_container(g, Vector3(15.0 * side, CONTAINER.y * 1.5, -30.0), 18.0 * side, Color(0.40, 0.28, 0.12))
+		_container(g, Vector3(19.0 * side, CONTAINER.y * 0.5, -46.0), -8.0 * side, Color(0.44, 0.17, 0.07))
+		_tire_stack(g, Vector3(12.5 * side, 0.0, -16.0))
+		_drum(g, Vector3(11.5 * side, 0.0, -22.0))
+		_barrier(g, Vector3(11.0 * side, 0.0, -36.0), 14.0 * side)
+		_wreck(g, Vector3(14.0 * side, 0.0, -40.0), 25.0 * side)
+
+
+static func _ramp(parent: Node3D, pos: Vector3, yaw_deg: float, length: float, width: float, rise: float) -> void:
+	# An inclined box: rotating +X raises the -Z (far) end, so a ramp yawed 0 launches a car
+	# that drives toward -Z. Long and shallow beats steep and short — steep ramps catch the
+	# chassis on the lip instead of launching it.
+	var body := StaticBody3D.new()
+	body.position = pos + Vector3(0.0, rise * 0.5 + 0.05, 0.0)
+	body.rotation_degrees = Vector3(rad_to_deg(atan2(rise, length)), yaw_deg, 0.0)
+
+	var thick := 0.5
+	var size := Vector3(width, thick, sqrt(length * length + rise * rise))
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = _mat(Color(0.47, 0.42, 0.33), 0.93)
+	body.add_child(mesh)
+
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+
+	# Rust-striped lip so the launch edge is readable at speed.
+	var lip := MeshInstance3D.new()
+	var lip_box := BoxMesh.new()
+	lip_box.size = Vector3(width, 0.18, 0.9)
+	lip.mesh = lip_box
+	lip.material_override = _mat(Color(0.62, 0.42, 0.10), 0.7, 0.2)
+	lip.position = Vector3(0.0, thick * 0.5, -size.z * 0.5 + 0.45)
+	body.add_child(lip)
+
+	parent.add_child(body)
+
+
+static func _ramps(parent: Node3D) -> void:
+	var g := Node3D.new()
+	g.name = "Ramps"
+	parent.add_child(g)
+	# Straight-ahead kicker down the spawn lane, then a mirrored pair for figure-8 jumps.
+	_ramp(g, Vector3(0.0, 0.0, -52.0), 0.0, 16.0, 12.0, 2.8)
+	_ramp(g, Vector3(-26.0, 0.0, -14.0), 34.0, 13.0, 9.0, 2.2)
+	_ramp(g, Vector3(26.0, 0.0, -14.0), -34.0, 13.0, 9.0, 2.2)
+	# Low approach ramp behind spawn so reversing into a jump is possible.
+	_ramp(g, Vector3(0.0, 0.0, 30.0), 180.0, 13.0, 11.0, 1.9)
 
 
 static func _scatter(parent: Node3D, rng: RandomNumberGenerator) -> void:
@@ -241,12 +284,12 @@ static func _scatter(parent: Node3D, rng: RandomNumberGenerator) -> void:
 	parent.add_child(g)
 	var placed := 0
 	var tries := 0
-	while placed < 34 and tries < 300:
+	while placed < 16 and tries < 300:
 		tries += 1
 		var a := rng.randf() * TAU
-		var r := rng.randf_range(16.0, 48.0)
+		var r := rng.randf_range(34.0, 54.0)
 		var p := Vector3(cos(a) * r, 0.0, sin(a) * r)
-		if p.length() < 14.0:
+		if p.length() < 30.0:
 			continue
 		var roll := rng.randf()
 		if roll < 0.4:

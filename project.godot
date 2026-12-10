@@ -1,3 +1,11 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
@@ -13,22 +21,19 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
-[rendering]
-
-renderer/rendering_method="forward_plus"
-renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_3d=2
-environment/defaults/default_clear_color=Color(0.72, 0.62, 0.47, 1)
-
-[physics]
-
-3d/default_gravity=9.8
-3d/default_linear_damp=0.0
-3d/default_angular_damp=0.0
-common/physics_ticks_per_second=60
-
 [layer_names]
 
 3d_physics/layer_1="world"
 3d_physics/layer_2="car"
 3d_physics/layer_3="prop"
+
+[physics]
+
+3d/default_linear_damp=0.0
+3d/default_angular_damp=0.0
+
+[rendering]
+
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.72, 0.62, 0.47, 1)

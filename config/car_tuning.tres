@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tuning/car_tuning.gd" id="1_p86gg"]
+
+[resource]
+script = ExtResource("1_p86gg")
+max_speed = 46.0
+accel_force = 23500.0
+reverse_force = 9000.0
+brake_force = 26000.0
+drag_coeff = 0.85
+turn_rate = 4.3
+grip_rate = 7.0
+drift_grip_mult = 0.3
+handbrake_grip_mult = 0.1
+drift_slip_threshold = 4.5
+drift_min_speed = 7.0
+rest_length = 0.3
+stiffness = 46000.0
+damping = 3900.0
+wheel_radius = 0.38
+heat_max = 100.0
+heat_drift_rate = 26.0
+heat_speed_rate = 0.0
+heat_air_rate = 20.0
+heat_decay = 11.0

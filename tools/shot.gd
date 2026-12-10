@@ -31,6 +31,9 @@ func _process(delta: float) -> bool:
 		if _car:
 			_car.use_override = true
 
+	var dev = _scene.get_node_or_null("DevOverlay") if _scene else null
+	if dev and "--dev" in OS.get_cmdline_user_args():
+		dev.set_visible_panel(true)
 	if _car:
 		if _elapsed < T_DRIVE:
 			_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}

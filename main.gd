@@ -4,6 +4,7 @@ const CAR_SCENE := preload("res://scenes/car/car.tscn")
 const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const JUNKYARD := preload("res://scripts/world/junkyard.gd")
+const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
 
 var car: RigidBody3D
 var cam
@@ -20,7 +21,7 @@ func _ready() -> void:
 
 	car = CAR_SCENE.instantiate()
 	car.name = "Car"
-	car.position = Vector3(0.0, 2.2, 6.0)
+	car.position = Vector3(0.0, 1.2, 6.0)
 	add_child(car)
 
 	cam = CAM_SCRIPT.new()
@@ -33,6 +34,10 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.car = car
+
+	var dev := DEV_OVERLAY.new()
+	dev.name = "DevOverlay"
+	add_child(dev)
 
 	print("WORLD_READY car=", car.name, " props=", world.get_child_count())
 

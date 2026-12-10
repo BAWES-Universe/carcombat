@@ -61,7 +61,7 @@ func _ready() -> void:
 	var hint := Label.new()
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position = Vector2(30, -46)
-	hint.text = "W/S throttle   A/D steer   SPACE handbrake (drift = heat)"
+	hint.text = "W/S throttle   A/D steer   SPACE handbrake (drift = heat)      F1 dev panel"
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	root.add_child(hint)

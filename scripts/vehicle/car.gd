@@ -12,15 +12,15 @@ class_name CarController
 @export var drag_coeff := 0.85
 
 @export_group("Steering")
-@export var turn_rate := 2.2           ## yaw torque multiplier
-@export var grip_rate := 5.2           ## lateral slip cancellation (1/s)
+@export var turn_rate := 4.3           ## yaw torque multiplier (arcade: ~45 deg/s at 60 km/h)
+@export var grip_rate := 7.0           ## lateral slip cancellation (1/s) — higher = car actually turns
 @export var drift_grip_mult := 0.30
 @export var handbrake_grip_mult := 0.10
 @export var drift_slip_threshold := 4.5
 @export var drift_min_speed := 7.0     ## m/s
 
 @export_group("Suspension")
-@export var rest_length := 0.62
+@export var rest_length := 0.30   ## short travel keeps the body low, not hovering
 @export var stiffness := 46000.0
 @export var damping := 3900.0
 @export var wheel_radius := 0.38
@@ -52,10 +52,17 @@ var grounded_wheels := 0
 var forward_speed := 0.0
 
 var _wheels: Array[RayCast3D] = []
+var _wheel_meshes: Array[MeshInstance3D] = []
+var _wheel_mount_y := -0.08
+var _wheel_dist: Array[float] = []
+var _fx
+var tuning
 var _flip_time := 0.0
 var _air_time := 0.0
 
 func _ready() -> void:
+	add_to_group("car")
+	_load_tuning()
 	mass = 1250.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.28, 0.0)
@@ -91,6 +98,7 @@ func _ready() -> void:
 		ray.enabled = true
 		add_child(ray)
 		_wheels.append(ray)
+		_wheel_dist.append(rest_length + wheel_radius)
 
 func _physics_process(delta: float) -> void:
 	dbg_phys_count += 1
@@ -126,6 +134,9 @@ func _physics_process(delta: float) -> void:
 
 	_update_heat(delta)
 	_update_recovery(delta)
+	_update_wheel_visuals()
+	if _fx:
+		_fx.update({"drifting": drifting, "slip": slip, "speed_kmh": speed_kmh})
 
 
 func _read_input() -> void:
@@ -153,14 +164,17 @@ func _read_input() -> void:
 func _apply_suspension(up: Vector3) -> void:
 	grounded_wheels = 0
 	var ray_len := rest_length + wheel_radius
-	for ray in _wheels:
+	for i in _wheels.size():
+		var ray := _wheels[i]
 		ray.force_raycast_update()
 		if not ray.is_colliding():
+			_wheel_dist[i] = ray_len
 			continue
 		grounded_wheels += 1
 		var mount := ray.global_position
 		var contact := ray.get_collision_point()
 		var dist := mount.distance_to(contact)
+		_wheel_dist[i] = clampf(dist, wheel_radius, ray_len)
 		var compression := clampf(ray_len - dist, 0.0, ray_len)
 		var mount_vel := linear_velocity + angular_velocity.cross(mount - global_position)
 		var vel_up := mount_vel.dot(up)
@@ -192,7 +206,10 @@ func _apply_grip(right: Vector3, v_lat: float) -> void:
 func _apply_steering(up: Vector3, v_fwd: float) -> void:
 	if absf(steer) < 0.01:
 		return
-	var speed_factor := clampf(absf(v_fwd) / 6.0, 0.0, 1.0)
+	var speed_factor := clampf(absf(v_fwd) / 4.0, 0.0, 1.0)
+	# Taper steering authority at the top end so 140 km/h is stable, not twitchy,
+	# while low speed stays sharp — "heavy steering" was mostly this curve.
+	speed_factor *= lerpf(1.0, 0.55, clampf(speed_kmh / 160.0, 0.0, 1.0))
 	var direction := 1.0 if v_fwd >= 0.0 else -1.0
 	var torque := steer * turn_rate * mass * speed_factor * direction
 	apply_torque(up * torque)
@@ -234,6 +251,33 @@ func _update_recovery(delta: float) -> void:
 		global_transform.basis = Basis(Vector3.UP, yaw)
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
+
+
+func _load_tuning() -> void:
+	var path := "res://config/car_tuning.tres"
+	var res = null
+	if ResourceLoader.exists(path):
+		res = load(path)
+	if res == null:
+		res = load("res://scripts/tuning/car_tuning.gd").new()
+	apply_tuning(res)
+	tuning = res
+
+
+func apply_tuning(t) -> void:
+	# Live application: the dev overlay writes into the resource and calls this.
+	if t == null:
+		return
+	for prop in ["max_speed", "accel_force", "reverse_force", "brake_force", "drag_coeff",
+			"turn_rate", "grip_rate", "drift_grip_mult", "handbrake_grip_mult",
+			"drift_slip_threshold", "drift_min_speed", "rest_length", "stiffness", "damping",
+			"wheel_radius", "heat_max", "heat_drift_rate", "heat_speed_rate", "heat_air_rate",
+			"heat_decay"]:
+		var v = t.get(prop)
+		if v != null:
+			set(prop, v)
+	for ray in _wheels:
+		ray.target_position = Vector3(0.0, -(rest_length + wheel_radius), 0.0)
 
 
 func _build_body_mesh() -> void:
@@ -293,3 +337,25 @@ func _build_body_mesh() -> void:
 		wheel.position = p
 		wheel.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 		add_child(wheel)
+		_wheel_meshes.append(wheel)
+
+	_fx = load("res://scripts/fx/tire_fx.gd").new()
+	_fx.name = "TireFX"
+	_fx.build([
+		Vector3(-0.98, 0.12, 1.45),
+		Vector3(0.98, 0.12, 1.45),
+	])
+	add_child(_fx)
+
+
+func _update_wheel_visuals() -> void:
+	# Put each wheel where the suspension ray actually touches, so the car sits on its tyres
+	# instead of hovering above the sand (the floating-car bug).
+	for i in _wheel_meshes.size():
+		if i >= _wheel_dist.size():
+			break
+		var wheel := _wheel_meshes[i]
+		var offset := _wheel_dist[i] - wheel_radius
+		wheel.position.y = _wheel_mount_y - offset
+		if i < 2:
+			wheel.rotation_degrees.y = -steer * 22.0

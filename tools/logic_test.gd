@@ -16,9 +16,17 @@ var _heat_after_coast := 0.0
 var _drift_frames := 0
 var _yaw_start := 0.0
 var _start_pos := Vector3.ZERO
+var _max_y := 0.0
+var _air_frames := 0
+## Open sand far from the junkyard, so speed and steering tests never crash into props.
+const OPEN_FIELD := Vector3(-160.0, 1.2, 160.0)
 
 
 func _initialize() -> void:
+	# Compare tick rates: godot --headless --path . -s tools/logic_test.gd -- --tick120
+	if "--tick120" in OS.get_cmdline_user_args():
+		Engine.physics_ticks_per_second = 120
+		print("TEST_TICK 120")
 	var packed: PackedScene = load("res://main.tscn")
 	_scene = packed.instantiate()
 	root.add_child(_scene)
@@ -37,7 +45,12 @@ func _process(delta: float) -> bool:
 		if _car == null:
 			return false
 		_car.use_override = true
-		_start_pos = _car.global_position
+		# Phases 1-3 measure the car itself, so run them on empty sand; only the ramp phase
+		# uses the spawn lane. Otherwise the test drives into the arena it is meant to ignore.
+		_start_pos = OPEN_FIELD
+		_car.global_transform = Transform3D(Basis.IDENTITY, OPEN_FIELD)
+		_car.linear_velocity = Vector3.ZERO
+		_car.angular_velocity = Vector3.ZERO
 		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
 		print("TEST_CAR_FOUND frame=", _frames)
 		return false
@@ -95,9 +108,53 @@ func _process(delta: float) -> bool:
 		print("PHASE_TOP speed_kmh=", "%.1f" % top, " upright=", "%.2f" % upright)
 		_check("top speed 140-200 km/h", top > 140.0 and top < 200.0)
 		_check("car stays upright", upright > 0.7)
-		print("TEST_DONE fails=", _fails, " top_speed_kmh=", "%.1f" % _top_speed)
-		quit(_fails)
-		return true
+		_phase = 4
+		_t = 0.0
+		_car.global_transform = Transform3D(Basis.IDENTITY, OPEN_FIELD)
+		_car.linear_velocity = Vector3.ZERO
+		_car.angular_velocity = Vector3.ZERO
+		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
+		return false
+
+	elif _phase == 4 and _t >= 1.2:
+		# Steering response: how fast the car actually rotates at ~60 km/h (open sand).
+		_car.global_transform = Transform3D(Basis.IDENTITY, OPEN_FIELD)
+		_car.linear_velocity = Vector3.ZERO
+		_car.angular_velocity = Vector3.ZERO
+		_yaw_start = _car.global_rotation.y
+		_t = 0.0
+		_phase = 5
+		_car.override_in = {"throttle": 0.55, "steer": 1.0, "handbrake": false}
+		return false
+
+	elif _phase == 5 and _t >= 2.0:
+		var yaw_deg: float = rad_to_deg(absf(angle_difference(_yaw_start, _car.global_rotation.y)))
+		print("PHASE_TURN speed_kmh=", "%.1f" % _car.speed_kmh, " yaw_in_2s_deg=", "%.0f" % yaw_deg,
+			" slip=", "%.1f" % _car.slip)
+		_check("steering response: >80 deg yaw in 2 s at ~60 km/h", yaw_deg > 80.0)
+		# Ramp launch: straight run into the kicker at z=-52.
+		_phase = 6
+		_t = 0.0
+		_max_y = 0.0
+		_air_frames = 0
+		_car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 1.2, 6.0))
+		_car.linear_velocity = Vector3.ZERO
+		_car.angular_velocity = Vector3.ZERO
+		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
+		return false
+
+	elif _phase == 6:
+		_max_y = maxf(_max_y, _car.global_position.y)
+		if _car.airborne:
+			_air_frames += 1
+		if _t >= 6.0:
+			print("PHASE_RAMP max_y=", "%.2f" % _max_y, " air_seconds=", "%.2f" % (_air_frames / 60.0),
+				" speed_kmh=", "%.1f" % _car.speed_kmh)
+			_check("ramp launches the car (peak height > 1.2 m)", _max_y > 1.2)
+			_check("real airtime off the ramp (> 0.25 s)", _air_frames > 15)
+			print("TEST_DONE fails=", _fails, " top_speed_kmh=", "%.1f" % _top_speed)
+			quit(_fails)
+			return true
 
 	return false
 

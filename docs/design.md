@@ -28,8 +28,10 @@ for free. Three findings bind our design:
 Also adopted: ~3 minute rounds with a hard clock and early leave; shared handling presets with
 cosmetics as the only progression surface; a free-play sandbox with identical physics.
 
-Pending decision (not applied): physics tick 60 → 120 Hz, matching RL's anti-penetration reasoning.
-It changes car feel, so it waits until the M0 feel verdict is in, then gets measured headlessly.
+Physics tick: **measured 60 vs 120 Hz** with the same assertion suite — identical results (top 144.5
+vs 144.6 km/h, 91 deg yaw in 2 s, same drift slip) at 0.83 s vs 1.16 s CPU (+40% physics cost). No car-level
+feel gain, so it stays at 60 Hz; revisit at M1 when projectiles exist, because fast small bodies are what
+tunnels at low tick rates.
 
 ## Rules that follow from the thesis
 

@@ -79,7 +79,7 @@ func _ready() -> void:
 	col.add_child(_settings_note)
 
 	var hint := Label.new()
-	hint.text = "W/S throttle    A/D steer    SPACE handbrake drift    LMB/J machine gun    RMB/K rocket    SHIFT nitro"
+	hint.text = "W/S throttle    A/D steer    SPACE jump / flip    CTRL powerslide    LMB/J machine gun    RMB/K rocket    SHIFT boost"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))

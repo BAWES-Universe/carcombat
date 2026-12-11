@@ -4,7 +4,6 @@ const CAR_SCENE := preload("res://scenes/car/car.tscn")
 const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
-const GAME_MODE := preload("res://scripts/game/game_mode.gd")
 const TITLE_SCREEN := preload("res://scripts/ui/front_end.gd")   # FrontEnd extends Muse's TitleScreen (#32)
 
 var car: RigidBody3D
@@ -56,7 +55,7 @@ func _ready() -> void:
 	if opts == null and get_tree().current_scene == self:
 		opts = {}
 	if opts != null:
-		game = GAME_MODE.new()
+		game = GameMode.create(str(opts.get("mode", "deathmatch")))
 		game.name = "Game"
 		game.main = self
 		game.player_car = car

@@ -55,7 +55,7 @@ func _ready() -> void:
 	name = "Brain"
 	combat = car.get_node_or_null("Combat")
 	car.use_override = true
-	_weave_phase = randf() * TAU
+	_weave_phase = MatchRng.value() * TAU
 	if combat:
 		combat.mg_spread_deg *= lerpf(2.2, 1.0, clampf(aim_skill, 0.0, 1.0))
 
@@ -103,10 +103,10 @@ func _physics_process(delta: float) -> void:
 			# Map hints (#33): wander between the map's waypoints, else in its wander ring.
 			var md := MapRegistry.active()
 			if md.waypoints.size() > 0:
-				_wander = md.waypoints[randi() % md.waypoints.size()].pos
+				_wander = md.waypoints[MatchRng.index(md.waypoints.size())].pos
 			else:
-				var a := randf() * TAU
-				var r := randf_range(md.wander_ring.x, md.wander_ring.y)
+				var a := MatchRng.value() * TAU
+				var r := MatchRng.frange(md.wander_ring.x, md.wander_ring.y)
 				_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
 			_wander_t = 6.0
 		goal = _wander
@@ -193,7 +193,7 @@ func _physics_process(delta: float) -> void:
 		if _stuck_t > 0.8:
 			_stuck_t = 0.0
 			_jturn_t = 0.0
-			var side := -signf(steer) if absf(steer) > 0.1 else (1.0 if randf() < 0.5 else -1.0)
+			var side := -signf(steer) if absf(steer) > 0.1 else MatchRng.sign_coin()
 			if throttle > 0.0:
 				_reverse_t = 1.3          # nosed into something: back out
 				_reverse_steer = side
@@ -235,7 +235,7 @@ func _progress_watchdog(delta: float, pos: Vector3) -> bool:
 		# Alternate the side each attempt so a car wedged one way doesn't repeat the same move.
 		_unstick_side = -_unstick_side
 		_jturn_t = 0.0
-		if car.forward_speed > 0.5 or randf() < 0.6:
+		if car.forward_speed > 0.5 or MatchRng.value() < 0.6:
 			_reverse_t = 1.5
 			_reverse_steer = _unstick_side
 		else:
@@ -262,7 +262,7 @@ func _weapons(delta: float, dist: float) -> void:
 	combat.want_rocket = false
 	if can_fire and car.heat >= combat.rocket_heat_cost and to.length() > 8.0 and to.length() < 80.0 \
 			and absf(a) < deg_to_rad(14.0):
-		if randf() < rocket_chance * aggression * delta * 2.0:
+		if MatchRng.value() < rocket_chance * aggression * delta * 2.0:
 			combat.want_rocket = true
 
 
@@ -325,7 +325,7 @@ func _specials(delta: float) -> void:
 		_special_t = 0.2
 		return
 	# Reaction + a little hesitation so five bots don't unload in the same frame.
-	_special_t = randf_range(0.5, 1.4) / maxf(aggression, 0.3)
+	_special_t = MatchRng.frange(0.5, 1.4) / maxf(aggression, 0.3)
 	sp.select(pick)
 	sp.fire()
 
@@ -367,7 +367,7 @@ func _steer_to(p: Vector3) -> float:
 	# leave the wheel chattering and the car never turning. Commit to one direction instead.
 	if absf(a) > 2.4:
 		if _turn_commit == 0.0:
-			_turn_commit = signf(a) if absf(a) < PI - 0.05 else (1.0 if randf() < 0.5 else -1.0)
+			_turn_commit = signf(a) if absf(a) < PI - 0.05 else MatchRng.sign_coin()
 		a = _turn_commit * PI
 	elif absf(a) < 1.6:
 		_turn_commit = 0.0

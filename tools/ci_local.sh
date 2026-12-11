@@ -54,6 +54,7 @@ run "pickup_test"   logs.pickup.txt   "$GODOT" --headless --path . -s tools/pick
 run "handling_test" logs.handling.txt "$GODOT" --headless --path . -s tools/handling_test.gd
 run "ui_test"       logs.ui.txt       "$GODOT" --headless --path . -s tools/ui_test.gd
 run "map_test"      logs.maps.txt     "$GODOT" --headless --path . -s tools/map_test.gd
+run "net_test"      logs.net.txt      "$GODOT" --headless --path . -s tools/net_test.gd
 
 # 5. flaky soak — reported only, matching CI
 echo "=== brawl_test (informational) ==="

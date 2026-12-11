@@ -30,6 +30,7 @@ var _look_yaw := 0.0
 @export var collide_margin := 0.35
 
 var shake := 0.0
+var _hold_until := 0
 var _look := Vector3.ZERO
 var _noise := FastNoiseLite.new()
 var _pull := 1.0   ## fraction of the full boom length currently in use
@@ -55,7 +56,14 @@ func _ready() -> void:
 		if Vector2(f.x, f.z).length() > 0.2:
 			_heading = Vector3(f.x, 0.0, f.z).normalized()
 
+## Local hitstop (online): freeze the view for `secs` of real time without touching the sim.
+func hold(secs: float) -> void:
+	_hold_until = Time.get_ticks_msec() + int(secs * 1000.0)
+
+
 func _physics_process(delta: float) -> void:
+	if Time.get_ticks_msec() < _hold_until:
+		return
 	if target == null:
 		return
 

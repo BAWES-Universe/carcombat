@@ -12,6 +12,9 @@ const KIND_ROCKET := 1
 
 var kind := KIND_MG
 var shooter = null          ## Combatant that fired it
+## Stable id (NetIds.projectile_id): shooter net_id * SHOT_SPAN + shot_id. 0 = untagged.
+var net_id := 0
+var shot_id := 0
 var velocity := Vector3.ZERO
 var damage := 4.0
 var impulse := 220.0        ## N·s applied to the body hit

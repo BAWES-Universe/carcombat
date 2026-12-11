@@ -3,8 +3,8 @@ extends Camera3D
 ## Smoothed chase camera with speed-based FOV. Attach to a Camera3D and set `target`.
 
 @export var target: Node3D
-@export var distance := 8.4
-@export var height := 3.3
+@export var distance := 6.6
+@export var height := 2.8
 @export var look_ahead := 7.0
 @export var look_height := 1.0
 @export var pos_lerp := 7.0

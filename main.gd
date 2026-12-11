@@ -43,28 +43,34 @@ func _ready() -> void:
 
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.16, 0.29, 0.52)
-	sky_mat.sky_horizon_color = Color(0.62, 0.55, 0.44)
-	sky_mat.ground_horizon_color = Color(0.55, 0.46, 0.34)
-	sky_mat.ground_bottom_color = Color(0.18, 0.14, 0.10)
-	sky_mat.sun_angle_max = 18.0
-	sky_mat.sun_curve = 0.12
-
+	# Real HDRI (CC0, Poly Haven "Rogland Sunset" — Namaqualand desert at dusk). This is what
+	# replaces flat sky colours: it drives both the background and image-based lighting.
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	var hdri_path := "res://assets/hdri/sunset_puresky_2k.hdr"
+	if ResourceLoader.exists(hdri_path):
+		var pano := PanoramaSkyMaterial.new()
+		pano.panorama = load(hdri_path)
+		pano.energy_multiplier = 1.0
+		sky.sky_material = pano
+		sky.radiance_size = Sky.RADIANCE_SIZE_256
+	else:
+		var sky_mat := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.16, 0.29, 0.52)
+		sky_mat.sky_horizon_color = Color(0.62, 0.55, 0.44)
+		sky.sky_material = sky_mat
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.80
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_energy = 0.45
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 3.0
+	env.tonemap_white = 4.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.60, 0.44)
+	env.fog_light_color = Color(0.78, 0.62, 0.44)
 	env.fog_light_energy = 0.9
-	env.fog_density = 0.0011
+	env.fog_density = 0.0018
 	env.fog_sky_affect = 0.25
 	env.fog_sun_scatter = 0.35
 	env.glow_enabled = true
@@ -79,9 +85,19 @@ func _build_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-19.0, 124.0, 0.0)
+	sun.rotation_degrees = Vector3(-7.0, 258.0, 0.0)
 	sun.light_color = Color(1.0, 0.88, 0.70)
-	sun.light_energy = 1.85
+	sun.light_energy = 2.4
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 140.0
 	add_child(sun)
+
+	# Bounce/fill: cheap second light, no shadows, lifts the faces the sun misses. Without it
+	# every shadowed container face rendered near-black.
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.rotation_degrees = Vector3(-25.0, 70.0, 0.0)
+	fill.light_color = Color(0.62, 0.68, 0.85)
+	fill.light_energy = 0.45
+	fill.shadow_enabled = false
+	add_child(fill)

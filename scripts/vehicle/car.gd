@@ -282,18 +282,27 @@ func apply_tuning(t) -> void:
 
 func _build_body_mesh() -> void:
 	var rust := StandardMaterial3D.new()
-	rust.albedo_color = Color(0.62, 0.26, 0.14)
+	if ResourceLoader.exists("res://assets/textures/rust_iron/diffuse.jpg"):
+		rust.albedo_texture = load("res://assets/textures/rust_iron/diffuse.jpg")
+		rust.roughness_texture = load("res://assets/textures/rust_iron/rough.jpg")
+		rust.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		rust.normal_enabled = true
+		rust.normal_texture = load("res://assets/textures/rust_iron/normal.jpg")
+		rust.normal_scale = 0.6
+		rust.uv1_triplanar = true
+		rust.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	rust.albedo_color = Color(0.66, 0.24, 0.14)
 	rust.roughness = 0.62
-	rust.metallic = 0.45
+	rust.metallic = 0.35
 
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.10, 0.10, 0.11)
 	dark.roughness = 0.85
 
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.08, 0.12, 0.14)
-	glass.roughness = 0.15
-	glass.metallic = 0.6
+	glass.albedo_color = Color(0.04, 0.05, 0.06)
+	glass.roughness = 0.35
+	glass.metallic = 0.15
 
 	var body := MeshInstance3D.new()
 	var body_mesh := BoxMesh.new()
@@ -310,6 +319,38 @@ func _build_body_mesh() -> void:
 	cabin.material_override = glass
 	cabin.position = Vector3(0.0, 0.68, 0.35)
 	add_child(cabin)
+
+	for px in [-1, 1]:
+		var arch := MeshInstance3D.new()
+		var am := BoxMesh.new()
+		am.size = Vector3(0.22, 0.5, 1.1)
+		arch.mesh = am
+		arch.material_override = dark
+		arch.position = Vector3(1.06 * px, 0.0, -1.38)
+		add_child(arch)
+		var arch2 := MeshInstance3D.new()
+		var am2 := BoxMesh.new()
+		am2.size = Vector3(0.22, 0.5, 1.1)
+		arch2.mesh = am2
+		arch2.material_override = dark
+		arch2.position = Vector3(1.08 * px, 0.0, 1.42)
+		add_child(arch2)
+
+	var bumper_f := MeshInstance3D.new()
+	var bfm := BoxMesh.new()
+	bfm.size = Vector3(2.0, 0.3, 0.4)
+	bumper_f.mesh = bfm
+	bumper_f.material_override = dark
+	bumper_f.position = Vector3(0.0, -0.05, -2.2)
+	add_child(bumper_f)
+
+	var spoiler := MeshInstance3D.new()
+	var spm := BoxMesh.new()
+	spm.size = Vector3(1.7, 0.1, 0.45)
+	spoiler.mesh = spm
+	spoiler.material_override = dark
+	spoiler.position = Vector3(0.0, 0.62, 2.05)
+	add_child(spoiler)
 
 	var gun := MeshInstance3D.new()
 	var gun_mesh := BoxMesh.new()

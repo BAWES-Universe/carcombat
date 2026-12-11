@@ -25,8 +25,81 @@ static func _mat(color: Color, roughness: float = 0.9, metallic: float = 0.0) ->
 	return m
 
 
+static func _pbr(label: String, uv_scale: Vector3, triplanar: bool = false,
+		tint: Color = Color.WHITE, rough_mult: float = 1.0) -> StandardMaterial3D:
+	# CC0 PBR sets from Poly Haven (albedo + roughness + normal + AO) at assets/textures/<label>/.
+	var m := StandardMaterial3D.new()
+	var base := "res://assets/textures/%s/" % label
+	if ResourceLoader.exists(base + "diffuse.jpg"):
+		m.albedo_texture = load(base + "diffuse.jpg")
+	if ResourceLoader.exists(base + "rough.jpg"):
+		m.roughness_texture = load(base + "rough.jpg")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	if ResourceLoader.exists(base + "normal.jpg"):
+		m.normal_enabled = true
+		m.normal_texture = load(base + "normal.jpg")
+		m.normal_scale = 0.35
+	if ResourceLoader.exists(base + "ao.jpg"):
+		m.ao_enabled = true
+		m.ao_texture = load(base + "ao.jpg")
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.albedo_color = tint
+	m.roughness = rough_mult
+	m.uv1_scale = uv_scale
+	m.uv1_triplanar = triplanar
+	# Anisotropic filtering: triplanar normals aliased badly at grazing angles without it.
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+static func _brighten(c: Color, mul: float) -> Color:
+	return Color(minf(c.r * mul, 1.0), minf(c.g * mul, 1.0), minf(c.b * mul, 1.0), c.a)
+
+
 static func _sand_mat() -> StandardMaterial3D:
-	return _mat(Color(0.54, 0.43, 0.29), 1.0, 0.0)
+	return _pbr("sand", Vector3(240.0, 240.0, 1.0), false, Color(1.0, 0.76, 0.52), 1.0)
+
+
+static func _model(parent: Node3D, id: String, pos: Vector3, yaw_deg: float,
+		target_height: float) -> Node3D:
+	# Loads a CC0 glTF prop, scales it by its measured bounds, and puts its base on the ground.
+	var path := "res://assets/models/%s/%s.gltf" % [id, id]
+	if not ResourceLoader.exists(path):
+		return null
+	var packed: PackedScene = load(path)
+	var node: Node3D = packed.instantiate()
+	add_holder(parent, node, pos, yaw_deg, target_height)
+	return node
+
+
+static func add_holder(parent: Node3D, node: Node3D, pos: Vector3, yaw_deg: float,
+		target_height: float) -> void:
+	var aabb := AABB()
+	var first := true
+	for mi in _mesh_instances(node):
+		var b: AABB = mi.mesh.get_aabb()
+		var t: Transform3D = mi.transform
+		var world: AABB = t * b
+		aabb = world if first else aabb.merge(world)
+		first = false
+	var s := 1.0
+	if not first and aabb.size.y > 0.001:
+		s = target_height / aabb.size.y
+	node.scale = Vector3.ONE * s
+	var holder := Node3D.new()
+	holder.position = pos + Vector3(0.0, -aabb.position.y * s, 0.0)
+	holder.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	holder.add_child(node)
+	parent.add_child(holder)
+
+
+static func _mesh_instances(node: Node) -> Array:
+	var out: Array = []
+	if node is MeshInstance3D and node.mesh != null:
+		out.append(node)
+	for c in node.get_children():
+		out.append_array(_mesh_instances(c))
+	return out
 
 
 static func _ground(parent: Node3D) -> void:
@@ -56,7 +129,7 @@ static func _container(parent: Node3D, pos: Vector3, yaw_deg: float, color: Colo
 	var box := BoxMesh.new()
 	box.size = CONTAINER
 	mesh.mesh = box
-	mesh.material_override = _mat(color, 0.82, 0.10)
+	mesh.material_override = _pbr("rust_iron", Vector3(4.0, 1.2, 1.2), false, _brighten(color, 1.9), 0.95)
 	body.add_child(mesh)
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -90,26 +163,27 @@ static func _ring(parent: Node3D, rng: RandomNumberGenerator) -> void:
 
 
 static func _tire_stack(parent: Node3D, pos: Vector3) -> void:
+	# Real CC0 tyre models, stacked, with one cheap cylinder collider for all three.
 	var body := StaticBody3D.new()
 	body.position = pos
 	for i in 3:
-		var mesh := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.36
-		torus.outer_radius = 0.62
-		torus.rings = 12
-		torus.ring_segments = 8
-		mesh.mesh = torus
-		mesh.material_override = _mat(Color(0.09, 0.09, 0.10), 0.95)
-		mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		mesh.position = Vector3(0.0, 0.16 + float(i) * 0.32, 0.0)
-		body.add_child(mesh)
+		var tyre := _model(body, "old_tyre", Vector3(0.0, float(i) * 0.30, 0.0), float(i) * 37.0, 0.34)
+		if tyre == null:
+			var mesh := MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.36
+			torus.outer_radius = 0.62
+			mesh.mesh = torus
+			mesh.material_override = _mat(Color(0.09, 0.09, 0.10), 0.95)
+			mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			mesh.position = Vector3(0.0, 0.16 + float(i) * 0.32, 0.0)
+			body.add_child(mesh)
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
-	cyl.radius = 0.62
-	cyl.height = 0.96
+	cyl.radius = 0.60
+	cyl.height = 0.90
 	cs.shape = cyl
-	cs.position = Vector3(0.0, 0.48, 0.0)
+	cs.position = Vector3(0.0, 0.45, 0.0)
 	body.add_child(cs)
 	parent.add_child(body)
 
@@ -117,22 +191,23 @@ static func _tire_stack(parent: Node3D, pos: Vector3) -> void:
 static func _drum(parent: Node3D, pos: Vector3, burning: bool = false) -> void:
 	var body := StaticBody3D.new()
 	body.position = pos
-	var mesh := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.30
-	cyl.bottom_radius = 0.30
-	cyl.height = 0.88
-	cyl.radial_segments = 14
-	mesh.mesh = cyl
-	mesh.material_override = _mat(Color(0.38, 0.30, 0.16), 0.72, 0.4)
-	mesh.position = Vector3(0.0, 0.44, 0.0)
-	body.add_child(mesh)
+	var barrel := _model(body, "barrel_03", Vector3.ZERO, pos.x * 7.0, 0.92)
+	if barrel == null:
+		var mesh := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.30
+		cyl.bottom_radius = 0.30
+		cyl.height = 0.88
+		mesh.mesh = cyl
+		mesh.material_override = _mat(Color(0.38, 0.30, 0.16), 0.72, 0.4)
+		mesh.position = Vector3(0.0, 0.44, 0.0)
+		body.add_child(mesh)
 	var cs := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
-	shape.radius = 0.30
-	shape.height = 0.88
+	shape.radius = 0.31
+	shape.height = 0.90
 	cs.shape = shape
-	cs.position = Vector3(0.0, 0.44, 0.0)
+	cs.position = Vector3(0.0, 0.45, 0.0)
 	body.add_child(cs)
 	if burning:
 		var light := OmniLight3D.new()
@@ -141,6 +216,24 @@ static func _drum(parent: Node3D, pos: Vector3, burning: bool = false) -> void:
 		light.omni_range = 6.0
 		light.position = Vector3(0.0, 1.2, 0.0)
 		body.add_child(light)
+	parent.add_child(body)
+
+
+static func _clutter(parent: Node3D, kind: String, pos: Vector3, yaw_deg: float) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var heights := {"wooden_crate_01": 0.55, "metal_jerrycan": 0.48, "portable_generator": 0.62, "rusted_wheel_rim_01": 0.62}
+	var h: float = heights.get(kind, 0.55)
+	var node := _model(body, kind, Vector3.ZERO, yaw_deg, h)
+	if node == null:
+		body.queue_free()
+		return
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(h * 1.1, h, h * 0.8)
+	cs.shape = shape
+	cs.position = Vector3(0.0, h * 0.5, 0.0)
+	body.add_child(cs)
 	parent.add_child(body)
 
 
@@ -153,7 +246,7 @@ static func _barrier(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	mesh.mesh = box
-	mesh.material_override = _mat(Color(0.40, 0.39, 0.35), 0.94)
+	mesh.material_override = _pbr("concrete", Vector3(1.0, 1.0, 1.0), false, Color(0.88, 0.86, 0.80), 1.0)
 	mesh.position = Vector3(0.0, size.y * 0.5, 0.0)
 	body.add_child(mesh)
 	var cs := CollisionShape3D.new()
@@ -173,7 +266,7 @@ static func _wreck(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(1.8, 0.75, 4.1)
 	shell.mesh = box
-	shell.material_override = _mat(Color(0.35, 0.19, 0.12), 0.88, 0.3)
+	shell.material_override = _pbr("rust_iron", Vector3(1.6, 1.0, 1.0), false, Color(0.72, 0.40, 0.26), 0.95)
 	shell.position = Vector3(0.0, 0.45, 0.0)
 	shell.rotation_degrees = Vector3(4.0, 0.0, 7.0)
 	body.add_child(shell)
@@ -212,6 +305,10 @@ static func _landmarks(parent: Node3D) -> void:
 	_barrier(g, Vector3(7.2, 0.0, -10.4), 20.0)
 	_wreck(g, Vector3(-12.0, 0.0, -14.0), 34.0)
 	_wreck(g, Vector3(14.0, 0.0, -6.0), -62.0)
+	_clutter(g, "portable_generator", Vector3(-13.0, 0.0, -12.0), 20.0)
+	_clutter(g, "wooden_crate_01", Vector3(12.0, 0.0, -9.0), -15.0)
+	_clutter(g, "wooden_crate_01", Vector3(12.6, 0.0, -10.4), 32.0)
+	_clutter(g, "metal_jerrycan", Vector3(-11.5, 0.0, -18.0), 70.0)
 	_corridor(g)
 
 
@@ -245,7 +342,7 @@ static func _ramp(parent: Node3D, pos: Vector3, yaw_deg: float, length: float, w
 	var box := BoxMesh.new()
 	box.size = size
 	mesh.mesh = box
-	mesh.material_override = _mat(Color(0.47, 0.42, 0.33), 0.93)
+	mesh.material_override = _pbr("concrete", Vector3(2.5, 2.5, 2.5), false, Color(0.70, 0.66, 0.58), 0.95)
 	body.add_child(mesh)
 
 	var cs := CollisionShape3D.new()
@@ -292,12 +389,18 @@ static func _scatter(parent: Node3D, rng: RandomNumberGenerator) -> void:
 		if p.length() < 30.0:
 			continue
 		var roll := rng.randf()
-		if roll < 0.4:
+		if roll < 0.26:
 			_tire_stack(g, p)
-		elif roll < 0.72:
+		elif roll < 0.5:
 			_drum(g, p, rng.randf() < 0.12)
-		elif roll < 0.9:
+		elif roll < 0.62:
 			_barrier(g, p, rng.randf() * 180.0)
+		elif roll < 0.78:
+			_clutter(g, "wooden_crate_01", p, rng.randf() * 360.0)
+		elif roll < 0.88:
+			_clutter(g, "metal_jerrycan", p, rng.randf() * 360.0)
+		elif roll < 0.95:
+			_clutter(g, "portable_generator", p, rng.randf() * 360.0)
 		else:
 			_wreck(g, p, rng.randf() * 360.0)
 		placed += 1

@@ -18,6 +18,7 @@ var _shot_done := false
 var _remote_moved := 0.0
 var _remote_last := Vector3.INF
 var _fire_rows := 0
+var _dropped := false
 
 
 func _check(label: String, ok: bool) -> void:
@@ -55,6 +56,11 @@ func _process(delta: float) -> bool:
 			_live_t = 0.0
 			print("ONLINE live role=", _role, " mp=", _game.session.mp_id)
 		_live_t += delta
+		# Host: drop the car through the kill floor once -> must become a server-side arena death.
+		if _role == "host" and not _dropped and _live_t > 6.0 and _game.player.alive:
+			_dropped = true
+			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
+			_game.player.car.linear_velocity = Vector3.ZERO
 		for id in _game.remotes:
 			var p: Vector3 = _game.remotes[id].car.global_position
 			if _remote_last != Vector3.INF:
@@ -93,6 +99,16 @@ func _process(delta: float) -> bool:
 			if r and (r.health < 100.0 or r.deaths > 0):
 				dmg = true
 		_check("server applied damage from a reported hit", dmg)
+		var foreign := 0
+		for r in s.client.db.match_player.iter():
+			if r.match_id != s.match_id:
+				foreign += 1
+		for r in s.client.db.car_state.iter():
+			if r.match_id != s.match_id:
+				foreign += 1
+		_check("cache holds only this match's players and cars (scoped subscriptions)", foreign == 0)
+		if _role == "host":
+			_check("kill-floor fall reported as an arena death", _game.self_destructs >= 1 and me != null and me.deaths >= 1)
 		var reported: int = s.hits_ok + s.hits_rejected
 		# "victim is not alive" / "match is not live" are normal races at a kill or the final bell.
 		_check("server accepts >= 90% of this client's hit reports", reported == 0 or s.hits_ok >= reported * 0.9)

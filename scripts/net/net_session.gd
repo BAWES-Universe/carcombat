@@ -22,6 +22,24 @@ const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
 const SETTINGS := "user://settings.cfg"
 
+## Subscriptions (server/README.md "Client contract"): never every table.
+const LOBBY_QUERIES := [
+	"SELECT * FROM player WHERE identity = :sender",
+	"SELECT * FROM unlock WHERE owner = :sender",
+	"SELECT * FROM match_player WHERE identity = :sender",
+	"SELECT * FROM game_match",
+]
+const MATCH_QUERIES := [
+	"SELECT * FROM match_player WHERE match_id = %d",
+	"SELECT * FROM car_state WHERE match_id = %d",
+	"SELECT * FROM pickup_pad WHERE match_id = %d",
+	"SELECT * FROM fire_event WHERE match_id = %d",
+	"SELECT * FROM damage_event WHERE match_id = %d",
+	"SELECT * FROM kill_event WHERE match_id = %d",
+	"SELECT * FROM salvage_drop WHERE match_id = %d",
+	"SELECT * FROM car_upgrade WHERE match_id = %d",
+]
+
 var host := DEFAULT_HOST
 var database := DEFAULT_DB
 var create := true
@@ -37,6 +55,7 @@ var mp_id := 0
 var match_state := -1
 var identity := PackedByteArray()
 var _subscribed := false
+var match_sub: SpacetimeDBSubscription
 
 
 static func saved_host() -> String:
@@ -89,9 +108,11 @@ func _ready() -> void:
 func _on_connected(id: PackedByteArray, _token: String) -> void:
 	identity = id
 	print("NET connected")
-	# Small module and few matches: subscribe to everything for now. Narrow to the
-	# per-match queries in server/README.md before a public beta.
-	var sub := client.subscribe_all_tables()
+	# Before a seat: only our own profile/seat rows plus the match list (to find a lobby).
+	var sub := client.subscribe(PackedStringArray(LOBBY_QUERIES))
+	if sub.error != OK:
+		failed.emit("subscribe failed")
+		return
 	await sub.applied
 	_subscribed = true
 	client.reducers.set_name(player_name)
@@ -125,6 +146,15 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		return
 	match_id = me.match_id
 	mp_id = me.id
+	# Seated: subscribe to this match's rows only (server/README.md "Subscribe to").
+	var qs := PackedStringArray()
+	for q in MATCH_QUERIES:
+		qs.append(q % match_id)
+	match_sub = client.subscribe(qs)
+	if match_sub.error != OK:
+		failed.emit("match subscribe failed")
+		return
+	await match_sub.applied
 	var gm = client.db.game_match.first_by_id(match_id)
 	if gm:
 		match_state = gm.state
@@ -224,6 +254,11 @@ func _track_hit(c: SpacetimeDBReducerCall) -> void:
 
 func report_ram(victim_mp: int, closing: float) -> void:
 	client.reducers.report_ram(match_id, victim_mp, closing)
+
+
+## Our car died to the arena (fell below the kill floor / left the wall). Counts as a suicide.
+func report_self_destruct() -> void:
+	client.reducers.report_self_destruct(match_id)
 
 
 func claim_pickup(pad_id: String) -> void:

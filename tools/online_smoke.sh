@@ -8,10 +8,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 GODOT="${GODOT:-/workspace/tools/godot4.6/Godot_v4.6.3-stable_linux.x86_64}"
 LIVE="${1:-25}"
-"$GODOT" --headless --path . -s tools/online_client.gd -- --role=host --live="$LIVE" > logs.online_host.txt 2>&1 &
+timeout $((LIVE + 120)) "$GODOT" --headless --path . -s tools/online_client.gd -- --role=host --live="$LIVE" > logs.online_host.txt 2>&1 &
 H=$!
 sleep 4
-"$GODOT" --headless --path . -s tools/online_client.gd -- --role=join --live="$LIVE" > logs.online_join.txt 2>&1 &
+timeout $((LIVE + 120)) "$GODOT" --headless --path . -s tools/online_client.gd -- --role=join --live="$LIVE" > logs.online_join.txt 2>&1 &
 J=$!
 wait $H; rh=$?
 wait $J; rj=$?

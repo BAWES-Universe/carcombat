@@ -295,6 +295,9 @@ func _ignite(point: Vector3) -> void:
 	AudioDirector.play_sfx("napalm", point, 3.0)
 	_splash(point, POOL_RADIUS, NAPALM_SPLASH, 3500.0, "NAPALM")
 	var pool := SpecialOrdnance.spawn(FIRE_POOL, shooter, floor_p, Vector3.ZERO)
+	# The burn belongs to this napalm shot (server: one napalm fire event covers splash + burn).
+	pool.shot_id = shot_id
+	pool.net_id = net_id
 	parent.add_child(pool)
 	_finish()
 

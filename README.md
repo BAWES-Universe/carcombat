@@ -4,15 +4,20 @@ Car combat in a Kuwait desert junkyard. Godot 4.4, built agent-first: every scen
 tuning constant lives in text so the agent can edit, run, see and verify without a person in the
 editor.
 
-Status: **M0 (feel prototype)** — box car, arcade raycast suspension, drift-charged Heat meter,
-chase camera, procedural junkyard arena, HUD. No weapons yet (M1).
+Status: **M1 (combat)** — arcade raycast suspension, drift-charged Heat meter with nitro on Shift,
+chase camera, junkyard arena closed by a boundary wall, machine gun + rockets as physics impulses,
+health, death and respawn, 4 enemy bots, deathmatch rounds (first to 10 kills or 3:00) with
+start/results screens and a combat HUD (damage direction, kill feed, scoreboard).
+(This branch is the gameplay lane; hero car, audio and arena art live on `feat/art-audio`.)
 
 ## Run it
 
 Windows editor (your side):
 
 1. Open `D:\Godot\carcombat` with `D:\Godot\godot.exe` (4.4 stable).
-2. F5 to play. Controls: **W/S** throttle/brake-reverse, **A/D** steer, **SPACE** handbrake.
+2. F5 to play, then ENTER to start the round. Controls: **W/S** throttle/brake-reverse, **A/D**
+   steer, **SPACE** handbrake, **LMB/J** machine gun, **RMB/K** rocket (costs Heat), **SHIFT** nitro
+   (burns Heat), **R** restart round.
 
 Headless (agent side, no GPU needed):
 
@@ -21,6 +26,9 @@ G=~/tools/godot4/Godot_v4.4-stable_linux.x86_64
 cd /mnt/d/Godot/carcombat
 $G --headless --path . --import                                  # build gate
 $G --headless --path . -s tools/logic_test.gd                    # feel assertions, exit code = failures
+$G --headless --path . -s tools/devtools_test.gd                 # dev-panel assertions
+$G --headless --path . -s tools/combat_test.gd                   # combat assertions
+$G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (flaky, see AGENTS.md)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd   # shot.png
 $G --headless --path . -s tools/accel_probe.gd                   # what caps top speed (param sweep)
@@ -31,12 +39,18 @@ $G --headless --path . -s tools/accel_probe.gd                   # what caps top
 ```
 main.tscn / main.gd           world, sun, sky, spawns car + camera + HUD
 scenes/car/car.tscn            RigidBody3D + scripts/vehicle/car.gd
-scripts/vehicle/car.gd         ALL handling tunables (engine, steering, suspension, heat)
+scripts/vehicle/car.gd         arcade car; handling tunables come from config/car_tuning.tres
+scripts/combat/                weapons, health, damage, respawn
+scripts/ai/bot_driver.gd       enemy bots
+scripts/game/game_mode.gd      deathmatch round loop
+scripts/ui/combat_hud.gd       combat HUD and screens
 scripts/camera/chase_camera.gd spring chase cam, speed FOV, shake hook for M1 kills
 scripts/ui/hud.gd              speed, heat bar, drift flag, control hint
 scripts/world/junkyard.gd      procedural arena: ground, container ring, corridor, scatter, dunes
 tools/shot.gd                  time-based capture (frame-based capture lies under software GL)
 tools/logic_test.gd            driving assertions
+tools/combat_test.gd           combat assertions
+tools/brawl_test.gd            bot free-for-all soak
 tools/accel_probe.gd           parameter sweep for whatever caps speed
 ```
 
@@ -54,11 +68,12 @@ otherwise the meter rewards the player for letting the car spin unattended.
 | Top speed, 8 s full throttle | 144 km/h (asymptote ~155) |
 | Handbrake drift, 1.5 s | 50° yaw, 16-20 m/s lateral slip, +29 Heat |
 | Heat decay when idle | full meter drains in ~9 s |
-| All feel assertions | 6/6 pass, exit 0 |
+| All feel assertions | 12/12 pass, exit 0 (logic_test) |
+| Combat assertions | 17/17 pass, exit 0 (combat_test) |
 
 ## Known gaps (deliberate, per plan)
 
-- Everything is an untextured box; art pass is M3 (generated GLBs per `docs/design.md` contract).
-- No weapons, damage, enemies, or FX yet (M1/M2).
+- On this branch the cars are still primitives; the hero car and arena art are on `feat/art-audio`.
+- Bots can wedge against ramp sides (see AGENTS.md known issues).
 - Renderer note: agent frames run the Compatibility renderer under software GL (llvmpipe). Judge
   final look on the Windows GPU (Forward+); volumetric fog and SSAO only exist there.

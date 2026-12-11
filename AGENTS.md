@@ -22,13 +22,18 @@ verified changes and evidence; you do not declare the game good.
 
 ## Verify before you claim anything
 
-Run all four. Exit code 0 is the bar; a screenshot you did not look at is not evidence.
+Run all six. Exit code 0 is the bar; a screenshot you did not look at is not evidence.
 
 ```bash
 G=~/tools/godot4/Godot_v4.4-stable_linux.x86_64   # 4.4 stable, matches the owner's Windows editor
 $G --headless --path . --import                    # resource/syntax gate
-$G --headless --path . -s tools/logic_test.gd      # 10 feel assertions, exit code = failures
+$G --headless --path . -s tools/logic_test.gd      # 12 feel assertions (incl. 2 nitro), exit code = failures
 $G --headless --path . -s tools/devtools_test.gd   # 7 dev-panel assertions
+$G --headless --path . -s tools/combat_test.gd     # 17 combat assertions: MG/rocket impulse, damage,
+                                                   # kill < 30 s, respawn, Heat hoarding, AI pursuit,
+                                                   # arena wall containment
+$G --headless --path . -s tools/brawl_test.gd      # 45 s free-for-all soak: 4 bots + autopilot player
+                                                   # (FLAKY, see known issues: rerun before blaming a change)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd   # -> shot.png
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
@@ -48,6 +53,22 @@ a failure even when the command exited 0.
 | Handbrake drift, 1.5 s | ≥ 25° yaw, slip ≥ 8 m/s, heat gained |
 | Ramp launch (kicker at z=-52) | ≥ 1.2 m peak, ≥ 0.25 s air |
 | Physics tick | 60 Hz (120 measured identical; +40% CPU — do not change without data) |
+| Nitro, full Heat, 3 s from rest | ~141 km/h vs ~106 km/h without (must be ≥ +8 km/h) |
+| Rocket hit on target | target velocity delta ~7 m/s (must be > 3 m/s) |
+| Kill in scripted engagement | ~1 s (must be < 30 s) |
+| Arena wall | car driven flat-out at it stays inside r = 98 m |
+
+Tools that instance `main.tscn` (`logic_test`, `devtools_test`, `shot`, `overview`) get the bare
+driving sandbox: no bots, no round, no combat HUD. The game only starts the deathmatch when
+`main.tscn` is the running scene, or when a tool sets `game_options` before `add_child`
+(`combat_test` and `brawl_test` do). The real round is first to 10 kills or 3:00.
+
+## Known issues
+
+- **Bots wedge on ramp sides.** A bot that hits the side of a ramp can rock back and forth without
+  freeing itself for 15–30 s. `brawl_test` therefore fails intermittently (about 1 run in 3:
+  "no car sits stuck for more than 12 s" / "every car keeps driving"). A progress-watchdog fix in
+  `bot_driver.gd` was tried and reverted because it did not make the test reliable.
 
 ## Layout
 
@@ -57,10 +78,17 @@ scripts/vehicle/car.gd     arcade raycast-suspension car; all tunables applied f
 scripts/camera/            chase camera (speed FOV, shake hook)
 scripts/ui/hud.gd          speed, heat bar, drift flag
 scripts/world/junkyard.gd  procedural arena + CC0 prop models
+scripts/world/arena_bounds.gd  closed boundary wall at r=98 m, containment helpers
+scripts/combat/            combatant.gd (health, weapons, death, respawn), projectile.gd
+scripts/ai/bot_driver.gd   enemy bot driver (same car physics + weapons)
+scripts/game/game_mode.gd  deathmatch round loop: menu, countdown, fight, results, restart
+scripts/ui/combat_hud.gd   combat HUD: armor, scoreboard, kill feed, damage arcs, screens
+scripts/fx/combat_fx.gd    procedural explosions, sparks, tracers, trails, fire
 scripts/fx/tire_fx.gd      drift smoke, dust
 scripts/dev/dev_overlay.gd F1 panel: live sliders, telemetry, save/reload tuning
 scripts/tuning/            the tunable resource
-tools/                     shot.gd, overview.gd, logic_test.gd, devtools_test.gd, accel_probe.gd
+tools/                     shot.gd, overview.gd, logic_test.gd, devtools_test.gd, accel_probe.gd,
+                           combat_test.gd, brawl_test.gd
 assets/                    CC0 HDRI / PBR textures / prop models — never hand-edited
 config/car_tuning.tres     saved tuning (text, diffable, reviewable)
 docs/design.md             locked decisions, research constraints, milestones

@@ -1,19 +1,60 @@
 extends Node
 class_name Junkyard
 
-## Builds the Kuwait desert junkyard arena in code: sand ground, container ring,
-## tire stacks, oil drums, concrete barriers, wreck piles, distant dunes.
+## Builds the Kuwait desert junkyard arena in code.
+##
+## Arena v2 (#23), laid out for speed and for fighting over pickups (Twisted Metal style):
+##  - THE CROWN: a raised 16 x 16 m concrete platform in the centre, 4 ramps (N/E/S/W). The power
+##    missile sits on top: the most exposed spot on the map holds the best weapon.
+##  - Inner cover: 4 container + barrier pieces on the diagonals (r~30), so the cardinal lanes
+##    from the ramps stay open and the centre has something to break line of sight.
+##  - Six container islands at r~62 with wide gaps (the old closed ring + tyre walls are gone),
+##    a perimeter loop lane from r~68 to the wall at 98, and two tangential jump ramps on it.
+##  - The north kicker lane (Crown -> kicker -> outer loop) is one flowing line.
+##  - The south sector (60-125 deg) is a deliberately open floor (also where the tools test).
+## Angles below are degrees on the XZ plane: position = (cos a, 0, sin a) * r, so 90 = +Z (south
+## of the start), 270 = -Z (north, towards the arena sign).
 
 const CONTAINER := Vector3(2.44, 2.59, 6.06)
+
+const CROWN_HALF := 8.0          ## half-size of the central platform
+const CROWN_H := 2.6             ## platform top height (matches the ramp lip)
+const CROWN_RAMP_LEN := 12.0
+const CROWN_RAMP_RISE := 2.3
+const CROWN_RAMP_W := 9.0
+## Outer ring of container islands: [angle_deg, radius, stacked(0..2), yaw offset]
+const ISLANDS := [[35.0, 62.0, 1, 0.0], [145.0, 62.0, 2, 0.0], [185.0, 63.0, 0, 0.0],
+	[235.0, 62.0, 1, 0.0], [287.0, 63.0, 0, 0.0], [345.0, 62.0, 1, 0.0]]
+## Tangential jump ramps on the outer loop: [angle_deg, radius] (launch counter-clockwise).
+const LOOP_JUMPS := [[200.0, 82.0], [320.0, 82.0]]
+## Tyre walls (visual + one collider each), beside the islands: [angle_deg, radius]
+const TYRE_WALLS := [[43.5, 61.0], [136.5, 61.0], [193.5, 62.0], [353.5, 61.0]]
+## Fixed pickup spots (#23): [kind, Vector3]. Best weapon on the most exposed spot.
+const PICKUP_SPOTS := [
+	["power", Vector3(0.0, CROWN_H, 0.0)],          # top of the Crown
+	["homing", Vector3(30.0, 0.0, 0.0)],            # east lane, foot of the east ramp
+	["freeze", Vector3(-30.0, 0.0, 0.0)],           # west lane
+	["napalm", Vector3(0.0, 0.0, -30.0)],           # north lane, between Crown and kicker
+	["heat", Vector3(0.0, 0.0, 34.0)],              # south lane
+	["heat", Vector3(-17.0, 0.0, 29.4)],            # south-west inner
+	["heat", Vector3(17.0, 0.0, -29.4)],            # north-east inner
+	["mines", Vector3(-62.0, 0.0, -51.7)],          # loop: landing of the 200 deg jump
+	["homing", Vector3(77.0, 0.0, -28.0)],          # loop: landing of the 320 deg jump
+	["repair", Vector3(-60.6, 0.0, 42.4)],          # behind the 145 deg island (tower)
+	["repair", Vector3(-19.2, 0.0, -71.5)],         # beside the kicker landing
+	["shield", Vector3(60.6, 0.0, 42.4)],           # behind the 35 deg island
+	["mines", Vector3(0.0, 0.0, -74.0)],            # kicker landing: jump in, grab, get out
+]
 
 static func build(parent: Node3D, seed_value: int = 1234) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	_ground(parent)
-	_ring(parent, rng)
-	_landmarks(parent)
+	_islands(parent)
+	_crown(parent)
+	_inner_cover(parent)
 	_ramps(parent)
-	_scatter(parent, rng)
+	_props(parent)
 	_dunes(parent, rng)
 	# Visual-only dressing (no collision): pad, fence, floodlights, tyre walls, drifts, sign.
 	ArenaDressing.build(parent, rng, _sand_mat(),
@@ -149,29 +190,6 @@ static func _container_mat(color: Color) -> StandardMaterial3D:
 		m.normal_scale = 0.5
 		_cmats[key] = m
 	return _cmats[key]
-
-
-static func _ring(parent: Node3D, rng: RandomNumberGenerator) -> void:
-	var colors := [
-		Color(0.44, 0.17, 0.07),
-		Color(0.10, 0.21, 0.33),
-		Color(0.20, 0.24, 0.12),
-		Color(0.40, 0.28, 0.12),
-		Color(0.22, 0.22, 0.23),
-	]
-	var ring := Node3D.new()
-	ring.name = "ContainerRing"
-	parent.add_child(ring)
-	var count := 22
-	for i in count:
-		var a := TAU * float(i) / float(count)
-		var r := 56.0 + rng.randf_range(-3.0, 3.0)
-		var pos := Vector3(cos(a) * r, CONTAINER.y * 0.5, sin(a) * r)
-		var yaw := rad_to_deg(a) + 90.0 + rng.randf_range(-8.0, 8.0)
-		_container(ring, pos, yaw, colors[rng.randi() % colors.size()])
-		if rng.randf() < 0.35:
-			var stack := pos + Vector3(0.0, CONTAINER.y, 0.0)
-			_container(ring, stack, yaw + rng.randf_range(-6.0, 6.0), colors[rng.randi() % colors.size()])
 
 
 static func _tire_stack(parent: Node3D, pos: Vector3) -> void:
@@ -318,48 +336,6 @@ static func _wreck(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
 	parent.add_child(body)
 
 
-static func _landmarks(parent: Node3D) -> void:
-	# Composed set piece ahead of spawn (spawn faces -Z from z=+6) so the first
-	# screenshot reads as a junkyard, not an empty plane.
-	var g := Node3D.new()
-	g.name = "Landmarks"
-	parent.add_child(g)
-	_container(g, Vector3(-9.0, CONTAINER.y * 0.5, -22.0), 12.0, Color(0.55, 0.24, 0.12))
-	_container(g, Vector3(-9.0, CONTAINER.y * 1.5, -22.0), 26.0, Color(0.14, 0.28, 0.40))
-	_container(g, Vector3(11.0, CONTAINER.y * 0.5, -26.0), -18.0, Color(0.28, 0.30, 0.19))
-	_tire_stack(g, Vector3(-2.5, 0.0, -14.0))
-	_tire_stack(g, Vector3(-3.4, 0.0, -16.2))
-	_tire_stack(g, Vector3(3.2, 0.0, -18.5))
-	_drum(g, Vector3(2.0, 0.0, -12.5), true)
-	_drum(g, Vector3(2.9, 0.0, -13.4))
-	_drum(g, Vector3(-6.5, 0.0, -9.0))
-	_barrier(g, Vector3(6.0, 0.0, -8.0), 20.0)
-	_barrier(g, Vector3(7.2, 0.0, -10.4), 20.0)
-	_wreck(g, Vector3(-12.0, 0.0, -14.0), 34.0)
-	_wreck(g, Vector3(14.0, 0.0, -6.0), -62.0)
-	_clutter(g, "portable_generator", Vector3(-13.0, 0.0, -12.0), 20.0)
-	_clutter(g, "wooden_crate_01", Vector3(12.0, 0.0, -9.0), -15.0)
-	_clutter(g, "wooden_crate_01", Vector3(12.6, 0.0, -10.4), 32.0)
-	_clutter(g, "metal_jerrycan", Vector3(-11.5, 0.0, -18.0), 70.0)
-	_corridor(g)
-
-
-static func _corridor(parent: Node3D) -> void:
-	# Thin, wide gate: props sit outside a clear 20 m lane so you can experiment down the
-	# middle without clipping something every second.
-	var g := Node3D.new()
-	g.name = "Corridor"
-	parent.add_child(g)
-	for side in [-1.0, 1.0]:
-		_container(g, Vector3(15.0 * side, CONTAINER.y * 0.5, -30.0), 10.0 * side, Color(0.10, 0.21, 0.33))
-		_container(g, Vector3(15.0 * side, CONTAINER.y * 1.5, -30.0), 18.0 * side, Color(0.40, 0.28, 0.12))
-		_container(g, Vector3(19.0 * side, CONTAINER.y * 0.5, -46.0), -8.0 * side, Color(0.44, 0.17, 0.07))
-		_tire_stack(g, Vector3(12.5 * side, 0.0, -16.0))
-		_drum(g, Vector3(11.5 * side, 0.0, -22.0))
-		_barrier(g, Vector3(11.0 * side, 0.0, -36.0), 14.0 * side)
-		_wreck(g, Vector3(14.0 * side, 0.0, -40.0), 25.0 * side)
-
-
 static func _ramp(parent: Node3D, pos: Vector3, yaw_deg: float, length: float, width: float, rise: float) -> void:
 	# An inclined box: rotating +X raises the -Z (far) end, so a ramp yawed 0 launches a car
 	# that drives toward -Z. Long and shallow beats steep and short — steep ramps catch the
@@ -431,43 +407,179 @@ static func _ramps(parent: Node3D) -> void:
 	var g := Node3D.new()
 	g.name = "Ramps"
 	parent.add_child(g)
-	# Straight-ahead kicker down the spawn lane, then a mirrored pair for figure-8 jumps.
+	# North kicker: off the Crown's north edge, across the north lane, up and over into the loop.
 	_ramp(g, Vector3(0.0, 0.0, -52.0), 0.0, 16.0, 12.0, 2.8)
-	_ramp(g, Vector3(-26.0, 0.0, -14.0), 34.0, 13.0, 9.0, 2.2)
-	_ramp(g, Vector3(26.0, 0.0, -14.0), -34.0, 13.0, 9.0, 2.2)
-	# Low approach ramp behind spawn so reversing into a jump is possible.
-	_ramp(g, Vector3(0.0, 0.0, 30.0), 180.0, 13.0, 11.0, 1.9)
+	# Tangential jumps on the outer loop (launch counter-clockwise, land on a pickup).
+	for j in LOOP_JUMPS:
+		var a := deg_to_rad(float(j[0]))
+		var p := Vector3(cos(a), 0.0, sin(a)) * float(j[1])
+		_ramp(g, p, 180.0 - float(j[0]), 13.0, 9.0, 2.2)
 
 
-static func _scatter(parent: Node3D, rng: RandomNumberGenerator) -> void:
+## Central raised platform with a ramp on each side. A ramp yawed `y` raises its far end toward
+## (-sin y, 0, -cos y), so it sits on the opposite side of the platform at (sin y, 0, cos y) * d.
+static func _crown(parent: Node3D) -> void:
 	var g := Node3D.new()
-	g.name = "Scatter"
+	g.name = "Crown"
 	parent.add_child(g)
-	var placed := 0
-	var tries := 0
-	while placed < 16 and tries < 300:
-		tries += 1
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(34.0, 54.0)
-		var p := Vector3(cos(a) * r, 0.0, sin(a) * r)
-		if p.length() < 30.0:
-			continue
-		var roll := rng.randf()
-		if roll < 0.26:
-			_tire_stack(g, p)
-		elif roll < 0.5:
-			_drum(g, p, rng.randf() < 0.12)
-		elif roll < 0.62:
-			_barrier(g, p, rng.randf() * 180.0)
-		elif roll < 0.78:
-			_clutter(g, "wooden_crate_01", p, rng.randf() * 360.0)
-		elif roll < 0.88:
-			_clutter(g, "metal_jerrycan", p, rng.randf() * 360.0)
-		elif roll < 0.95:
-			_clutter(g, "portable_generator", p, rng.randf() * 360.0)
-		else:
-			_wreck(g, p, rng.randf() * 360.0)
-		placed += 1
+	var body := StaticBody3D.new()
+	body.name = "CrownDeck"
+	body.position = Vector3(0.0, CROWN_H * 0.5, 0.0)
+	var size := Vector3(CROWN_HALF * 2.0, CROWN_H, CROWN_HALF * 2.0)
+	var mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mesh.mesh = bm
+	mesh.material_override = _pbr("concrete", Vector3(0.35, 0.35, 0.35), true, Color(0.80, 0.76, 0.68), 1.0)
+	body.add_child(mesh)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	# Hazard trim on the four top edges (gaps where the ramps land) and rusted steel skirts.
+	var steel := _pbr("rust_iron", Vector3(0.5, 0.5, 0.5), true, Color(0.62, 0.40, 0.28), 0.95)
+	for k in 4:
+		var yaw := float(k) * PI * 0.5
+		var out := Vector3(sin(yaw), 0.0, cos(yaw))
+		var side := Vector3(cos(yaw), 0.0, -sin(yaw))
+		for sgn in [-1.0, 1.0]:
+			var trim := MeshInstance3D.new()
+			var tb := BoxMesh.new()
+			var seg := (CROWN_HALF * 2.0 - CROWN_RAMP_W) * 0.5
+			tb.size = Vector3(seg, 0.14, 0.5)
+			trim.mesh = tb
+			trim.material_override = _hazard_mat()
+			trim.position = out * (CROWN_HALF - 0.25) + side * sgn * (CROWN_RAMP_W * 0.5 + seg * 0.5) \
+				+ Vector3(0.0, CROWN_H * 0.5 + 0.07, 0.0)
+			trim.rotation.y = yaw
+			body.add_child(trim)
+		var skirt := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(CROWN_HALF * 2.0 + 0.3, CROWN_H * 0.55, 0.12)
+		skirt.mesh = sb
+		skirt.material_override = steel
+		skirt.position = out * (CROWN_HALF + 0.06) + Vector3(0.0, -CROWN_H * 0.2, 0.0)
+		skirt.rotation.y = yaw
+		body.add_child(skirt)
+	# Corner beacons: tall orange lamps so the Crown reads from anywhere in the arena.
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			var post := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.12
+			pm.bottom_radius = 0.16
+			pm.height = 3.2
+			pm.radial_segments = 6
+			post.mesh = pm
+			post.material_override = steel
+			post.position = Vector3(cx * (CROWN_HALF - 0.4), CROWN_H * 0.5 + 1.6, cz * (CROWN_HALF - 0.4))
+			body.add_child(post)
+			var lamp := MeshInstance3D.new()
+			var lm := SphereMesh.new()
+			lm.radius = 0.28
+			lm.height = 0.56
+			lamp.mesh = lm
+			var em := StandardMaterial3D.new()
+			em.albedo_color = Color(1.0, 0.55, 0.12)
+			em.emission_enabled = true
+			em.emission = Color(1.0, 0.5, 0.1)
+			em.emission_energy_multiplier = 5.0
+			lamp.material_override = em
+			lamp.position = post.position + Vector3(0.0, 1.7, 0.0)
+			body.add_child(lamp)
+	g.add_child(body)
+	var d := CROWN_HALF + CROWN_RAMP_LEN * 0.5
+	for k in 4:
+		var yaw_deg := float(k) * 90.0
+		var y := deg_to_rad(yaw_deg)
+		_ramp(g, Vector3(sin(y), 0.0, cos(y)) * d, yaw_deg, CROWN_RAMP_LEN, CROWN_RAMP_W, CROWN_RAMP_RISE)
+
+
+static func _islands(parent: Node3D) -> void:
+	var colors := [Color(0.44, 0.17, 0.07), Color(0.10, 0.21, 0.33), Color(0.20, 0.24, 0.12),
+		Color(0.40, 0.28, 0.12), Color(0.22, 0.22, 0.23)]
+	var g := Node3D.new()
+	g.name = "ContainerIslands"
+	parent.add_child(g)
+	var i := 0
+	for isl in ISLANDS:
+		var a := deg_to_rad(float(isl[0]))
+		var r := float(isl[1])
+		var stacked := int(isl[2])
+		var yaw := -float(isl[0]) + float(isl[3])   # long side tangential (cover, not a wall)
+		var radial := Vector3(cos(a), 0.0, sin(a))
+		var p := radial * r
+		# Two containers side by side (radially), the outer one a touch longer-looking via yaw.
+		_container(g, p + Vector3(0.0, CONTAINER.y * 0.5, 0.0), yaw, colors[i % colors.size()])
+		_container(g, p + radial * 2.6 + Vector3(0.0, CONTAINER.y * 0.5, 0.0), yaw + 4.0,
+			colors[(i + 2) % colors.size()])
+		for s in stacked:
+			_container(g, p + radial * 1.3 + Vector3(0.0, CONTAINER.y * (1.5 + float(s)), 0.0),
+				yaw - 7.0 + float(s) * 11.0, colors[(i + 1 + s) % colors.size()])
+		i += 1
+
+
+static func _inner_cover(parent: Node3D) -> void:
+	# One container + two jersey barriers on each diagonal: breaks sightlines across the centre
+	# without blocking the ramp lanes (cardinals) or the spawn points (multiples of 30 deg).
+	var g := Node3D.new()
+	g.name = "InnerCover"
+	parent.add_child(g)
+	var cols := [Color(0.55, 0.24, 0.12), Color(0.14, 0.28, 0.40), Color(0.28, 0.30, 0.19), Color(0.40, 0.28, 0.12)]
+	for k in 4:
+		var deg := 45.0 + 90.0 * float(k)
+		var a := deg_to_rad(deg)
+		var radial := Vector3(cos(a), 0.0, sin(a))
+		var tang := Vector3(-sin(a), 0.0, cos(a))
+		_container(g, radial * 31.0 + Vector3(0.0, CONTAINER.y * 0.5, 0.0), -deg, cols[k])
+		_barrier(g, radial * 27.5 + tang * 4.5, -deg + 30.0)
+		_barrier(g, radial * 27.5 - tang * 4.5, -deg - 30.0)
+
+
+static func _props(parent: Node3D) -> void:
+	# A handful of deliberate props tucked against cover, never in a driving line.
+	var g := Node3D.new()
+	g.name = "Props"
+	parent.add_child(g)
+	for isl in ISLANDS:
+		var a := deg_to_rad(float(isl[0]))
+		var radial := Vector3(cos(a), 0.0, sin(a))
+		var tang := Vector3(-sin(a), 0.0, cos(a))
+		var base := radial * (float(isl[1]) + 1.3)
+		_drum(g, base + tang * 4.6, int(isl[0]) % 2 == 1)
+		_drum(g, base + tang * 4.9 + radial * 0.8)
+		_tire_stack(g, base - tang * 4.8)
+	_wreck(g, Vector3(cos(deg_to_rad(165.0)), 0.0, sin(deg_to_rad(165.0))) * 64.0, 70.0)
+	_wreck(g, Vector3(cos(deg_to_rad(310.0)), 0.0, sin(deg_to_rad(310.0))) * 64.0, -20.0)
+	_clutter(g, "portable_generator", Vector3(cos(deg_to_rad(35.0)), 0.0, sin(deg_to_rad(35.0))) * 66.5, 20.0)
+	_clutter(g, "wooden_crate_01", Vector3(cos(deg_to_rad(235.0)), 0.0, sin(deg_to_rad(235.0))) * 66.5, -15.0)
+
+
+## Bot routing (#23): a goal on the Crown is reached via the nearest ramp, never by driving into
+## the platform wall. Returns the point to steer at this tick (the goal itself when no detour).
+static func route(pos: Vector3, goal: Vector3) -> Vector3:
+	var on_deck := absf(goal.x) < CROWN_HALF + 0.5 and absf(goal.z) < CROWN_HALF + 0.5
+	if not on_deck:
+		return goal
+	if pos.y > CROWN_H * 0.6 and absf(pos.x) < CROWN_HALF + 1.0 and absf(pos.z) < CROWN_HALF + 1.0:
+		return goal   # already up there
+	var best_axis := Vector3.ZERO
+	var best_d := INF
+	for k in 4:
+		var y := deg_to_rad(float(k) * 90.0)
+		var axis := Vector3(sin(y), 0.0, cos(y))
+		var foot := axis * (CROWN_HALF + CROWN_RAMP_LEN + 4.0)
+		var d := Vector2(pos.x - foot.x, pos.z - foot.z).length()
+		if d < best_d:
+			best_d = d
+			best_axis = axis
+	var flat := Vector3(pos.x, 0.0, pos.z)
+	var along := flat.dot(best_axis)
+	var lateral := (flat - best_axis * along).length()
+	if lateral < CROWN_RAMP_W * 0.35 and along > CROWN_HALF - 1.0 and along < CROWN_HALF + CROWN_RAMP_LEN + 8.0:
+		return best_axis * (CROWN_HALF * 0.3) + Vector3(0.0, CROWN_H, 0.0)   # lined up: climb
+	return best_axis * (CROWN_HALF + CROWN_RAMP_LEN + 6.0)                     # get to the foot first
 
 
 static func _dunes(parent: Node3D, rng: RandomNumberGenerator) -> void:

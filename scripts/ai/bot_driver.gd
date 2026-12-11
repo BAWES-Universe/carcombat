@@ -116,6 +116,9 @@ func _physics_process(delta: float) -> void:
 		if state != "flee":
 			state = "loot"
 
+	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
+	goal = Junkyard.route(pos, goal)
+
 	# Stay inside the arena: blend the goal toward the centre near the wall.
 	var flat_r := Vector2(pos.x, pos.z).length()
 	if flat_r > BOUNDS.RADIUS - 18.0:

@@ -138,7 +138,7 @@ func _process(delta: float) -> bool:
 		_t = 0.0
 		_max_y = 0.0
 		_air_frames = 0
-		_car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 1.2, 6.0))
+		_car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 1.2, -12.0))   # arena v2: Crown at the origin
 		_car.linear_velocity = Vector3.ZERO
 		_car.angular_velocity = Vector3.ZERO
 		_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false}

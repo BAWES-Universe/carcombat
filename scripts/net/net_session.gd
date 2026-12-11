@@ -265,6 +265,23 @@ func set_ready(on: bool) -> void:
 	client.reducers.set_ready(match_id, on)
 
 
+func collect_salvage(drop_id: int) -> void:
+	client.reducers.collect_salvage(match_id, drop_id)
+
+
+func buy_upgrade(stat: String) -> void:
+	client.reducers.buy_upgrade(match_id, stat)
+
+
+## This player's in-match upgrade row (armor / speed / firepower levels), or null.
+func upgrades():
+	return client.db.car_upgrade.mp_id.find(mp_id) if mp_id else null
+
+
+func salvage_drops() -> Array:
+	return client.db.salvage_drop.iter() if match_id else []
+
+
 func report_self_destruct() -> void:
 	client.reducers.report_self_destruct(match_id)
 

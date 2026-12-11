@@ -954,9 +954,25 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
     let ledger = ctx.db.hit_ledger().by_fire_victim().filter((fire.id, victim.id)).next();
     let already = ledger.as_ref().map(|l| l.dealt).unwrap_or(0.0);
     let fp = rules::firepower_mult(upgrades(ctx, shooter.id).firepower);
-    let dmg = rules::validate_hit(spec, [fire.ox, fire.oy, fire.oz], [fire.dx, fire.dy, fire.dz],
-                                  car_pos(&vc), secs_between(fire.fired_at, ctx.timestamp), damage, already, fp)
-        .map_err(|e| format!("hit rejected: {e:?}"))?;
+    let age = secs_between(fire.fired_at, ctx.timestamp);
+    let mut res = rules::validate_hit(spec, [fire.ox, fire.oy, fire.oz], [fire.dx, fire.dy, fire.dz],
+                                      car_pos(&vc), age, damage, already, fp);
+    if res == Err(rules::HitError::OffLine) && spec.id == "mg" {
+        // Mid-burst round: check it from the shooter's current pose instead (rules::MG_REAIM_CONE_DEG).
+        if let Some(sc) = ctx.db.car_state().mp_id().find(shooter.id) {
+            res = rules::validate_mg_reaim(spec, car_pos(&sc), rules::nose(sc.qx, sc.qy, sc.qz, sc.qw),
+                                           car_pos(&vc), age, damage, already, fp);
+        }
+    }
+    let dmg = res
+        .map_err(|e| {
+            let o = [fire.ox, fire.oy, fire.oz];
+            let to = [vc.x - o[0], vc.y - o[1], vc.z - o[2]];
+            let d = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
+            let along = to[0] * fire.dx + to[1] * fire.dy + to[2] * fire.dz;
+            format!("hit rejected: {e:?} weapon={} d={d:.1} along={along:.1} lateral={:.1} age={:.2}",
+                    spec.id, (d * d - along * along).max(0.0).sqrt(), secs_between(fire.fired_at, ctx.timestamp))
+        })?;
     match ledger {
         Some(l) => { ctx.db.hit_ledger().id().update(HitLedger { dealt: l.dealt + dmg, ..l }); }
         None => { ctx.db.hit_ledger().insert(HitLedger { id: 0, fire_id: fire.id, victim_mp: victim.id, dealt: dmg }); }

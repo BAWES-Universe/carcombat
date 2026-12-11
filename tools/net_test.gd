@@ -61,6 +61,13 @@ func _initialize() -> void:
 	_check("seeded shuffle repeats and keeps every element", arr == arr2 and arr.duplicate().size() == 20 and arr != range(20))
 	# NetIds
 	_check("projectile id encodes its shooter", NetIds.shooter_of(NetIds.projectile_id(3, 17)) == 3)
+	# Remote-car interpolation (OnlineMode.sample)
+	var buf := [{"t": 1.0, "p": Vector3.ZERO, "q": Quaternion.IDENTITY, "v": Vector3(10, 0, 0)},
+		{"t": 1.1, "p": Vector3(1, 0, 0), "q": Quaternion.IDENTITY, "v": Vector3(10, 0, 0)}]
+	_check("interpolates between snapshots", OnlineMode.sample(buf, 1.05).origin.is_equal_approx(Vector3(0.5, 0, 0)))
+	_check("extrapolates briefly with velocity", OnlineMode.sample(buf, 1.2).origin.is_equal_approx(Vector3(2, 0, 0)))
+	_check("extrapolation is capped", OnlineMode.sample(buf, 5.0).origin.is_equal_approx(Vector3(1 + 10 * OnlineMode.EXTRAPOLATE_MAX_S, 0, 0)))
+	_check("online mode registered", GameMode.MODES.has("online"))
 	# GameMode factory
 	var dm := GameMode.create("deathmatch")
 	_check("GameMode.create('deathmatch') is a DeathmatchMode", dm is DeathmatchMode and dm.mode_id() == "deathmatch")

@@ -39,6 +39,7 @@ func _ready() -> void:
 	_ui.add_child(col)
 	_play_button = _make_btn("PLAY", "play", col)
 	_play_button.pressed.connect(_on_play)
+	_make_btn("ONLINE", "play", col).pressed.connect(_on_online)
 	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
 	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
 	_map_thumb = TextureRect.new()
@@ -338,3 +339,59 @@ func _hide_title() -> void:
 	if game != null:
 		game.menu_enter_starts = true
 	super._hide_title()
+
+
+# --- Online (multiplayer plan step 3) ------------------------------------------------------------
+# A small panel: server host and database name (saved to user://settings.cfg, defaults local / carcombat) and
+# CREATE / JOIN. Either reloads the arena as an OnlineMode match on that host.
+
+var _online_panel: PanelContainer
+var _host_edit: LineEdit
+var _db_edit: LineEdit
+
+
+func _on_online() -> void:
+	if _online_panel == null:
+		_online_panel = PanelContainer.new()
+		_online_panel.set_anchors_preset(Control.PRESET_CENTER)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 10)
+		_online_panel.add_child(box)
+		_host_edit = LineEdit.new()
+		_host_edit.custom_minimum_size = Vector2(420, 40)
+		_host_edit.text = NetSession.saved_host()
+		_host_edit.placeholder_text = NetSession.DEFAULT_HOST
+		box.add_child(_host_edit)
+		_db_edit = LineEdit.new()
+		_db_edit.custom_minimum_size = Vector2(420, 40)
+		_db_edit.text = NetSession.saved_database()
+		_db_edit.placeholder_text = NetSession.DEFAULT_DB
+		box.add_child(_db_edit)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 24)
+		box.add_child(row)
+		_make_btn("CREATE", "play", row).pressed.connect(_go_online.bind(true))
+		_make_btn("JOIN", "play", row).pressed.connect(_go_online.bind(false))
+		_ui.add_child(_online_panel)
+		_online_panel.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(220, 60)
+	_online_panel.visible = not _online_panel.visible
+
+
+func _go_online(create: bool) -> void:
+	var h := _host_edit.text.strip_edges()
+	if h == "":
+		h = NetSession.DEFAULT_HOST
+	NetSession.save_host(h)
+	var db := _db_edit.text.strip_edges()
+	if db == "":
+		db = NetSession.DEFAULT_DB
+	NetSession.save_database(db)
+	var tree := get_tree()
+	var old := tree.current_scene
+	var m = (load("res://main.tscn") as PackedScene).instantiate()
+	# Same arena, online rules. The real game keeps one identity per install.
+	m.game_options = {"online": {"host": h, "database": db, "create": create, "one_time_token": false}}
+	tree.root.add_child(m)
+	tree.current_scene = m
+	if old:
+		old.queue_free()

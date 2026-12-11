@@ -24,6 +24,7 @@ const ENDED := MatchState.RESULTS
 ## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
 const MODES := {
 	"deathmatch": "res://scripts/game/modes/deathmatch_mode.gd",
+	"online": "res://scripts/game/modes/online_mode.gd",   ## online deathmatch (SpacetimeDB)
 }
 
 ## variant = hero-car paint/wear preset (scripts/vehicle/car_visual.gd); paint = body colour that

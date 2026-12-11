@@ -121,12 +121,45 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
   - The shot is at most the weapon's flight/fuse time old, plus 0.6 s.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
-    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash.
+    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 39, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
   - A second report for the same shot can only use the rest of that cap.
 - **Not checked yet:** line of sight (there's no level geometry on the server), projectile travel time versus distance, and a client lying about its own position within the speed envelope. See the risks section.
+
+## Godot client (implemented, step 3)
+
+| Piece | File |
+|---|---|
+| SDK (MIT, v3.0.0) | `addons/SpacetimeDB/` |
+| Generated bindings | `spacetime_bindings/` (regenerate below) |
+| Connection, create/join, reducer calls | `scripts/net/net_session.gd` |
+| Server-authoritative hits/pickups/score | `scripts/net/network_authority.gd` |
+| Online deathmatch (send, snap, interpolate, rows) | `scripts/game/modes/online_mode.gd` |
+| Front end | title menu ONLINE: host field (saved to `user://settings.cfg`, default `http://127.0.0.1:3000`), CREATE / JOIN |
+
+Two-client smoke test against a local server (not in CI yet, it needs `spacetime start`):
+
+```bash
+spacetime start &                                   # :3000
+(cd server/carcombat && spacetime publish carcombat -s local --yes)
+bash tools/online_smoke.sh 25                       # host + join, both headless, exit = failures
+```
+
+**Regenerate bindings** after any schema change (server running with the new module published):
+
+```bash
+godot --headless --path . --import
+godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
+```
+
+**Not done yet online:** report_self_destruct (arena/kill-floor deaths), salvage pickup and
+buy_upgrade UI, napalm fire-pool burn damage (pools have no shot of their own), TDM, choose_car,
+a lobby screen (players auto-ready on join; the match starts when 2+ are seated), reconnect UI,
+and narrowing the subscription (it subscribes to every table for now). MG rounds after the first in a
+burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,
+`rules::MG_REAIM_CONE_DEG`); before that fix about a third of MG reports were rejected `OffLine`.
 
 ## Client contract (Godot, after the 4.6 upgrade)
 

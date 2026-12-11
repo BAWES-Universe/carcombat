@@ -595,3 +595,4 @@ func tag_shot(p: Object) -> void:
 	var sid := next_shot_id()
 	p.set("shot_id", sid)
 	p.set("net_id", NetIds.projectile_id(net_id, sid))
+	MatchAuthority.current().on_shot(self, p)

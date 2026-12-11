@@ -207,7 +207,7 @@ func _physics_process(delta: float) -> void:
 					var d := Vector2(c.car.global_position.x - global_position.x,
 						c.car.global_position.z - global_position.z).length()
 					if d < POOL_RADIUS and absf(c.car.global_position.y - global_position.y) < 3.0:
-						c.take_hit({"attacker": shooter, "amount": POOL_DPS * 0.25, "point": c.car.global_position,
+						c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": POOL_DPS * 0.25, "point": c.car.global_position,
 							"normal": Vector3.UP, "dir": Vector3.UP, "impulse": Vector3.ZERO, "weapon": "NAPALM"})
 			if _light:
 				_light.light_energy = 3.0 * clampf(life / 1.0, 0.0, 1.0) * randf_range(0.8, 1.2)
@@ -269,7 +269,7 @@ func _sweep(delta: float) -> bool:
 
 
 func _freeze_hit(victim, point: Vector3) -> void:
-	victim.take_hit({"attacker": shooter, "amount": FREEZE_DAMAGE, "point": point, "normal": Vector3.UP,
+	victim.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": FREEZE_DAMAGE, "point": point, "normal": Vector3.UP,
 		"dir": velocity.normalized(), "impulse": Vector3.ZERO, "weapon": "FREEZE"})
 	var sp = SpecialWeapons.of(victim)
 	if sp:
@@ -326,7 +326,7 @@ func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon:
 		var push := cpos - pos
 		push.y = 0.0
 		push = (push.normalized() if push.length() > 0.05 else Vector3.FORWARD) + Vector3.UP * 0.8
-		c.take_hit({"attacker": shooter, "amount": 0.0 if c == shooter else damage * fall, "point": pos,
+		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": 0.0 if c == shooter else damage * fall, "point": pos,
 			"normal": Vector3.UP, "dir": push.normalized(), "impulse": push.normalized() * impulse * fall,
 			"weapon": weapon, "central": true})
 

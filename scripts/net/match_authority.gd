@@ -43,6 +43,12 @@ func submit_kill(victim, killer, _weapon: String) -> void:
 		killer.kills += 1
 
 
+## `shooter` just tagged projectile/ordnance `p` (before it enters the tree). Local: nothing to
+## do. Online: the local player's shots are announced with fire_weapon.
+func on_shot(_shooter, _p) -> void:
+	pass
+
+
 ## May this combatant respawn now? Local: yes once its timer ran out. Online: when the server
 ## says so (match_player.respawn_at / car_state.spawn_seq).
 func may_respawn(_who) -> bool:

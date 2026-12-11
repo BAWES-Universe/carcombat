@@ -1,0 +1,198 @@
+# Junkyard Heat: SpacetimeDB server
+
+This is the online multiplayer back end for the game, built as a Rust SpacetimeDB module in `carcombat/`. It follows
+[docs/MULTIPLAYER-PLAN.md](https://github.com/BAWES-Universe/carcombat/blob/cargame/multiplayer-plan/docs/MULTIPLAYER-PLAN.md):
+- **Each client owns its own car's movement.** The server only sanity-checks it.
+- **The server decides the match:** hits, damage, kills, score, pickups, salvage, respawns and the clock.
+
+Godot doesn't import this folder (`.gdignore`), and the game doesn't depend on it yet. The Godot client
+integration comes after the Godot 4.6 upgrade, using the GDScript SDK `plaught-armor/Godot-SpacetimeDB-SDK`.
+
+| | |
+|---|---|
+| SpacetimeDB | **2.18.0** (CLI + `spacetimedb` crate `2.18.*`). The SDK needs 2.10.2 or later |
+| Language | Rust (edition 2024), built to `wasm32-unknown-unknown` |
+| Modes | `deathmatch` (full), `team_deathmatch` (full). Other modes plug in through `rules::ModeRules` |
+| Maps | `junkyard`, `canyon` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
+
+## Run it locally
+
+```bash
+curl -sSf https://install.spacetimedb.com | sh -s -- -y        # CLI + standalone server (free)
+rustup target add wasm32-unknown-unknown
+cd server/carcombat
+cargo test                                   # rules / validation / scoring unit tests
+spacetime start                              # local server on :3000 (separate terminal)
+spacetime publish carcombat -s local --yes   # build + publish
+spacetime call -s local -- carcombat create_match '"junkyard"' '"deathmatch"' 10 300
+spacetime sql carcombat "SELECT * FROM game_match" -s local
+spacetime logs carcombat -s local -f
+server/smoke_test.sh                          # full end-to-end run on its own in-memory server (:3077)
+```
+
+Put `--` before the arguments when they include negative numbers (`spacetime call -s local -- db reducer -3 ...`).
+
+### Publish to Maincloud later
+
+```bash
+spacetime login                                   # spacetimedb.com account (GitHub sign-in)
+spacetime publish junkyard-heat -s maincloud --yes
+```
+
+The client connects to `https://maincloud.spacetimedb.com`, database `junkyard-heat`. Schema changes that
+break existing data need `--delete-data` or a migration. Additive columns with `#[default]` are safe.
+For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
+`spacetime server add`. See "Open decisions" below.
+
+### Regenerate map data
+
+After any change to a map's spawns, pads, bounds or modes:
+
+```bash
+godot --headless --path <game checkout> -s "$PWD/server/tools/export_maps.gd" -- --out="$PWD/server/carcombat/src/map_data.rs"
+```
+
+## Schema
+
+All tables are `public` unless marked private. They are readable by every client for now; see the risks section.
+
+**Persistent**
+| table | key | columns |
+|---|---|---|
+| `player` | identity | name, online, xp, level, current_match (Option), equipped_paint, created_at |
+| `unlock` | id | owner, item_id, unlocked_at. Cosmetic unlocks from XP levels |
+
+**Per match**
+| table | key | columns |
+|---|---|---|
+| `game_match` | id | map_id, mode_id, state `Lobby → Countdown → Live → Results → Finished`, host, seed, kill_target, time_limit_s, min/max_players, state_changed_at, phase_ends_at, winner_mp, winner_team |
+| `match_player` | id ("mp id") | match_id, identity, name, team (0 FFA, 1/2), car_variant, ready, connected, alive, health, heat, kills, deaths, score, salvage, ammo_{homing,napalm,power,mines,freeze}, shield_until, frozen_until, respawn_at, spawn_id, last_*_at cooldowns |
+| `car_state` | mp_id | match_id, owner, pos x/y/z, rot quaternion qx/qy/qz/qw, vel vx/vy/vz, client_tick, updated_at, **spawn_seq**, **correction_seq** |
+| `pickup_pad` | id | match_id, pad_id (map id such as `power_1`), kind, pos, respawn_s, ready, respawn_at, last_taken_by |
+| `fire_event` | id | match_id, shooter_mp, shot_id (client-chosen), weapon, origin, dir, target_mp, fired_at. Kept 60 s |
+| `damage_event` | id | match_id, attacker_mp, victim_mp, weapon, amount, at. Kept 10 s, for hit markers and damage numbers |
+| `kill_event` | id | match_id, killer_mp (None = arena/suicide), victim_mp, weapon, pos, at. Kill feed, kept as history |
+| `salvage_drop` | id | match_id, pos, amount. Dropped by every wreck |
+| `car_upgrade` | mp_id | match_id, armor, speed, firepower (0–3). Per match, so it resets every match |
+| `hit_ledger` *(private)* | id | fire_id, victim_mp, dealt. Enforces the per-shot damage cap |
+
+**Schedules** (private): `match_timer` (CountdownDone / TimeLimit / ResultsDone, one-shot), `pad_timer`
+(pad re-arm), `respawn_timer`, `housekeeping_timer` (every 5 s, prunes old events). Scheduled reducers
+refuse to run unless the caller is the database itself.
+
+## Reducers
+
+| reducer | args | what it does / checks |
+|---|---|---|
+| *(connect)* | | creates `player` ("Driver-xxxx", level 1, `paint_stock`). Marks online and re-flags the match seat connected |
+| *(disconnect)* | | marks offline / seat disconnected. Keeps the seat, car and score so the player can reconnect |
+| `set_name` | name | trimmed, at most 20 chars, not empty |
+| `equip_cosmetic` | item_id | must be in your `unlock` rows |
+| `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 means the default (10 kills / 300 s). Creates the pads and seats the host |
+| `join_match` | match_id | not over, not full (8), you're not in another match. Team auto-balanced. Joining a Live match spawns you straight away |
+| `leave_match` | | lobby/countdown: seat removed. Live: seat kept for the scoreboard, car removed. If everyone has left, the match closes |
+| `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (cosmetic/label for now, see risks) |
+| `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
+| `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
+| `fire_weapon` | match_id, shot_id, weapon, ox,oy,oz, dx,dy,dz, target_mp? | Live, alive, not frozen, unique shot_id, muzzle within 8 m of your car, cooldown, ammo (specials) / heat 20 (rocket) |
+| `report_hit` | match_id, shot_id, victim_mp, damage | the shot is yours, the victim is alive and not shielded, no team kill in TDM, hit validation (below), then damage → kill → score → respawn → win check |
+| `report_ram` | match_id, victim_mp, closing_speed | cars within 9 m, closing speed ≤ their relative velocity + 3 m/s, (v − 9) × 1.8 damage, cap 60, 0.5 s cooldown |
+| `report_self_destruct` | match_id | your car died to the arena. Counts as a suicide (−1 in DM) |
+| `claim_pickup` | match_id, pad_id | Live, alive, pad ready, car within 5 m horizontally and 4 m vertically of the pad. **First valid claim wins**; later claims get `pad not ready`. Re-arms after the map's respawn time |
+| `collect_salvage` | match_id, drop_id | within 5 m. First one wins (the row is deleted) |
+| `buy_upgrade` | match_id, stat | `armor` / `speed` / `firepower`, max level 3, cost 2/4/6 salvage |
+
+Effects: heat pad +45 heat, repair +35 health, shield 3 s, and weapon pads add the game's magazine
+(homing 4, napalm 3, power 1, mines 3, freeze 2), capped at twice that. Upgrades per level: armour
+−8 % damage taken, firepower +6 % to the per-shot cap, speed +5 % to the speed cap.
+
+## Validation rules (anti-cheat)
+
+All the numbers are in `src/rules.rs` and covered by its unit tests.
+
+- **Movement:**
+  - Updates closer together than 30 ms are dropped, and stale `client_tick`s are ignored.
+  - The allowed move is `75 m/s × speed_upgrade × dt + 4 m`, with dt capped at 1 s so a silent client can't bank a teleport.
+  - Up to 3× the allowed move, the position is **clamped**. Beyond that it is **rejected** and the car stays put. Both bump `correction_seq`.
+  - Velocity is clamped to the cap. Positions are kept inside the arena wall (+6 m) and above the kill floor (−10 m). NaN is rejected.
+  - During the countdown cars are parked (4 m slack only). A frozen car gets 30 % of the cap.
+- **Shots:** cooldowns use 85 % of the game's values to allow for jitter (MG burst 0.9 s, rocket 0.7 s, specials 0.45–1 s). Specials need ammo and rockets cost heat; the server credits 10 heat/s of regen.
+- **Hits** are checked against the shot's origin and direction and the victim's **last server-accepted** position:
+  - The shot is at most the weapon's flight/fuse time old, plus 0.6 s.
+  - The victim is within range plus 12 m.
+  - Aim depends on the weapon type:
+    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash.
+    - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
+    - Mines: the victim is within 10.5 m of where the mine was dropped.
+  - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 39, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
+  - A second report for the same shot can only use the rest of that cap.
+- **Not checked yet:** line of sight (there's no level geometry on the server), projectile travel time versus distance, and a client lying about its own position within the speed envelope. See the risks section.
+
+## Client contract (Godot, after the 4.6 upgrade)
+
+**Connect and identity.** Connect with the saved token so the identity persists. The server creates the
+`player` row on connect. Call `set_name` once from the profile name.
+
+**Subscribe to:**
+```sql
+SELECT * FROM player WHERE identity = :sender      -- own profile (xp, level, current_match)
+SELECT * FROM unlock WHERE owner = :sender
+SELECT * FROM game_match                            -- server browser: show state Lobby (filter client-side)
+-- once in match M:
+SELECT * FROM game_match   WHERE id = M
+SELECT * FROM match_player WHERE match_id = M
+SELECT * FROM car_state    WHERE match_id = M
+SELECT * FROM pickup_pad   WHERE match_id = M
+SELECT * FROM fire_event   WHERE match_id = M
+SELECT * FROM damage_event WHERE match_id = M
+SELECT * FROM kill_event   WHERE match_id = M
+SELECT * FROM salvage_drop WHERE match_id = M
+SELECT * FROM car_upgrade  WHERE match_id = M
+```
+
+**Each frame or tick:**
+
+1. **Own car:** send `update_car_state` at **15–20 Hz** with an increasing `client_tick`.
+   - When your `car_state.spawn_seq` changes, the server has (re)spawned you: teleport to that pose and zero the velocity.
+   - When `correction_seq` changes, snap to the server pose (it rejected or clamped you).
+2. **Remote cars:** buffer `car_state` rows and render them **about 100 ms behind**, interpolating position, slerping rotation and extrapolating briefly with velocity.
+3. **Firing:** pick a `shot_id` (a counter, unique per match) and call `fire_weapon` with the muzzle position and aim direction. Simulate the projectile locally right away.
+   - Other clients spawn a cosmetic projectile from each new `fire_event` row and never apply damage themselves.
+   - **Only the shooter** calls `report_hit(shot_id, victim_mp, damage)` when its local projectile, splash or burn touches an enemy, with the splash falloff already applied.
+4. **Health, kills and score come only from `match_player`.** Show hit markers from `damage_event` and the kill feed and kill-cam from `kill_event`. Use `game_match.phase_ends_at` for the countdown or match timer, and `state` for the HUD/results screen (`winner_mp` / `winner_team`).
+5. **Pickups:** a pad is shown armed when `pickup_pad.ready`. Its countdown is `respawn_at`. Driving over an armed pad calls `claim_pickup(pad_id)`. Apply the effect only when your `match_player` row changes; don't predict it. This maps directly onto `PickupField.set_pad_ready(id, ready, seconds_left)`.
+6. **Death and respawn:** when `alive` goes false, run the wreck and kill-cam. The server respawns you after 2 s (watch `spawn_seq`). You have a 1.5 s spawn shield (`shield_until`).
+7. **Ram:** the faster car (or both) calls `report_ram` on a hard contact. Kill floor or arena deaths call `report_self_destruct`.
+8. **Salvage:** show `salvage_drop` rows and call `collect_salvage` on contact. Spend it with `buy_upgrade` in the HUD's upgrade wheel.
+
+**Game-side preparation** (the plan's "do these now" list):
+- Route player input through one controller.
+- Give cars a network id (`mp_id`).
+- Send all damage and kills through one function, so the network build can swap local damage for `report_hit`.
+- Let the server pick spawns (`spawn_id`).
+- Remove unseeded randomness.
+
+## Tests
+
+- `cargo test`: 16 unit tests covering movement accept, clamp and reject, speed upgrades, hit range, line, age and cap, splash, guided weapons, mines, firepower, cooldowns, rams, DM and TDM scoring and wins, team balance, XP levels and unlocks, and spawn choice.
+- `server/smoke_test.sh`: 50 end-to-end checks against a real local server, using only the `spacetime` CLI and two identities:
+  - Players: lobby, ready, countdown, then live.
+  - Movement: driving at about 15 Hz, and a teleport being rejected.
+  - Pickups: a concurrent pickup race with exactly one winner (the loser gets `pad not ready`), the pad re-arming, and the power missile pickup.
+  - Combat: cooldown and ammo rejections, a forged hit rejected, the per-shot cap, a kill with score, kill feed and salvage drop, a salvage upgrade, and a respawn.
+  - Match end: the kill target ends the match, XP is granted (600 / 100), then results close to finished and transient rows are cleaned up.
+  - It runs in about 35 s.
+- CI: `.github/workflows/server.yml` runs both on changes under `server/`.
+
+## Risks and open decisions
+
+- **Maincloud vs self-hosting.** Maincloud has no Middle East region. Measure the latency from Kuwait first. If it's over about 150 ms, self-host `spacetimedb-standalone` in the Gulf (BSL 1.1 licence: self-hosting a single instance is allowed). The free tier is enough for development and a small beta.
+- **Anti-cheat limits.** These come from the client-authoritative model:
+  - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
+  - The server can't check walls or line of sight.
+  - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
+- **All tables are public.** Every client can read every match. Add row-level security or views once the client lands.
+- **Car variants** (`balanced/speed/armor`) are recorded but don't yet change server caps. Decide whether the car-select stats should be enforced server-side, which is needed if they affect speed or armour online.
+- **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
+- **Modes:** only DM and TDM are wired in. King of the Crown, battle royale, CTF, juggernaut and car soccer need their own `ModeRules` plus zone, ball and storm tables (see the plan, §6).
+- **Hit reports cost reducer calls.** An MG burst is one `fire_weapon` plus about one `report_hit` per victim, not per bullet. Measure energy use on Maincloud before a public beta.

@@ -1,0 +1,56 @@
+name: server
+
+# SpacetimeDB server module (server/). Separate from verify.yml (the Godot game); only runs when
+# server code changes.
+on:
+  push:
+    branches: [feat/integration]
+    paths: ["server/**", ".github/workflows/server.yml"]
+  pull_request:
+    branches: [feat/integration]
+    paths: ["server/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server/carcombat
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain + wasm target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server/carcombat
+
+      - name: Unit tests (rules, validation, scoring)
+        run: cargo test --locked 2>&1 | tee /tmp/test.log; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
+
+      - name: Build wasm module
+        run: cargo build --locked --release --target wasm32-unknown-unknown
+
+      - name: Install SpacetimeDB CLI
+        run: |
+          curl -sSf https://install.spacetimedb.com | sh -s -- -y
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: End-to-end smoke test (local in-memory server)
+        shell: bash
+        run: |
+          set -o pipefail
+          spacetime --version
+          ../smoke_test.sh 2>&1 | tee /tmp/smoke.log
+          grep -q "SMOKE_DONE fails=0" /tmp/smoke.log

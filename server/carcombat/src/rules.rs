@@ -1,0 +1,553 @@
+//! Pure game rules: weapon numbers, movement / hit validation, upgrades, progression and
+//! per-mode scoring. Nothing here touches the database, so it is unit-tested natively.
+//! Numbers mirror the Godot game (scripts/combat/*.gd, scripts/game/pickups.gd).
+
+pub type Vec3 = [f32; 3];
+
+pub fn sub(a: Vec3, b: Vec3) -> Vec3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+pub fn dot(a: Vec3, b: Vec3) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+pub fn len(a: Vec3) -> f32 { dot(a, a).sqrt() }
+pub fn dist(a: Vec3, b: Vec3) -> f32 { len(sub(a, b)) }
+pub fn dist_xz(a: Vec3, b: Vec3) -> f32 { ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() }
+fn finite(v: Vec3) -> bool { v.iter().all(|x| x.is_finite()) }
+
+// ---------------------------------------------------------------- match timing / combat constants
+pub const COUNTDOWN_S: f32 = 3.0;
+pub const RESULTS_S: f32 = 8.0;
+pub const RESPAWN_DELAY_S: f32 = 2.0;
+pub const SPAWN_SHIELD_S: f32 = 1.5;
+pub const MAX_HEALTH: f32 = 100.0;
+pub const MAX_HEAT: f32 = 100.0;
+pub const MAX_PLAYERS: u32 = 8;
+pub const DEFAULT_KILL_TARGET: u32 = 10;
+pub const DEFAULT_TIME_LIMIT_S: u32 = 300;
+pub const FREEZE_S: f32 = 2.2;
+
+// ---------------------------------------------------------------- movement validation
+/// Game top speed is 44-46 m/s; boost, flips, ramps and falls go above it. This is the hard cap.
+pub const MAX_SPEED: f32 = 75.0;
+/// Extra distance allowed per update for jitter / server-side dt error.
+pub const MOVE_SLACK_M: f32 = 4.0;
+/// Past this multiple of the allowed distance an update is rejected outright instead of clamped.
+pub const REJECT_FACTOR: f32 = 3.0;
+/// Updates closer together than this are dropped (client sends 15-20 Hz).
+pub const MIN_UPDATE_INTERVAL_S: f32 = 0.03;
+/// Biggest dt credited to one update (a stalled client cannot "bank" a teleport).
+pub const MAX_CREDIT_DT_S: f32 = 1.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MoveVerdict {
+    Accept { pos: Vec3, vel: Vec3 },
+    /// Accepted but moved back toward the last position (client must snap: correction).
+    Clamp { pos: Vec3, vel: Vec3 },
+    Reject,
+}
+
+/// Validate an owner-reported position against the last accepted one.
+/// `speed_mult` comes from the speed upgrade. `bounds_radius` / `floor_y` from the map.
+pub fn validate_move(last: Vec3, new_pos: Vec3, new_vel: Vec3, dt_s: f32, speed_mult: f32,
+                     bounds_radius: f32, floor_y: f32) -> MoveVerdict {
+    if !finite(new_pos) || !finite(new_vel) {
+        return MoveVerdict::Reject;
+    }
+    let cap = MAX_SPEED * speed_mult;
+    let dt = dt_s.clamp(0.0, MAX_CREDIT_DT_S);
+    let allowed = cap * dt + MOVE_SLACK_M;
+    let d = dist(last, new_pos);
+    if d > allowed * REJECT_FACTOR {
+        return MoveVerdict::Reject;
+    }
+    let mut clamped = false;
+    let mut pos = new_pos;
+    if d > allowed {
+        let t = allowed / d;
+        pos = [last[0] + (new_pos[0] - last[0]) * t, last[1] + (new_pos[1] - last[1]) * t,
+               last[2] + (new_pos[2] - last[2]) * t];
+        clamped = true;
+    }
+    // Arena containment: a little outside the wall is fine (wall push), far outside is not.
+    let r = (pos[0] * pos[0] + pos[2] * pos[2]).sqrt();
+    let rmax = bounds_radius + 6.0;
+    if r > rmax {
+        pos[0] *= rmax / r;
+        pos[2] *= rmax / r;
+        clamped = true;
+    }
+    if pos[1] < floor_y - 10.0 {
+        pos[1] = floor_y - 10.0;
+        clamped = true;
+    }
+    let mut vel = new_vel;
+    let s = len(vel);
+    if s > cap {
+        vel = [vel[0] * cap / s, vel[1] * cap / s, vel[2] * cap / s];
+    }
+    if clamped { MoveVerdict::Clamp { pos, vel } } else { MoveVerdict::Accept { pos, vel } }
+}
+
+// ---------------------------------------------------------------- weapons
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Aim {
+    /// Must be close to the fired ray: lateral miss <= max(min_m, distance * tan(cone)).
+    Ray { cone_deg: f32, min_m: f32 },
+    /// Guided: victim must be inside a wide cone at fire time-ish.
+    Guided { cone_deg: f32 },
+    /// Dropped (mines): victim must be within `radius` of the fire origin.
+    Dropped { radius: f32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WeaponSpec {
+    pub id: &'static str,
+    /// Max total damage one fire event can do to one victim (direct + splash + burn).
+    pub cap_per_victim: f32,
+    /// Max distance from the fire origin to the victim when the hit is reported.
+    pub range_m: f32,
+    /// Hits are accepted up to this long after the shot (flight / fuse / burn time).
+    pub max_age_s: f32,
+    pub cooldown_s: f32,
+    /// Ammo pickup kind this consumes (None = unlimited primary).
+    pub uses_ammo: bool,
+    /// Heat cost (rockets).
+    pub heat_cost: f32,
+    pub aim: Aim,
+}
+
+/// Machine gun: one fire event = one trigger burst of up to 1 s (11 rounds x 3.5).
+pub const MG: WeaponSpec = WeaponSpec { id: "mg", cap_per_victim: 11.0 * 3.5 + 0.5, range_m: 150.0,
+    max_age_s: 1.8, cooldown_s: 0.9, uses_ammo: false, heat_cost: 0.0,
+    aim: Aim::Ray { cone_deg: 8.0, min_m: 4.0 } };
+pub const WEAPONS: &[WeaponSpec] = &[
+    MG,
+    WeaponSpec { id: "rocket", cap_per_victim: 22.0 + 26.0, range_m: 150.0, max_age_s: 4.0, cooldown_s: 0.7,
+        uses_ammo: false, heat_cost: 20.0, aim: Aim::Ray { cone_deg: 12.0, min_m: 8.5 } },
+    WeaponSpec { id: "homing", cap_per_victim: 12.0 + 14.0, range_m: 190.0, max_age_s: 4.5, cooldown_s: 0.45,
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 75.0 } },
+    WeaponSpec { id: "power", cap_per_victim: 42.0 + 30.0, range_m: 180.0, max_age_s: 5.5, cooldown_s: 1.0,
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 75.0 } },
+    // napalm: 12 splash + a 4.5 s fire pool at 10 dps
+    WeaponSpec { id: "napalm", cap_per_victim: 12.0 + 45.0, range_m: 90.0, max_age_s: 8.0, cooldown_s: 0.9,
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Ray { cone_deg: 25.0, min_m: 10.0 } },
+    WeaponSpec { id: "mines", cap_per_victim: 32.0, range_m: 6.5 + 4.0, max_age_s: 41.0, cooldown_s: 0.55,
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Dropped { radius: 6.5 + 4.0 } },
+    WeaponSpec { id: "freeze", cap_per_victim: 6.0, range_m: 150.0, max_age_s: 3.0, cooldown_s: 1.0,
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 60.0 } },
+];
+
+pub fn weapon(id: &str) -> Option<&'static WeaponSpec> { WEAPONS.iter().find(|w| w.id == id) }
+
+/// Ammo granted by a weapon pad (SpecialWeapons.WEAPONS[kind].ammo), and the carry cap.
+pub fn pad_ammo(kind: &str) -> u32 {
+    match kind { "homing" => 4, "napalm" => 3, "power" => 1, "mines" => 3, "freeze" => 2, _ => 0 }
+}
+pub fn ammo_cap(kind: &str) -> u32 { pad_ammo(kind) * 2 }
+
+/// Seconds a cooldown check tolerates for network jitter (fraction of the cooldown).
+pub const COOLDOWN_TOLERANCE: f32 = 0.85;
+/// Fire origin must be within this distance of the shooter's last accepted car position.
+pub const MUZZLE_SLACK_M: f32 = 8.0;
+/// Extra range for victim movement during flight + report latency.
+pub const RANGE_SLACK_M: f32 = 12.0;
+/// Extra age allowed for report latency.
+pub const AGE_SLACK_S: f32 = 0.6;
+
+pub fn cooldown_ok(spec: &WeaponSpec, since_last_s: f32) -> bool {
+    since_last_s >= spec.cooldown_s * COOLDOWN_TOLERANCE
+}
+
+pub fn muzzle_ok(car_pos: Vec3, origin: Vec3) -> bool {
+    finite(origin) && dist(car_pos, origin) <= MUZZLE_SLACK_M
+}
+
+/// Normalise a client direction; None if it is garbage.
+pub fn norm_dir(d: Vec3) -> Option<Vec3> {
+    let l = len(d);
+    if !l.is_finite() || l < 1e-3 { None } else { Some([d[0] / l, d[1] / l, d[2] / l]) }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HitError { TooOld, OutOfRange, OffLine, NothingLeft, BadAmount }
+
+/// Validate a reported hit and return the damage to apply (before armour / firepower).
+/// `already` is what this fire event has already dealt to this victim.
+pub fn validate_hit(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3, age_s: f32,
+                    claimed: f32, already: f32, firepower_mult: f32) -> Result<f32, HitError> {
+    if !claimed.is_finite() || claimed <= 0.0 {
+        return Err(HitError::BadAmount);
+    }
+    if age_s > spec.max_age_s + AGE_SLACK_S || age_s < -AGE_SLACK_S {
+        return Err(HitError::TooOld);
+    }
+    let to = sub(victim_pos, origin);
+    let d = len(to);
+    if d > spec.range_m + RANGE_SLACK_M {
+        return Err(HitError::OutOfRange);
+    }
+    match spec.aim {
+        Aim::Ray { cone_deg, min_m } => {
+            let along = dot(to, dir);
+            let lateral = (d * d - along * along).max(0.0).sqrt();
+            let allowed = min_m.max(along.max(0.0) * cone_deg.to_radians().tan());
+            if along < -min_m || lateral > allowed {
+                return Err(HitError::OffLine);
+            }
+        }
+        Aim::Guided { cone_deg } => {
+            // Close targets can be anywhere around (missile turns); far ones must be ahead.
+            if d > 15.0 && dot(to, dir) / d < cone_deg.to_radians().cos() {
+                return Err(HitError::OffLine);
+            }
+        }
+        Aim::Dropped { radius } => {
+            if d > radius {
+                return Err(HitError::OutOfRange);
+            }
+        }
+    }
+    let cap = spec.cap_per_victim * firepower_mult;
+    let left = cap - already;
+    if left <= 0.01 {
+        return Err(HitError::NothingLeft);
+    }
+    Ok(claimed.min(left))
+}
+
+/// Ram damage: closing speed above 9 m/s at 1.8 per m/s, capped.
+pub const RAM_MIN_SPEED: f32 = 9.0;
+pub const RAM_DMG_PER_MS: f32 = 1.8;
+pub const RAM_MAX_DMG: f32 = 60.0;
+pub const RAM_MAX_GAP_M: f32 = 9.0;
+pub const RAM_COOLDOWN_S: f32 = 0.5;
+
+/// Validate a ram: cars must be touching-ish and the claimed closing speed must not exceed what
+/// their last reported velocities allow.
+pub fn validate_ram(a_pos: Vec3, a_vel: Vec3, b_pos: Vec3, b_vel: Vec3, claimed_closing: f32) -> Option<f32> {
+    if !claimed_closing.is_finite() || dist(a_pos, b_pos) > RAM_MAX_GAP_M {
+        return None;
+    }
+    let rel = len(sub(a_vel, b_vel));
+    let closing = claimed_closing.min(rel + 3.0);
+    if closing <= RAM_MIN_SPEED {
+        return None;
+    }
+    Some(((closing - RAM_MIN_SPEED) * RAM_DMG_PER_MS).min(RAM_MAX_DMG))
+}
+
+// ---------------------------------------------------------------- in-match salvage upgrades (V8 style)
+pub const UPGRADE_MAX_LEVEL: u8 = 3;
+pub const SALVAGE_PER_DROP: u32 = 2;
+pub const SALVAGE_REACH_M: f32 = 5.0;
+
+pub fn upgrade_cost(current_level: u8) -> u32 { 2 + 2 * current_level as u32 }
+/// Damage taken multiplier.
+pub fn armor_mult(level: u8) -> f32 { 1.0 - 0.08 * level.min(UPGRADE_MAX_LEVEL) as f32 }
+/// Damage dealt multiplier (raises the per-victim cap).
+pub fn firepower_mult(level: u8) -> f32 { 1.0 + 0.06 * level.min(UPGRADE_MAX_LEVEL) as f32 }
+/// Speed cap multiplier for movement validation.
+pub fn speed_mult(level: u8) -> f32 { 1.0 + 0.05 * level.min(UPGRADE_MAX_LEVEL) as f32 }
+
+// ---------------------------------------------------------------- persistent progression
+pub const XP_PER_MATCH: u64 = 100;
+pub const XP_PER_KILL: u64 = 100;
+pub const XP_WIN: u64 = 300;
+
+pub fn match_xp(kills: u32, won: bool) -> u64 {
+    XP_PER_MATCH + XP_PER_KILL * kills as u64 + if won { XP_WIN } else { 0 }
+}
+
+/// Level n needs 500 * n * (n - 1) total XP (1000 for L2, 3000 for L3, 6000 for L4...).
+pub fn level_for_xp(xp: u64) -> u32 {
+    let mut lvl = 1u32;
+    while 500 * (lvl as u64 + 1) * lvl as u64 <= xp {
+        lvl += 1;
+    }
+    lvl
+}
+
+/// Cosmetic unlocks by level. Cosmetics only: nothing here changes how a car performs.
+pub const LEVEL_UNLOCKS: &[(u32, &str)] = &[
+    (1, "paint_stock"), (2, "paint_rust"), (3, "decal_flames"), (5, "horn_air"),
+    (8, "paint_chrome"), (10, "wheels_spiked"),
+];
+
+pub fn unlocks_up_to(level: u32) -> impl Iterator<Item = &'static str> {
+    LEVEL_UNLOCKS.iter().filter(move |(l, _)| *l <= level).map(|(_, id)| *id)
+}
+
+// ---------------------------------------------------------------- modes
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Standing { pub mp_id: u64, pub team: u8, pub kills: u32, pub deaths: u32, pub score: i32 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Outcome { Player(u64), Team(u8), Draw }
+
+/// Per-mode hooks. Add a mode: implement this and list it in `mode()`.
+pub trait ModeRules: Sync {
+    fn id(&self) -> &'static str;
+    /// 0 = free for all, otherwise the number of teams (team ids 1..=n).
+    fn teams(&self) -> u8;
+    fn spawn_group(&self, team: u8) -> &'static str {
+        match team { 1 => "team_a", 2 => "team_b", _ => "ffa" }
+    }
+    fn friendly_fire(&self) -> bool { false }
+    /// Score change for the killer (None = environment / suicide) and for the victim.
+    fn on_kill(&self, killer_team: Option<u8>, victim_team: u8) -> (i32, i32) {
+        let _ = (killer_team, victim_team);
+        (1, 0)
+    }
+    /// Checked after every kill: Some(winner) ends the match.
+    fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome>;
+    /// Called when the clock runs out.
+    fn time_up(&self, standings: &[Standing]) -> Outcome;
+}
+
+pub struct Deathmatch;
+pub struct TeamDeathmatch;
+
+fn best_player(standings: &[Standing]) -> Outcome {
+    let mut sorted: Vec<&Standing> = standings.iter().collect();
+    sorted.sort_by(|a, b| b.score.cmp(&a.score).then(a.deaths.cmp(&b.deaths)));
+    match sorted.as_slice() {
+        [] => Outcome::Draw,
+        [one] => Outcome::Player(one.mp_id),
+        [a, b, ..] if a.score == b.score && a.deaths == b.deaths => Outcome::Draw,
+        [a, ..] => Outcome::Player(a.mp_id),
+    }
+}
+
+fn team_kills(standings: &[Standing], team: u8) -> i32 {
+    standings.iter().filter(|s| s.team == team).map(|s| s.score).sum()
+}
+
+impl ModeRules for Deathmatch {
+    fn id(&self) -> &'static str { "deathmatch" }
+    fn teams(&self) -> u8 { 0 }
+    fn friendly_fire(&self) -> bool { true }
+    fn on_kill(&self, killer_team: Option<u8>, _victim_team: u8) -> (i32, i32) {
+        // Killed by the arena / yourself: lose a point, like Twisted Metal suicides.
+        if killer_team.is_some() { (1, 0) } else { (0, -1) }
+    }
+    fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome> {
+        standings.iter().find(|s| s.score >= kill_target as i32).map(|s| Outcome::Player(s.mp_id))
+    }
+    fn time_up(&self, standings: &[Standing]) -> Outcome { best_player(standings) }
+}
+
+impl ModeRules for TeamDeathmatch {
+    fn id(&self) -> &'static str { "team_deathmatch" }
+    fn teams(&self) -> u8 { 2 }
+    fn on_kill(&self, killer_team: Option<u8>, victim_team: u8) -> (i32, i32) {
+        match killer_team {
+            Some(t) if t != victim_team => (1, 0),
+            _ => (0, -1),
+        }
+    }
+    fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome> {
+        (1..=2u8).find(|t| team_kills(standings, *t) >= kill_target as i32).map(Outcome::Team)
+    }
+    fn time_up(&self, standings: &[Standing]) -> Outcome {
+        let (a, b) = (team_kills(standings, 1), team_kills(standings, 2));
+        if a > b { Outcome::Team(1) } else if b > a { Outcome::Team(2) } else { Outcome::Draw }
+    }
+}
+
+static DEATHMATCH: Deathmatch = Deathmatch;
+static TEAM_DEATHMATCH: TeamDeathmatch = TeamDeathmatch;
+
+pub fn mode(id: &str) -> Option<&'static dyn ModeRules> {
+    match id {
+        "deathmatch" => Some(&DEATHMATCH),
+        "team_deathmatch" => Some(&TEAM_DEATHMATCH),
+        _ => None,
+    }
+}
+
+/// Team for a new joiner: the smaller team (ties -> team 1). 0 in free-for-all.
+pub fn pick_team(teams: u8, counts: &[u32]) -> u8 {
+    if teams == 0 { return 0; }
+    (1..=teams).min_by_key(|t| counts.get((*t - 1) as usize).copied().unwrap_or(0)).unwrap_or(1)
+}
+
+/// Pick the spawn farthest from every living enemy (deterministic; ties broken by `salt`).
+pub fn pick_spawn(candidates: &[Vec3], enemies: &[Vec3], salt: u64) -> usize {
+    if candidates.is_empty() { return 0; }
+    if enemies.is_empty() { return (salt % candidates.len() as u64) as usize; }
+    let mut best = 0;
+    let mut best_d = f32::MIN;
+    for (i, c) in candidates.iter().enumerate() {
+        let d = enemies.iter().map(|e| dist(*c, *e)).fold(f32::MAX, f32::min);
+        if d > best_d + 0.01 { best_d = d; best = i; }
+    }
+    best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const R: f32 = 98.0;
+
+    #[test]
+    fn move_normal_is_accepted() {
+        let v = validate_move([0.0, 1.0, 0.0], [2.0, 1.0, 0.0], [40.0, 0.0, 0.0], 0.05, 1.0, R, -5.0);
+        assert!(matches!(v, MoveVerdict::Accept { .. }));
+    }
+
+    #[test]
+    fn move_slightly_too_far_is_clamped() {
+        // allowed = 75 * 0.1 + 4 = 11.5 m; 20 m -> clamp to 11.5 m
+        match validate_move([0.0, 1.0, 0.0], [20.0, 1.0, 0.0], [0.0; 3], 0.1, 1.0, R, -5.0) {
+            MoveVerdict::Clamp { pos, .. } => assert!((pos[0] - 11.5).abs() < 0.01),
+            v => panic!("{v:?}"),
+        }
+    }
+
+    #[test]
+    fn teleport_is_rejected() {
+        let v = validate_move([0.0, 1.0, 0.0], [80.0, 1.0, 0.0], [0.0; 3], 0.1, 1.0, R, -5.0);
+        assert_eq!(v, MoveVerdict::Reject);
+        // a stalled client cannot bank time: 10 s of silence still only credits 1 s
+        let v = validate_move([0.0, 1.0, 0.0], [0.0, 1.0, 300.0], [0.0; 3], 10.0, 1.0, R, -5.0);
+        assert_eq!(v, MoveVerdict::Reject);
+    }
+
+    #[test]
+    fn move_rejects_nan_and_clamps_speed_and_bounds() {
+        assert_eq!(validate_move([0.0; 3], [f32::NAN, 0.0, 0.0], [0.0; 3], 0.1, 1.0, R, -5.0), MoveVerdict::Reject);
+        match validate_move([0.0; 3], [1.0, 0.0, 0.0], [500.0, 0.0, 0.0], 0.1, 1.0, R, -5.0) {
+            MoveVerdict::Accept { vel, .. } => assert!((len(vel) - MAX_SPEED).abs() < 0.01),
+            v => panic!("{v:?}"),
+        }
+        match validate_move([100.0, 1.0, 0.0], [106.0, 1.0, 0.0], [0.0; 3], 0.1, 1.0, R, -5.0) {
+            MoveVerdict::Clamp { pos, .. } => assert!((pos[0] - (R + 6.0)).abs() < 0.01),
+            v => panic!("{v:?}"),
+        }
+    }
+
+    #[test]
+    fn speed_upgrade_raises_the_cap() {
+        // 12 m in 0.1 s: over 11.5 base, under 75*1.15*0.1+4 = 12.6 with speed level 3
+        assert!(matches!(validate_move([0.0; 3], [12.0, 0.0, 0.0], [0.0; 3], 0.1, 1.0, R, -5.0), MoveVerdict::Clamp { .. }));
+        assert!(matches!(validate_move([0.0; 3], [12.0, 0.0, 0.0], [0.0; 3], 0.1, speed_mult(3), R, -5.0), MoveVerdict::Accept { .. }));
+    }
+
+    fn rocket() -> &'static WeaponSpec { weapon("rocket").unwrap() }
+
+    #[test]
+    fn rocket_hit_on_line_is_capped_per_victim() {
+        let dmg = validate_hit(rocket(), [0.0; 3], [0.0, 0.0, -1.0], [0.5, 0.0, -30.0], 0.6, 100.0, 0.0, 1.0);
+        assert_eq!(dmg, Ok(48.0));
+        let again = validate_hit(rocket(), [0.0; 3], [0.0, 0.0, -1.0], [0.5, 0.0, -30.0], 0.7, 10.0, 48.0, 1.0);
+        assert_eq!(again, Err(HitError::NothingLeft));
+    }
+
+    #[test]
+    fn hits_behind_or_off_line_or_far_or_late_are_rejected() {
+        let r = rocket();
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, 40.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OffLine));
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [40.0, 0.0, -40.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OffLine));
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -400.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OutOfRange));
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -20.0], 9.0, 10.0, 0.0, 1.0), Err(HitError::TooOld));
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -20.0], 0.5, -5.0, 0.0, 1.0), Err(HitError::BadAmount));
+    }
+
+    #[test]
+    fn splash_near_the_shooter_is_allowed() {
+        // victim 3 m to the side of a point-blank rocket: inside the 8.5 m splash allowance
+        assert!(validate_hit(rocket(), [0.0; 3], [0.0, 0.0, -1.0], [3.0, 0.0, -2.0], 0.1, 20.0, 0.0, 1.0).is_ok());
+    }
+
+    #[test]
+    fn guided_and_mines() {
+        let h = weapon("homing").unwrap();
+        // homing can curve onto a target 45 degrees off
+        assert!(validate_hit(h, [0.0; 3], [0.0, 0.0, -1.0], [40.0, 0.0, -40.0], 1.5, 26.0, 0.0, 1.0).is_ok());
+        assert_eq!(validate_hit(h, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, 60.0], 1.5, 26.0, 0.0, 1.0), Err(HitError::OffLine));
+        let m = weapon("mines").unwrap();
+        assert!(validate_hit(m, [0.0; 3], [0.0, 0.0, -1.0], [5.0, 0.0, 5.0], 20.0, 32.0, 0.0, 1.0).is_ok());
+        assert_eq!(validate_hit(m, [0.0; 3], [0.0, 0.0, -1.0], [30.0, 0.0, 0.0], 20.0, 32.0, 0.0, 1.0), Err(HitError::OutOfRange));
+    }
+
+    #[test]
+    fn firepower_raises_the_cap() {
+        let d = validate_hit(rocket(), [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -10.0], 0.2, 100.0, 0.0, firepower_mult(3));
+        assert!((d.unwrap() - 48.0 * 1.18).abs() < 0.01);
+    }
+
+    #[test]
+    fn cooldowns_and_muzzle() {
+        let r = rocket();
+        assert!(!cooldown_ok(r, 0.3));
+        assert!(cooldown_ok(r, 0.65));
+        assert!(muzzle_ok([0.0; 3], [0.0, 1.0, -2.4]));
+        assert!(!muzzle_ok([0.0; 3], [0.0, 0.0, -30.0]));
+        assert!(norm_dir([0.0; 3]).is_none());
+    }
+
+    #[test]
+    fn ram_rules() {
+        assert_eq!(validate_ram([0.0; 3], [5.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0; 3], 6.0), None);
+        let d = validate_ram([0.0; 3], [30.0, 0.0, 0.0], [4.0, 0.0, 0.0], [-10.0, 0.0, 0.0], 40.0).unwrap();
+        assert!((d - 31.0 * 1.8).abs() < 0.01);
+        // claiming more closing speed than the velocities allow is clamped
+        let d = validate_ram([0.0; 3], [20.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0; 3], 500.0).unwrap();
+        assert!((d - 14.0 * 1.8).abs() < 0.01);
+        assert_eq!(validate_ram([0.0; 3], [30.0, 0.0, 0.0], [40.0, 0.0, 0.0], [0.0; 3], 30.0), None);
+    }
+
+    #[test]
+    fn deathmatch_scoring() {
+        let dm = mode("deathmatch").unwrap();
+        assert_eq!(dm.on_kill(Some(0), 0), (1, 0));
+        assert_eq!(dm.on_kill(None, 0), (0, -1));
+        let s = [Standing { mp_id: 1, team: 0, kills: 2, deaths: 0, score: 2 },
+                 Standing { mp_id: 2, team: 0, kills: 3, deaths: 1, score: 3 }];
+        assert_eq!(dm.check_win(&s, 3), Some(Outcome::Player(2)));
+        assert_eq!(dm.check_win(&s, 5), None);
+        assert_eq!(dm.time_up(&s), Outcome::Player(2));
+        let tie = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 1, score: 1 },
+                   Standing { mp_id: 2, team: 0, kills: 1, deaths: 1, score: 1 }];
+        assert_eq!(dm.time_up(&tie), Outcome::Draw);
+        // fewer deaths breaks a score tie
+        let tb = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 2, score: 1 },
+                  Standing { mp_id: 2, team: 0, kills: 1, deaths: 0, score: 1 }];
+        assert_eq!(dm.time_up(&tb), Outcome::Player(2));
+    }
+
+    #[test]
+    fn team_deathmatch_scoring() {
+        let tdm = mode("team_deathmatch").unwrap();
+        assert!(!tdm.friendly_fire());
+        assert_eq!(tdm.on_kill(Some(1), 2), (1, 0));
+        assert_eq!(tdm.on_kill(Some(1), 1), (0, -1));
+        let s = [Standing { mp_id: 1, team: 1, kills: 3, deaths: 0, score: 3 },
+                 Standing { mp_id: 2, team: 1, kills: 2, deaths: 0, score: 2 },
+                 Standing { mp_id: 3, team: 2, kills: 4, deaths: 0, score: 4 }];
+        assert_eq!(tdm.check_win(&s, 5), Some(Outcome::Team(1)));
+        assert_eq!(tdm.time_up(&s), Outcome::Team(1));
+        assert_eq!(pick_team(2, &[2, 1]), 2);
+        assert_eq!(pick_team(2, &[1, 1]), 1);
+        assert_eq!(pick_team(0, &[]), 0);
+        assert!(mode("car_soccer").is_none());
+    }
+
+    #[test]
+    fn progression() {
+        assert_eq!(level_for_xp(0), 1);
+        assert_eq!(level_for_xp(999), 1);
+        assert_eq!(level_for_xp(1000), 2);
+        assert_eq!(level_for_xp(3000), 3);
+        assert_eq!(match_xp(3, true), 100 + 300 + 300);
+        assert_eq!(unlocks_up_to(3).collect::<Vec<_>>(), vec!["paint_stock", "paint_rust", "decal_flames"]);
+        assert_eq!(upgrade_cost(0), 2);
+        assert_eq!(upgrade_cost(2), 6);
+        assert!((armor_mult(5) - armor_mult(3)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn spawn_picks_far_from_enemies() {
+        let c = [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0], [-50.0, 0.0, 0.0]];
+        assert_eq!(pick_spawn(&c, &[[45.0, 0.0, 0.0]], 0), 2);
+        assert_eq!(pick_spawn(&c, &[], 4), 1);
+    }
+}

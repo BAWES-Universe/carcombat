@@ -307,7 +307,7 @@ func _specials(delta: float) -> void:
 	# Mines: someone on our tail.
 	if sp.count("mines") > 0:
 		for c in get_tree().get_nodes_in_group("combatant"):
-			if c == combat or not c.alive:
+			if c == combat or not c.alive or Combatant.allied(c, combat):
 				continue
 			var to: Vector3 = c.car.global_position - car.global_position
 			if to.length() < 26.0 and absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))) > deg_to_rad(140.0):
@@ -345,7 +345,7 @@ func _pick_target() -> void:
 		goal_target = la
 		return
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if c == combat or not c.alive:
+		if c == combat or not c.alive or Combatant.allied(c, combat):
 			continue
 		var d := pos.distance_to(c.car.global_position)
 		if c == goal_target:

@@ -202,7 +202,7 @@ func _physics_process(delta: float) -> void:
 			if _tick <= 0.0:
 				_tick = 0.25
 				for c in get_tree().get_nodes_in_group("combatant"):
-					if not c.alive or c == shooter:
+					if not c.alive or c == shooter or Combatant.allied(c, shooter):
 						continue
 					var d := Vector2(c.car.global_position.x - global_position.x,
 						c.car.global_position.z - global_position.z).length()
@@ -223,7 +223,7 @@ func _physics_process(delta: float) -> void:
 func _enemies() -> Array:
 	var out: Array = []
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if c != shooter and c.alive:
+		if c != shooter and c.alive and not Combatant.allied(c, shooter):
 			out.append(c)
 	return out
 
@@ -317,7 +317,7 @@ func _detonate(direct) -> void:
 
 func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon: String, direct = null) -> void:
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if not c.alive:
+		if not c.alive or Combatant.allied(c, shooter):
 			continue
 		var cpos: Vector3 = c.car.global_position
 		var d := cpos.distance_to(pos)

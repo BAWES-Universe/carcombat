@@ -12,6 +12,9 @@ class_name OnlineMode
 ## Options: online = {host, create, name, one_time_token}. Bots are always 0 online.
 
 const SEND_HZ := 20.0
+## Team deathmatch: team 1 / 2 colours (UI) and body paint.
+const TEAM_COLORS := {1: Color(1.0, 0.45, 0.1), 2: Color(0.25, 0.6, 1.0)}
+const TEAM_PAINT := {1: Color(0.6, 0.18, 0.04), 2: Color(0.06, 0.22, 0.55)}
 const INTERP_DELAY_S := 0.10
 const EXTRAPOLATE_MAX_S := 0.25
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
@@ -48,6 +51,7 @@ func _ready() -> void:
 	session.host = str(o.get("host", NetSession.saved_host()))
 	session.database = str(o.get("database", NetSession.saved_database()))
 	session.create = bool(o.get("create", true))
+	session.mode_id = str(o.get("mode", "deathmatch"))
 	session.player_name = str(o.get("name", player.display_name))
 	session.one_time_token = bool(o.get("one_time_token", true))
 	authority = NetworkAuthority.new(session, player)
@@ -115,6 +119,9 @@ func _on_match_state(s: int) -> void:
 			var gm = session.game_match()
 			if gm and gm.winner_mp.is_some():
 				winner = combatant_by_net_id(int(gm.winner_mp.unwrap()))
+			if gm and gm.winner_team.is_some() and hud:
+				var t := int(gm.winner_team.unwrap())
+				hud.flash_message("TEAM WINS" if t == player.team else "TEAM LOSES", TEAM_COLORS.get(t, Color.WHITE), 4.0, "", "crown")
 
 
 func start_round() -> void:
@@ -251,7 +258,8 @@ func _on_player_row(row) -> void:
 	var c = player if row.id == session.mp_id else _remote_for(row)
 	if c == null:
 		return
-	if str(c.get_meta("net_car", "")) != row.car_variant:
+	if str(c.get_meta("net_car", "")) != row.car_variant or c.team != row.team:
+		c.team = row.team
 		_apply_car(c, row.car_variant)
 	c.health = row.health
 	c.kills = row.kills
@@ -285,8 +293,12 @@ func _apply_car(c, variant: String) -> void:
 	var vis = car.get_node_or_null("Visual")
 	if vis != null and vis.has_method("apply_variant"):
 		vis.apply_variant(st.look)
-		if c != player:
+		if c.team != 0:
+			vis.set_paint(TEAM_PAINT[c.team])
+		elif c != player:
 			vis.set_paint(BOT_DEFS[c.net_id % BOT_DEFS.size()].paint)
+	if c.team != 0:
+		c.color = TEAM_COLORS[c.team]
 	if c == player:
 		_apply_speed()
 

@@ -29,6 +29,7 @@ var _corr_seq := -1
 var _server_pose := Transform3D.IDENTITY
 var _pad_ready := {}
 var _was_alive := {}
+var lobby: OnlineLobby
 var snaps := 0               ## spawn/correction snaps applied (tests read it)
 var sent := 0                ## car updates sent
 
@@ -60,6 +61,8 @@ func _ready() -> void:
 	session.fire_row.connect(_on_fire_row)
 	session.kill_row.connect(_on_kill_row)
 	add_child(session)
+	lobby = OnlineLobby.new(session)
+	add_child(lobby)
 	player.spawn_provider = func(_who): return _server_pose
 
 
@@ -72,6 +75,8 @@ func _exit_tree() -> void:
 func _on_failed(reason: String) -> void:
 	push_warning("online: " + reason)
 	print("NET failed: ", reason)
+	if lobby:
+		lobby.visible = false
 	if hud:
 		hud.flash_message("OFFLINE", Color(1, 0.3, 0.2), 4.0, reason)
 
@@ -80,13 +85,14 @@ func _on_joined(_mid: int, mp: int) -> void:
 	NetIds.unregister(player.net_id)
 	player.net_id = mp
 	NetIds.register(mp, player)
-	if hud:
-		hud.flash_message("WAITING FOR DRIVERS", Color(1.0, 0.8, 0.3), 3.0)
+	lobby.visible = session.match_state == CarcombatTypes.MatchState.Lobby
 
 
 # --- match phase -------------------------------------------------------------------------------
 
 func _on_match_state(s: int) -> void:
+	if lobby:
+		lobby.visible = s == CarcombatTypes.MatchState.Lobby
 	match s:
 		CarcombatTypes.MatchState.Countdown:
 			winner = null
@@ -170,6 +176,8 @@ func _on_player_row(row) -> void:
 	var c = player if row.id == session.mp_id else _remote_for(row)
 	if c == null:
 		return
+	if str(c.get_meta("net_car", "")) != row.car_variant:
+		_apply_car(c, row.car_variant)
 	c.health = row.health
 	c.kills = row.kills
 	c.deaths = row.deaths
@@ -191,6 +199,23 @@ func _on_player_row(row) -> void:
 	if row.alive and not c.alive and c != player:
 		c.respawn()   # remote revived: wreck left behind, pose follows its car_state
 	c._update_tag()
+
+
+## Lobby car choice: look + the server's stats (max health; top speed for our own car).
+func _apply_car(c, variant: String) -> void:
+	var st: Dictionary = OnlineLobby.stats(variant)
+	c.set_meta("net_car", variant)
+	c.max_health = st.health
+	var car: RigidBody3D = c.car
+	var vis = car.get_node_or_null("Visual")
+	if vis != null and vis.has_method("apply_variant"):
+		vis.apply_variant(st.look)
+		if c != player:
+			vis.set_paint(BOT_DEFS[c.net_id % BOT_DEFS.size()].paint)
+	if c == player:
+		if not car.has_meta("base_max_speed"):
+			car.set_meta("base_max_speed", car.max_speed)
+		car.max_speed = float(car.get_meta("base_max_speed")) * float(st.speed)
 
 
 func _remote_for(row):

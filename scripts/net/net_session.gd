@@ -164,7 +164,6 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		player_row.emit(row)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
-	client.reducers.set_ready(match_id, true)
 
 
 func _my_seat():
@@ -257,6 +256,15 @@ func report_ram(victim_mp: int, closing: float) -> void:
 
 
 ## Our car died to the arena (fell below the kill floor / left the wall). Counts as a suicide.
+## Lobby: pick "balanced" / "speed" / "armor" (server enforces the stats; clears ready).
+func choose_car(variant: String) -> void:
+	client.reducers.choose_car(match_id, variant)
+
+
+func set_ready(on: bool) -> void:
+	client.reducers.set_ready(match_id, on)
+
+
 func report_self_destruct() -> void:
 	client.reducers.report_self_destruct(match_id)
 

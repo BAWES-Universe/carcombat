@@ -29,6 +29,9 @@ var _car := ""
 var _pick_cd := 0.0
 var _drops_seen := 0
 var _first_drop_t := -1.0
+var _cut := false
+var _sent_at_cut := 0
+var _mp_at_cut := 0
 var _bought := false
 
 
@@ -102,6 +105,14 @@ func _process(delta: float) -> bool:
 			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
 			_game.player.car.linear_velocity = Vector3.ZERO
 		_drops_seen = maxi(_drops_seen, _game._salvage_nodes.size())
+		# Join: cut the socket once mid-match; the SDK must reconnect into the same seat.
+		if _role == "join" and not _cut and _live_t > 10.0:
+			_cut = true
+			_mp_at_cut = _game.session.mp_id
+			print("ONLINE cutting the connection")
+			_game.session.client._connection._websocket.close(1001, "smoke test drop")
+		if _cut and _sent_at_cut == 0 and _game.session.reconnects > 0:
+			_sent_at_cut = _game.sent
 		if _first_drop_t < 0.0 and _drops_seen > 0:
 			_first_drop_t = _live_t
 		# Join: once a wreck drops salvage, stop fighting and drive over it (collect_salvage).
@@ -151,6 +162,11 @@ func _process(delta: float) -> bool:
 			_check("team deathmatch match with a team each", gmt != null and gmt.mode_id == "team_deathmatch" \
 				and _game.player.team in [1, 2] and _game.remotes.size() > 0 \
 				and _game.remotes.values()[0].team in [1, 2] and _game.remotes.values()[0].team != _game.player.team)
+		if _role == "join" and _cut:
+			print("ONLINE_RECONNECT drops=", s.drops, " reconnects=", s.reconnects, " sent_after=", _game.sent - _sent_at_cut)
+			_check("dropped connection reconnected into the same seat", s.drops >= 1 and s.reconnects >= 1 \
+				and s.mp_id == _mp_at_cut and me != null and me.connected)
+			_check("kept sending car state after reconnecting", _sent_at_cut > 0 and _game.sent - _sent_at_cut > 20)
 		_check("upgrade bay shown during the match", _game.upgrades_ui.visible or _game.state == GameMode.ENDED)
 		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
 		if _role == "join" and _first_drop_t >= 0.0 and _live_t - _first_drop_t > 15.0:

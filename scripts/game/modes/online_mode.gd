@@ -65,6 +65,8 @@ func _ready() -> void:
 	session.pad_row.connect(_on_pad_row)
 	session.fire_row.connect(_on_fire_row)
 	session.kill_row.connect(_on_kill_row)
+	session.connection_lost.connect(_on_connection_lost)
+	session.reconnected.connect(_on_reconnected)
 	add_child(session)
 	lobby = OnlineLobby.new(session)
 	add_child(lobby)
@@ -87,6 +89,21 @@ func _on_failed(reason: String) -> void:
 		lobby.visible = false
 	if hud:
 		hud.flash_message("OFFLINE", Color(1, 0.3, 0.2), 4.0, reason)
+
+
+func _on_connection_lost() -> void:
+	if hud:
+		hud.flash_message("RECONNECTING", Color(1.0, 0.75, 0.2), 30.0, "", "clock")
+
+
+## Back after a drop: the server kept our seat. Drop remotes whose seats went away meanwhile;
+## the resync rows (re-emitted by NetSession) refresh health, score and pads.
+func _on_reconnected() -> void:
+	for id in remotes.keys():
+		if session.player(id) == null:
+			_on_player_left({"id": id})
+	if hud:
+		hud.flash_message("BACK ONLINE", Color(0.45, 1.0, 0.35), 1.2)
 
 
 func _on_joined(_mid: int, mp: int) -> void:

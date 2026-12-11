@@ -56,6 +56,10 @@ var _clock := 0.0
 var _enter_was := false
 var _r_was := false
 var _spawn_points: Array[Vector3] = []
+## The loaded MapDef (spawns, pads, zones, bounds). Set from MapRegistry when not given.
+var map: MapDef = null
+## Mode id this loop implements; a map lists the modes it supports (MapDef.modes).
+const MODE_ID := "deathmatch"
 
 
 func _ready() -> void:
@@ -63,6 +67,10 @@ func _ready() -> void:
 	add_to_group("rocket_listener")
 	kill_target = options.get("kill_target", 10)
 	round_time = options.get("round_time", 180.0)
+	if map == null:
+		map = MapRegistry.active()
+	if not map.supports(MODE_ID):
+		push_warning("map '%s' does not list mode '%s'" % [map.id, MODE_ID])
 	_build_spawn_points()
 
 	player = COMBATANT.new()
@@ -100,9 +108,7 @@ func _ready() -> void:
 func _spawn_bot(def: Dictionary, i: int) -> void:
 	var car: RigidBody3D = CAR_SCENE.instantiate()
 	car.name = "Bot_" + def.name
-	var a := TAU * (float(i) + 0.5) / 5.0
-	car.position = Vector3(cos(a) * 32.0, 1.2, sin(a) * 32.0)
-	car.rotation.y = atan2(cos(a), sin(a))
+	car.transform = map.bot_start(i)
 	car.set_meta("visual_variant", def.variant)
 	main.add_child(car)
 	var vis = car.get_node_or_null("Visual")
@@ -128,11 +134,10 @@ func _wire(c) -> void:
 	c.hit_taken.connect(_on_hit.bind(c))
 
 
+## Spawns come from the loaded map (#33): free-for-all uses its "ffa" group. A team mode would
+## read map.spawn_points(MapDef.GROUP_TEAM_A / GROUP_TEAM_B); zones via map.zone(name).
 func _build_spawn_points() -> void:
-	for i in 12:
-		var a := TAU * float(i) / 12.0
-		_spawn_points.append(Vector3(cos(a) * 24.0, 1.3, sin(a) * 24.0))
-		_spawn_points.append(Vector3(cos(a + 0.26) * 42.0, 1.3, sin(a + 0.26) * 42.0))
+	_spawn_points = map.spawn_points(MapDef.GROUP_FFA)
 
 
 func _is_clear(p: Vector3, ignore: RigidBody3D) -> bool:

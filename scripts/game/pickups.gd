@@ -10,7 +10,7 @@ class_name PickupField
 
 signal picked(kind: String, by, position: Vector3)
 
-## Arena v2 (#23): pads sit at fixed contested spots (Junkyard.PICKUP_SPOTS), best weapon on the
+## Arena v2 (#23): pads sit at fixed contested spots (MapDef.pads of the loaded map, #33), best weapon on the
 ## most exposed one (top of the Crown). Weapon kinds hand out SpecialWeapons ammo; the original
 ## three (#9) are the power-ups. Every pad: glowing base + rim, light beam, spinning icon in its
 ## own colour, no text tag (#32), and a countdown over the empty base while it re-arms.
@@ -40,15 +40,37 @@ func _ready() -> void:
 
 
 func _build_slots() -> void:
-	for spot in Junkyard.PICKUP_SPOTS:
-		_add_slot(spot[0], spot[1])
+	# Pads come from the loaded map (#33), each with a stable id (a server can own pad state).
+	for p in MapRegistry.active().pads:
+		_add_slot(p.kind, p.pos, p.id)
 
 
-func _add_slot(kind: String, pos: Vector3) -> void:
+func _add_slot(kind: String, pos: Vector3, pad_id: String = "") -> void:
+	if pad_id.is_empty():
+		pad_id = "extra_%d" % slots.size()
 	var node := _make_pad(kind)
 	node.position = pos
+	node.set_meta("pad_id", pad_id)
 	add_child(node)
-	slots.append({"kind": kind, "position": pos, "node": node, "ready_at": 0.0, "ready": true})
+	slots.append({"id": pad_id, "kind": kind, "position": pos, "node": node, "ready_at": 0.0, "ready": true})
+
+
+## Slot by stable pad id, or {}. Network hook: a server-owned pad state can be applied with
+## set_pad_ready(id, ready, seconds_left).
+func slot_by_id(pad_id: String) -> Dictionary:
+	for s in slots:
+		if s.id == pad_id:
+			return s
+	return {}
+
+
+func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) -> bool:
+	var s := slot_by_id(pad_id)
+	if s.is_empty():
+		return false
+	s.ready_at = 0.0 if is_ready else _clock + seconds_left
+	_set_armed(s, is_ready)
+	return true
 
 
 static func _glow(col: Color, energy: float) -> StandardMaterial3D:

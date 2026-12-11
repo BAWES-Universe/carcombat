@@ -93,7 +93,9 @@ scripts/vehicle/car.gd     arcade raycast-suspension car; all tunables applied f
 scripts/camera/            chase camera (speed FOV, shake hook)
 scripts/ui/hud.gd          speed, heat bar, drift flag
 scripts/world/junkyard.gd  procedural arena + CC0 prop models
-scripts/world/arena_bounds.gd  closed boundary wall at r=98 m, containment helpers
+scripts/world/arena_bounds.gd  closed boundary wall (radius from the loaded map), containment helpers
+scripts/maps/              MapDef (map data), MapRegistry (list/load by id), one <id>_map.gd per map
+scripts/world/canyon.gd    map 2 geometry (Rust Canyon); see docs/MAPS.md
 scripts/combat/            combatant.gd (health, weapons, death, respawn), projectile.gd
 scripts/ai/bot_driver.gd   enemy bot driver (same car physics + weapons)
 scripts/game/game_mode.gd  deathmatch round loop: menu, countdown, fight, results, restart
@@ -104,7 +106,8 @@ scripts/fx/tire_fx.gd      drift smoke, dust
 scripts/dev/dev_overlay.gd F1 panel: live sliders, telemetry, save/reload tuning
 scripts/tuning/            the tunable resource
 tools/                     shot.gd, overview.gd, logic_test.gd, devtools_test.gd, accel_probe.gd,
-                           combat_test.gd, brawl_test.gd, pickup_shot.gd (pickup evidence frame)
+                           combat_test.gd, brawl_test.gd, pickup_shot.gd (pickup evidence frame),
+                           map_test.gd (every map), map_shots.gd (map overview/hero/thumbnail)
 assets/                    CC0 HDRI / PBR textures / prop models — never hand-edited
 config/car_tuning.tres     saved tuning (text, diffable, reviewable)
 docs/design.md             locked decisions, research constraints, milestones

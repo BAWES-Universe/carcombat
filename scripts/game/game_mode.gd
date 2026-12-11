@@ -51,6 +51,9 @@ var kill_target := 10
 var round_time := 180.0
 var winner = null
 var kill_log: Array = []   ## [{killer, victim, weapon, t}]
+## ENTER starts the round from the menu. The front end (#32) turns this off while it shows the
+## car select, so ENTER there confirms a car instead of skipping straight to the countdown.
+var menu_enter_starts := true
 
 var _clock := 0.0
 var _enter_was := false
@@ -229,7 +232,7 @@ func _process(delta: float) -> void:
 	_r_was = rkey
 
 	if state == MENU or state == ENDED:
-		if enter_pressed:
+		if enter_pressed and (state == ENDED or menu_enter_starts):
 			start_round()
 		return
 	if state == COUNTDOWN:

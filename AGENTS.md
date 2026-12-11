@@ -32,6 +32,7 @@ $G --headless --path . -s tools/devtools_test.gd   # 7 dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd     # 24 combat assertions: MG/rocket impulse, damage,
                                                    # kill < 30 s, respawn, Heat hoarding, AI pursuit,
                                                    # arena wall containment, pickups (#9)
+$G --headless --path . -s tools/ui_test.gd         # front end / car select / HUD / results smoke test (#32)
 $G --headless --path . -s tools/brawl_test.gd      # 45 s free-for-all soak: 4 bots + autopilot player
                                                    # (FLAKY, see known issues: rerun before blaming a change)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \

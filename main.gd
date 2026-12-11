@@ -7,7 +7,7 @@ const JUNKYARD := preload("res://scripts/world/junkyard.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
 const ARENA_BOUNDS := preload("res://scripts/world/arena_bounds.gd")
 const GAME_MODE := preload("res://scripts/game/game_mode.gd")
-const TITLE_SCREEN := preload("res://scripts/ui/title_screen.gd")
+const TITLE_SCREEN := preload("res://scripts/ui/front_end.gd")   # FrontEnd extends Muse's TitleScreen (#32)
 
 var car: RigidBody3D
 var cam

@@ -13,7 +13,7 @@ signal picked(kind: String, by, position: Vector3)
 ## Arena v2 (#23): pads sit at fixed contested spots (Junkyard.PICKUP_SPOTS), best weapon on the
 ## most exposed one (top of the Crown). Weapon kinds hand out SpecialWeapons ammo; the original
 ## three (#9) are the power-ups. Every pad: glowing base + rim, light beam, spinning icon in its
-## own colour, a name tag, and a countdown over the empty base while it re-arms.
+## own colour, no text tag (#32), and a countdown over the empty base while it re-arms.
 const KINDS := {
 	"heat": {"color": Color(1.0, 0.55, 0.12), "heat": 45.0, "health": 0.0, "shield": 0.0, "label": "TURBO", "respawn": 10.0},
 	"repair": {"color": Color(0.35, 0.95, 0.45), "heat": 0.0, "health": 35.0, "shield": 0.0, "label": "REPAIR", "respawn": 18.0},
@@ -135,21 +135,8 @@ func _make_pad(kind: String) -> Node3D:
 	light.position = Vector3(0.0, 1.4, 0.0)
 	pad.add_child(light)
 
-	var tag := Label3D.new()
-	tag.name = "Tag"
-	tag.text = def.label
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = false
-	tag.font_size = 40
-	tag.pixel_size = 0.012
-	tag.outline_size = 10
-	tag.modulate = col.lightened(0.3)
-	tag.outline_modulate = Color(0.05, 0.04, 0.03)
-	tag.position.y = 2.9 if not big else 3.7
-	tag.visibility_range_end = 55.0
-	if ResourceLoader.exists("res://assets/fonts/kenney_future.ttf"):
-		tag.font = load("res://assets/fonts/kenney_future.ttf")
-	pad.add_child(tag)
+	# No floating name tag (#32): the spinning icon and its colour say what the pad is, and the
+	# HUD radar shows the same glyph. Only the re-arm countdown is text.
 
 	var timer := Label3D.new()
 	timer.name = "Timer"
@@ -161,7 +148,8 @@ func _make_pad(kind: String) -> Node3D:
 	timer.outline_modulate = Color(0.05, 0.04, 0.03)
 	timer.position.y = 1.6
 	timer.visible = false
-	timer.font = tag.font
+	if ResourceLoader.exists("res://assets/fonts/black_ops_one.ttf"):
+		timer.font = load("res://assets/fonts/black_ops_one.ttf")
 	pad.add_child(timer)
 	return pad
 

@@ -1,0 +1,102 @@
+name: verify
+
+# The referee: any agent's change must pass these, whoever wrote it.
+# Trunk is feat/integration. Mirrors tools/ci_local.sh — keep the two in step.
+on:
+  push:
+    branches: [feat/integration]
+  pull_request:
+    branches: [feat/integration]
+  workflow_dispatch:
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: 4.4.1-stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install runtime deps
+        # No GPU on the runner. Mesa llvmpipe provides software GL/GLES for the capture steps;
+        # the Capture/Performance renderer is Compatibility (opengl3), which is ~6x faster than
+        # software Vulkan (see AGENTS.md landmines).
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            xvfb libgl1-mesa-dri libglx-mesa0 libegl1 \
+            libpulse0 libxcursor1 libxi6 libxinerama1 libxrandr2 libfontconfig1 \
+            >/dev/null
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -sSL -o g.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          python3 -c "import zipfile; zipfile.ZipFile('g.zip').extractall('.')"
+          rm -f g.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Version
+        run: "Godot_v${GODOT_VERSION}_linux.x86_64 --version"
+
+      - name: Import gate
+        run: "Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . --import"
+
+      - name: Feel assertions (logic_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/logic_test.gd 2>&1 | tee logs.logic.txt
+
+      - name: Dev-tool assertions (devtools_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/devtools_test.gd 2>&1 | tee logs.devtools.txt
+
+      - name: Combat assertions (combat_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/combat_test.gd 2>&1 | tee logs.combat.txt
+
+      - name: Brawl soak (brawl_test) — informational, known flaky
+        # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this
+        # gate fails ~1 run in 4 for reasons that are not the change under test. It is reported, not
+        # enforced, until the suite is deterministic (open issue). Everything above is enforced.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/brawl_test.gd 2>&1 | tee logs.brawl.txt
+
+      - name: Capture frame (shot)
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" "Godot_v${GODOT_VERSION}_linux.x86_64" \
+            --path . --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd
+
+      - name: Capture overview
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" "Godot_v${GODOT_VERSION}_linux.x86_64" \
+            --path . --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/overview.gd
+
+      - name: Upload frames + logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-${{ github.sha }}
+          path: |
+            shot.png
+            overview.png
+            logs.*.txt
+          if-no-files-found: warn

@@ -53,7 +53,7 @@ func _setup() -> void:
 		# Let the player car fight too: give it a bot brain for the clip.
 		var brain := BotDriver.new()
 		p.car.add_child(brain)
-		_queue = [[14.0, "done"]]
+		_queue = [[36.0, "done"]]
 		return
 	_queue = [[1.2, "overview"], [1.6, "pad_power"], [2.0, "pad_homing"], [2.2, "duel_power"],
 		[3.0, "fire"], [3.45, "shot_power"], [5.5, "duel_napalm"], [5.8, "fire"], [7.3, "shot_napalm"],

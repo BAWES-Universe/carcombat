@@ -10,10 +10,10 @@ class_name PickupField
 
 signal picked(kind: String, by, position: Vector3)
 
-## Arena v2 (#23): pads sit at fixed contested spots (Junkyard.PICKUP_SPOTS), best weapon on the
+## Arena v2 (#23): pads sit at fixed contested spots (MapDef.pads of the loaded map, #33), best weapon on the
 ## most exposed one (top of the Crown). Weapon kinds hand out SpecialWeapons ammo; the original
 ## three (#9) are the power-ups. Every pad: glowing base + rim, light beam, spinning icon in its
-## own colour, a name tag, and a countdown over the empty base while it re-arms.
+## own colour, no text tag (#32), and a countdown over the empty base while it re-arms.
 const KINDS := {
 	"heat": {"color": Color(1.0, 0.55, 0.12), "heat": 45.0, "health": 0.0, "shield": 0.0, "label": "TURBO", "respawn": 10.0},
 	"repair": {"color": Color(0.35, 0.95, 0.45), "heat": 0.0, "health": 35.0, "shield": 0.0, "label": "REPAIR", "respawn": 18.0},
@@ -40,15 +40,37 @@ func _ready() -> void:
 
 
 func _build_slots() -> void:
-	for spot in Junkyard.PICKUP_SPOTS:
-		_add_slot(spot[0], spot[1])
+	# Pads come from the loaded map (#33), each with a stable id (a server can own pad state).
+	for p in MapRegistry.active().pads:
+		_add_slot(p.kind, p.pos, p.id)
 
 
-func _add_slot(kind: String, pos: Vector3) -> void:
+func _add_slot(kind: String, pos: Vector3, pad_id: String = "") -> void:
+	if pad_id.is_empty():
+		pad_id = "extra_%d" % slots.size()
 	var node := _make_pad(kind)
 	node.position = pos
+	node.set_meta("pad_id", pad_id)
 	add_child(node)
-	slots.append({"kind": kind, "position": pos, "node": node, "ready_at": 0.0, "ready": true})
+	slots.append({"id": pad_id, "kind": kind, "position": pos, "node": node, "ready_at": 0.0, "ready": true})
+
+
+## Slot by stable pad id, or {}. Network hook: a server-owned pad state can be applied with
+## set_pad_ready(id, ready, seconds_left).
+func slot_by_id(pad_id: String) -> Dictionary:
+	for s in slots:
+		if s.id == pad_id:
+			return s
+	return {}
+
+
+func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) -> bool:
+	var s := slot_by_id(pad_id)
+	if s.is_empty():
+		return false
+	s.ready_at = 0.0 if is_ready else _clock + seconds_left
+	_set_armed(s, is_ready)
+	return true
 
 
 static func _glow(col: Color, energy: float) -> StandardMaterial3D:
@@ -135,21 +157,8 @@ func _make_pad(kind: String) -> Node3D:
 	light.position = Vector3(0.0, 1.4, 0.0)
 	pad.add_child(light)
 
-	var tag := Label3D.new()
-	tag.name = "Tag"
-	tag.text = def.label
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = false
-	tag.font_size = 40
-	tag.pixel_size = 0.012
-	tag.outline_size = 10
-	tag.modulate = col.lightened(0.3)
-	tag.outline_modulate = Color(0.05, 0.04, 0.03)
-	tag.position.y = 2.9 if not big else 3.7
-	tag.visibility_range_end = 55.0
-	if ResourceLoader.exists("res://assets/fonts/kenney_future.ttf"):
-		tag.font = load("res://assets/fonts/kenney_future.ttf")
-	pad.add_child(tag)
+	# No floating name tag (#32): the spinning icon and its colour say what the pad is, and the
+	# HUD radar shows the same glyph. Only the re-arm countdown is text.
 
 	var timer := Label3D.new()
 	timer.name = "Timer"
@@ -161,7 +170,8 @@ func _make_pad(kind: String) -> Node3D:
 	timer.outline_modulate = Color(0.05, 0.04, 0.03)
 	timer.position.y = 1.6
 	timer.visible = false
-	timer.font = tag.font
+	if ResourceLoader.exists("res://assets/fonts/black_ops_one.ttf"):
+		timer.font = load("res://assets/fonts/black_ops_one.ttf")
 	pad.add_child(timer)
 	return pad
 

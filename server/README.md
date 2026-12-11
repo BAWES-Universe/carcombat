@@ -154,7 +154,10 @@ godot --headless --path . --import
 godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
 ```
 
-**Not done yet online:** TDM, reconnect UI.
+Teams: the ONLINE panel's TEAMS button creates a `team_deathmatch` match (team colours, no friendly
+targeting, team score bar). Reconnect: the SDK auto-reconnects with the same token, the server keeps
+the seat (`connected=false` meanwhile), and `NetSession` resyncs without replaying old fire/kill
+events; a restarted client with a saved identity takes its open seat back.
 Salvage: wrecks drop glowing gears (`salvage_drop`); driving within 4 m calls `collect_salvage`.
 The upgrade bay (`OnlineUpgrades`, keys 1/2/3 or click) calls `buy_upgrade`.
 Lobby: `OnlineLobby` lists the seated drivers, `choose_car` (balanced / speed / armor; the server

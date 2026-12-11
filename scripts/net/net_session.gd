@@ -17,6 +17,8 @@ signal car_row(row)                               ## CarcombatCarState insert/up
 signal pad_row(row)                               ## CarcombatPickupPad insert/update
 signal fire_row(row)                              ## CarcombatFireEvent insert
 signal kill_row(row)                              ## CarcombatKillEvent insert
+signal connection_lost                            ## socket dropped mid-match; auto-reconnect running
+signal reconnected                                ## back, subscriptions re-applied, rows resynced
 
 const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
@@ -92,8 +94,11 @@ func _ready() -> void:
 	client = CarcombatModuleClient.new()
 	add_child(client)
 	client.connected.connect(_on_connected)
-	client.connection_error.connect(func(code, reason): failed.emit("connection error %d %s" % [code, reason]))
+	client.connection_error.connect(_on_conn_error)
 	client.disconnected.connect(func(): print("NET disconnected"))
+	client.reconnecting.connect(_on_reconnecting)
+	client.reconnected.connect(_on_reconnected)
+	client.reconnect_failed.connect(func(): failed.emit("connection lost"))
 	client.row_inserted.connect(_on_row.bind(true))
 	client.row_updated.connect(func(t, _old, row): _on_row(t, row, false))
 	client.row_deleted.connect(_on_deleted)
@@ -102,13 +107,56 @@ func _ready() -> void:
 	o.one_time_token = one_time_token
 	o.save_token = not one_time_token
 	o.threading = false
+	# Reconnect (step 7): the SDK retries with backoff, reuses this session's token (same
+	# identity, so the server keeps our seat, car and score) and re-sends our subscriptions.
+	o.auto_reconnect = true
+	o.max_reconnect_attempts = 20
 	print("NET connecting ", host, " db=", database)
 	client.connect_db(host, database, o)
+
+
+## True from a drop until the SDK has re-applied our subscriptions. While it is set the cache is
+## being wiped and refilled: replayed fire / kill inserts and wipe deletes are ignored.
+var resyncing := false
+var drops := 0               ## connection drops seen (tests read it)
+var reconnects := 0
+
+
+func _on_conn_error(code: int, reason: String) -> void:
+	if mp_id and (resyncing or client.is_connected_db() == false):
+		print("NET connection error while reconnecting %d %s" % [code, reason])
+		return
+	failed.emit("connection error %d %s" % [code, reason])
+
+
+func _on_reconnecting(attempt: int, max_attempts: int) -> void:
+	print("NET reconnecting %d/%d" % [attempt, max_attempts])
+	if not resyncing:
+		resyncing = true
+		drops += 1
+		connection_lost.emit()
+
+
+func _on_reconnected() -> void:
+	resyncing = false
+	reconnects += 1
+	var gm = game_match()
+	if gm and gm.state != match_state:
+		match_state = gm.state
+		match_state_changed.emit(match_state)
+	print("NET reconnected match=", match_id, " mp=", mp_id)
+	reconnected.emit()
+	for row in client.db.match_player.find_by_match_id(match_id):
+		player_row.emit(row)
+	for row in client.db.pickup_pad.find_by_match_id(match_id):
+		pad_row.emit(row)
 
 
 func _on_connected(id: PackedByteArray, _token: String) -> void:
 	identity = id
 	print("NET connected")
+	if _subscribed:
+		return   # an automatic reconnect: the SDK re-subscribes, _on_reconnected resyncs
 	# Before a seat: only our own profile/seat rows plus the match list (to find a lobby).
 	var sub := client.subscribe(PackedStringArray(LOBBY_QUERIES))
 	if sub.error != OK:
@@ -117,7 +165,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	await sub.applied
 	_subscribed = true
 	client.reducers.set_name(player_name)
-	if create:
+	if _my_seat() != null:
+		pass   # restarted with a saved identity while seated: take the seat back
+	elif create:
 		var c := client.reducers.create_match(MapRegistry.active().id, mode_id, 0, 0)
 		await c.wait_for_response(5.0)
 		if not c.is_ok():
@@ -195,14 +245,16 @@ func _on_row(table: StringName, row, _inserted: bool) -> void:
 		&"pickup_pad":
 			pad_row.emit(row)
 		&"fire_event":
-			if _inserted:
+			if _inserted and not resyncing:
 				fire_row.emit(row)
 		&"kill_event":
-			if _inserted:
+			if _inserted and not resyncing:
 				kill_row.emit(row)
 
 
 func _on_deleted(table: StringName, row) -> void:
+	if resyncing:
+		return
 	if table == &"match_player" and row.match_id == match_id:
 		player_left.emit(row)
 
@@ -222,6 +274,8 @@ func car_state(id: int):
 # --- reducer calls (fire and forget; the server's rows are the answer) ---
 
 func send_car(car: RigidBody3D, tick: int) -> void:
+	if resyncing:
+		return
 	var p := car.global_position
 	var q := car.global_transform.basis.get_rotation_quaternion()
 	var v := car.linear_velocity

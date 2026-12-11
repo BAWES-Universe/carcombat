@@ -48,7 +48,11 @@ jobs:
           python3 -c "import zipfile; zipfile.ZipFile('g.zip').extractall('.')"
           rm -f g.zip
           chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
-          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Put Godot on PATH
+        # Must run on cache hit AND miss. It used to live inside the download step, which is skipped
+        # on a cache hit, so every run after the first died at "Version" with exit 127 (command not found).
+        run: echo "$HOME/godot" >> "$GITHUB_PATH"
 
       - name: Version
         run: "Godot_v${GODOT_VERSION}_linux.x86_64 --version"
@@ -70,6 +74,21 @@ jobs:
         run: |
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/combat_test.gd 2>&1 | tee logs.combat.txt
+
+      - name: Pickups and special weapons (pickup_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/pickup_test.gd 2>&1 | tee logs.pickup.txt
+
+      - name: Interface smoke test (ui_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/ui_test.gd 2>&1 | tee logs.ui.txt
+
+      - name: Maps (map_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/map_test.gd 2>&1 | tee logs.maps.txt
 
       - name: Brawl soak (brawl_test) — informational, known flaky
         # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this

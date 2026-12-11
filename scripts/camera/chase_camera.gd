@@ -21,6 +21,15 @@ var _look := Vector3.ZERO
 var _noise := FastNoiseLite.new()
 var _pull := 1.0   ## fraction of the full boom length currently in use
 
+## Kill-cam (#18): when the player dies, frame the blast and the killer instead of following the wreck.
+const KC_MAX_S := 3.0          ## hard cap; the respawn normally ends it first
+const KC_FOV := 56.0
+var kc_active := false
+var _kc_t := 0.0
+var _kc_center := Vector3.ZERO
+var _kc_killer: Node3D = null
+var _kc_base := 0.0            ## bearing (radians) of the camera around the blast, killer-opposite side
+
 func _ready() -> void:
 	top_level = true
 	fov = fov_base
@@ -32,6 +41,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if target == null:
+		return
+
+	if kc_active:
+		_kill_cam_step(delta)
 		return
 
 	var body := target as RigidBody3D
@@ -91,3 +104,62 @@ func _resolve_collision(pivot: Vector3, delta: float) -> void:
 
 func add_shake(amount: float) -> void:
 	shake = minf(shake + amount, 1.5)
+
+
+## Start the death shot: orbit the blast from the far side so the fireball sits in front of the
+## killer. `killer` may be null (fell out of the world / self-inflicted): then it just orbits.
+func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
+	kc_active = true
+	_kc_t = 0.0
+	_kc_center = center
+	_kc_killer = killer if (killer != null and is_instance_valid(killer)) else null
+	var away := Vector3(global_position.x - center.x, 0.0, global_position.z - center.z)
+	if _kc_killer:
+		var k := _kc_killer.global_position
+		var d := Vector3(center.x - k.x, 0.0, center.z - k.z)
+		if d.length() > 3.0:
+			away = d
+	if away.length() < 0.1:
+		away = Vector3.BACK
+	_kc_base = atan2(away.z, away.x)
+
+
+## Back to the chase shot. `snap` cuts straight behind the (respawned) car instead of flying there.
+func end_kill_cam(snap := true) -> void:
+	if not kc_active:
+		return
+	kc_active = false
+	_kc_killer = null
+	if snap and target:
+		var t := target.global_transform
+		global_position = t.origin + t.basis.z * distance + Vector3.UP * height
+		_look = t.origin + Vector3.UP * look_height - t.basis.z * look_ahead
+		_pull = 1.0
+		look_at(_look, Vector3.UP)
+
+
+func _kill_cam_step(delta: float) -> void:
+	_kc_t += delta
+	if _kc_t > KC_MAX_S:
+		end_kill_cam(true)
+		return
+	var k := clampf(_kc_t / 2.0, 0.0, 1.0)
+	# Slow sweep round the wreck, pulling out as it burns.
+	var ang := _kc_base + lerpf(0.75, -0.25, k)
+	var radius := lerpf(10.5, 15.0, k)
+	var h := lerpf(3.2, 5.5, k)
+	var want := _kc_center + Vector3(cos(ang) * radius, h, sin(ang) * radius)
+	global_position = global_position.lerp(want, 1.0 - exp(-5.0 * delta))
+	if collide:
+		_resolve_collision(_kc_center + Vector3.UP * 1.3, delta)
+	# Look at the blast, leaning toward the killer so both are in frame.
+	var focus := _kc_center + Vector3.UP * 1.8
+	if _kc_killer and is_instance_valid(_kc_killer):
+		focus = focus.lerp(_kc_killer.global_position + Vector3.UP * 1.0, 0.3)
+	_look = _look.lerp(focus, 1.0 - exp(-8.0 * delta))
+	if shake > 0.001:
+		global_position += Vector3(_noise.get_noise_2d(shake * 100.0, 0.0), _noise.get_noise_2d(0.0, shake * 100.0),
+			_noise.get_noise_2d(shake * 50.0, shake * 50.0)) * shake * 0.6
+		shake = maxf(shake - shake_decay * delta, 0.0)
+	look_at(_look, Vector3.UP)
+	fov = lerpf(fov, KC_FOV, 1.0 - exp(-3.0 * delta))

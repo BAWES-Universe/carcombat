@@ -16,6 +16,16 @@ const HARD_LIMIT := RADIUS + 6.0
 const SPAWN_MIN_R := 14.0
 const SPAWN_MAX_R := 46.0
 
+## Live values for the loaded map (#33). RADIUS stays the Junkyard default for old callers;
+## gameplay code reads `radius` / `kill_y`, which MapRegistry.load_map sets via configure().
+static var radius := RADIUS
+static var kill_y := -5.0
+
+
+static func configure(p_radius: float, p_kill_y: float = -5.0) -> void:
+	radius = p_radius
+	kill_y = p_kill_y
+
 
 static func build(parent: Node3D) -> Node3D:
 	var root := StaticBody3D.new()
@@ -40,7 +50,7 @@ static func build(parent: Node3D) -> Node3D:
 	stripe.roughness = 0.6
 
 	# Chord length of each segment plus a little overlap so there are no gaps at the joints.
-	var seg_len := 2.0 * RADIUS * sin(PI / SEGMENTS) + 0.6
+	var seg_len := 2.0 * radius * sin(PI / SEGMENTS) + 0.6
 	var wall_mesh := BoxMesh.new()
 	wall_mesh.size = Vector3(THICKNESS, WALL_HEIGHT, seg_len)
 	var stripe_mesh := BoxMesh.new()
@@ -50,7 +60,7 @@ static func build(parent: Node3D) -> Node3D:
 
 	for i in SEGMENTS:
 		var a := TAU * (float(i) + 0.5) / float(SEGMENTS)
-		var pos := Vector3(cos(a) * RADIUS, 0.0, sin(a) * RADIUS)
+		var pos := Vector3(cos(a) * radius, 0.0, sin(a) * radius)
 		var xf := Transform3D(Basis(Vector3.UP, -a), pos)
 
 		var cs := CollisionShape3D.new()
@@ -75,17 +85,17 @@ static func build(parent: Node3D) -> Node3D:
 
 ## True when a point is inside the playable arena (XZ distance from the centre).
 static func contains(p: Vector3) -> bool:
-	return Vector2(p.x, p.z).length() < RADIUS - THICKNESS * 0.5
+	return Vector2(p.x, p.z).length() < radius - THICKNESS * 0.5
 
 
 ## Safety net for anything that tunnels through: put it back inside, facing the centre.
 static func clamp_body(body: RigidBody3D) -> bool:
 	var p := body.global_position
 	var flat := Vector2(p.x, p.z)
-	if flat.length() < HARD_LIMIT and p.y > -5.0:
+	if flat.length() < radius + 6.0 and p.y > kill_y:
 		return false
 	var dir := flat.normalized() if flat.length() > 0.1 else Vector2(0, 1)
-	var back := dir * (RADIUS - 8.0)
+	var back := dir * (radius - 8.0)
 	var yaw := atan2(dir.x, dir.y)  # -Z forward faces the centre
 	body.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(back.x, 1.5, back.y))
 	body.linear_velocity = Vector3.ZERO

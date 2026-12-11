@@ -100,9 +100,14 @@ func _physics_process(delta: float) -> void:
 		state = "wander"
 		_wander_t -= delta
 		if _wander_t <= 0.0 or pos.distance_to(_wander) < 8.0:
-			var a := randf() * TAU
-			var r := randf_range(10.0, 45.0)
-			_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
+			# Map hints (#33): wander between the map's waypoints, else in its wander ring.
+			var md := MapRegistry.active()
+			if md.waypoints.size() > 0:
+				_wander = md.waypoints[randi() % md.waypoints.size()].pos
+			else:
+				var a := randf() * TAU
+				var r := randf_range(md.wander_ring.x, md.wander_ring.y)
+				_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
 			_wander_t = 6.0
 		goal = _wander
 
@@ -116,13 +121,16 @@ func _physics_process(delta: float) -> void:
 		if state != "flee":
 			state = "loot"
 
+	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
+	goal = MapRegistry.active().route(pos, goal)
+
 	# Stay inside the arena: blend the goal toward the centre near the wall.
 	var flat_r := Vector2(pos.x, pos.z).length()
-	if flat_r > BOUNDS.RADIUS - 18.0:
+	if flat_r > BOUNDS.radius - 18.0:
 		var inward := -Vector3(pos.x, 0, pos.z).normalized()
 		var outward_speed := -car.linear_velocity.dot(inward)
 		if outward_speed > 0.0:
-			goal = goal.lerp(pos + inward * 30.0, clampf((flat_r - (BOUNDS.RADIUS - 18.0)) / 12.0, 0.0, 0.9))
+			goal = goal.lerp(pos + inward * 30.0, clampf((flat_r - (BOUNDS.radius - 18.0)) / 12.0, 0.0, 0.9))
 	dbg_goal = goal
 
 	var steer := _steer_to(goal)
@@ -238,6 +246,7 @@ func _progress_watchdog(delta: float, pos: Vector3) -> bool:
 
 
 func _weapons(delta: float, dist: float) -> void:
+	_specials(delta)
 	var lock = combat.target
 	if lock == null:
 		_lock_t = 0.0
@@ -258,24 +267,67 @@ func _weapons(delta: float, dist: float) -> void:
 
 
 ## A ready pickup worth diverting for, or {} — the field is optional so tools without one work.
+## Arena v2 (#23): need-weighted (PickupField.best_for) — hurt -> repair, poor -> turbo, unarmed ->
+## special weapons, the power missile on the Crown most of all.
 func _want_loot(dist_to_target: float) -> Dictionary:
 	var field = get_tree().get_first_node_in_group("pickup_field")
 	if field == null or not is_instance_valid(field):
 		return {}
+	if field.has_method("best_for"):
+		return field.best_for(combat, dist_to_target)
 	var poor: bool = car.heat < combat.rocket_heat_cost + 5.0
 	var hurt: bool = combat.health < 55.0
 	if not poor and not hurt:
 		return {}
-	# Don't chase ammo across the map while the guns are already talking at close range.
 	if dist_to_target < 22.0:
 		return {}
 	var s: Dictionary = field.nearest_ready(car.global_position, 75.0)
-	if s.is_empty():
-		return {}
-	# Repair only when it repairs; Heat only when it is ammo we lack.
-	if s.kind == "repair" and not hurt:
+	if s.is_empty() or (s.kind == "repair" and not hurt):
 		return {}
 	return s
+
+
+## Special weapons (#23): pick the right tool for the shot, then pull the trigger.
+var _special_t := 0.0
+
+func _specials(delta: float) -> void:
+	var sp = car.get_node_or_null("Specials")
+	if sp == null or not sp.has_any() or sp.frozen > 0.0:
+		return
+	_special_t -= delta
+	if _special_t > 0.0:
+		return
+	var fwd := -car.global_transform.basis.z
+	var pick := ""
+	# Mines: someone on our tail.
+	if sp.count("mines") > 0:
+		for c in get_tree().get_nodes_in_group("combatant"):
+			if c == combat or not c.alive:
+				continue
+			var to: Vector3 = c.car.global_position - car.global_position
+			if to.length() < 26.0 and absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))) > deg_to_rad(140.0):
+				pick = "mines"
+				break
+	var lock = combat.target
+	if pick == "" and lock != null and is_instance_valid(lock) and lock.alive:
+		var to: Vector3 = lock.car.global_position - car.global_position
+		var d := to.length()
+		var a := absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z)))
+		if sp.count("power") > 0 and d < 55.0 and a < deg_to_rad(10.0):
+			pick = "power"
+		elif sp.count("freeze") > 0 and d < 50.0:
+			pick = "freeze"
+		elif sp.count("homing") > 0 and d < 80.0:
+			pick = "homing"
+		elif sp.count("napalm") > 0 and d > 10.0 and d < 40.0 and a < deg_to_rad(20.0):
+			pick = "napalm"
+	if pick == "":
+		_special_t = 0.2
+		return
+	# Reaction + a little hesitation so five bots don't unload in the same frame.
+	_special_t = randf_range(0.5, 1.4) / maxf(aggression, 0.3)
+	sp.select(pick)
+	sp.fire()
 
 
 func _pick_target() -> void:

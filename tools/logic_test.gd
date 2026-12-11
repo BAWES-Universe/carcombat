@@ -35,7 +35,7 @@ func _initialize() -> void:
 
 func _process(delta: float) -> bool:
 	_frames += 1
-	if _frames > 3600:
+	if _frames > 4400:
 		print("TEST_FAIL watchdog: phases never finished")
 		quit(99)
 		return true
@@ -56,7 +56,8 @@ func _process(delta: float) -> bool:
 		return false
 
 	_t += delta
-	_top_speed = maxf(_top_speed, _car.speed_kmh)
+	if _phase < 7:
+		_top_speed = maxf(_top_speed, _car.speed_kmh)
 
 	if _phase == 0 and _t >= 3.0:
 		_speed_at_3s = _car.speed_kmh
@@ -152,9 +153,25 @@ func _process(delta: float) -> bool:
 				" speed_kmh=", "%.1f" % _car.speed_kmh)
 			_check("ramp launches the car (peak height > 1.2 m)", _max_y > 1.2)
 			_check("real airtime off the ramp (> 0.25 s)", _air_frames > 15)
-			print("TEST_DONE fails=", _fails, " top_speed_kmh=", "%.1f" % _top_speed)
-			quit(_fails)
-			return true
+			# Nitro (#8): same 3 s launch on open sand, full Heat, boost held.
+			_phase = 7
+			_t = 0.0
+			_car.global_transform = Transform3D(Basis.IDENTITY, OPEN_FIELD)
+			_car.linear_velocity = Vector3.ZERO
+			_car.angular_velocity = Vector3.ZERO
+			_car.heat = _car.heat_max
+			_car.override_in = {"throttle": 1.0, "steer": 0.0, "handbrake": false, "nitro": true}
+			return false
+
+	elif _phase == 7 and _t >= 3.0:
+		var boosted: float = _car.speed_kmh
+		print("PHASE_NITRO 0-3s speed_kmh=", "%.1f" % boosted, " (no nitro ", "%.1f" % _speed_at_3s,
+			") heat_left=", "%.1f" % _car.heat)
+		_check("nitro at full Heat measurably accelerates the car (+8 km/h at 3 s)", boosted > _speed_at_3s + 8.0)
+		_check("nitro burns Heat", _car.heat < _car.heat_max - 30.0)
+		print("TEST_DONE fails=", _fails, " top_speed_kmh=", "%.1f" % _top_speed)
+		quit(_fails)
+		return true
 
 	return false
 

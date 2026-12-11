@@ -10,6 +10,12 @@ const VIEWS := {
 		"hero": [Vector3(34.0, 6.5, 30.0), Vector3(0.0, 2.5, 0.0)]},
 	"canyon": {"overview": [Vector3(0.0, 110.0, 122.0), Vector3(0.0, 0.0, -8.0)],
 		"hero": [Vector3(52.0, 6.0, 14.0), Vector3(0.0, 3.5, -4.0)]},
+	"flare_field": {"overview": [Vector3(0.0, 105.0, 118.0), Vector3(0.0, 0.0, -6.0)],
+		"hero": [Vector3(26.0, 5.0, 30.0), Vector3(-6.0, 3.0, -4.0)]},
+	"corniche": {"overview": [Vector3(0.0, 100.0, 110.0), Vector3(0.0, 0.0, -18.0)],
+		"hero": [Vector3(30.0, 6.0, 4.0), Vector3(-2.0, 8.0, -50.0)]},
+	"desal": {"overview": [Vector3(0.0, 105.0, 118.0), Vector3(0.0, 0.0, -6.0)],
+		"hero": [Vector3(48.0, 7.0, 30.0), Vector3(0.0, -1.0, 0.0)]},
 }
 
 var _scene

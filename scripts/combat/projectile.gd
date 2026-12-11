@@ -160,6 +160,11 @@ func _impact(hit: Dictionary) -> void:
 	var normal: Vector3 = hit.get("normal", Vector3.UP)
 	var victim = _victim_of(collider)
 	var parent := get_parent()
+	# Map landmarks (Destructible): MG chips them, explosives hit them directly.
+	if collider is Node and collider.has_meta("destructible"):
+		var dest = collider.get_meta("destructible")
+		if is_instance_valid(dest):
+			dest.hit(0.08 if kind == KIND_MG else (3.0 if fx_scale > 1.5 else 1.0), shooter, true)
 	if kind == KIND_MG:
 		if victim:
 			victim.take_hit({"attacker": shooter, "amount": damage, "point": point, "normal": normal,

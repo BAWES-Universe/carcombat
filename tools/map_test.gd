@@ -23,6 +23,12 @@ var _last := {}
 var _still := {}
 var _still_max := {}
 var _hits := 0
+var _weapons := {}
+var _hz_queue: Array = []
+var _hz_step := 0
+var _hz_t := 0.0
+var _hz_victim = null
+var _hz_other = null
 
 
 func _check(label: String, ok: bool) -> void:
@@ -181,7 +187,7 @@ func _process(delta: float) -> bool:
 			_last[c] = c.car.global_position
 			_still[c] = 0.0
 			_still_max[c] = 0.0
-			c.hit_taken.connect(func(_i): _hits += 1)
+			c.hit_taken.connect(func(info): _hits += 1; _weapons[str(info.get("weapon", ""))] = true)
 		_phase = 2
 		return false
 	if _phase == 2:
@@ -215,5 +221,74 @@ func _process(delta: float) -> bool:
 			_check("[%s] every car drove > 60 m" % id, all_moved)
 			_check("[%s] no car stuck > 9 s (worst %.1f s)" % [id, worst], worst < 9.0)
 			print("    (info) hits landed: ", _hits)
+			_hz_queue = _scene.get_tree().get_nodes_in_group("map_destructible") + _scene.get_tree().get_nodes_in_group("map_hazard_zone").filter(func(z): return not z.triggers.is_empty())
+			_check("[%s] map hazards: %d" % [id, _hz_queue.size()], true)
+			_hz_step = 0
+			_phase = 3
+		return false
+	if _phase == 3:
+		if _hazard_step(delta):
 			_next()
+	return false
+
+
+func _place(c, p: Vector3) -> void:
+	c.car.global_transform = Transform3D(Basis.IDENTITY, p)
+	c.car.linear_velocity = Vector3.ZERO
+	c.car.angular_velocity = Vector3.ZERO
+
+
+## Hazard checks (TM/V8 maps): every Destructible breaks, hurts a car next to it with its own
+## weapon name and restores; every triggered HazardZone fires when a car drives onto its plate
+## and catches a car inside its volume. Returns true when all hazards of this map are done.
+func _hazard_step(delta: float) -> bool:
+	var id := _ids[_i]
+	if _hz_queue.is_empty():
+		return true
+	var h = _hz_queue[0]
+	var live: Array = _game.combatants.filter(func(c): return c.alive)
+	if live.size() < 2:
+		return false
+	if _hz_step == 0:
+		_hz_victim = live[0]
+		_hz_other = live[1]
+		_weapons.clear()
+		if h is Destructible:
+			_place(_hz_victim, h.global_position + Vector3(h.catch_radius + 1.5, 1.2, 0.0))
+			_hz_t = 0.0
+			_hz_step = 1
+		else:
+			if h.state != HazardZone.IDLE:   # fired during the brawl: wait for it to recharge
+				return false
+			_place(_hz_other, h.triggers[0].pos + Vector3(0.0, 0.8, 0.0))
+			_hz_t = 0.0
+			_hz_step = 10
+		return false
+	_hz_t += delta
+	if _hz_step == 1 and _hz_t > 0.1:
+		_hz_victim = live[0]
+		_hz_other = live[1]
+		_place(_hz_victim, h.global_position + Vector3(h.catch_radius + 1.5, 1.2, 0.0))
+		if h.is_broken:   # a bot may have blown it up during the brawl
+			h.restore()
+		h.hit(99.0, _hz_other)
+		_check("[%s] %s breaks" % [id, h.name], h.is_broken)
+		_hz_step = 2
+		_hz_t = 0.0
+	elif _hz_step == 2 and _hz_t > 0.2:
+		_check("[%s] %s blast hits a car next to it (%s)" % [id, h.name, h.weapon_name], _weapons.has(h.weapon_name))
+		h.restore()
+		_check("[%s] %s restores" % [id, h.name], not h.is_broken)
+		_hz_queue.pop_front()
+		_hz_step = 0
+	elif _hz_step == 10 and _hz_t > 0.15:
+		_check("[%s] %s triggers when a car drives onto its plate" % [id, h.name], h.state != HazardZone.IDLE)
+		_hz_step = 11
+	elif _hz_step == 11 and _hz_t > h.warn_s - 0.15:
+		_place(_hz_victim, h.test_point)
+		_hz_step = 12
+	elif _hz_step == 12 and _hz_t > h.warn_s + 0.4:
+		_check("[%s] %s catches a car inside it (%s)" % [id, h.name, h.weapon_name], h._caught.has(_hz_victim) and _weapons.has(h.weapon_name))
+		_hz_queue.pop_front()
+		_hz_step = 0
 	return false

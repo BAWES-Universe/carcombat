@@ -1,0 +1,202 @@
+extends Node3D
+class_name CarVisual
+
+## Visual-only skin for CarController: the procedural hero-car model (tools/blender/build_hero_car.py),
+## four spinning/steering wheels that follow the suspension rays, worn paint variants, brake/head
+## lights and muzzle markers. It never touches physics: mass, collider and handling stay in car.gd.
+##
+## Pick a look for any car (player or AI):
+##     car.set_meta("visual_variant", "raider")      # before add_child(car), or
+##     car.get_node("Visual").apply_variant("raider") # any time later
+##     car.get_node("Visual").set_paint(Color.RED)    # custom colour on top of a variant
+## Variants: hero, raider, scrap, desert, police, toxic  (see VARIANTS below)
+## Muzzles for gameplay:  get_muzzle("MG_L"), get_muzzle("MG_R"), get_muzzle("Rocket_L"), ...
+
+const BODY_PATH := "res://assets/models/car_hero/car_hero_body.glb"
+const WHEEL_PATH := "res://assets/models/car_hero/car_hero_wheel.glb"
+const PAINT_SHADER := preload("res://scripts/shaders/car_paint.gdshader")
+
+const VARIANTS := {
+	"hero":   {"paint": Color(0.62, 0.12, 0.04), "stripe": 0.32, "stripe_color": Color(0.95, 0.90, 0.80), "wear": 0.35, "trim": Color(0.06, 0.06, 0.065)},
+	"raider": {"paint": Color(0.10, 0.11, 0.12), "stripe": 0.32, "stripe_color": Color(0.85, 0.55, 0.05), "wear": 0.45, "trim": Color(0.04, 0.04, 0.04)},
+	"scrap":  {"paint": Color(0.30, 0.34, 0.20), "stripe": 0.0,  "stripe_color": Color.WHITE,              "wear": 0.80, "trim": Color(0.10, 0.09, 0.08)},
+	"desert": {"paint": Color(0.70, 0.56, 0.34), "stripe": 0.0,  "stripe_color": Color.WHITE,              "wear": 0.40, "trim": Color(0.16, 0.13, 0.10)},
+	"police": {"paint": Color(0.06, 0.12, 0.30), "stripe": 0.32, "stripe_color": Color(0.92, 0.92, 0.95), "wear": 0.25, "trim": Color(0.05, 0.05, 0.06)},
+	"toxic":  {"paint": Color(0.45, 0.62, 0.05), "stripe": 0.32, "stripe_color": Color(0.05, 0.05, 0.05), "wear": 0.55, "trim": Color(0.05, 0.05, 0.05)},
+}
+
+## Wheel hub positions in car space (x, z) — match the suspension mounts in car.gd.
+const WHEEL_XZ := [Vector2(-0.95, -1.38), Vector2(0.95, -1.38), Vector2(-0.98, 1.42), Vector2(0.98, 1.42)]
+const MOUNT_Y := -0.08
+
+var car                      ## the CarController this skins (set by car.gd)
+var variant := "hero"
+var body: Node3D
+var wheels: Array[Node3D] = []    ## steer pivots
+var _spinners: Array[Node3D] = []
+var _spin := 0.0
+var _paint_mat: ShaderMaterial
+var _tail_mat: StandardMaterial3D
+var _head_mat: StandardMaterial3D
+var _markers := {}
+
+
+static func is_available() -> bool:
+	return ResourceLoader.exists(BODY_PATH) and ResourceLoader.exists(WHEEL_PATH)
+
+
+func _ready() -> void:
+	if car and car.has_meta("visual_variant"):
+		variant = str(car.get_meta("visual_variant"))
+	_build()
+	apply_variant(variant)
+
+
+func _build() -> void:
+	_paint_mat = ShaderMaterial.new()
+	_paint_mat.shader = PAINT_SHADER
+	if ResourceLoader.exists("res://assets/textures/rust_iron/diffuse.jpg"):
+		_paint_mat.set_shader_parameter("rust_tex", load("res://assets/textures/rust_iron/diffuse.jpg"))
+		_paint_mat.set_shader_parameter("rust_normal", load("res://assets/textures/rust_iron/normal.jpg"))
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.02
+	fn.fractal_octaves = 4
+	nt.noise = fn
+	_paint_mat.set_shader_parameter("noise_tex", nt)
+
+	body = (load(BODY_PATH) as PackedScene).instantiate()
+	body.name = "Body"
+	add_child(body)
+	_reskin(body)
+	for n in _all(body):
+		if n is Marker3D or (n is Node3D and not (n is MeshInstance3D) and n.name.begins_with("Muzzle_")):
+			_markers[String(n.name).trim_prefix("Muzzle_")] = n
+		elif n is Node3D and n.name.begins_with("Exhaust_"):
+			_markers[String(n.name)] = n
+
+	var wheel_scene: PackedScene = load(WHEEL_PATH)
+	for i in WHEEL_XZ.size():
+		var pivot := Node3D.new()
+		pivot.name = "Wheel_%d" % i
+		pivot.position = Vector3(WHEEL_XZ[i].x, MOUNT_Y - 0.08, WHEEL_XZ[i].y)
+		add_child(pivot)
+		var spinner := Node3D.new()
+		spinner.name = "Spin"
+		pivot.add_child(spinner)
+		var w: Node3D = wheel_scene.instantiate()
+		if WHEEL_XZ[i].x < 0.0:
+			w.rotation_degrees.y = 180.0   # dish faces outward on the left side
+		spinner.add_child(w)
+		_reskin(w)
+		wheels.append(pivot)
+		_spinners.append(spinner)
+
+
+func _all(n: Node) -> Array:
+	var out := [n]
+	for c in n.get_children():
+		out.append_array(_all(c))
+	return out
+
+
+func _reskin(root: Node) -> void:
+	for n in _all(root):
+		if not (n is MeshInstance3D) or n.mesh == null:
+			continue
+		var mi := n as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for s in mi.mesh.get_surface_count():
+			var src: Material = mi.mesh.surface_get_material(s)
+			var mname := src.resource_name if src else ""
+			var m := _material_for(mname)
+			if m:
+				mi.set_surface_override_material(s, m)
+
+
+var _mat_cache := {}
+func _material_for(mname: String) -> Material:
+	if mname == "Paint":
+		return _paint_mat
+	if _mat_cache.has(mname):
+		return _mat_cache[mname]
+	var m := StandardMaterial3D.new()
+	match mname:
+		"Trim":
+			m.albedo_color = Color(0.06, 0.06, 0.065); m.roughness = 0.75; m.metallic = 0.2
+		"Chrome":
+			m.albedo_color = Color(0.85, 0.85, 0.86); m.roughness = 0.12; m.metallic = 1.0
+		"Rubber":
+			m.albedo_color = Color(0.035, 0.035, 0.035); m.roughness = 0.92
+		"Rim":
+			m.albedo_color = Color(0.42, 0.42, 0.44); m.roughness = 0.35; m.metallic = 0.9
+		"Glass":
+			m.albedo_color = Color(0.03, 0.04, 0.05, 0.92); m.roughness = 0.05; m.metallic = 0.6
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		"LightHead":
+			m.albedo_color = Color(1.0, 0.95, 0.82); m.emission_enabled = true
+			m.emission = Color(1.0, 0.9, 0.7); m.emission_energy_multiplier = 3.0
+			_head_mat = m
+		"LightTail":
+			m.albedo_color = Color(0.5, 0.02, 0.01); m.emission_enabled = true
+			m.emission = Color(1.0, 0.06, 0.02); m.emission_energy_multiplier = 1.2
+			_tail_mat = m
+		"Gunmetal":
+			m.albedo_color = Color(0.13, 0.13, 0.14); m.roughness = 0.38; m.metallic = 0.85
+		"Armor":
+			m.albedo_color = Color(0.34, 0.31, 0.27); m.roughness = 0.62; m.metallic = 0.8
+			if ResourceLoader.exists("res://assets/textures/rust_iron/diffuse.jpg"):
+				m.albedo_texture = load("res://assets/textures/rust_iron/diffuse.jpg")
+				m.uv1_triplanar = true
+				m.uv1_scale = Vector3(1.2, 1.2, 1.2)
+				m.albedo_color = Color(0.8, 0.75, 0.7)
+		_:
+			return null
+	_mat_cache[mname] = m
+	return m
+
+
+## Switch the whole look. Unknown names fall back to "hero".
+func apply_variant(name: String) -> void:
+	variant = name if VARIANTS.has(name) else "hero"
+	var v: Dictionary = VARIANTS[variant]
+	set_paint(v["paint"])
+	_paint_mat.set_shader_parameter("stripe_width", v["stripe"])
+	_paint_mat.set_shader_parameter("stripe_color", v["stripe_color"])
+	_paint_mat.set_shader_parameter("wear", v["wear"])
+	var trim: StandardMaterial3D = _material_for("Trim")
+	if trim:
+		trim.albedo_color = v["trim"]
+
+
+func set_paint(c: Color) -> void:
+	_paint_mat.set_shader_parameter("paint_color", c)
+
+
+func get_muzzle(id: String) -> Node3D:
+	return _markers.get(id, null)
+
+
+func _process(delta: float) -> void:
+	if car == null:
+		return
+	var dist: Array = car._wheel_dist
+	var radius: float = car.wheel_radius
+	for i in wheels.size():
+		var pivot := wheels[i]
+		if i < dist.size():
+			# wheel hub sits where the suspension ray touches minus the tyre radius
+			pivot.position.y = MOUNT_Y - (float(dist[i]) - radius)
+		if i < 2:
+			pivot.rotation.y = lerp_angle(pivot.rotation.y, deg_to_rad(car.steer * 24.0), 1.0 - exp(-14.0 * delta))
+	var v: float = car.forward_speed
+	_spin = fmod(_spin + v / radius * delta, TAU)
+	for s in _spinners:
+		s.rotation.x = -_spin
+	if _tail_mat:
+		var braking: bool = car.throttle < -0.01 or car.handbrake
+		_tail_mat.emission_energy_multiplier = lerpf(_tail_mat.emission_energy_multiplier,
+			4.5 if braking else 1.2, 1.0 - exp(-18.0 * delta))

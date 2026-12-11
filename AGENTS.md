@@ -40,6 +40,11 @@ xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/overview.gd
 ```
 
+> **Paths on the shared agent box** (Linux): Godot 4.4.1 is `/workspace/tools/godot`; Blender 4.2 LTS
+> (for `tools/blender/build_hero_car.py`) is `/workspace/tools/blender-4.2.3-linux-x64/blender`.
+> Regenerate audio with `python3 -m venv /tmp/av && /tmp/av/bin/pip install numpy scipy &&
+> /tmp/av/bin/python tools/audio/gen_audio.py assets/audio`.
+
 Then **open the PNG** (vision) before reporting. Blank, black, or "geometry where sand should be" is
 a failure even when the command exited 0.
 

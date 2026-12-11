@@ -184,6 +184,7 @@ func _process(delta: float) -> bool:
 		# loot behaviour (#9) does not legitimately divert it away from the chase.
 		_b.health = _b.max_health
 		_b.car.heat = 100.0
+		SpecialWeapons.of(_b).give("freeze")   # armed: an unarmed bot now detours for weapon pads (#23)
 		_b.car.get_node("Brain").enabled = true
 		_p.shield = 999.0
 		_next(8)

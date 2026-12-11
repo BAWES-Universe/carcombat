@@ -260,7 +260,7 @@ func _draw_round_info(vp: Vector2) -> void:
 		var col: Color = c.color.lightened(0.25)
 		if not c.alive:
 			col.a = 0.45
-		var nm: String = c.display_name + ("  (wrecked)" if not c.alive else "")
+		var nm: String = c.display_name
 		_txt(Vector2(x, y), nm, 17, col)
 		_txt(Vector2(x + 140, y), str(c.kills), 17, Color(1, 1, 1))
 		_txt(Vector2(x + 180, y), str(c.deaths), 17, Color(1, 1, 1, 0.7))
@@ -319,8 +319,8 @@ func _draw_menu(vp: Vector2) -> void:
 	for l in lines:
 		_txt(Vector2(0, y), l, 19, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		y += 30.0
-	if fmod(_clock, 1.0) < 0.7:
-		_txt(Vector2(0, y + 50), "PRESS  ENTER  TO  FIGHT", 34, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+	var pulse := 0.65 + 0.35 * sin(_clock * 4.0)
+	_txt(Vector2(0, y + 40), "PRESS  ENTER  TO  FIGHT", 34, Color(1, 1, 1, pulse), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 
 
 func _draw_results(vp: Vector2) -> void:

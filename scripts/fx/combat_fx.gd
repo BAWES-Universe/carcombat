@@ -169,12 +169,13 @@ static func explosion(parent: Node, pos: Vector3, scale: float = 1.0) -> void:
 		"ramp": _ramp([[0.0, Color(1.0, 0.95, 0.7, 1)], [0.2, Color(1.0, 0.6, 0.15, 0.95)],
 			[0.6, Color(0.8, 0.22, 0.05, 0.6)], [1.0, Color(0.2, 0.05, 0.02, 0)]])})
 	# 3. Smoke plume: dark, alpha-blended, slow, long-lived, rises.
-	burst(parent, pos + Vector3.UP * 1.0, {"amount": int(28 * s), "lifetime": 3.2, "size": 2.6 * s,
-		"additive": false, "vel_min": 1.0, "vel_max": 4.0 * s, "radius": 0.9 * s, "damping": 1.2,
-		"gravity": Vector3(0.6, 2.2, 0), "explosiveness": 0.85,
-		"scale_curve": _curve([[0.0, 0.3], [0.3, 1.0], [1.0, 1.8]]),
-		"ramp": _ramp([[0.0, Color(0.25, 0.2, 0.17, 0.0)], [0.12, Color(0.22, 0.18, 0.15, 0.75)],
-			[1.0, Color(0.35, 0.31, 0.27, 0)]])})
+	# Fades in late so the fireball reads first, then the column of smoke takes over.
+	burst(parent, pos + Vector3.UP * 1.2, {"amount": int(34 * s), "lifetime": 3.4, "size": 2.2 * s,
+		"additive": false, "vel_min": 1.5, "vel_max": 4.5 * s, "radius": 1.0 * s, "damping": 1.2,
+		"gravity": Vector3(0.6, 2.6, 0), "explosiveness": 0.7,
+		"scale_curve": _curve([[0.0, 0.3], [0.3, 1.0], [1.0, 2.0]]),
+		"ramp": _ramp([[0.0, Color(0.3, 0.26, 0.22, 0.0)], [0.22, Color(0.3, 0.26, 0.22, 0.0)],
+			[0.35, Color(0.32, 0.28, 0.24, 0.5)], [1.0, Color(0.5, 0.46, 0.4, 0)]])})
 	# 4. Sparks / hot shrapnel streaks with gravity.
 	burst(parent, pos + Vector3.UP * 0.5, {"amount": int(40 * s), "lifetime": 1.1, "stretch": 0.9,
 		"vel_min": 10.0, "vel_max": 26.0 * s, "radius": 0.3, "damping": 0.6,
@@ -197,7 +198,7 @@ static func explosion(parent: Node, pos: Vector3, scale: float = 1.0) -> void:
 static func _shockwave(parent: Node, pos: Vector3, s: float) -> void:
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.85
+	torus.inner_radius = 0.93
 	torus.outer_radius = 1.0
 	torus.rings = 32
 	torus.ring_segments = 6
@@ -206,15 +207,15 @@ static func _shockwave(parent: Node, pos: Vector3, s: float) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = Color(1.0, 0.8, 0.55, 0.8)
+	m.albedo_color = Color(1.0, 0.75, 0.45, 0.55)
 	ring.material_override = m
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
 	ring.global_position = pos + Vector3.UP * 0.35
 	ring.scale = Vector3(0.5, 0.25, 0.5)
 	var tw := ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(9.0 * s, 0.6, 9.0 * s), 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.45)
+	tw.tween_property(ring, "scale", Vector3(8.0 * s, 0.4, 8.0 * s), 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.4).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(ring.queue_free)
 
 

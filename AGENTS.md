@@ -29,9 +29,9 @@ G=~/tools/godot4/Godot_v4.4-stable_linux.x86_64   # 4.4 stable, matches the owne
 $G --headless --path . --import                    # resource/syntax gate
 $G --headless --path . -s tools/logic_test.gd      # 12 feel assertions (incl. 2 nitro), exit code = failures
 $G --headless --path . -s tools/devtools_test.gd   # 7 dev-panel assertions
-$G --headless --path . -s tools/combat_test.gd     # 17 combat assertions: MG/rocket impulse, damage,
+$G --headless --path . -s tools/combat_test.gd     # 24 combat assertions: MG/rocket impulse, damage,
                                                    # kill < 30 s, respawn, Heat hoarding, AI pursuit,
-                                                   # arena wall containment
+                                                   # arena wall containment, pickups (#9)
 $G --headless --path . -s tools/brawl_test.gd      # 45 s free-for-all soak: 4 bots + autopilot player
                                                    # (FLAKY, see known issues: rerun before blaming a change)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
@@ -96,13 +96,14 @@ scripts/world/arena_bounds.gd  closed boundary wall at r=98 m, containment helpe
 scripts/combat/            combatant.gd (health, weapons, death, respawn), projectile.gd
 scripts/ai/bot_driver.gd   enemy bot driver (same car physics + weapons)
 scripts/game/game_mode.gd  deathmatch round loop: menu, countdown, fight, results, restart
+scripts/game/pickups.gd    Heat/repair/shield pads around the arena: drive-over, 12 s re-arm
 scripts/ui/combat_hud.gd   combat HUD: armor, scoreboard, kill feed, damage arcs, screens
 scripts/fx/combat_fx.gd    procedural explosions, sparks, tracers, trails, fire
 scripts/fx/tire_fx.gd      drift smoke, dust
 scripts/dev/dev_overlay.gd F1 panel: live sliders, telemetry, save/reload tuning
 scripts/tuning/            the tunable resource
 tools/                     shot.gd, overview.gd, logic_test.gd, devtools_test.gd, accel_probe.gd,
-                           combat_test.gd, brawl_test.gd
+                           combat_test.gd, brawl_test.gd, pickup_shot.gd (pickup evidence frame)
 assets/                    CC0 HDRI / PBR textures / prop models — never hand-edited
 config/car_tuning.tres     saved tuning (text, diffable, reviewable)
 docs/design.md             locked decisions, research constraints, milestones

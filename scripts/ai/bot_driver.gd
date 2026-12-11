@@ -34,6 +34,8 @@ var _escape_t := 0.0
 var _jturn_t := 0.0
 var _jturn_steer := 0.0
 var _jturn_cd := 0.0
+var _loot_look_t := 0.0
+var _loot: Dictionary = {}
 ## Progress watchdog: the speed-based stuck check misses a car that is high-centred and rocking
 ## (speed flickers above 2 m/s while going nowhere). Track distance from an anchor instead.
 const PROGRESS_DIST := 4.0      ## m of travel that counts as progress
@@ -103,6 +105,16 @@ func _physics_process(delta: float) -> void:
 			_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
 			_wander_t = 6.0
 		goal = _wander
+
+	# Loot when it matters: hurt, or too poor to shoot. Never abandon a close fight for it.
+	_loot_look_t -= delta
+	if _loot_look_t <= 0.0:
+		_loot_look_t = 0.35
+		_loot = _want_loot(dist)
+	if _loot.size() > 0:
+		goal = _loot.position
+		if state != "flee":
+			state = "loot"
 
 	# Stay inside the arena: blend the goal toward the centre near the wall.
 	var flat_r := Vector2(pos.x, pos.z).length()
@@ -243,6 +255,27 @@ func _weapons(delta: float, dist: float) -> void:
 			and absf(a) < deg_to_rad(14.0):
 		if randf() < rocket_chance * aggression * delta * 2.0:
 			combat.want_rocket = true
+
+
+## A ready pickup worth diverting for, or {} — the field is optional so tools without one work.
+func _want_loot(dist_to_target: float) -> Dictionary:
+	var field = get_tree().get_first_node_in_group("pickup_field")
+	if field == null or not is_instance_valid(field):
+		return {}
+	var poor: bool = car.heat < combat.rocket_heat_cost + 5.0
+	var hurt: bool = combat.health < 55.0
+	if not poor and not hurt:
+		return {}
+	# Don't chase ammo across the map while the guns are already talking at close range.
+	if dist_to_target < 22.0:
+		return {}
+	var s: Dictionary = field.nearest_ready(car.global_position, 75.0)
+	if s.is_empty():
+		return {}
+	# Repair only when it repairs; Heat only when it is ammo we lack.
+	if s.kind == "repair" and not hurt:
+		return {}
+	return s
 
 
 func _pick_target() -> void:

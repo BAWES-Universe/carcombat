@@ -29,6 +29,9 @@ var _max_r := 0.0
 var _hit_signals := 0
 var _arc_ms := -1.0
 var _total_t := 0.0
+var _pickup_heat: Node3D
+var _pickup_repair: Node3D
+var _pickup_shield: Node3D
 
 const A := Vector3(-15.0, 1.2, 75.0)
 const B := Vector3(15.0, 1.2, 75.0)
@@ -177,6 +180,10 @@ func _process(delta: float) -> bool:
 		_p.car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
 		_place(_p, Vector3(-30.0, 1.2, 70.0), 0.0)
 		_place(_b, Vector3(30.0, 1.2, 70.0), FACE_PX)   # facing away: it has to turn round first
+		# Pursuit must be measured with a bot that has no errand: full armour and Heat, so the
+		# loot behaviour (#9) does not legitimately divert it away from the chase.
+		_b.health = _b.max_health
+		_b.car.heat = 100.0
 		_b.car.get_node("Brain").enabled = true
 		_p.shield = 999.0
 		_next(8)
@@ -205,10 +212,73 @@ func _process(delta: float) -> bool:
 		if _t > 7.0:
 			print("PHASE_WALL max_r=", "%.1f" % _max_r, " wall_r=", BOUNDS.RADIUS)
 			_check("arena wall contains a car driven flat-out at it", _max_r < BOUNDS.RADIUS)
-			print("COMBAT_DONE fails=", _fails)
-			quit(_fails)
-			return true
+			# Pickups (#9): the field exists, is armed, and driving over one pays out.
+			_p.car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
+			if _game.pickups == null:
+				_check("pickup field exists in a live round", false)
+				print("COMBAT_DONE fails=", _fails)
+				quit(_fails)
+				return true
+			_game.pickups.reset()
+			_pickup_heat = _game.pickups.spawn_at("heat", Vector3(0.0, 0.0, 60.0))
+			_pickup_repair = _game.pickups.spawn_at("repair", Vector3(12.0, 0.0, 60.0))
+			_pickup_shield = _game.pickups.spawn_at("shield", Vector3(24.0, 0.0, 60.0))
+			_check("pickup field arms every pad at round start", _game.pickups.ready_count() >= 8)
+			_p.car.heat = 0.0
+			_p.health = 40.0
+			_place(_p, Vector3(0.0, 1.0, 60.0), 0.0)
+			_next(10)
+	elif _phase == 10 and _t > 0.6:
+		var heat_after: float = _p.car.heat
+		var hp_after: float = _p.health
+		print("PHASE_PICKUP heat=", "%.1f" % heat_after, " hp=", "%.1f" % hp_after, " alive=", _p.alive)
+		_check("driving over a Heat pickup pays Heat (ammo)", heat_after > 25.0)
+		_check("pickup is consumed and goes on cooldown", _slot_ready("heat") == false)
+		# Repair pad: same drive-over, restores armour.
+		_place(_p, Vector3(12.0, 1.0, 60.0), 0.0)
+		_next(11)
+	elif _phase == 11 and _t > 0.4:
+		print("PHASE_PICKUP_REPAIR hp=", "%.1f" % _p.health)
+		_check("repair pickup restores armour", _p.health > 55.0)
+		_place(_p, Vector3(24.0, 1.0, 60.0), 0.0)
+		_next(12)
+	elif _phase == 12 and _t > 0.4:
+		print("PHASE_PICKUP_SHIELD shield=", "%.2f" % _p.shield)
+		_check("shield pickup grants spawn protection", _p.shield > 2.0)
+		# AI awareness: a hurt bot with a ready pad nearby wants it; a healthy one ignores it.
+		# Fresh pad: the three spawn_at pads above are spent and still on cooldown.
+		_game.pickups.spawn_at("heat", Vector3(0.0, 0.0, 55.0))
+		_place(_b, Vector3(0.0, 1.0, 30.0), FACE_PX)
+		_b.health = 40.0
+		_b.car.heat = 0.0
+		_b.car.get_node("Brain").enabled = false
+		var wants: Dictionary = _b.car.get_node("Brain").call("_want_loot", 999.0)
+		_b.health = 100.0
+		_b.car.heat = 100.0
+		var ignores: Dictionary = _b.car.get_node("Brain").call("_want_loot", 999.0)
+		print("PHASE_PICKUP_AI wants=", not wants.is_empty(), " ignores_when_healthy=", ignores.is_empty())
+		_check("a hurt bot detours for a pickup", not wants.is_empty())
+		_check("a healthy, loaded bot does not detour for a pickup", ignores.is_empty())
+		print("COMBAT_DONE fails=", _fails)
+		quit(_fails)
+		return true
 	return false
+
+
+func _slot_ready(kind: String) -> bool:
+	var node := _pickup_node(kind)
+	for s in _game.pickups.slots:
+		if s.node == node:
+			return s.ready
+	return true
+
+
+func _pickup_node(kind: String) -> Node3D:
+	if kind == "heat":
+		return _pickup_heat
+	if kind == "repair":
+		return _pickup_repair
+	return _pickup_shield
 
 
 func _check(label: String, ok: bool) -> void:

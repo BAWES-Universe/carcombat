@@ -22,7 +22,7 @@ verified changes and evidence; you do not declare the game good.
 
 ## Verify before you claim anything
 
-Run all six. Exit code 0 is the bar; a screenshot you did not look at is not evidence.
+Run all of these. Exit code 0 is the bar; a screenshot you did not look at is not evidence.
 
 ```bash
 G=~/tools/godot4/Godot_v4.4-stable_linux.x86_64   # 4.4 stable, matches the owner's Windows editor
@@ -32,6 +32,8 @@ $G --headless --path . -s tools/devtools_test.gd   # 7 dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd     # 24 combat assertions: MG/rocket impulse, damage,
                                                    # kill < 30 s, respawn, Heat hoarding, AI pursuit,
                                                    # arena wall containment, pickups (#9)
+$G --headless --path . -s tools/handling_test.gd   # 23 Rocket League-style handling assertions (#34): speeds, 0-100,
+                                                   # turn radius, jump/double jump, dodge, auto-land, turtle recovery, boost, air roll
 $G --headless --path . -s tools/ui_test.gd         # front end / car select / HUD / results smoke test (#32)
 $G --headless --path . -s tools/brawl_test.gd      # 45 s free-for-all soak: 4 bots + autopilot player
                                                    # (FLAKY, see known issues: rerun before blaming a change)
@@ -54,15 +56,31 @@ a failure even when the command exited 0.
 | Metric | Value |
 |---|---|
 | 0→90 km/h | ≤ 3.2 s |
-| Top speed, 8 s at full throttle | 140–155 km/h |
-| Steering at ~60 km/h | ≥ 80° yaw in 2 s |
+| Top speed, 8 s at full throttle | 145–165 km/h (measured 158.5; RL handling #34) |
+| Steering at ~60 km/h | ≥ 80° yaw in 2 s (measured 151° at 61 km/h) |
 | Handbrake drift, 1.5 s | ≥ 25° yaw, slip ≥ 8 m/s, heat gained |
 | Ramp launch (kicker at z=-52) | ≥ 1.2 m peak, ≥ 0.25 s air |
 | Physics tick | 60 Hz (120 measured identical; +40% CPU — do not change without data) |
-| Nitro, full Heat, 3 s from rest | ~141 km/h vs ~106 km/h without (must be ≥ +8 km/h) |
+| Nitro/boost, full Heat, 3 s from rest | ~222 km/h vs ~132 km/h without (must be ≥ +8 km/h) |
 | Rocket hit on target | target velocity delta ~7 m/s (must be > 3 m/s) |
 | Kill in scripted engagement | ~1 s (must be < 30 s) |
 | Arena wall | car driven flat-out at it stays inside r = 98 m |
+| Handling (#34, `handling_test`) | 0–100 km/h 1.85 s; boost top ~220 km/h; turn radius 11.2 m at 83 km/h; jump 3.06 m / tap 1.17 m / double 5.79 m; dodge +13.9 m/s; air roll 5.5 rad/s |
+
+### Baseline changes for Rocket League-style handling (#34, deliberate)
+
+| logic_test metric | Before (#31) | After (#34) |
+|---|---|---|
+| Speed at 3 s from rest | 106.3 km/h | 132.5 km/h |
+| Top speed, 8 s full throttle | 144.5 km/h | 158.5 km/h |
+| Drift 1.5 s: yaw / slip / heat | 66.2° / 22.7 m/s / 35.9 | 162.3° / 12.0 m/s / 21.6 |
+| Steering, yaw in 2 s | 92° (at 45 km/h) | 151° (at 61 km/h) |
+| Ramp: peak / air | 4.22 m / 5.28 s | 4.43 m / 2.77 s |
+| Nitro at 3 s | 140.9 km/h | 221.8 km/h |
+
+Controls changed with #34: **Space is now jump** (double jump, dodge, turtle recovery) and
+**Ctrl is powerslide**. Boost is still Shift. Named actions (`jump`, `boost`, `powerslide`, ...) are
+added in code only if missing. Research and the controls table: `docs/handling-research.md`.
 
 Tools that instance `main.tscn` (`logic_test`, `devtools_test`, `shot`, `overview`) get the bare
 driving sandbox: no bots, no round, no combat HUD. The game only starts the deathmatch when

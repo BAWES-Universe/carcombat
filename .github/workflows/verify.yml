@@ -80,6 +80,11 @@ jobs:
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/pickup_test.gd 2>&1 | tee logs.pickup.txt
 
+      - name: Rocket League-style handling (handling_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/handling_test.gd 2>&1 | tee logs.handling.txt
+
       - name: Interface smoke test (ui_test)
         run: |
           set -o pipefail

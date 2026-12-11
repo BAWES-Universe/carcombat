@@ -3,3 +3,6 @@
 shot*.png
 build/
 export/
+
+pickup_shot.png
+*.tmp

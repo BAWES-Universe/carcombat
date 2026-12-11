@@ -10,6 +10,7 @@ const COMBATANT := preload("res://scripts/combat/combatant.gd")
 const BOT := preload("res://scripts/ai/bot_driver.gd")
 const HUD := preload("res://scripts/ui/combat_hud.gd")
 const BOUNDS := preload("res://scripts/world/arena_bounds.gd")
+const PICKUP_FIELD := preload("res://scripts/game/pickups.gd")
 
 const MENU := 0
 const COUNTDOWN := 1
@@ -43,6 +44,7 @@ var player
 var combatants: Array = []
 var bots: Array = []
 var hud
+var pickups = null          ## PickupField: Heat/repair/shield crates around the arena (#9)
 var time_left := 0.0
 var countdown_left := 0.0
 var kill_target := 10
@@ -84,6 +86,9 @@ func _ready() -> void:
 	hud.name = "CombatHUD"
 	hud.game = self
 	main.add_child.call_deferred(hud)
+
+	pickups = PICKUP_FIELD.new()
+	main.add_child(pickups)
 
 	if options.get("autostart", false):
 		start_round()
@@ -171,6 +176,8 @@ func _spawn_for(who) -> Transform3D:
 func start_round() -> void:
 	winner = null
 	kill_log.clear()
+	if pickups:
+		pickups.reset()
 	time_left = round_time
 	# Spread everyone over distinct spawn points.
 	var pts := _spawn_points.duplicate()

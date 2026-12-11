@@ -340,6 +340,17 @@ func take_hit(info: Dictionary) -> void:
 		_die(attacker, info.get("weapon", ""))
 
 
+## Repair pickups go through here so the name tag and death state stay consistent.
+## Returns the amount actually restored (0 at full health, so the pickup is not consumed).
+func heal(amount: float) -> float:
+	if not alive or amount <= 0.0:
+		return 0.0
+	var before := health
+	health = minf(max_health, health + amount)
+	_update_tag()
+	return health - before
+
+
 func on_hit_dealt(info: Dictionary) -> void:
 	hits_landed += 1
 	if info.get("weapon", "") == "MG" and info.get("amount", 0.0) > 0.0:

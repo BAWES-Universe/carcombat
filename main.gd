@@ -33,7 +33,7 @@ func _ready() -> void:
 
 	car = CAR_SCENE.instantiate()
 	car.name = "Car"
-	car.position = Vector3(0.0, 1.2, 6.0)
+	car.position = Vector3(0.0, 1.2, -12.0)   # north of the Crown, facing the kicker lane (#23)
 	add_child(car)
 
 	cam = CAM_SCRIPT.new()

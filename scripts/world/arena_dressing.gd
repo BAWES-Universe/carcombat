@@ -7,15 +7,13 @@ class_name ArenaDressing
 ##  - concrete centre pad with painted hazard ring
 ##  - chain-link perimeter fence on the arena wall (ArenaBounds.RADIUS) with posts, one MultiMesh each
 ##  - six floodlight towers aimed at the centre
-##  - half-buried tyre walls in most ring gaps (MultiMesh of the CC0 Poly Haven tyre), each with one
-##    box collider so cars can't ghost through them; four gaps stay open into the outer loop
-##  - sand drifts banked against the outside of the container ring
+##  - a few half-buried tyre walls beside the container islands (Junkyard.TYRE_WALLS; MultiMesh of
+##    the CC0 Poly Haven tyre), each with one box collider so cars can't ghost through them
+##  - sand drifts banked against the container islands (arena v2 has no closed ring, #23)
 ##  - arena sign
 
 ## The fence stands on the gameplay wall so what you see is what stops you.
 const FENCE_R := ArenaBounds.RADIUS
-## Ring gaps left open: the kicker lane (-Z), the back ramp lane (+Z) and two side gates.
-const OPEN_GAPS := [0, 5, 10, 16]
 
 
 static func build(parent: Node3D, rng: RandomNumberGenerator, sand_mat: Material, concrete_mat: Material) -> void:
@@ -44,19 +42,19 @@ static func _pad(g: Node3D, concrete_mat: Material) -> void:
 	m.uv1_scale = Vector3(0.18, 0.18, 0.18)
 	m.albedo_color = Color(0.78, 0.74, 0.68)
 	pad.material_override = m
-	pad.position = Vector3(0.0, -0.005, -4.0)
+	pad.position = Vector3(0.0, -0.005, 0.0)
 	pad.rotation_degrees.y = 22.5
 	g.add_child(pad)
 	# painted hazard ring
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = 13.6
-	tm.outer_radius = 14.2
+	tm.inner_radius = 21.0
+	tm.outer_radius = 21.6
 	tm.rings = 64
 	tm.ring_segments = 4
 	ring.mesh = tm
 	ring.scale = Vector3(1.0, 0.02, 1.0)
-	ring.position = Vector3(0.0, 0.017, -4.0)
+	ring.position = Vector3(0.0, 0.017, 0.0)
 	var rm := StandardMaterial3D.new()
 	rm.albedo_color = Color(0.95, 0.66, 0.08)
 	rm.roughness = 0.8
@@ -224,18 +222,17 @@ static func _tyre_walls(g: Node3D, rng: RandomNumberGenerator) -> void:
 	g.add_child(walls)
 	var wall_shape := BoxShape3D.new()
 	wall_shape.size = Vector3(1.2, 1.3, 7.0)
-	for i in 22:
-		if i in OPEN_GAPS:
-			continue
-		var a := TAU * (float(i) + 0.5) / 22.0
+	for tw in Junkyard.TYRE_WALLS:
+		var a := deg_to_rad(float(tw[0]))
+		var wr := float(tw[1])
 		var wcs := CollisionShape3D.new()
 		wcs.shape = wall_shape
-		wcs.transform = Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a), 0.0, sin(a)) * 60.5 + Vector3(0.0, 0.65, 0.0))
+		wcs.transform = Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a), 0.0, sin(a)) * wr + Vector3(0.0, 0.65, 0.0))
 		walls.add_child(wcs)
 		for k in 7:
 			var off := (float(k) - 3.0) * 0.95
 			var tang := Vector3(-sin(a), 0.0, cos(a))
-			var r := 60.5 + rng.randf_range(-0.15, 0.15)
+			var r := wr + rng.randf_range(-0.15, 0.15)
 			var p := Vector3(cos(a), 0.0, sin(a)) * r + tang * off
 			# tyre axis faces the arena; bury the lower third
 			var yaw := Basis(Vector3.UP, -a)
@@ -266,10 +263,11 @@ static func _drifts(g: Node3D, rng: RandomNumberGenerator, sand_mat: Material) -
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = sm
-	mm.instance_count = 44
-	for i in 44:
-		var a := TAU * float(i) / 44.0 + rng.randf_range(-0.05, 0.05)
-		var r := 58.5 + rng.randf_range(0.0, 1.5)
+	mm.instance_count = Junkyard.ISLANDS.size() * 5
+	for i in mm.instance_count:
+		var isl: Array = Junkyard.ISLANDS[i / 5]
+		var a := deg_to_rad(float(isl[0])) + (float(i % 5) - 2.0) * 0.045 + rng.randf_range(-0.01, 0.01)
+		var r := float(isl[1]) + 4.6 + rng.randf_range(0.0, 1.0)
 		var p := Vector3(cos(a), 0.0, sin(a)) * r
 		var b := Basis(Vector3.UP, -a).scaled(Vector3(rng.randf_range(1.0, 1.5), rng.randf_range(0.28, 0.42), rng.randf_range(2.2, 3.4)))
 		mm.set_instance_transform(i, Transform3D(b, p + Vector3(0.0, -0.08, 0.0)))

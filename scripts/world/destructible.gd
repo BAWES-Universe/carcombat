@@ -6,10 +6,15 @@ class_name Destructible
 ## subtree that replaces it when broken. Rockets and specials damage it through the
 ## "explosion_listener" group (1 hit per explosion, 3 for big ones); MG rounds chip it through the
 ## projectile hook (bodies carry meta "destructible"). The breaker gets credit for blast damage.
-## Local only for now: online matches do not sync landmark state yet.
+## Online (step 8) the server owns the state: with `net_driven` set, hits are only requested
+## (net_hit -> hit_object) and OnlineMode applies the map_object rows (break_now / restore).
 
 signal broken(by)
 signal restored
+signal net_hit(amount: float, by)
+
+var net_driven := false
+var net_key := ""
 
 var max_hp := 3.0
 var hp := 3.0
@@ -71,6 +76,10 @@ func on_explosion(pos: Vector3, fx_scale: float, shooter) -> void:
 func hit(amount: float, by = null, direct := false) -> bool:
 	if is_broken:
 		return false
+	if net_driven:
+		net_hit.emit(amount, by)
+		_shake = 0.35
+		return false
 	if direct:
 		_direct_frame = Engine.get_physics_frames()
 	hp -= amount
@@ -104,7 +113,7 @@ func break_now(by = null) -> void:
 		push = (push.normalized() if push.length() > 0.05 else Vector3.FORWARD) + Vector3.UP * 0.7
 		c.take_hit({"attacker": by, "amount": blast_damage * maxf(fall, 0.35), "point": p,
 			"normal": Vector3.UP, "dir": push.normalized(), "impulse": push.normalized() * blast_impulse * maxf(fall, 0.3),
-			"weapon": weapon_name, "central": true})
+			"weapon": weapon_name, "central": true, "env_key": net_key})
 	if on_break.is_valid():
 		on_break.call(by)
 	if respawn_s > 0.0:
@@ -130,7 +139,7 @@ func restore() -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
-	if _restore_at > 0.0 and _clock >= _restore_at:
+	if _restore_at > 0.0 and _clock >= _restore_at and not net_driven:
 		# Do not rebuild on top of a car.
 		if ArenaKit.combatants_near(get_tree(), global_position, catch_radius + 2.0, true).is_empty():
 			restore()

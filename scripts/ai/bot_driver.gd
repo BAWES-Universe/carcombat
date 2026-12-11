@@ -100,9 +100,14 @@ func _physics_process(delta: float) -> void:
 		state = "wander"
 		_wander_t -= delta
 		if _wander_t <= 0.0 or pos.distance_to(_wander) < 8.0:
-			var a := randf() * TAU
-			var r := randf_range(10.0, 45.0)
-			_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
+			# Map hints (#33): wander between the map's waypoints, else in its wander ring.
+			var md := MapRegistry.active()
+			if md.waypoints.size() > 0:
+				_wander = md.waypoints[randi() % md.waypoints.size()].pos
+			else:
+				var a := randf() * TAU
+				var r := randf_range(md.wander_ring.x, md.wander_ring.y)
+				_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
 			_wander_t = 6.0
 		goal = _wander
 
@@ -117,15 +122,15 @@ func _physics_process(delta: float) -> void:
 			state = "loot"
 
 	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
-	goal = Junkyard.route(pos, goal)
+	goal = MapRegistry.active().route(pos, goal)
 
 	# Stay inside the arena: blend the goal toward the centre near the wall.
 	var flat_r := Vector2(pos.x, pos.z).length()
-	if flat_r > BOUNDS.RADIUS - 18.0:
+	if flat_r > BOUNDS.radius - 18.0:
 		var inward := -Vector3(pos.x, 0, pos.z).normalized()
 		var outward_speed := -car.linear_velocity.dot(inward)
 		if outward_speed > 0.0:
-			goal = goal.lerp(pos + inward * 30.0, clampf((flat_r - (BOUNDS.RADIUS - 18.0)) / 12.0, 0.0, 0.9))
+			goal = goal.lerp(pos + inward * 30.0, clampf((flat_r - (BOUNDS.radius - 18.0)) / 12.0, 0.0, 0.9))
 	dbg_goal = goal
 
 	var steer := _steer_to(goal)

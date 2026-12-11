@@ -15,6 +15,7 @@ enum MatchState {
 	Finished
 }
 const KillEvent = preload('res://spacetime_bindings/schema/types/carcombat_kill_event.gd')
+const MapObject = preload('res://spacetime_bindings/schema/types/carcombat_map_object.gd')
 const MatchPlayer = preload('res://spacetime_bindings/schema/types/carcombat_match_player.gd')
 enum TimerKind {
 	CountdownDone,

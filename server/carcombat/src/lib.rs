@@ -7,6 +7,7 @@
 
 pub mod map_data;
 pub mod maps;
+pub mod objects;
 pub mod rules;
 
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
@@ -283,6 +284,40 @@ pub struct MatchTimer {
     pub kind: TimerKind,
 }
 
+/// A map's destructible landmark or hazard zone in one match (step 8). The server owns the
+/// state; clients replay it. `key` = node path under the map's world node (maps::ObjInfo).
+#[spacetimedb::table(accessor = map_object, public)]
+pub struct MapObject {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub match_id: u64,
+    pub key: String,
+    /// objects::DESTRUCTIBLE / objects::HAZARD
+    pub kind: u8,
+    pub hp: f32,
+    /// Destructible: INTACT / BROKEN. Hazard: IDLE / WARN / ACTIVE / COOLDOWN.
+    pub state: u8,
+    pub changed_at: Timestamp,
+    /// When the current state ends (restore / next hazard phase), if it does.
+    pub until: Option<Timestamp>,
+    /// Who broke / triggered it (kill credit for its damage).
+    pub by_mp: Option<u64>,
+    /// Bumped on every state change; timers carry it so stale ones do nothing.
+    pub seq: u32,
+}
+
+#[spacetimedb::table(accessor = object_timer, scheduled(object_timer_fire))]
+pub struct ObjectTimer {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub object_row: u64,
+    pub seq: u32,
+}
+
 #[spacetimedb::table(accessor = pad_timer, scheduled(pad_respawn))]
 pub struct PadTimer {
     #[primary_key]
@@ -508,6 +543,13 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
             id: 0, match_id: m.id, pad_id: pad.id.into(), kind: pad.kind.into(),
             x: pad.pos[0], y: pad.pos[1], z: pad.pos[2], respawn_s: pad.respawn_s,
             ready: true, respawn_at: None, last_taken_by: None,
+        });
+    }
+    for o in map.objects {
+        let kind = if o.kind == "hazard" { objects::HAZARD } else { objects::DESTRUCTIBLE };
+        ctx.db.map_object().insert(MapObject {
+            id: 0, match_id: m.id, key: o.key.into(), kind, hp: o.max_hp, state: 0,
+            changed_at: ctx.timestamp, until: None, by_mp: None, seq: 0,
         });
     }
     seat(ctx, &m, p)
@@ -1165,5 +1207,139 @@ pub fn buy_upgrade(ctx: &ReducerContext, match_id: u64, stat: String) -> Result<
         _ => CarUpgrade { firepower: level + 1, ..up },
     };
     ctx.db.car_upgrade().mp_id().update(up);
+    Ok(())
+}
+
+
+// =============================================================================================
+// Map objects: destructible landmarks and hazard zones (server-owned, replicated)
+// =============================================================================================
+
+fn obj_info(m: &GameMatch, key: &str) -> Result<&'static maps::ObjInfo, String> {
+    map_of(m).objects.iter().find(|o| o.key == key).ok_or_else(|| format!("no map object {key}"))
+}
+
+fn find_object(ctx: &ReducerContext, match_id: u64, key: &str) -> Result<MapObject, String> {
+    ctx.db.map_object().match_id().filter(match_id).find(|o| o.key == key)
+        .ok_or_else(|| format!("no map object {key} in match {match_id}"))
+}
+
+/// Move an object to `state` (bumping seq) and schedule the end of that state, if any.
+fn set_object(ctx: &ReducerContext, o: MapObject, state: u8, hp: f32, by: Option<u64>, lasts: Option<f32>) -> MapObject {
+    let until = lasts.filter(|s| *s > 0.0).map(|s| at_plus(ctx.timestamp, s));
+    let seq = o.seq + 1;
+    let row = ctx.db.map_object().id().update(MapObject { state, hp, by_mp: by, changed_at: ctx.timestamp, until, seq, ..o });
+    if let Some(at) = until {
+        ctx.db.object_timer().insert(ObjectTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(at), object_row: row.id, seq });
+    }
+    row
+}
+
+fn trigger_object(ctx: &ReducerContext, info: &maps::ObjInfo, o: MapObject, by: Option<u64>) {
+    if o.state != objects::IDLE {
+        return;
+    }
+    let (state, lasts) = objects::hazard_trigger(info.warn_s, info.active_s);
+    set_object(ctx, o, state, 0.0, by, Some(lasts));
+}
+
+fn live_me(ctx: &ReducerContext, match_id: u64) -> Result<(GameMatch, MatchPlayer), String> {
+    let m = get_match(ctx, match_id)?;
+    if m.state != MatchState::Live {
+        return Err("match is not live".into());
+    }
+    let me = my_mp(ctx, match_id)?;
+    if !me.alive {
+        return Err("dead cars cannot do that".into());
+    }
+    Ok((m, me))
+}
+
+/// Damage a destructible landmark (1 = one rocket; clamped). Breaking it sets off its chained
+/// hazard (e.g. a wellhead's fire column) and starts the rebuild timer.
+#[spacetimedb::reducer]
+pub fn hit_object(ctx: &ReducerContext, match_id: u64, key: String, amount: f32) -> Result<(), String> {
+    let (m, me) = live_me(ctx, match_id)?;
+    let info = obj_info(&m, &key)?;
+    let amount = objects::clamp_hit(amount).ok_or("bad amount")?;
+    let o = find_object(ctx, match_id, &key)?;
+    if o.kind != objects::DESTRUCTIBLE || o.state != objects::INTACT {
+        return Ok(()); // already down: a normal race, not an error
+    }
+    let hp = o.hp - amount;
+    if hp > 0.0 {
+        ctx.db.map_object().id().update(MapObject { hp, ..o });
+        return Ok(());
+    }
+    let lasts = if info.respawn_s > 0.0 { Some(info.respawn_s) } else { None };
+    set_object(ctx, o, objects::BROKEN, 0.0, Some(me.id), lasts);
+    if !info.chain.is_empty() {
+        if let (Ok(ci), Ok(co)) = (obj_info(&m, info.chain), find_object(ctx, match_id, info.chain)) {
+            trigger_object(ctx, ci, co, Some(me.id));
+        }
+    }
+    Ok(())
+}
+
+/// Set off a hazard: standing on one of its plates, or an explosion next to one.
+#[spacetimedb::reducer]
+pub fn trigger_hazard(ctx: &ReducerContext, match_id: u64, key: String, by_explosion: bool) -> Result<(), String> {
+    let (m, me) = live_me(ctx, match_id)?;
+    let info = obj_info(&m, &key)?;
+    if info.triggers.is_empty() {
+        return Err("this hazard has no trigger plates".into());
+    }
+    let c = ctx.db.car_state().mp_id().find(me.id).ok_or("no car")?;
+    let p = car_pos(&c);
+    let near = info.triggers.iter().any(|t| {
+        let d = rules::dist(p, [t[0], t[1], t[2]]);
+        if by_explosion { d <= objects::EXPLOSION_TRIGGER_RANGE_M } else { d <= t[3] + objects::PLATE_SLACK_M }
+    });
+    if !near {
+        return Err("too far from the trigger".into());
+    }
+    let o = find_object(ctx, match_id, &key)?;
+    if o.kind != objects::HAZARD {
+        return Err("not a hazard".into());
+    }
+    trigger_object(ctx, info, o, Some(me.id));
+    Ok(())
+}
+
+/// A car reports damage it took from a landmark blast or an active hazard. Only ever damages the
+/// caller, only while the object is dangerous, capped per report; the breaker gets the credit.
+#[spacetimedb::reducer]
+pub fn report_env_damage(ctx: &ReducerContext, match_id: u64, key: String, amount: f32) -> Result<(), String> {
+    let (m, me) = live_me(ctx, match_id)?;
+    let info = obj_info(&m, &key)?;
+    if !amount.is_finite() || amount <= 0.0 {
+        return Err("bad amount".into());
+    }
+    let o = find_object(ctx, match_id, &key)?;
+    if !objects::env_damage_ok(o.kind, o.state, secs_between(o.changed_at, ctx.timestamp)) {
+        return Err(format!("{key} is not dangerous right now"));
+    }
+    let attacker = o.by_mp.filter(|b| *b != me.id);
+    apply_damage(ctx, &m, me, attacker, info.weapon, amount.min(info.damage_cap));
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn object_timer_fire(ctx: &ReducerContext, t: ObjectTimer) -> Result<(), String> {
+    require_scheduler(ctx)?;
+    let Some(o) = ctx.db.map_object().id().find(t.object_row) else { return Ok(()) };
+    if o.seq != t.seq {
+        return Ok(()); // superseded
+    }
+    let Some(m) = ctx.db.game_match().id().find(o.match_id) else { return Ok(()) };
+    let info = obj_info(&m, &o.key)?;
+    if o.kind == objects::DESTRUCTIBLE {
+        if o.state == objects::BROKEN {
+            set_object(ctx, o, objects::INTACT, info.max_hp, None, None);
+        }
+    } else if let Some((state, lasts)) = objects::hazard_next(o.state, info.active_s, info.cooldown_s) {
+        let by = if state == objects::IDLE { None } else { o.by_mp };
+        set_object(ctx, o, state, 0.0, by, Some(lasts));
+    }
     Ok(())
 }

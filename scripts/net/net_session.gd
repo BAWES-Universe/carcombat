@@ -178,7 +178,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		var waited := 0.0
 		while best == null and waited <= join_wait_s:   # a host may still be creating its match
 			for m in client.db.game_match.iter():
-				if m.state == CarcombatTypes.MatchState.Lobby and (best == null or m.id > best.id):
+				# Only lobbies on the arena this client loaded (the map is picked before going online).
+				if m.state == CarcombatTypes.MatchState.Lobby and m.map_id == MapRegistry.active().id \
+						and (best == null or m.id > best.id):
 					best = m
 			if best == null:
 				await get_tree().create_timer(0.5).timeout

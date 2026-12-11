@@ -470,6 +470,70 @@
 			]
 		},
 		{
+			"name": "MapObject",
+			"namespace": [],
+			"source_name": "MapObject",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "key",
+					"type": "String"
+				},
+				{
+					"name": "kind",
+					"type": "U8"
+				},
+				{
+					"name": "hp",
+					"type": "F32"
+				},
+				{
+					"name": "state",
+					"type": "U8"
+				},
+				{
+					"name": "changed_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "until",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "by_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "seq",
+					"type": "U32"
+				}
+			],
+			"table_names": [
+				"map_object"
+			],
+			"table_name": "map_object",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
 			"name": "MatchPlayer",
 			"namespace": [],
 			"source_name": "MatchPlayer",
@@ -621,7 +685,7 @@
 				{
 					"name": "kind",
 					"type": "TimerKind",
-					"type_idx": 11
+					"type_idx": 12
 				}
 			],
 			"table_names": [
@@ -654,6 +718,42 @@
 					"name": "resultsDone"
 				}
 			]
+		},
+		{
+			"name": "ObjectTimer",
+			"namespace": [],
+			"source_name": "ObjectTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				},
+				{
+					"name": "object_row",
+					"type": "U64"
+				},
+				{
+					"name": "seq",
+					"type": "U32"
+				}
+			],
+			"table_names": [
+				"object_timer"
+			],
+			"table_name": "object_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "object_timer_fire",
+				"schedule_at_col": 1.0
+			}
 		},
 		{
 			"name": "PadTimer",
@@ -1098,6 +1198,30 @@
 			}
 		},
 		{
+			"name": "hit_object",
+			"wire_name": "hit_object",
+			"namespace": [],
+			"local_name": "hit_object",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "key",
+					"type": "String"
+				},
+				{
+					"name": "amount",
+					"type": "F32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
 			"name": "housekeeping",
 			"wire_name": "housekeeping",
 			"namespace": [],
@@ -1151,7 +1275,25 @@
 				{
 					"name": "t",
 					"type": "MatchTimer",
-					"type_idx": 10
+					"type_idx": 11
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
+			"name": "object_timer_fire",
+			"wire_name": "object_timer_fire",
+			"namespace": [],
+			"local_name": "object_timer_fire",
+			"params": [
+				{
+					"name": "t",
+					"type": "ObjectTimer",
+					"type_idx": 13
 				}
 			],
 			"return_type": "",
@@ -1169,7 +1311,7 @@
 				{
 					"name": "t",
 					"type": "PadTimer",
-					"type_idx": 12
+					"type_idx": 14
 				}
 			],
 			"return_type": "",
@@ -1177,6 +1319,30 @@
 
 			},
 			"is_scheduled": true
+		},
+		{
+			"name": "report_env_damage",
+			"wire_name": "report_env_damage",
+			"namespace": [],
+			"local_name": "report_env_damage",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "key",
+					"type": "String"
+				},
+				{
+					"name": "amount",
+					"type": "F32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
 		},
 		{
 			"name": "report_hit",
@@ -1255,7 +1421,7 @@
 				{
 					"name": "t",
 					"type": "RespawnTimer",
-					"type_idx": 15
+					"type_idx": 17
 				}
 			],
 			"return_type": "",
@@ -1292,6 +1458,30 @@
 				},
 				{
 					"name": "ready",
+					"type": "Bool"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "trigger_hazard",
+			"wire_name": "trigger_hazard",
+			"namespace": [],
+			"local_name": "trigger_hazard",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "key",
+					"type": "String"
+				},
+				{
+					"name": "by_explosion",
 					"type": "Bool"
 				}
 			],
@@ -1559,11 +1749,35 @@
 			"is_public": true
 		},
 		{
+			"name": "map_object",
+			"wire_name": "map_object",
+			"namespace": [],
+			"local_name": "map_object",
+			"type_idx": 9,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "map_object_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
 			"name": "match_player",
 			"wire_name": "match_player",
 			"namespace": [],
 			"local_name": "match_player",
-			"type_idx": 9,
+			"type_idx": 10,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -1587,7 +1801,7 @@
 			"wire_name": "match_timer",
 			"namespace": [],
 			"local_name": "match_timer",
-			"type_idx": 10,
+			"type_idx": 11,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -1606,11 +1820,34 @@
 			}
 		},
 		{
+			"name": "object_timer",
+			"wire_name": "object_timer",
+			"namespace": [],
+			"local_name": "object_timer",
+			"type_idx": 13,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "object_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "object_timer_fire",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
 			"name": "pad_timer",
 			"wire_name": "pad_timer",
 			"namespace": [],
 			"local_name": "pad_timer",
-			"type_idx": 12,
+			"type_idx": 14,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -1633,7 +1870,7 @@
 			"wire_name": "pickup_pad",
 			"namespace": [],
 			"local_name": "pickup_pad",
-			"type_idx": 13,
+			"type_idx": 15,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -1657,7 +1894,7 @@
 			"wire_name": "player",
 			"namespace": [],
 			"local_name": "player",
-			"type_idx": 14,
+			"type_idx": 16,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "identity",
@@ -1676,7 +1913,7 @@
 			"wire_name": "respawn_timer",
 			"namespace": [],
 			"local_name": "respawn_timer",
-			"type_idx": 15,
+			"type_idx": 17,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -1699,7 +1936,7 @@
 			"wire_name": "salvage_drop",
 			"namespace": [],
 			"local_name": "salvage_drop",
-			"type_idx": 16,
+			"type_idx": 18,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -1723,7 +1960,7 @@
 			"wire_name": "unlock",
 			"namespace": [],
 			"local_name": "unlock",
-			"type_idx": 17,
+			"type_idx": 19,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -1785,9 +2022,11 @@
 		"HitLedger": "CarcombatHitLedger",
 		"HousekeepingTimer": "CarcombatHousekeepingTimer",
 		"KillEvent": "CarcombatKillEvent",
+		"MapObject": "CarcombatMapObject",
 		"MatchPlayer": "CarcombatMatchPlayer",
 		"MatchTimer": "CarcombatMatchTimer",
 		"TimerKind": "CarcombatTypes.TimerKind",
+		"ObjectTimer": "CarcombatObjectTimer",
 		"PadTimer": "CarcombatPadTimer",
 		"PickupPad": "CarcombatPickupPad",
 		"Player": "CarcombatPlayer",
@@ -1836,9 +2075,11 @@
 		"HitLedger": "CarcombatHitLedger",
 		"HousekeepingTimer": "CarcombatHousekeepingTimer",
 		"KillEvent": "CarcombatKillEvent",
+		"MapObject": "CarcombatMapObject",
 		"MatchPlayer": "CarcombatMatchPlayer",
 		"MatchTimer": "CarcombatMatchTimer",
 		"TimerKind": "u8",
+		"ObjectTimer": "CarcombatObjectTimer",
 		"PadTimer": "CarcombatPadTimer",
 		"PickupPad": "CarcombatPickupPad",
 		"Player": "CarcombatPlayer",
@@ -2814,6 +3055,156 @@
 					},
 					{
 						"name": {
+							"some": "key"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "kind"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "hp"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "state"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "changed_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "until"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "by_mp"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "seq"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
 							"some": "identity"
 						},
 						"algebraic_type": {
@@ -3205,7 +3596,7 @@
 							"some": "kind"
 						},
 						"algebraic_type": {
-							"Ref": 11.0
+							"Ref": 12.0
 						}
 					}
 				]
@@ -3242,6 +3633,85 @@
 							"Product": {
 								"elements": []
 							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "object_row"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "seq"
+						},
+						"algebraic_type": {
+							"U32": []
 						}
 					}
 				]

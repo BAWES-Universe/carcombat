@@ -38,7 +38,9 @@ var _jturn_cd := 0.0
 ## (speed flickers above 2 m/s while going nowhere). Track distance from an anchor instead.
 const PROGRESS_DIST := 4.0      ## m of travel that counts as progress
 const PROGRESS_REVERSE_S := 2.0 ## no progress this long → reverse out with opposite lock
-const PROGRESS_RESET_S := 4.5   ## still nothing → respawn-style reset (no death, no score)
+const PROGRESS_RESET_S := 6.0   ## still nothing → respawn-style reset (no death, no score)
+## Only slow ticks count: a bot circling a target at speed stays near its anchor but isn't stuck.
+const STUCK_SPEED := 4.0
 var _anchor := Vector3.ZERO
 var _no_progress_t := 0.0
 var _next_unstick := PROGRESS_REVERSE_S
@@ -196,7 +198,8 @@ func _progress_watchdog(delta: float, pos: Vector3) -> bool:
 		_no_progress_t = 0.0
 		_next_unstick = PROGRESS_REVERSE_S
 		return false
-	_no_progress_t += delta
+	if car.linear_velocity.length() < STUCK_SPEED:
+		_no_progress_t += delta
 	if _no_progress_t > PROGRESS_RESET_S:
 		combat.unstick_reset()
 		unstick_resets += 1
@@ -207,7 +210,8 @@ func _progress_watchdog(delta: float, pos: Vector3) -> bool:
 		_escape_t = 0.0
 		_jturn_t = 0.0
 		return true
-	if _no_progress_t > _next_unstick and _reverse_t <= 0.0 and _escape_t <= 0.0:
+	if _no_progress_t > _next_unstick and _reverse_t <= 0.0 and _escape_t <= 0.0 and _jturn_t <= 0.0 \
+			and car.linear_velocity.length() < 1.5:
 		# Alternate the side each attempt so a car wedged one way doesn't repeat the same move.
 		_unstick_side = -_unstick_side
 		_jturn_t = 0.0

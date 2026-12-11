@@ -169,6 +169,11 @@ func _process(delta: float) -> bool:
 		print("PHASE_HOARD fighter_heat=", "%.1f" % _heat_fighter, " straight_driver_heat=", "%.1f" % _heat_driver)
 		_check("fighting builds Heat faster than driving straight (#8)", _heat_fighter > _heat_driver + 5.0)
 		# AI pursuit: bot brain on, player parked 60 m away.
+		# Clear wrecks from earlier phases: a husk left in the pursuit lane made this check depend on
+		# which way the bot happened to turn (pure luck of the RNG), not on the AI.
+		for n in _scene.get_children():
+			if n.name.begins_with("Husk"):
+				n.queue_free()
 		_p.car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
 		_place(_p, Vector3(-30.0, 1.2, 70.0), 0.0)
 		_place(_b, Vector3(30.0, 1.2, 70.0), FACE_PX)   # facing away: it has to turn round first

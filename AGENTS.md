@@ -72,10 +72,14 @@ driving sandbox: no bots, no round, no combat HUD. The game only starts the deat
 
 - **Bot wedging (fixed, keep the guard).** Ramps used to be floating slabs with a visual-only
   wedge underneath; bots drove into the hollow and stuck for 15–30 s. The wedge now has collision
-  (`junkyard.gd`), and `bot_driver.gd` runs a progress watchdog: < 4 m of travel in 2 s → reverse
-  with alternating lock; in 4.5 s → `Combatant.unstick_reset()` (respawn-style, no death, no
-  score). `brawl_test` prints `unstick_resets` per car (~0–3 per 45 s is normal). Still a soak:
-  rarely (~1 in 25 runs) a quiet round misses a threshold; re-run before chasing it.
+  (`junkyard.gd`), and `bot_driver.gd` runs a progress watchdog that only counts ticks under
+  4 m/s: < 4 m of travel for 2 s while stalled → reverse with alternating lock; 6 s → 
+  `Combatant.unstick_reset()` (respawn-style, no death, no score). `brawl_test` prints
+  `unstick_resets` per car (usually 0, rarely 1 per 45 s).
+- **Compatibility renderer draws not-yet-emitted CPUParticles as black quads.** Keep one-shot
+  bursts at `explosiveness = 1.0` (delay with the scale curve / alpha ramp instead), and
+  continuous emitters get `preprocess = lifetime` in `FX.burst`. This was the "black ball" in
+  explosions.
 - Arena: the chain-link fence stands on the collision wall at `ArenaBounds.RADIUS` (98 m); the
   container ring is at ~56 m and its tyre-wall gaps have colliders, except four open gates
   (kicker lane −Z, back-ramp lane +Z and two sides).

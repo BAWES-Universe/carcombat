@@ -108,6 +108,10 @@ static func burst(parent: Node, pos: Vector3, opts: Dictionary) -> CPUParticles3
 		bm.size = Vector3(0.05, opts["stretch"], 0.05)
 		bm.material = _streak_mat()
 		p.mesh = bm
+	if not p.one_shot:
+		# Compatibility renderer draws particles that haven't been emitted yet as black quads at
+		# the emitter; pre-warm continuous emitters so every particle is live from frame one.
+		p.preprocess = p.lifetime
 	parent.add_child(p)
 	p.global_position = pos
 	if p.one_shot:
@@ -168,14 +172,15 @@ static func explosion(parent: Node, pos: Vector3, scale: float = 1.0) -> void:
 		"gravity": Vector3(0, 3.5, 0),
 		"ramp": _ramp([[0.0, Color(1.0, 0.95, 0.7, 1)], [0.2, Color(1.0, 0.6, 0.15, 0.95)],
 			[0.6, Color(0.8, 0.22, 0.05, 0.6)], [1.0, Color(0.2, 0.05, 0.02, 0)]])})
-	# 3. Smoke plume: dark, alpha-blended, slow, long-lived, rises.
-	# Fades in late so the fireball reads first, then the column of smoke takes over.
-	burst(parent, pos + Vector3.UP * 1.2, {"amount": int(34 * s), "lifetime": 3.4, "size": 2.2 * s,
-		"additive": false, "vel_min": 1.5, "vel_max": 4.5 * s, "radius": 1.0 * s, "damping": 1.2,
-		"gravity": Vector3(0.6, 2.6, 0), "explosiveness": 0.7,
-		"scale_curve": _curve([[0.0, 0.3], [0.3, 1.0], [1.0, 2.0]]),
-		"ramp": _ramp([[0.0, Color(0.3, 0.26, 0.22, 0.0)], [0.22, Color(0.3, 0.26, 0.22, 0.0)],
-			[0.35, Color(0.32, 0.28, 0.24, 0.5)], [1.0, Color(0.5, 0.46, 0.4, 0)]])})
+	# 3. Smoke plume: dusty, alpha-blended, slow, rises. Kept light and sparse on purpose: dozens
+	# of overlapping dark quads stacked into an opaque black ball under the Compatibility renderer.
+	# The scale curve (not just the alpha ramp) keeps it invisible until the fireball has read.
+	burst(parent, pos + Vector3.UP * 1.4, {"amount": int(12 * s), "lifetime": 3.0, "size": 2.6 * s,
+		"additive": false, "vel_min": 1.2, "vel_max": 3.5 * s, "radius": 1.2 * s, "damping": 1.2,
+		"gravity": Vector3(0.6, 2.4, 0), "explosiveness": 1.0,
+		"scale_curve": _curve([[0.0, 0.0], [0.2, 0.05], [0.45, 1.0], [1.0, 2.0]]),
+		"ramp": _ramp([[0.0, Color(0.62, 0.56, 0.48, 0.0)], [0.25, Color(0.62, 0.56, 0.48, 0.0)],
+			[0.45, Color(0.58, 0.53, 0.46, 0.42)], [1.0, Color(0.7, 0.66, 0.6, 0)]])})
 	# 4. Sparks / hot shrapnel streaks with gravity.
 	burst(parent, pos + Vector3.UP * 0.5, {"amount": int(40 * s), "lifetime": 1.1, "stretch": 0.9,
 		"vel_min": 10.0, "vel_max": 26.0 * s, "radius": 0.3, "damping": 0.6,

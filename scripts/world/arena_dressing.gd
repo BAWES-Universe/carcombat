@@ -1,16 +1,21 @@
 extends RefCounted
 class_name ArenaDressing
 
-## Set dressing that turns the sand plane into a designed arena. VISUAL ONLY: nothing here has
-## collision (gameplay owns walls at the ring), so it can never change handling or tests.
+## Set dressing that turns the sand plane into a designed arena. Visual only, except one box
+## collider per tyre wall (they sit in the container-ring gaps, where cars would otherwise
+## drive straight through them).
 ##  - concrete centre pad with painted hazard ring
-##  - chain-link perimeter fence (r = 64 m) with posts, one MultiMesh each
+##  - chain-link perimeter fence on the arena wall (ArenaBounds.RADIUS) with posts, one MultiMesh each
 ##  - six floodlight towers aimed at the centre
-##  - half-buried tyre walls in the ring gaps (MultiMesh of the CC0 Poly Haven tyre)
+##  - half-buried tyre walls in most ring gaps (MultiMesh of the CC0 Poly Haven tyre), each with one
+##    box collider so cars can't ghost through them; four gaps stay open into the outer loop
 ##  - sand drifts banked against the outside of the container ring
 ##  - arena sign
 
-const FENCE_R := 64.0
+## The fence stands on the gameplay wall so what you see is what stops you.
+const FENCE_R := ArenaBounds.RADIUS
+## Ring gaps left open: the kicker lane (-Z), the back ramp lane (+Z) and two side gates.
+const OPEN_GAPS := [0, 5, 10, 16]
 
 
 static func build(parent: Node3D, rng: RandomNumberGenerator, sand_mat: Material, concrete_mat: Material) -> void:
@@ -214,8 +219,19 @@ static func _tyre_walls(g: Node3D, rng: RandomNumberGenerator) -> void:
 	var dia := maxf(aabb.size.x, aabb.size.z)
 	var s := 1.2 / maxf(dia, 0.001)
 	var xforms: Array[Transform3D] = []
+	var walls := StaticBody3D.new()
+	walls.name = "TyreWallColliders"
+	g.add_child(walls)
+	var wall_shape := BoxShape3D.new()
+	wall_shape.size = Vector3(1.2, 1.3, 7.0)
 	for i in 22:
+		if i in OPEN_GAPS:
+			continue
 		var a := TAU * (float(i) + 0.5) / 22.0
+		var wcs := CollisionShape3D.new()
+		wcs.shape = wall_shape
+		wcs.transform = Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a), 0.0, sin(a)) * 60.5 + Vector3(0.0, 0.65, 0.0))
+		walls.add_child(wcs)
 		for k in 7:
 			var off := (float(k) - 3.0) * 0.95
 			var tang := Vector3(-sin(a), 0.0, cos(a))
@@ -275,7 +291,7 @@ static func _sign(g: Node3D) -> void:
 	lbl.outline_modulate = Color(0.08, 0.05, 0.03)
 	lbl.shaded = false
 	lbl.double_sided = false
-	lbl.position = Vector3(0.0, 7.6, -64.0)
+	lbl.position = Vector3(0.0, 7.6, -FENCE_R)
 	g.add_child(lbl)
 	var board := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -286,7 +302,7 @@ static func _sign(g: Node3D) -> void:
 	m.metallic = 0.6
 	m.roughness = 0.6
 	board.material_override = m
-	board.position = Vector3(0.0, 7.6, -64.25)
+	board.position = Vector3(0.0, 7.6, -FENCE_R - 0.25)
 	g.add_child(board)
 	for sx in [-1.0, 1.0]:
 		var leg := MeshInstance3D.new()
@@ -294,5 +310,5 @@ static func _sign(g: Node3D) -> void:
 		lm.size = Vector3(0.3, 6.2, 0.3)
 		leg.mesh = lm
 		leg.material_override = m
-		leg.position = Vector3(6.5 * sx, 3.1, -64.3)
+		leg.position = Vector3(6.5 * sx, 3.1, -FENCE_R - 0.3)
 		g.add_child(leg)

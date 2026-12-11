@@ -28,7 +28,7 @@ $G --headless --path . --import                                  # build gate
 $G --headless --path . -s tools/logic_test.gd                    # feel assertions, exit code = failures
 $G --headless --path . -s tools/devtools_test.gd                 # dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd                   # combat assertions
-$G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (flaky, see AGENTS.md)
+$G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (45 s, 5 cars)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd   # shot.png
 $G --headless --path . -s tools/accel_probe.gd                   # what caps top speed (param sweep)
@@ -73,7 +73,9 @@ otherwise the meter rewards the player for letting the car spin unattended.
 
 ## Known gaps (deliberate, per plan)
 
-- On this branch the cars are still primitives; the hero car and arena art are on `feat/art-audio`.
-- Bots can wedge against ramp sides (see AGENTS.md known issues).
+- `feat/integration` merges gameplay + art/audio: bots drive hero-car variants (VIPER toxic,
+  RAZOR police, SCORCH raider, DUNE desert, JACKAL scrap) painted in their name colour; guns fire
+  from the model's muzzle markers; all combat events play through AudioDirector.
+- A stuck bot gets a respawn-style reset after 4.5 s with no progress (rare, but visible).
 - Renderer note: agent frames run the Compatibility renderer under software GL (llvmpipe). Judge
   final look on the Windows GPU (Forward+); volumetric fog and SSAO only exist there.

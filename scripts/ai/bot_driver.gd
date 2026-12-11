@@ -34,6 +34,16 @@ var _escape_t := 0.0
 var _jturn_t := 0.0
 var _jturn_steer := 0.0
 var _jturn_cd := 0.0
+## Progress watchdog: the speed-based stuck check misses a car that is high-centred and rocking
+## (speed flickers above 2 m/s while going nowhere). Track distance from an anchor instead.
+const PROGRESS_DIST := 4.0      ## m of travel that counts as progress
+const PROGRESS_REVERSE_S := 2.0 ## no progress this long → reverse out with opposite lock
+const PROGRESS_RESET_S := 4.5   ## still nothing → respawn-style reset (no death, no score)
+var _anchor := Vector3.ZERO
+var _no_progress_t := 0.0
+var _next_unstick := PROGRESS_REVERSE_S
+var _unstick_side := 1.0
+var unstick_resets := 0
 
 
 func _ready() -> void:
@@ -64,6 +74,8 @@ func _physics_process(delta: float) -> void:
 		_retarget_t = 0.6
 
 	var pos := car.global_position
+	if _progress_watchdog(delta, pos):
+		return
 	var fwd := -car.global_transform.basis.z
 	var speed := car.linear_velocity.length()
 	var dist := 0.0
@@ -175,6 +187,38 @@ func _physics_process(delta: float) -> void:
 
 	car.override_in = {"throttle": throttle, "steer": steer, "handbrake": handbrake, "nitro": nitro}
 	_weapons(delta, dist)
+
+
+## Returns true when it took over the car this tick.
+func _progress_watchdog(delta: float, pos: Vector3) -> bool:
+	if pos.distance_to(_anchor) > PROGRESS_DIST:
+		_anchor = pos
+		_no_progress_t = 0.0
+		_next_unstick = PROGRESS_REVERSE_S
+		return false
+	_no_progress_t += delta
+	if _no_progress_t > PROGRESS_RESET_S:
+		combat.unstick_reset()
+		unstick_resets += 1
+		_anchor = car.global_position
+		_no_progress_t = 0.0
+		_next_unstick = PROGRESS_REVERSE_S
+		_reverse_t = 0.0
+		_escape_t = 0.0
+		_jturn_t = 0.0
+		return true
+	if _no_progress_t > _next_unstick and _reverse_t <= 0.0 and _escape_t <= 0.0:
+		# Alternate the side each attempt so a car wedged one way doesn't repeat the same move.
+		_unstick_side = -_unstick_side
+		_jturn_t = 0.0
+		if car.forward_speed > 0.5 or randf() < 0.6:
+			_reverse_t = 1.5
+			_reverse_steer = _unstick_side
+		else:
+			_escape_t = 1.2
+			_reverse_steer = _unstick_side
+		_next_unstick = _no_progress_t + 1.8   # give the manoeuvre time before trying again
+	return false
 
 
 func _weapons(delta: float, dist: float) -> void:

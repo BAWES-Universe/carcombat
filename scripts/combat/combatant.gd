@@ -72,6 +72,9 @@ var respawn_enabled := true
 var _mg_cd := 0.0
 var _rocket_cd := 0.0
 var _rocket_side := 1.0
+var _mg_side := 1.0
+var _was_boosting := false
+var _impact_cd := 0.0
 var _dead_t := 0.0
 var _prev_vel := Vector3.ZERO
 var _ram_cd := {}
@@ -94,10 +97,16 @@ func _ready() -> void:
 	_build_identity()
 
 
+func _visual():
+	return car.get_node_or_null("Visual")
+
+
 func _build_identity() -> void:
-	# Team colour: tint the painted body panels (materials with an albedo texture) and add a roof
-	# beacon. Visual identity only; the car's mesh and physics are untouched.
-	if not is_player:
+	# Team colour. With the hero model, GameMode picks a paint variant per bot (set_meta before
+	# add_child) and paints it in the bot's colour; nothing to do here but the name tag.
+	# Fallback for the primitive blockout car: tint its textured panels and add a roof beacon.
+	var vis = _visual()
+	if not is_player and vis == null:
 		for c in car.get_children():
 			if c is MeshInstance3D and c.material_override is StandardMaterial3D:
 				var m: StandardMaterial3D = c.material_override
@@ -105,6 +114,10 @@ func _build_identity() -> void:
 					var dup: StandardMaterial3D = m.duplicate()
 					dup.albedo_color = color
 					c.material_override = dup
+	if vis != null:
+		_make_tag()
+		_update_tag()
+		return
 	_beacon = MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(1.1, 0.08, 0.22)
@@ -113,6 +126,11 @@ func _build_identity() -> void:
 	_beacon.position = Vector3(0, 0.98, 0.1)
 	_beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	car.add_child.call_deferred(_beacon)
+	_make_tag()
+	_update_tag()
+
+
+func _make_tag() -> void:
 	if not is_player:
 		_tag = Label3D.new()
 		_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -123,8 +141,9 @@ func _build_identity() -> void:
 		_tag.position = Vector3(0, 2.1, 0)
 		_tag.fixed_size = false
 		_tag.no_depth_test = false
+		if ResourceLoader.exists("res://assets/fonts/kenney_future_narrow.ttf"):
+			_tag.font = load("res://assets/fonts/kenney_future_narrow.ttf")
 		add_child(_tag)
-	_update_tag()
 
 
 func _update_tag() -> void:
@@ -157,6 +176,10 @@ func _physics_process(delta: float) -> void:
 		want_mg = Input.is_physical_key_pressed(KEY_J) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		want_rocket = Input.is_physical_key_pressed(KEY_K) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
+	_impact_cd = maxf(_impact_cd - delta, 0.0)
+	if car.nitro_active and not _was_boosting:
+		AudioDirector.play_boost(car.global_position)
+	_was_boosting = car.nitro_active
 	target = find_target()
 	if want_mg and _mg_cd <= 0.0:
 		_fire_mg()
@@ -207,6 +230,16 @@ func _muzzle(local: Vector3) -> Vector3:
 	return car.global_transform * local
 
 
+## Real muzzle marker on the hero model (MG_L/MG_R/Rocket_L/Rocket_R), or the blockout fallback.
+func _muzzle_point(id: String, fallback_local: Vector3) -> Vector3:
+	var vis = _visual()
+	if vis != null:
+		var m = vis.get_muzzle(id)
+		if m != null:
+			return m.global_position
+	return car.global_transform * fallback_local
+
+
 func _aim_dir(origin: Vector3, speed: float) -> Vector3:
 	var fwd := -car.global_transform.basis.z
 	if target == null:
@@ -223,7 +256,8 @@ func _aim_dir(origin: Vector3, speed: float) -> Vector3:
 
 func _fire_mg() -> void:
 	_mg_cd = 1.0 / mg_rate
-	var origin := _muzzle(Vector3(0.0, 0.58, -2.4))
+	_mg_side = -_mg_side
+	var origin := _muzzle_point("MG_L" if _mg_side < 0.0 else "MG_R", Vector3(0.0, 0.58, -2.4))
 	var dir := _aim_dir(origin, mg_speed)
 	var spread := deg_to_rad(mg_spread_deg)
 	dir = dir.rotated(Vector3.UP, randf_range(-spread, spread))
@@ -236,7 +270,10 @@ func _fire_mg() -> void:
 	p.color = color.lerp(Color(1.0, 0.85, 0.4), 0.6)
 	car.get_parent().add_child(p)
 	shots_fired += 1
-	FX.muzzle_flash(car, Vector3(0.0, 0.58, -2.4))
+	FX.muzzle_flash(car, car.to_local(origin))
+	# Every shot for the player; every other shot for bots so 5 guns don't flood the voice pool.
+	if is_player or shots_fired % 2 == 0:
+		AudioDirector.play_mg(origin)
 
 
 func fire_rocket() -> bool:
@@ -247,7 +284,8 @@ func fire_rocket() -> bool:
 	_rocket_cd = rocket_cooldown
 	_rocket_side = -_rocket_side
 	var local := Vector3(0.75 * _rocket_side, 0.62, -1.6)
-	var origin := _muzzle(local)
+	var origin := _muzzle_point("Rocket_L" if _rocket_side < 0.0 else "Rocket_R", local)
+	local = car.to_local(origin)
 	var dir := _aim_dir(origin, rocket_speed)
 	var p := PROJECTILE.new()
 	p.setup(PROJECTILE.KIND_ROCKET, self, origin, dir * rocket_speed + car.linear_velocity * 0.5)
@@ -263,6 +301,7 @@ func fire_rocket() -> bool:
 	FX.muzzle_flash(car, local)
 	FX.burst(car.get_parent(), origin, {"amount": 8, "lifetime": 0.6, "size": 1.0, "additive": false,
 		"vel_min": 1.0, "vel_max": 3.0, "radius": 0.2})
+	AudioDirector.play_rocket(origin)
 	get_tree().call_group("rocket_listener", "on_rocket_fired", self, p)
 	return true
 
@@ -310,7 +349,14 @@ func on_hit_dealt(info: Dictionary) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	if not alive or not body.is_in_group("car"):
+	if not alive:
+		return
+	if not body.is_in_group("car"):
+		# Hitting the world: a metal crunch scaled by how hard we hit it.
+		var hit_speed := _prev_vel.length()
+		if hit_speed > 7.0 and _impact_cd <= 0.0 and body is StaticBody3D:
+			_impact_cd = 0.4
+			AudioDirector.play_impact(car.global_position, clampf((hit_speed - 7.0) / 25.0, 0.15, 1.0))
 		return
 	var other = body.get_node_or_null("Combat")
 	if other == null or not other.alive or _ram_cd.has(other):
@@ -325,6 +371,8 @@ func _on_body_entered(body: Node) -> void:
 		return
 	_ram_cd[other] = 0.6
 	var dmg: float = (closing - ram_min_speed) * ram_damage_per_ms + 4.0
+	AudioDirector.play_impact((car.global_position + other.car.global_position) * 0.5,
+		clampf((closing - ram_min_speed) / 20.0 + 0.4, 0.4, 1.0))
 	FX.sparks(car.get_parent(), (car.global_position + other.car.global_position) * 0.5 + Vector3.UP * 0.4, -to)
 	other.take_hit({"attacker": self, "amount": dmg, "point": other.car.global_position, "normal": -to,
 		"dir": to, "impulse": Vector3.ZERO, "weapon": "RAM"})
@@ -341,6 +389,7 @@ func _die(killer, weapon: String) -> void:
 		killer.kills += 1
 	var parent := car.get_parent()
 	FX.explosion(parent, car.global_position, 1.8)
+	AudioDirector.play_explosion(car.global_position, true)   # also shakes the camera
 	car.apply_central_impulse(Vector3.UP * 7500.0 + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 2500.0)
 	car.apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)).normalized() * 3800.0)
 	_set_fire(true)
@@ -368,6 +417,22 @@ func respawn() -> void:
 	_set_fire(false)
 	_tag_visible(true)
 	respawned.emit(self)
+
+
+## Last-resort unstick (bot watchdog): put the car back on its wheels somewhere clear without
+## killing it — no husk, no score change, health kept, a short shield so it isn't farmed.
+func unstick_reset() -> void:
+	var xf: Transform3D
+	if spawn_provider.is_valid():
+		xf = spawn_provider.call(self)
+	else:
+		var p := car.global_position
+		var inward := -Vector3(p.x, 0.0, p.z).normalized() if Vector2(p.x, p.z).length() > 1.0 else Vector3.FORWARD
+		xf = Transform3D(Basis(Vector3.UP, car.global_rotation.y), p + inward * 6.0 + Vector3.UP * 1.5)
+	car.global_transform = xf
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	shield = maxf(shield, 1.0)
 
 
 ## Full reset for a new round.

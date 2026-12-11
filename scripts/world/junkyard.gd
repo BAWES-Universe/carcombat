@@ -393,13 +393,22 @@ static func _ramp(parent: Node3D, pos: Vector3, yaw_deg: float, length: float, w
 	body.add_child(lip)
 
 	parent.add_child(body)
-	# Visual-only wedge under the slab so ramps read as solid earthworks, not floating plates.
+	# Solid wedge under the slab so ramps read as earthworks, not floating plates. It also has
+	# collision: with a visual-only wedge, cars (and bots) drove into the hollow under the slab
+	# and wedged there for 30 s. The wedge top sits 0.25 m under the slab, so wheels still ride
+	# the slab and launches are unchanged.
+	var under_body := StaticBody3D.new()
+	under_body.name = "RampWedge"
+	under_body.position = pos
+	under_body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	var under := MeshInstance3D.new()
 	under.mesh = ArenaMesh.wedge(width * 0.97, length * 0.98, maxf(rise - 0.25, 0.1))
 	under.material_override = _pbr("concrete", Vector3(0.5, 0.5, 0.5), true, Color(0.62, 0.56, 0.48), 1.0)
-	under.position = pos
-	under.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
-	parent.add_child(under)
+	under_body.add_child(under)
+	var ucs := CollisionShape3D.new()
+	ucs.shape = under.mesh.create_convex_shape()
+	under_body.add_child(ucs)
+	parent.add_child(under_body)
 
 
 static var _hazard: StandardMaterial3D

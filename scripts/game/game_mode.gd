@@ -16,12 +16,19 @@ const COUNTDOWN := 1
 const PLAYING := 2
 const ENDED := 3
 
+## variant = hero-car paint/wear preset (scripts/vehicle/car_visual.gd); paint = body colour that
+## matches the bot's name colour in the HUD, scoreboard and kill feed.
 const BOT_DEFS := [
-	{"name": "VIPER", "color": Color(0.20, 0.75, 0.30), "aggression": 1.2, "aim": 0.8, "reaction": 0.22},
-	{"name": "RAZOR", "color": Color(0.20, 0.50, 0.95), "aggression": 0.9, "aim": 1.0, "reaction": 0.30},
-	{"name": "SCORCH", "color": Color(0.75, 0.25, 0.85), "aggression": 1.4, "aim": 0.6, "reaction": 0.20},
-	{"name": "DUNE", "color": Color(0.95, 0.80, 0.20), "aggression": 1.0, "aim": 0.7, "reaction": 0.35},
-	{"name": "JACKAL", "color": Color(0.90, 0.20, 0.20), "aggression": 1.1, "aim": 0.9, "reaction": 0.26},
+	{"name": "VIPER", "color": Color(0.20, 0.75, 0.30), "variant": "toxic", "paint": Color(0.22, 0.55, 0.08),
+		"aggression": 1.2, "aim": 0.8, "reaction": 0.22},
+	{"name": "RAZOR", "color": Color(0.20, 0.50, 0.95), "variant": "police", "paint": Color(0.07, 0.20, 0.55),
+		"aggression": 0.9, "aim": 1.0, "reaction": 0.30},
+	{"name": "SCORCH", "color": Color(0.75, 0.25, 0.85), "variant": "raider", "paint": Color(0.36, 0.08, 0.42),
+		"aggression": 1.4, "aim": 0.6, "reaction": 0.20},
+	{"name": "DUNE", "color": Color(0.95, 0.80, 0.20), "variant": "desert", "paint": Color(0.78, 0.60, 0.16),
+		"aggression": 1.0, "aim": 0.7, "reaction": 0.35},
+	{"name": "JACKAL", "color": Color(0.90, 0.20, 0.20), "variant": "scrap", "paint": Color(0.55, 0.08, 0.06),
+		"aggression": 1.1, "aim": 0.9, "reaction": 0.26},
 ]
 
 var main: Node3D
@@ -91,7 +98,11 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 	var a := TAU * (float(i) + 0.5) / 5.0
 	car.position = Vector3(cos(a) * 32.0, 1.2, sin(a) * 32.0)
 	car.rotation.y = atan2(cos(a), sin(a))
+	car.set_meta("visual_variant", def.variant)
 	main.add_child(car)
+	var vis = car.get_node_or_null("Visual")
+	if vis:
+		vis.set_paint(def.paint)
 	var c = COMBATANT.new()
 	c.display_name = def.name
 	c.color = def.color
@@ -271,14 +282,12 @@ func _on_hit(info: Dictionary, victim) -> void:
 		hud.on_hit(info)
 
 
-func on_explosion(pos: Vector3, scale: float, _by) -> void:
+func on_explosion(pos: Vector3, _scale: float, _by) -> void:
+	# Camera shake for explosions comes from AudioDirector.play_explosion (one source, no
+	# double shake); here we only add the brief hitstop for blasts right next to the camera.
 	if cam == null:
 		return
-	var d: float = cam.global_position.distance_to(pos)
-	var amt := scale * 0.9 * clampf(1.0 - d / 45.0, 0.0, 1.0)
-	if amt > 0.02:
-		cam.add_shake(amt)
-	if d < 14.0:
+	if cam.global_position.distance_to(pos) < 14.0:
 		_hitstop(0.035)
 
 

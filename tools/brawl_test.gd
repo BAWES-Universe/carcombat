@@ -65,7 +65,8 @@ func _process(delta: float) -> bool:
 		for c in _game.combatants:
 			kills += c.kills
 			print("BRAWL_CAR ", c.display_name, " kills=", c.kills, " deaths=", c.deaths, " shots=", c.shots_fired,
-				" hits=", c.hits_landed, " driven_m=", "%.0f" % _dist[c], " still_s=", "%.1f" % _still[c])
+				" hits=", c.hits_landed, " driven_m=", "%.0f" % _dist[c], " still_s=", "%.1f" % _still[c],
+				" unstick_resets=", (c.car.get_node("Brain").unstick_resets if c.car.has_node("Brain") else 0))
 		print("BRAWL_SUMMARY kills=", kills, " rocket_hits=", _rockets, " max_r=", "%.1f" % _max_r)
 		_check("bots score kills in a 45 s free-for-all (>= 3)", kills >= 3)
 		_check("rockets get used and land", _rockets >= 2)

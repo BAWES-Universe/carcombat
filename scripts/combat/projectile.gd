@@ -153,6 +153,7 @@ func _impact(hit: Dictionary) -> void:
 			victim.take_hit({"attacker": shooter, "amount": damage, "point": point, "normal": normal,
 				"dir": velocity.normalized(), "impulse": velocity.normalized() * impulse, "weapon": "MG"})
 			FX.sparks(parent, point, normal)
+			AudioDirector.play_bullet_hit(point)
 		else:
 			if collider is RigidBody3D:
 				(collider as RigidBody3D).apply_impulse(velocity.normalized() * impulse * 0.5,
@@ -170,6 +171,7 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 	_done = true
 	var parent := get_parent()
 	FX.explosion(parent, pos, 1.0)
+	AudioDirector.play_explosion(pos, false)   # also shakes the camera (GameMode doesn't, no double)
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if not c.alive:
 			continue

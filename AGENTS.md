@@ -70,10 +70,15 @@ driving sandbox: no bots, no round, no combat HUD. The game only starts the deat
 
 ## Known issues
 
-- **Bots wedge on ramp sides.** A bot that hits the side of a ramp can rock back and forth without
-  freeing itself for 15–30 s. `brawl_test` therefore fails intermittently (about 1 run in 3:
-  "no car sits stuck for more than 12 s" / "every car keeps driving"). A progress-watchdog fix in
-  `bot_driver.gd` was tried and reverted because it did not make the test reliable.
+- **Bot wedging (fixed, keep the guard).** Ramps used to be floating slabs with a visual-only
+  wedge underneath; bots drove into the hollow and stuck for 15–30 s. The wedge now has collision
+  (`junkyard.gd`), and `bot_driver.gd` runs a progress watchdog: < 4 m of travel in 2 s → reverse
+  with alternating lock; in 4.5 s → `Combatant.unstick_reset()` (respawn-style, no death, no
+  score). `brawl_test` prints `unstick_resets` per car (~0–3 per 45 s is normal). Still a soak:
+  rarely (~1 in 25 runs) a quiet round misses a threshold; re-run before chasing it.
+- Arena: the chain-link fence stands on the collision wall at `ArenaBounds.RADIUS` (98 m); the
+  container ring is at ~56 m and its tyre-wall gaps have colliders, except four open gates
+  (kicker lane −Z, back-ramp lane +Z and two sides).
 
 ## Layout
 

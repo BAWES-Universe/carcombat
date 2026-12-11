@@ -1,6 +1,6 @@
 # Junkyard Heat
 
-Car combat in a Kuwait desert junkyard. Godot 4.4, built agent-first: every scene, script and
+Car combat in a Kuwait desert junkyard. Godot 4.6, built agent-first: every scene, script and
 tuning constant lives in text so the agent can edit, run, see and verify without a person in the
 editor.
 
@@ -14,7 +14,7 @@ start/results screens and a combat HUD (damage direction, kill feed, scoreboard)
 
 Windows editor (your side):
 
-1. Open `D:\Godot\carcombat` with `D:\Godot\godot.exe` (4.4 stable).
+1. Open `D:\Godot\carcombat` with Godot 4.6.x stable (4.6.3 in CI; download from godotengine.org). Opening in 4.6 upgrades the project once; do not open it in 4.4 again.
 2. F5 to play, then ENTER to start the round. Controls: **W/S** throttle/brake-reverse, **A/D**
    steer, **SPACE** handbrake, **LMB/J** machine gun, **RMB/K** rocket (costs Heat), **SHIFT** nitro
    (burns Heat), **R** restart round.
@@ -22,7 +22,7 @@ Windows editor (your side):
 Headless (agent side, no GPU needed):
 
 ```bash
-G=~/tools/godot4/Godot_v4.4-stable_linux.x86_64
+G=/workspace/tools/godot4.6/Godot_v4.6.3-stable_linux.x86_64
 cd /mnt/d/Godot/carcombat
 $G --headless --path . --import                                  # build gate
 $G --headless --path . -s tools/logic_test.gd                    # feel assertions, exit code = failures

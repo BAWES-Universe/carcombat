@@ -8,7 +8,10 @@
 # Exit code = number of failing enforced checks (brawl is reported, not enforced — it is flaky).
 set -uo pipefail
 
-GODOT="${GODOT:-$HOME/tools/godot4/Godot_v4.4-stable_linux.x86_64}"
+# Godot 4.6.3 stable (matches verify.yml). Shared agent box: /workspace/tools/godot4.6/.
+GODOT_DEFAULT=/workspace/tools/godot4.6/Godot_v4.6.3-stable_linux.x86_64
+[ -x "$GODOT_DEFAULT" ] || GODOT_DEFAULT="$HOME/tools/godot4.6/Godot_v4.6.3-stable_linux.x86_64"
+GODOT="${GODOT:-$GODOT_DEFAULT}"
 CAPTURE_METHOD="gl_compatibility"
 CAPTURE_DRIVER="opengl3"
 KEEP=0

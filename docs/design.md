@@ -1,6 +1,6 @@
 # Design decisions (locked)
 
-- **Engine:** Godot 4.4 stable (matches the Windows editor already installed at `D:\Godot`).
+- **Engine:** Godot 4.6.x stable (4.6.3 in CI; upgraded from 4.4.1 in Dec 2026, needed by the SpacetimeDB GDScript SDK).
 - **Arena:** desert junkyard modelled on Kuwait — sand tones, low dusty sun, container walls,
   tire stacks, oil drums, concrete barriers, wreck shells, dune crests on the horizon.
 - **Camera:** chase only. Free-look turret is deliberately out for M0; revisit after feel is proven.

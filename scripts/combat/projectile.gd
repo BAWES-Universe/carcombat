@@ -21,6 +21,11 @@ var homing_rate := 1.0      ## rad/s
 var splash_radius := 7.0
 var splash_damage := 26.0
 var color := Color(1.0, 0.8, 0.35)
+## Special weapons (#23) reuse the rocket body: tint, size, blast scale and kill-feed name.
+var glow_color := Color(1.0, 0.55, 0.2)
+var body_scale := 1.0
+var fx_scale := 1.0
+var weapon_name := "ROCKET"
 
 var _trail: CPUParticles3D
 var _light: OmniLight3D
@@ -59,11 +64,11 @@ func _ready() -> void:
 		sp.radius = 0.22
 		sp.height = 0.44
 		glow.mesh = sp
-		glow.material_override = FX.glow_mat(Color(1.0, 0.55, 0.2), 8.0)
+		glow.material_override = FX.glow_mat(glow_color, 8.0)
 		glow.position = Vector3(0, 0, 0.5)
 		add_child(glow)
 		_light = OmniLight3D.new()
-		_light.light_color = Color(1.0, 0.55, 0.25)
+		_light.light_color = glow_color
 		_light.light_energy = 2.5
 		_light.omni_range = 7.0
 		_light.position = Vector3(0, 0, 0.6)
@@ -71,6 +76,10 @@ func _ready() -> void:
 		_trail = FX.trail("rocket")
 		_trail.position = Vector3(0, 0, 0.6)
 		add_child(_trail)
+		if body_scale != 1.0:
+			body.scale = Vector3.ONE * body_scale
+			glow.scale = Vector3.ONE * body_scale
+			glow.position.z *= body_scale
 	_orient()
 
 
@@ -170,8 +179,8 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 		return
 	_done = true
 	var parent := get_parent()
-	FX.explosion(parent, pos, 1.0)
-	AudioDirector.play_explosion(pos, false)   # also shakes the camera (GameMode doesn't, no double)
+	FX.explosion(parent, pos, fx_scale)
+	AudioDirector.play_explosion(pos, fx_scale > 1.5)   # also shakes the camera (GameMode doesn't, no double)
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if not c.alive:
 			continue
@@ -191,10 +200,10 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 			dmg = 0.0  # no self-damage, but rocket-jumping off your own blast is allowed
 		c.take_hit({"attacker": shooter, "amount": dmg, "point": pos, "normal": normal,
 			"dir": push.normalized(), "impulse": push.normalized() * impulse * fall,
-			"weapon": "ROCKET", "central": true})
+			"weapon": weapon_name, "central": true})
 	# Loose props and debris get shoved too.
 	_finish()
-	get_tree().call_group("explosion_listener", "on_explosion", pos, 1.0, shooter)
+	get_tree().call_group("explosion_listener", "on_explosion", pos, fx_scale, shooter)
 
 
 func _finish() -> void:

@@ -75,6 +75,11 @@ jobs:
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/combat_test.gd 2>&1 | tee logs.combat.txt
 
+      - name: Pickups and special weapons (pickup_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/pickup_test.gd 2>&1 | tee logs.pickup.txt
+
       - name: Brawl soak (brawl_test) — informational, known flaky
         # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this
         # gate fails ~1 run in 4 for reasons that are not the change under test. It is reported, not

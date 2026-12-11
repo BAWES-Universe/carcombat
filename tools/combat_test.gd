@@ -184,6 +184,7 @@ func _process(delta: float) -> bool:
 		# loot behaviour (#9) does not legitimately divert it away from the chase.
 		_b.health = _b.max_health
 		_b.car.heat = 100.0
+		SpecialWeapons.of(_b).give("freeze")   # armed: an unarmed bot now detours for weapon pads (#23)
 		_b.car.get_node("Brain").enabled = true
 		_p.shield = 999.0
 		_next(8)
@@ -255,10 +256,13 @@ func _process(delta: float) -> bool:
 		var wants: Dictionary = _b.car.get_node("Brain").call("_want_loot", 999.0)
 		_b.health = 100.0
 		_b.car.heat = 100.0
+		# Arena v2 (#23): an unarmed bot legitimately wants a special-weapon pad, so "loaded"
+		# now also means holding a special.
+		SpecialWeapons.of(_b).give("homing")
 		var ignores: Dictionary = _b.car.get_node("Brain").call("_want_loot", 999.0)
 		print("PHASE_PICKUP_AI wants=", not wants.is_empty(), " ignores_when_healthy=", ignores.is_empty())
 		_check("a hurt bot detours for a pickup", not wants.is_empty())
-		_check("a healthy, loaded bot does not detour for a pickup", ignores.is_empty())
+		_check("a healthy, loaded, armed bot does not detour for a pickup", ignores.is_empty())
 		print("COMBAT_DONE fails=", _fails)
 		quit(_fails)
 		return true

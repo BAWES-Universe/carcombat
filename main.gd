@@ -5,10 +5,17 @@ const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const JUNKYARD := preload("res://scripts/world/junkyard.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
+const ARENA_BOUNDS := preload("res://scripts/world/arena_bounds.gd")
+const GAME_MODE := preload("res://scripts/game/game_mode.gd")
 
 var car: RigidBody3D
 var cam
 var hud
+var game
+## Game options. Running main.tscn as the game gives the full deathmatch (menu first).
+## Tools that instance main.tscn get the bare driving sandbox (tests stay deterministic) unless
+## they set `game_options` before add_child, e.g. {"bots": 4, "autostart": true}.
+var game_options = null
 
 
 func _ready() -> void:
@@ -18,6 +25,7 @@ func _ready() -> void:
 	world.name = "Junkyard"
 	add_child(world)
 	JUNKYARD.build(world, 20261210)
+	ARENA_BOUNDS.build(world)
 
 	car = CAR_SCENE.instantiate()
 	car.name = "Car"
@@ -38,6 +46,18 @@ func _ready() -> void:
 	var dev := DEV_OVERLAY.new()
 	dev.name = "DevOverlay"
 	add_child(dev)
+
+	var opts = game_options
+	if opts == null and get_tree().current_scene == self:
+		opts = {}
+	if opts != null:
+		game = GAME_MODE.new()
+		game.name = "Game"
+		game.main = self
+		game.player_car = car
+		game.cam = cam
+		game.options = opts
+		add_child(game)
 
 	print("WORLD_READY car=", car.name, " props=", world.get_child_count())
 

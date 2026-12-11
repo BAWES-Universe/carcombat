@@ -31,14 +31,27 @@ class_name CarController
 @export var heat_speed_rate := 0.0   ## passive speed heat is deliberately off: Heat is earned, not idled
 @export var heat_air_rate := 20.0
 @export var heat_decay := 11.0
+@export var heat_hit_gain := 2.5     ## Heat per machine-gun hit landed (fighting must pay, #8)
+@export var heat_hold_time := 1.2    ## s that combat-earned Heat is held before it starts to decay
+@export var heat_cap_bleed := 6.0    ## extra Heat/s bled while sitting at the cap (anti-hoarding)
+
+@export_group("Nitro")
+@export var nitro_force := 15000.0   ## N forward while boosting
+@export var nitro_heat_cost := 30.0  ## Heat/s drained while boosting
+@export var nitro_speed_mult := 1.3  ## boost may push top speed to max_speed * this
 
 var throttle := 0.0
 var steer := 0.0
 var handbrake := false
+var nitro := false
+## False while wrecked / frozen by the round: every input (keys and override) reads as zero.
+var input_enabled := true
+var nitro_active := false
+var _heat_hold := 0.0
 
 ## Deterministic input for tests / screenshots.
 var use_override := false
-var override_in := {"throttle": 0.0, "steer": 0.0, "handbrake": false}
+var override_in := {"throttle": 0.0, "steer": 0.0, "handbrake": false, "nitro": false}
 
 var heat := 0.0
 var speed_kmh := 0.0
@@ -119,11 +132,13 @@ func _physics_process(delta: float) -> void:
 
 	_apply_suspension(up)
 	airborne = grounded_wheels == 0
+	nitro_active = false
 
 	if grounded_wheels > 0:
 		_apply_drive(fwd, v_fwd)
 		_apply_grip(right, v_lat)
 		_apply_steering(up, v_fwd)
+		_apply_nitro(fwd, v_fwd)
 		if throttle < -0.01 and v_fwd > 1.0:
 			apply_central_force(-fwd * brake_force * absf(throttle))
 
@@ -140,10 +155,17 @@ func _physics_process(delta: float) -> void:
 
 
 func _read_input() -> void:
+	if not input_enabled:
+		throttle = 0.0
+		steer = 0.0
+		handbrake = false
+		nitro = false
+		return
 	if use_override:
 		throttle = override_in.get("throttle", 0.0)
 		steer = override_in.get("steer", 0.0)
 		handbrake = override_in.get("handbrake", false)
+		nitro = override_in.get("nitro", false)
 		return
 
 	throttle = 0.0
@@ -159,6 +181,30 @@ func _read_input() -> void:
 		steer -= 1.0
 
 	handbrake = Input.is_physical_key_pressed(KEY_SPACE)
+	nitro = Input.is_physical_key_pressed(KEY_SHIFT)
+
+
+func _apply_nitro(fwd: Vector3, v_fwd: float) -> void:
+	# Heat as mobility (#8): a held boost that burns Heat and may exceed the normal top speed.
+	nitro_active = nitro and heat > 0.5
+	if not nitro_active:
+		return
+	var headroom := clampf(1.0 - maxf(v_fwd, 0.0) / (max_speed * nitro_speed_mult), 0.0, 1.0)
+	apply_central_force(fwd * nitro_force * headroom)
+
+
+## Combat-earned Heat (machine-gun hits). Held briefly so it can be spent, then decays as usual.
+func add_heat(amount: float) -> void:
+	heat = clampf(heat + amount, 0.0, heat_max)
+	if amount > 0.0:
+		_heat_hold = heat_hold_time
+
+
+func spend_heat(amount: float) -> bool:
+	if heat < amount:
+		return false
+	heat -= amount
+	return true
 
 
 func _apply_suspension(up: Vector3) -> void:
@@ -227,10 +273,16 @@ func _update_heat(delta: float) -> void:
 		gain += heat_speed_rate * clampf((speed_kmh - 70.0) / 60.0, 0.0, 1.0)
 	if airborne and _air_time > 0.35:
 		gain += heat_air_rate
+	if nitro_active:
+		heat = maxf(heat - nitro_heat_cost * delta, 0.0)
 	if gain > 0.0:
 		heat = minf(heat + gain * delta, heat_max)
-	else:
+	elif _heat_hold > 0.0:
+		_heat_hold -= delta
+	elif not nitro_active:
 		heat = maxf(heat - heat_decay * delta, 0.0)
+	if heat >= heat_max - 0.01 and heat_cap_bleed > 0.0:
+		heat = maxf(heat - heat_cap_bleed * delta, 0.0)
 
 
 func _update_recovery(delta: float) -> void:
@@ -240,7 +292,10 @@ func _update_recovery(delta: float) -> void:
 		_air_time = 0.0
 
 	var flipped := global_transform.basis.y.dot(Vector3.UP) < 0.2
-	if flipped and speed_kmh < 18.0:
+	# Also "beached": no wheel on anything and barely moving (leaning on a wall, perched on a
+	# wreck). Without this a car resting nose-up against the arena wall stays stuck forever.
+	var beached := grounded_wheels == 0 and speed_kmh < 3.0 and _air_time > 2.0
+	if (flipped and speed_kmh < 18.0) or beached:
 		_flip_time += delta
 	else:
 		_flip_time = 0.0
@@ -272,7 +327,8 @@ func apply_tuning(t) -> void:
 			"turn_rate", "grip_rate", "drift_grip_mult", "handbrake_grip_mult",
 			"drift_slip_threshold", "drift_min_speed", "rest_length", "stiffness", "damping",
 			"wheel_radius", "heat_max", "heat_drift_rate", "heat_speed_rate", "heat_air_rate",
-			"heat_decay"]:
+			"heat_decay", "heat_hit_gain", "heat_hold_time", "heat_cap_bleed",
+			"nitro_force", "nitro_heat_cost", "nitro_speed_mult"]:
 		var v = t.get(prop)
 		if v != null:
 			set(prop, v)

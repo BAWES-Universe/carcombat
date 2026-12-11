@@ -104,13 +104,13 @@ func _init() -> void:
 		"sky_horizon": Color(0.85, 0.42, 0.20),
 		"ground_bottom": Color(0.12, 0.08, 0.06),
 		"sky_energy": 0.9,
-		"ambient": 0.45,
-		"fog_color": Color(0.42, 0.26, 0.22),
-		"fog_density": 0.0022,
+		"ambient": 0.5,
+		"fog_color": Color(0.55, 0.40, 0.34),
+		"fog_density": 0.0012,
 		"fog_sky_affect": 0.15,
-		"sun_rot": Vector3(-17.0, 200.0, 0.0),
-		"sun_color": Color(1.0, 0.66, 0.42),
-		"sun_energy": 1.6,
+		"sun_rot": Vector3(-30.0, 200.0, 0.0),
+		"sun_color": Color(1.0, 0.78, 0.58),
+		"sun_energy": 2.0,
 		"fill_rot": Vector3(-35.0, 20.0, 0.0),
 		"fill_color": Color(0.45, 0.50, 0.85),
 		"fill_energy": 0.55,
@@ -120,7 +120,7 @@ func _init() -> void:
 func build(parent: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var sand := Junkyard._pbr("sand", Vector3(0.08, 0.08, 0.08), true, Color(0.82, 0.66, 0.50), 1.0)
+	var sand := Junkyard._pbr("sand", Vector3(0.08, 0.08, 0.08), true, Color(0.88, 0.76, 0.62), 1.0)
 	ArenaKit.heightfield(parent, 112.0, 2.0, func(x: float, z: float) -> float: return height(x, z), sand)
 	for a in WELL_ANGLES:
 		_wellhead(parent, at(a, WELL_R), a)

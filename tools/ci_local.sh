@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Local mirror of .github/workflows/verify.yml. Same order, same pass/fail meaning, so an agent can
+# reproduce a CI failure without guessing which binary or which flags CI used.
+#
+#   tools/ci_local.sh              # six checks
+#   tools/ci_local.sh --keep       # leave shot.png / overview.png / logs.*.txt for inspection
+#
+# Exit code = number of failing enforced checks (brawl is reported, not enforced — it is flaky).
+set -uo pipefail
+
+GODOT="${GODOT:-$HOME/tools/godot4/Godot_v4.4-stable_linux.x86_64}"
+CAPTURE_METHOD="gl_compatibility"
+CAPTURE_DRIVER="opengl3"
+KEEP=0
+[ "${1:-}" = "--keep" ] && KEEP=1
+
+cd "$(dirname "$0")/.." || exit 1
+[ -x "$GODOT" ] || { echo "FAIL godot binary not found: $GODOT (set GODOT=...)"; exit 1; }
+
+fails=0
+run() {  # run <label> <log> <cmd...>
+	local label="$1" log="$2"; shift 2
+	echo "=== $label ==="
+	"$@" >"$log" 2>&1
+	local rc=$?
+	tail -n 3 "$log"
+	if [ $rc -ne 0 ]; then
+		echo "FAIL $label (exit $rc) — see $log"
+		fails=$((fails + 1))
+	else
+		echo "PASS $label"
+	fi
+}
+
+echo "godot: $("$GODOT" --version)"
+
+# 1. import gate
+"$GODOT" --headless --path . --import >logs.import.txt 2>&1
+if grep -qE 'SCRIPT ERROR|Parse Error' logs.import.txt; then
+	echo "FAIL import gate — see logs.import.txt"; fails=$((fails + 1))
+else
+	echo "PASS import gate"
+fi
+
+# 2-4. enforced assertion suites (exit code = failures)
+run "logic_test"    logs.logic.txt    "$GODOT" --headless --path . -s tools/logic_test.gd
+run "devtools_test" logs.devtools.txt "$GODOT" --headless --path . -s tools/devtools_test.gd
+run "combat_test"   logs.combat.txt   "$GODOT" --headless --path . -s tools/combat_test.gd
+
+# 5. flaky soak — reported only, matching CI
+echo "=== brawl_test (informational) ==="
+"$GODOT" --headless --path . -s tools/brawl_test.gd >logs.brawl.txt 2>&1
+grep -E 'BRAWL_SUMMARY|BRAWL_DONE' logs.brawl.txt || true
+
+# 6. captures
+for tool in shot overview; do
+	echo "=== $tool ==="
+	xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . \
+		--rendering-method "$CAPTURE_METHOD" --rendering-driver "$CAPTURE_DRIVER" -s "tools/$tool.gd" \
+		> "logs.$tool.txt" 2>&1
+	if grep -qE 'PROBE_SHOT|OVERVIEW_SHOT' "logs.$tool.txt"; then
+		echo "PASS $tool"
+	else
+		echo "FAIL $tool — see logs.$tool.txt"; fails=$((fails + 1))
+	fi
+done
+
+if [ $KEEP -eq 0 ]; then
+	rm -f logs.*.txt
+fi
+
+echo "---"
+echo "enforced failures: $fails  (brawl is informational; open the PNGs before calling it good)"
+exit $fails

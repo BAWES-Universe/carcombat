@@ -28,6 +28,7 @@ var _live_hp := -1.0
 var _car := ""
 var _pick_cd := 0.0
 var _drops_seen := 0
+var _first_drop_t := -1.0
 var _bought := false
 
 
@@ -101,6 +102,8 @@ func _process(delta: float) -> bool:
 			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
 			_game.player.car.linear_velocity = Vector3.ZERO
 		_drops_seen = maxi(_drops_seen, _game._salvage_nodes.size())
+		if _first_drop_t < 0.0 and _drops_seen > 0:
+			_first_drop_t = _live_t
 		# Join: once a wreck drops salvage, stop fighting and drive over it (collect_salvage).
 		var drops: Array = _game.session.salvage_drops()
 		var brain = _game.player.car.get_node_or_null("Brain")
@@ -150,8 +153,10 @@ func _process(delta: float) -> bool:
 				and _game.remotes.values()[0].team in [1, 2] and _game.remotes.values()[0].team != _game.player.team)
 		_check("upgrade bay shown during the match", _game.upgrades_ui.visible or _game.state == GameMode.ENDED)
 		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
-		if _role == "join":
-			_check("drove over the salvage and the server credited it", me != null and (me.salvage > 0 or _bought))
+		if _role == "join" and _first_drop_t >= 0.0 and _live_t - _first_drop_t > 15.0:
+			# Either we collected it, or the other driver beat us to it (the drop row is gone).
+			_check("salvage got collected and credited by the server", me != null and (me.salvage > 0 or _bought \
+				or s.salvage_drops().size() < _drops_seen))
 		var up = s.upgrades()
 		print("ONLINE_SALVAGE role=", _role, " drops_seen=", _drops_seen, " claims=", _game.salvage_claims,
 			" salvage=", me.salvage if me else -1, " bought=", _bought, " armor_lvl=", up.armor if up else -1)

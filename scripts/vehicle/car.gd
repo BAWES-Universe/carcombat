@@ -59,6 +59,9 @@ var _heat_hold := 0.0
 ## Bots never send them, so bots stay on ground handling (plus the landing assist).
 var use_override := false
 var override_in := {"throttle": 0.0, "steer": 0.0, "handbrake": false, "nitro": false}
+## Where this car's input comes from (CarInput). Null = LocalCarInput, created on first read.
+var input_source: CarInput = null
+var _override_source: CarInput = null
 
 var heat := 0.0
 var speed_kmh := 0.0
@@ -273,24 +276,26 @@ func _read_input() -> void:
 		pitch_in = 0.0
 		roll_in = 0.0
 		return
+	var f: Dictionary = active_input().drive(self)
+	throttle = f.get("throttle", 0.0)
+	steer = f.get("steer", 0.0)
+	handbrake = f.get("handbrake", false)
+	nitro = f.get("nitro", false)
+	jump = f.get("jump", false)
+	pitch_in = f.get("pitch", 0.0)
+	roll_in = f.get("roll", 0.0)
+
+
+## The CarInput this car reads this tick: the override (AI / tests) when `use_override` is on,
+## else `input_source` (LocalCarInput unless the game set a RemoteCarInput).
+func active_input() -> CarInput:
 	if use_override:
-		throttle = override_in.get("throttle", 0.0)
-		steer = override_in.get("steer", 0.0)
-		handbrake = override_in.get("handbrake", false)
-		nitro = override_in.get("nitro", false)
-		jump = override_in.get("jump", false)
-		pitch_in = override_in.get("pitch", 0.0)
-		roll_in = override_in.get("roll", 0.0)
-		return
-	if not InputMap.has_action("jump"):
-		ensure_actions()
-	throttle = Input.get_action_strength("drive_forward") - Input.get_action_strength("drive_back")
-	steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
-	pitch_in = Input.get_action_strength("air_pitch_down") - Input.get_action_strength("air_pitch_up")
-	roll_in = Input.get_action_strength("air_roll_left") - Input.get_action_strength("air_roll_right")
-	handbrake = Input.is_action_pressed("powerslide")
-	nitro = Input.is_action_pressed("boost")
-	jump = Input.is_action_pressed("jump")
+		if _override_source == null:
+			_override_source = OverrideCarInput.new()
+		return _override_source
+	if input_source == null:
+		input_source = LocalCarInput.new()
+	return input_source
 
 
 ## RL ground steering: the car follows a speed-dependent curvature (tight at low speed, wide at the

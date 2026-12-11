@@ -14,6 +14,9 @@ const FIRE_POOL := 3
 
 var kind := NAPALM
 var shooter = null
+## Stable id (NetIds.projectile_id): shooter net_id * SHOT_SPAN + shot_id. 0 = untagged.
+var net_id := 0
+var shot_id := 0
 var velocity := Vector3.ZERO
 var target = null
 var life := 4.0
@@ -56,6 +59,8 @@ static func spawn(p_kind: int, p_shooter, pos: Vector3, vel: Vector3, p_target =
 	o.position = pos
 	if p_shooter and p_shooter.car:
 		o._exclude.append(p_shooter.car.get_rid())
+	if p_shooter and p_shooter.has_method("tag_shot"):
+		p_shooter.tag_shot(o)
 	return o
 
 

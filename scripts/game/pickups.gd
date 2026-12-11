@@ -305,7 +305,13 @@ func _car_on_pad(pos: Vector3, cars: Array) -> RigidBody3D:
 	return null
 
 
+## A car is on an armed pad: the match authority decides who gets it (local: this car, now).
 func _collect(s: Dictionary, car: RigidBody3D) -> void:
+	MatchAuthority.current().submit_pickup(self, s, car)
+
+
+## Give pad `s`'s contents to `car` and start the pad's cooldown. Called by the authority.
+func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	var def: Dictionary = KINDS[s.kind]
 	var combat = car.get_node_or_null("Combat")
 	if combat == null:

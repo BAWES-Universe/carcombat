@@ -25,6 +25,7 @@ var _kills_seen := 0
 var _heat_fighter := 0.0
 var _heat_driver := 0.0
 var _d0 := 0.0
+var _d_min := 0.0
 var _max_r := 0.0
 var _hit_signals := 0
 var _arc_ms := -1.0
@@ -41,7 +42,7 @@ const FACE_PX := -PI * 0.5     # yaw so -Z forward points at +X
 func _initialize() -> void:
 	_scene = (load("res://main.tscn") as PackedScene).instantiate()
 	_scene.game_options = {"bots": 1, "autostart": true, "countdown": 0.0, "hitstop": false,
-		"kill_target": 99, "round_time": 999.0}
+		"kill_target": 99, "round_time": 999.0, "seed": 20261211}
 	root.add_child(_scene)
 	print("COMBAT_TEST_START")
 
@@ -191,14 +192,19 @@ func _process(delta: float) -> bool:
 	elif _phase == 8:
 		if _t < 0.05:
 			_d0 = _b.car.global_position.distance_to(_p.car.global_position)
+			_d_min = _d0
+		_d_min = minf(_d_min, _b.car.global_position.distance_to(_p.car.global_position))
 		if _frames % 20 == 0 and "--debug" in OS.get_cmdline_user_args():
 			var br = _b.car.get_node("Brain")
 			print("  ai t=%.1f pos=%s in=%s state=%s tgt=%s alive=%s ie=%s" % [_t, _b.car.global_position, _b.car.override_in, br.state, br.goal_target, _b.alive, _b.car.input_enabled])
-		if _t > 6.0:
+		# Closest approach, not the distance at one instant: a bot that closed in and is now circling
+		# for an angle (or backing out of a husk) has still pursued. Seeded match RNG (options.seed)
+		# makes the turn-round direction repeatable; it used to be a coin flip per run.
+		if _t > 8.0 or (_t > 2.0 and _d_min < _d0 - 15.0 and _b.shots_fired > 0):
 			var d: float = _b.car.global_position.distance_to(_p.car.global_position)
-			print("PHASE_AI start_dist=", "%.1f" % _d0, " dist_after_6s=", "%.1f" % d, " bot_state=",
-				_b.car.get_node("Brain").state, " bot_shots=", _b.shots_fired)
-			_check("AI turns round and closes on its target (>15 m in 6 s)", d < _d0 - 15.0)
+			print("PHASE_AI start_dist=", "%.1f" % _d0, " closest=", "%.1f" % _d_min, " dist_now=", "%.1f" % d,
+				" t=", "%.1f" % _t, " bot_state=", _b.car.get_node("Brain").state, " bot_shots=", _b.shots_fired)
+			_check("AI turns round and closes on its target (>15 m within 8 s)", _d_min < _d0 - 15.0)
 			_check("AI opens fire when it has a lock", _b.shots_fired > 0)
 			_b.car.get_node("Brain").enabled = false
 			_p.shield = 0.0

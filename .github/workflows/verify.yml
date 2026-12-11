@@ -95,6 +95,11 @@ jobs:
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/map_test.gd 2>&1 | tee logs.maps.txt
 
+      - name: Network seams (net_test)
+        run: |
+          set -o pipefail
+          Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/net_test.gd 2>&1 | tee logs.net.txt
+
       - name: Brawl soak (brawl_test) — informational, known flaky
         # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this
         # gate fails ~1 run in 4 for reasons that are not the change under test. It is reported, not

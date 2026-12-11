@@ -62,6 +62,10 @@ var shots_fired := 0
 var hits_landed := 0
 ## FREEZE special (#23): seconds left frozen. No driving, no firing (SpecialWeapons drives it).
 var stunned := 0.0
+## Stable network id (NetIds): 1 = player slot, bots 2.. (GameMode); 0 = not in a match.
+var net_id := 0
+## Per-shooter shot counter: the server's `shot_id`. Projectile net_id = NetIds.projectile_id().
+var shot_seq := 0
 
 ## Fire intents. The player's are read from input; bots write them directly.
 var want_mg := false
@@ -169,14 +173,15 @@ func _physics_process(delta: float) -> void:
 
 	if not alive:
 		_dead_t += delta
-		if respawn_enabled and _dead_t >= respawn_delay:
+		if respawn_enabled and _dead_t >= respawn_delay and MatchAuthority.current().may_respawn(self):
 			respawn()
 		_prev_vel = car.linear_velocity
 		return
 
 	if read_player_input:
-		want_mg = Input.is_physical_key_pressed(KEY_J) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		want_rocket = Input.is_physical_key_pressed(KEY_K) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		var w: Dictionary = car.input_source.weapons(car) if car.input_source != null else LocalCarInput.new().weapons(car)
+		want_mg = w.get("mg", false)
+		want_rocket = w.get("rocket", false)
 	if stunned > 0.0:
 		want_mg = false
 		want_rocket = false
@@ -265,14 +270,15 @@ func _fire_mg() -> void:
 	var origin := _muzzle_point("MG_L" if _mg_side < 0.0 else "MG_R", Vector3(0.0, 0.58, -2.4))
 	var dir := _aim_dir(origin, mg_speed)
 	var spread := deg_to_rad(mg_spread_deg)
-	dir = dir.rotated(Vector3.UP, randf_range(-spread, spread))
-	dir = dir.rotated(car.global_transform.basis.x, randf_range(-spread, spread) * 0.5)
+	dir = dir.rotated(Vector3.UP, MatchRng.frange(-spread, spread))
+	dir = dir.rotated(car.global_transform.basis.x, MatchRng.frange(-spread, spread) * 0.5)
 	var p := PROJECTILE.new()
 	p.setup(PROJECTILE.KIND_MG, self, origin, dir * mg_speed + car.linear_velocity)
 	p.damage = mg_damage
 	p.impulse = mg_impulse
 	p.life = mg_range / mg_speed
 	p.color = color.lerp(Color(1.0, 0.85, 0.4), 0.6)
+	tag_shot(p)
 	car.get_parent().add_child(p)
 	shots_fired += 1
 	FX.muzzle_flash(car, car.to_local(origin))
@@ -300,6 +306,7 @@ func fire_rocket() -> bool:
 	p.impulse = rocket_impulse
 	p.life = 3.0
 	p.target = target
+	tag_shot(p)
 	car.get_parent().add_child(p)
 	# Recoil: a rocket is a force on the shooter too.
 	car.apply_central_impulse(car.global_transform.basis.z * rocket_recoil)
@@ -311,8 +318,16 @@ func fire_rocket() -> bool:
 	return true
 
 
-## Every damage source ends here (#4: one shared Hit path).
+## Every damage source ends here (#4: one shared Hit path). The match authority decides whether
+## and when it lands (local: immediately, through apply_hit).
 func take_hit(info: Dictionary) -> void:
+	if not alive:
+		return
+	MatchAuthority.current().submit_hit(self, info)
+
+
+## Apply a hit the authority accepted: impulse, damage, signals, death.
+func apply_hit(info: Dictionary) -> void:
 	if not alive:
 		return
 	var imp: Vector3 = info.get("impulse", Vector3.ZERO)
@@ -320,7 +335,7 @@ func take_hit(info: Dictionary) -> void:
 		if info.get("central", false):
 			car.apply_central_impulse(imp)
 			# A little spin so blasts tumble cars instead of sliding them.
-			car.apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.6), randf_range(-1, 1)) * imp.length() * 0.35)
+			car.apply_torque_impulse(Vector3(MatchRng.frange(-1, 1), MatchRng.frange(-0.6, 0.6), MatchRng.frange(-1, 1)) * imp.length() * 0.35)
 		else:
 			var at: Vector3 = info.get("point", car.global_position)
 			car.apply_impulse(imp, at - car.global_position)
@@ -401,13 +416,12 @@ func _die(killer, weapon: String) -> void:
 	_dead_t = 0.0
 	car.input_enabled = false
 	car.heat = 0.0   # death costs Heat and position, never a restart
-	if killer != null and is_instance_valid(killer):
-		killer.kills += 1
+	MatchAuthority.current().submit_kill(self, killer, weapon)
 	var parent := car.get_parent()
 	FX.explosion(parent, car.global_position, 1.8)
 	AudioDirector.play_explosion(car.global_position, true)   # also shakes the camera
-	car.apply_central_impulse(Vector3.UP * 7500.0 + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 2500.0)
-	car.apply_torque_impulse(Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)).normalized() * 3800.0)
+	car.apply_central_impulse(Vector3.UP * 7500.0 + Vector3(MatchRng.frange(-1, 1), 0, MatchRng.frange(-1, 1)) * 2500.0)
+	car.apply_torque_impulse(Vector3(MatchRng.frange(-1, 1), MatchRng.frange(-0.5, 0.5), MatchRng.frange(-1, 1)).normalized() * 3800.0)
 	_set_fire(true)
 	_tag_visible(false)
 	died.emit(self, killer, weapon)
@@ -568,3 +582,16 @@ func _leave_husk() -> void:
 		if is_instance_valid(old):
 			old.queue_free()
 	FX._free_after(husk, 25.0)
+
+
+## Next shot id for a projectile this car fires (NetIds); also the server's per-shooter shot_id.
+func next_shot_id() -> int:
+	shot_seq += 1
+	return shot_seq
+
+
+## Tag a projectile / ordnance node with this shooter's next stable id.
+func tag_shot(p: Object) -> void:
+	var sid := next_shot_id()
+	p.set("shot_id", sid)
+	p.set("net_id", NetIds.projectile_id(net_id, sid))

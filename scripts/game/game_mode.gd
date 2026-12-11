@@ -1,8 +1,11 @@
 extends Node
 class_name GameMode
 
-## Deathmatch round loop: menu → countdown → fight (first to N kills or the clock) → results →
-## restart. Owns the bots, spawn points, kill feed, camera shake and hitstop reactions.
+## Base for every game mode (multiplayer plan step 2). Owns the round loop on a MatchState
+## (Lobby -> Countdown -> Live -> Results), the bots, spawn points, kill feed, camera shake,
+## local-only hitstop, stable net ids and the match seed. A mode subclass supplies the rules:
+## mode_id(), how a kill scores (_on_kill_scored) and how players rank (_ranks_before).
+## Deathmatch: scripts/game/modes/deathmatch_mode.gd. Create modes with GameMode.create(id).
 ## Tools/tests that instance main.tscn get the plain sandbox unless they pass options.
 
 const CAR_SCENE := preload("res://scenes/car/car.tscn")
@@ -12,10 +15,16 @@ const HUD := preload("res://scripts/ui/combat_hud.gd")
 const BOUNDS := preload("res://scripts/world/arena_bounds.gd")
 const PICKUP_FIELD := preload("res://scripts/game/pickups.gd")
 
-const MENU := 0
-const COUNTDOWN := 1
-const PLAYING := 2
-const ENDED := 3
+## Historical names for the MatchState phases (HUD, front end and tests use these).
+const MENU := MatchState.LOBBY
+const COUNTDOWN := MatchState.COUNTDOWN
+const PLAYING := MatchState.LIVE
+const ENDED := MatchState.RESULTS
+
+## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
+const MODES := {
+	"deathmatch": "res://scripts/game/modes/deathmatch_mode.gd",
+}
 
 ## variant = hero-car paint/wear preset (scripts/vehicle/car_visual.gd); paint = body colour that
 ## matches the bot's name colour in the HUD, scoreboard and kill feed.
@@ -36,10 +45,18 @@ var main: Node3D
 var player_car: RigidBody3D
 var cam
 ## Options (set before add_child): bots:int, menu:bool, autostart:bool, player_autopilot:bool,
-## kill_target:int, round_time:float, hitstop:bool, countdown:float
+## kill_target:int, round_time:float, hitstop:bool, countdown:float, seed:int (0/absent = random)
 var options := {}
 
-var state := MENU
+## The round's phase machine. `state` mirrors it read-only (int, compare against MENU/... or
+## MatchState.*); change it only through flow.go() (start_round/_begin_fight/_end_round do).
+var flow := MatchState.new()
+var state: int:
+	get:
+		return flow.state
+## Match seed (MatchRng). Same seed + same inputs = same bot choices, spawns and spread.
+var match_seed := 0
+var round_index := 0
 var player
 var combatants: Array = []
 var bots: Array = []
@@ -61,8 +78,20 @@ var _r_was := false
 var _spawn_points: Array[Vector3] = []
 ## The loaded MapDef (spawns, pads, zones, bounds). Set from MapRegistry when not given.
 var map: MapDef = null
-## Mode id this loop implements; a map lists the modes it supports (MapDef.modes).
-const MODE_ID := "deathmatch"
+
+
+## New mode instance for `id` (unknown ids fall back to deathmatch with a warning).
+static func create(id: String) -> GameMode:
+	var path: String = MODES.get(id, "")
+	if path == "":
+		push_warning("unknown game mode '%s', using deathmatch" % id)
+		path = MODES["deathmatch"]
+	return load(path).new()
+
+
+## Mode id this loop implements; a map lists the modes it supports (MapDef.modes). Override.
+func mode_id() -> String:
+	return "base"
 
 
 func _ready() -> void:
@@ -70,10 +99,12 @@ func _ready() -> void:
 	add_to_group("rocket_listener")
 	kill_target = options.get("kill_target", 10)
 	round_time = options.get("round_time", 180.0)
+	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
+	NetIds.clear()
 	if map == null:
 		map = MapRegistry.active()
-	if not map.supports(MODE_ID):
-		push_warning("map '%s' does not list mode '%s'" % [map.id, MODE_ID])
+	if not map.supports(mode_id()):
+		push_warning("map '%s' does not list mode '%s'" % [map.id, mode_id()])
 	_build_spawn_points()
 
 	player = COMBATANT.new()
@@ -104,7 +135,6 @@ func _ready() -> void:
 	if options.get("autostart", false):
 		start_round()
 	else:
-		state = MENU
 		_set_frozen(true, false)
 
 
@@ -133,6 +163,9 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 
 func _wire(c) -> void:
 	combatants.append(c)
+	# Stable net id: player slot 1, bots 2.. in spawn order (NetIds).
+	c.net_id = combatants.size()
+	NetIds.register(c.net_id, c)
 	c.died.connect(_on_died)
 	c.respawned.connect(_on_respawned)
 	c.hit_taken.connect(_on_hit.bind(c))
@@ -163,7 +196,7 @@ func _is_clear(p: Vector3, ignore: RigidBody3D) -> bool:
 
 ## Respawn at the clear spawn point furthest from every living enemy, facing the centre.
 func _spawn_for(who) -> Transform3D:
-	var best := _spawn_points[randi() % _spawn_points.size()]
+	var best := _spawn_points[MatchRng.index(_spawn_points.size())]
 	var best_score := -INF
 	for p in _spawn_points:
 		if not _is_clear(p, who.car):
@@ -173,17 +206,21 @@ func _spawn_for(who) -> Transform3D:
 			if c == who or not c.alive:
 				continue
 			nearest = minf(nearest, p.distance_to(c.car.global_position))
-		var score := nearest + randf() * 8.0
+		var score := nearest + MatchRng.value() * 8.0
 		if score > best_score:
 			best_score = score
 			best = p
 	var to_c := -Vector3(best.x, 0, best.z).normalized()
 	var yaw := atan2(-to_c.x, -to_c.z)
-	return Transform3D(Basis(Vector3.UP, yaw + randf_range(-0.4, 0.4)), best)
+	return Transform3D(Basis(Vector3.UP, yaw + MatchRng.frange(-0.4, 0.4)), best)
 
 
 func start_round() -> void:
 	winner = null
+	round_index += 1
+	if round_index > 1:
+		# Each round replays from its own derived seed, so round N is reproducible on its own.
+		MatchRng.reseed(match_seed + round_index - 1)
 	if cam and cam.has_method("end_kill_cam"):
 		cam.end_kill_cam(true)
 	kill_log.clear()
@@ -192,7 +229,7 @@ func start_round() -> void:
 	time_left = round_time
 	# Spread everyone over distinct spawn points.
 	var pts := _spawn_points.duplicate()
-	pts.shuffle()
+	MatchRng.shuffle(pts)
 	var k := 0
 	for c in combatants:
 		var p: Vector3 = pts[k % pts.size()]
@@ -201,14 +238,14 @@ func start_round() -> void:
 		c.reset_for_round(Transform3D(Basis(Vector3.UP, atan2(-to_c.x, -to_c.z)), p))
 	countdown_left = options.get("countdown", 3.0)
 	if countdown_left > 0.0:
-		state = COUNTDOWN
+		flow.go(COUNTDOWN)
 		_set_frozen(true, true)
 	else:
 		_begin_fight()
 
 
 func _begin_fight() -> void:
-	state = PLAYING
+	flow.go(PLAYING)
 	_set_frozen(false, true)
 	player.read_player_input = not options.get("player_autopilot", false)
 	if hud:
@@ -232,6 +269,7 @@ func _set_frozen(frozen: bool, include_player: bool) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	flow.tick(delta)
 	var enter := Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER)
 	var rkey := Input.is_physical_key_pressed(KEY_R)
 	var enter_pressed := enter and not _enter_was
@@ -260,7 +298,7 @@ func _process(delta: float) -> void:
 
 
 func _end_round() -> void:
-	state = ENDED
+	flow.go(ENDED)
 	var ranked := standings()
 	winner = ranked[0] if ranked.size() > 0 else null
 	for c in combatants:
@@ -273,13 +311,28 @@ func _end_round() -> void:
 		c.respawn_enabled = true
 
 
+## Combatants best-first by the mode's ranking.
 func standings() -> Array:
 	var arr := combatants.duplicate()
-	arr.sort_custom(func(a, b):
-		if a.kills != b.kills:
-			return a.kills > b.kills
-		return a.deaths < b.deaths)
+	arr.sort_custom(_ranks_before)
 	return arr
+
+
+## Mode rule: does `a` rank above `b`? Override.
+func _ranks_before(a, b) -> bool:
+	return a.kills > b.kills
+
+
+## Mode rule: a kill was scored (killer may be null). Override to end the round on a target.
+func _on_kill_scored(_victim, _killer, _weapon: String) -> void:
+	pass
+
+
+func combatant_by_net_id(id: int):
+	for c in combatants:
+		if c.net_id == id:
+			return c
+	return null
 
 
 ## Kill-cam (#18): the player's death frames the blast and the killer rather than the wreck.
@@ -297,8 +350,7 @@ func _on_died(victim, killer, weapon: String) -> void:
 		hud.on_kill(victim, killer, weapon)
 	if killer == player or victim == player:
 		_hitstop(0.06)
-	if state == PLAYING and killer != null and killer.kills >= kill_target:
-		_end_round()
+	_on_kill_scored(victim, killer, weapon)
 
 
 func _on_hit(info: Dictionary, victim) -> void:
@@ -323,8 +375,16 @@ func on_rocket_fired(shooter, rocket) -> void:
 		hud.on_rocket(shooter, rocket)
 
 
+## Hitstop is for the local player only: callers fire it only when the local player killed, died
+## or a blast went off next to the local camera. Offline the whole sim pauses (the one human is the
+## only viewer, unchanged feel). Online, pausing Engine.time_scale would desync this client from
+## everyone else, so only the local camera holds for the same moment.
 func _hitstop(secs: float) -> void:
 	if not options.get("hitstop", true):
+		return
+	if MatchAuthority.current().is_networked():
+		if cam and cam.has_method("hold"):
+			cam.hold(secs)
 		return
 	Engine.time_scale = 0.05
 	get_tree().create_timer(secs, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)

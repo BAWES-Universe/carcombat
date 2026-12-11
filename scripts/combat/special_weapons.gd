@@ -175,9 +175,11 @@ func _physics_process(delta: float) -> void:
 	if combat == null or not combat.alive:
 		return
 	if combat.read_player_input:
-		var f := Input.is_action_pressed("special_fire")
-		var n := Input.is_action_pressed("special_next")
-		var p := Input.is_action_pressed("special_prev")
+		var src: CarInput = car.input_source if car.input_source != null else LocalCarInput.new()
+		var w: Dictionary = src.weapons(car)
+		var f: bool = w.get("special", false)
+		var n: bool = w.get("special_next", false)
+		var p: bool = w.get("special_prev", false)
 		if n and not _prev_next:
 			cycle(1)
 		if p and not _prev_prev:
@@ -272,6 +274,8 @@ func _fire_missile(speed: float, dmg: float, splash: float, radius: float, impul
 	p.body_scale = scale
 	p.fx_scale = fx_scale
 	p.weapon_name = wname
+	if combat != null:
+		combat.tag_shot(p)
 	car.get_parent().add_child(p)
 	FX.muzzle_flash(car, car.to_local(origin))
 	AudioDirector.play_rocket(origin)

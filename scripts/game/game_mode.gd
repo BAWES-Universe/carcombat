@@ -125,6 +125,7 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 func _wire(c) -> void:
 	combatants.append(c)
 	c.died.connect(_on_died)
+	c.respawned.connect(_on_respawned)
 	c.hit_taken.connect(_on_hit.bind(c))
 
 
@@ -175,6 +176,8 @@ func _spawn_for(who) -> Transform3D:
 
 func start_round() -> void:
 	winner = null
+	if cam and cam.has_method("end_kill_cam"):
+		cam.end_kill_cam(true)
 	kill_log.clear()
 	if pickups:
 		pickups.reset()
@@ -271,7 +274,16 @@ func standings() -> Array:
 	return arr
 
 
+## Kill-cam (#18): the player's death frames the blast and the killer rather than the wreck.
+func _on_respawned(who) -> void:
+	if who == player and cam and cam.has_method("end_kill_cam"):
+		cam.end_kill_cam(true)
+
+
 func _on_died(victim, killer, weapon: String) -> void:
+	if victim == player and cam and cam.has_method("start_kill_cam"):
+		var kcar = killer.car if (killer != null and is_instance_valid(killer) and killer != victim) else null
+		cam.start_kill_cam(victim.car.global_position, kcar)
 	kill_log.append({"killer": killer, "victim": victim, "weapon": weapon, "t": _clock})
 	if hud:
 		hud.on_kill(victim, killer, weapon)

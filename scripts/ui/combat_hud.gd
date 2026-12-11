@@ -128,6 +128,10 @@ func _draw_overlay() -> void:
 	if game.state == game.MENU:
 		_draw_menu(vp)
 		return
+	if game.state == game.ENDED:
+		# Results own the screen: no armour panel, scoreboard, feed or crosshair behind them.
+		_draw_results(vp)
+		return
 
 	_draw_world_markers(cam, p)
 	_draw_damage_arcs(cam, center, p)
@@ -162,8 +166,6 @@ func _draw_overlay() -> void:
 		_txt(Vector2(0, center.y - 110), _msg, 44, c, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		if _sub != "":
 			_txt(Vector2(0, center.y - 75), _sub, 20, Color(1, 1, 1, 0.8 * a), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
-	if game.state == game.ENDED:
-		_draw_results(vp)
 
 
 func _draw_world_markers(cam: Camera3D, p) -> void:

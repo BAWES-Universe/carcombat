@@ -31,6 +31,14 @@ class_name CarTuning
 @export var heat_speed_rate := 0.0
 @export var heat_air_rate := 20.0
 @export var heat_decay := 11.0
+@export var heat_hit_gain := 2.5
+@export var heat_hold_time := 1.2
+@export var heat_cap_bleed := 6.0
+
+@export_group("Nitro")
+@export var nitro_force := 15000.0
+@export var nitro_heat_cost := 30.0
+@export var nitro_speed_mult := 1.3
 
 
 ## Property names that the dev overlay is allowed to edit, in display order.
@@ -41,6 +49,8 @@ static func editable() -> Array:
 		"drift_slip_threshold", "drift_min_speed",
 		"rest_length", "stiffness", "damping", "wheel_radius",
 		"heat_drift_rate", "heat_air_rate", "heat_decay",
+		"heat_hit_gain", "heat_hold_time", "heat_cap_bleed",
+		"nitro_force", "nitro_heat_cost", "nitro_speed_mult",
 	]
 
 
@@ -64,4 +74,10 @@ static func range_for(prop: String) -> Array:
 		"heat_drift_rate": return [0.0, 80.0, 1.0]
 		"heat_air_rate": return [0.0, 80.0, 1.0]
 		"heat_decay": return [0.0, 60.0, 1.0]
+		"heat_hit_gain": return [0.0, 20.0, 0.5]
+		"heat_hold_time": return [0.0, 5.0, 0.1]
+		"heat_cap_bleed": return [0.0, 30.0, 0.5]
+		"nitro_force": return [0.0, 40000.0, 500.0]
+		"nitro_heat_cost": return [0.0, 100.0, 1.0]
+		"nitro_speed_mult": return [1.0, 2.0, 0.05]
 	return [0.0, 10.0, 0.1]

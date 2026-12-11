@@ -393,8 +393,8 @@ func _draw_menu(vp: Vector2) -> void:
 	_txt(Vector2(0, cy), "JUNKYARD HEAT", 86, ORANGE, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	_txt(Vector2(0, cy + 44), "car combat in a Kuwait desert junkyard", 22, Color(1, 0.9, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	var lines := [
-		"W / S  throttle      A / D  steer      SPACE  handbrake drift",
-		"LMB / J  machine gun      RMB / K  rocket (costs Heat)      SHIFT  nitro (burns Heat)",
+		"W / S  throttle      A / D  steer      SPACE  jump · flip      CTRL  powerslide · air roll",
+		"LMB / J  machine gun      RMB / K  rocket (costs Heat)      SHIFT  boost (burns Heat)",
 		"Drifting and landing machine-gun hits charge Heat. Spend it or lose it.",
 		"Deathmatch vs %d bots  ·  first to %d kills  ·  %d minutes" % [game.bots.size(), game.kill_target, int(game.round_time / 60.0)],
 	]

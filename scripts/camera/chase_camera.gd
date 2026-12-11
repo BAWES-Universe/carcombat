@@ -3,14 +3,27 @@ extends Camera3D
 ## Smoothed chase camera with speed-based FOV. Attach to a Camera3D and set `target`.
 
 @export var target: Node3D
-@export var distance := 6.6
-@export var height := 2.8
+## Rocket League-style chase cam (#34). RL pro defaults: FOV 110 (horizontal), distance 270 uu,
+## height 100 uu, angle -3, stiffness 0.35-0.45, swivel 4-6. Scaled to our 4.45 m car.
+@export var distance := 7.8
+@export var height := 2.7
 @export var look_ahead := 7.0
 @export var look_height := 1.0
+@export var angle_deg := -3.0        ## extra downward tilt of the view (RL "angle")
 @export var pos_lerp := 7.0
-@export var fov_base := 68.0
-@export var fov_per_ms := 0.22
+@export var stiffness := 0.4         ## RL: lower = the camera falls back further at speed
+@export var heading_rate := 7.0      ## 1/s: how fast the camera swings round behind the car
+@export var swivel_speed := 5.0      ## 1/s: right-stick free look follow (RL swivel speed)
+@export var fov_base := 74.0         ## vertical FOV; 74 = ~106 deg horizontal at 16:9 (RL 110)
+@export var fov_per_ms := 0.12
+@export var fov_max := 86.0
 @export var shake_decay := 4.0
+## Target cam (RL ball cam analogue): keeps the nearest enemy in front of the camera.
+@export var target_cam_range := 140.0
+var target_cam := false
+var target_enemy: Node3D = null
+var _heading := Vector3.FORWARD
+var _look_yaw := 0.0
 ## Camera collision: keep a clear line from just above the car to the camera so it never ends up
 ## inside a container. Static world only (moving cars / debris are ignored).
 @export var collide := true
@@ -38,6 +51,9 @@ func _ready() -> void:
 	_noise.frequency = 0.9
 	if target:
 		_look = target.global_position
+		var f := -target.global_transform.basis.z
+		if Vector2(f.x, f.z).length() > 0.2:
+			_heading = Vector3(f.x, 0.0, f.z).normalized()
 
 func _physics_process(delta: float) -> void:
 	if target == null:
@@ -51,15 +67,49 @@ func _physics_process(delta: float) -> void:
 	var speed := 0.0
 	if body:
 		speed = body.linear_velocity.length()
+	if InputMap.has_action("cam_target") and Input.is_action_just_pressed("cam_target"):
+		target_cam = not target_cam
 
 	var t := target.global_transform
-	var desired := t.origin + t.basis.z * distance + Vector3.UP * height
+	# Heading is yaw-only: flips, air rolls and wall rides never roll or pitch the camera.
+	var flat := Vector3(-t.basis.z.x, 0.0, -t.basis.z.z)
+	if body and body.get("airborne") and speed > 6.0:
+		var vflat := Vector3(body.linear_velocity.x, 0.0, body.linear_velocity.z)
+		if vflat.length() > 6.0 and flat.length() < 0.5:
+			flat = vflat
+	if flat.length() > 0.2:
+		_heading = _heading.slerp(flat.normalized(), 1.0 - exp(-heading_rate * delta)).normalized()
+
+	var look_in := 0.0
+	if InputMap.has_action("cam_look_left"):
+		look_in = Input.get_action_strength("cam_look_right") - Input.get_action_strength("cam_look_left")
+	_look_yaw = lerpf(_look_yaw, -look_in * PI * 0.8, 1.0 - exp(-swivel_speed * delta))
+	var heading := _heading.rotated(Vector3.UP, _look_yaw)
+
+	target_enemy = _nearest_enemy() if target_cam else null
+	var dist := distance * (1.0 + (1.0 - stiffness) * clampf(speed / 60.0, 0.0, 1.0) * 0.35)
+	var desired: Vector3
+	var look_target: Vector3
+	if target_enemy:
+		var away := t.origin - target_enemy.global_position
+		away.y = 0.0
+		away = away.normalized() if away.length() > 0.5 else -heading
+		desired = t.origin + away * dist + Vector3.UP * (height + 0.6)
+		look_target = target_enemy.global_position.lerp(t.origin, 0.3) + Vector3.UP * look_height
+	else:
+		desired = t.origin - heading * dist + Vector3.UP * height
+		look_target = t.origin + Vector3.UP * look_height + heading * look_ahead
+	look_target += Vector3.UP * (tan(deg_to_rad(angle_deg)) * look_ahead)
+	# Feed the car's velocity forward so the lag is only from acceleration and turning: at 220 km/h
+	# a plain lerp trailed ~9 m and the car shrank to a dot mid-aerial.
+	if body:
+		global_position += body.linear_velocity * delta
+		_look += body.linear_velocity * delta
 	var follow := 1.0 - exp(-pos_lerp * delta)
 	global_position = global_position.lerp(desired, follow)
 	if collide:
 		_resolve_collision(t.origin + Vector3.UP * 1.3, delta)
 
-	var look_target := t.origin + Vector3.UP * look_height - t.basis.z * look_ahead
 	_look = _look.lerp(look_target, 1.0 - exp(-pos_lerp * 1.4 * delta))
 
 	if shake > 0.001:
@@ -72,7 +122,22 @@ func _physics_process(delta: float) -> void:
 		shake = maxf(shake - shake_decay * delta, 0.0)
 
 	look_at(_look, Vector3.UP)
-	fov = lerpf(fov, fov_base + speed * fov_per_ms, 1.0 - exp(-3.0 * delta))
+	fov = lerpf(fov, minf(fov_base + speed * fov_per_ms, fov_max), 1.0 - exp(-3.0 * delta))
+
+
+func _nearest_enemy() -> Node3D:
+	var best: Node3D = null
+	var best_d := target_cam_range
+	for n in get_tree().get_nodes_in_group("car"):
+		if n == target or not (n is Node3D) or not n.is_visible_in_tree():
+			continue
+		if n.get("input_enabled") == false:
+			continue   # wrecked / frozen
+		var d: float = (n as Node3D).global_position.distance_to(target.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
 
 func _resolve_collision(pivot: Vector3, delta: float) -> void:
 	var space := get_world_3d().direct_space_state
@@ -132,6 +197,9 @@ func end_kill_cam(snap := true) -> void:
 	_kc_killer = null
 	if snap and target:
 		var t := target.global_transform
+		var f := Vector3(-t.basis.z.x, 0.0, -t.basis.z.z)
+		if f.length() > 0.2:
+			_heading = f.normalized()
 		global_position = t.origin + t.basis.z * distance + Vector3.UP * height
 		_look = t.origin + Vector3.UP * look_height - t.basis.z * look_ahead
 		_pull = 1.0

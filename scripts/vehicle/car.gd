@@ -149,6 +149,7 @@ func _physics_process(delta: float) -> void:
 	dbg_phys_count += 1
 	dbg_force = Vector3.ZERO
 	_read_input()
+	_clamp_speed()
 	var hp := handling
 
 	var basis := global_transform.basis
@@ -335,14 +336,16 @@ func _apply_nitro(fwd: Vector3, v_fwd: float) -> void:
 	nitro_active = nitro and heat > 0.5
 	if not nitro_active:
 		return
-	apply_central_force(fwd * nitro_force * _boost_headroom(maxf(v_fwd, 0.0)))
+	apply_central_force(fwd * nitro_force)
 
 
-## Full boost push until the last 8% below the supersonic cap, then a short taper to zero (RL boost
-## is a flat 992 uu/s^2 up to the 2300 cap; a linear taper never let the car reach supersonic).
-func _boost_headroom(speed: float) -> float:
+## RL caps total car speed at 2300 uu/s rather than fading the boost, so boosting at the cap still
+## steers the velocity (that's what makes aerials climb). Clamped at the start of each tick.
+func _clamp_speed() -> void:
 	var cap := max_speed * nitro_speed_mult
-	return clampf((cap - speed) / (cap * 0.08), 0.0, 1.0)
+	var sp := linear_velocity.length()
+	if sp > cap:
+		linear_velocity *= cap / sp
 
 
 func _apply_air(delta: float, basis: Basis, fwd: Vector3) -> void:
@@ -350,7 +353,7 @@ func _apply_air(delta: float, basis: Basis, fwd: Vector3) -> void:
 	# Boost and (a little) throttle work in the air, along the nose: that is what makes aerials.
 	nitro_active = nitro and heat > 0.5
 	if nitro_active:
-		apply_central_force(fwd * nitro_force * hp.air_boost_mult * _boost_headroom(linear_velocity.length()))
+		apply_central_force(fwd * nitro_force * hp.air_boost_mult)
 	if absf(throttle) > 0.01:
 		apply_central_force(fwd * hp.air_throttle_accel * throttle * mass)
 	if dodging or _recover_t > 0.0:

@@ -5,17 +5,17 @@ class_name CarController
 ## All handling tunables live here; tune by editing numbers, never by hand in an editor.
 
 @export_group("Engine")
-@export var max_speed := 46.0          ## m/s (top speed, ~165 km/h)
-@export var accel_force := 23500.0     ## N at the wheels
-@export var reverse_force := 9000.0
-@export var brake_force := 26000.0
-@export var drag_coeff := 0.85
+@export var max_speed := 44.0          ## m/s drive cap without boost (~158 km/h; RL 1410 uu/s x3.12)
+@export var accel_force := 32500.0     ## N at the wheels from rest (RL-shaped curve: tapers to 10% at the cap)
+@export var reverse_force := 12000.0
+@export var brake_force := 32000.0
+@export var drag_coeff := 0.3
 
 @export_group("Steering")
-@export var turn_rate := 4.3           ## yaw torque multiplier (arcade: ~45 deg/s at 60 km/h)
-@export var grip_rate := 7.0           ## lateral slip cancellation (1/s) — higher = car actually turns
+@export var turn_rate := 9.0           ## 1/s: how fast the yaw rate reaches the RL curvature target
+@export var grip_rate := 12.0          ## lateral slip cancellation (1/s) — higher = car actually turns
 @export var drift_grip_mult := 0.30
-@export var handbrake_grip_mult := 0.10
+@export var handbrake_grip_mult := 0.12
 @export var drift_slip_threshold := 4.5
 @export var drift_min_speed := 7.0     ## m/s
 
@@ -36,20 +36,27 @@ class_name CarController
 @export var heat_cap_bleed := 6.0    ## extra Heat/s bled while sitting at the cap (anti-hoarding)
 
 @export_group("Nitro")
-@export var nitro_force := 15000.0   ## N forward while boosting
-@export var nitro_heat_cost := 30.0  ## Heat/s drained while boosting
-@export var nitro_speed_mult := 1.3  ## boost may push top speed to max_speed * this
+@export var nitro_force := 24000.0   ## N forward while boosting (RL 992 uu/s^2, trimmed)
+@export var nitro_heat_cost := 33.3  ## Heat/s drained while boosting (RL 33.3 boost/s)
+@export var nitro_speed_mult := 1.4  ## boost cap = max_speed * this (RL 2300/1410 = 1.63; trimmed so rockets still catch)
+
+## Rocket League-style movement (jump, dodge, air control, sticky wheels, recovery). Null = defaults.
+@export var handling: HandlingProfile
 
 var throttle := 0.0
 var steer := 0.0
-var handbrake := false
+var handbrake := false     ## powerslide on the ground, free air roll in the air
 var nitro := false
+var jump := false          ## held state; presses are edge-detected
+var pitch_in := 0.0        ## stick forward/back: +1 = nose down / forward dodge
+var roll_in := 0.0         ## directional air roll: +1 = roll left
 ## False while wrecked / frozen by the round: every input (keys and override) reads as zero.
 var input_enabled := true
 var nitro_active := false
 var _heat_hold := 0.0
 
-## Deterministic input for tests / screenshots.
+## Deterministic input for tests / screenshots / bots. Optional keys: "jump", "pitch", "roll".
+## Bots never send them, so bots stay on ground handling (plus the landing assist).
 var use_override := false
 var override_in := {"throttle": 0.0, "steer": 0.0, "handbrake": false, "nitro": false}
 
@@ -63,6 +70,26 @@ var dbg_force := Vector3.ZERO
 var dbg_phys_count := 0
 var grounded_wheels := 0
 var forward_speed := 0.0
+var supersonic := false
+
+## Movement state (read by tests, HUD, audio, and later the netcode snapshot).
+var jumped := false          ## left the ground by jumping (not by a ramp)
+var has_flip := false        ## second jump / dodge still available
+var dodging := false
+var flip_cancelled := false
+var jumps_done := 0          ## 1 = jump, 2 = double jump or dodge (this airtime)
+var recoveries := 0          ## one-tap turtle recoveries performed
+var _jump_prev := false
+var _jump_hold_t := -1.0     ## >= 0 while the first-jump hold bonus is active
+var _flip_timer := 0.0       ## second-jump window, counts down after the hold ends
+var _since_jump := 99.0
+var _sticky_off := 0.0
+var _dodge_t := 0.0
+var _dodge_spin_local := Vector3.ZERO
+var _dodge_fwd := 0.0
+var _recover_t := 0.0
+var _ground_n := Vector3.UP
+var _gravity := 9.8
 
 var _wheels: Array[RayCast3D] = []
 var _wheel_meshes: Array[MeshInstance3D] = []
@@ -76,6 +103,11 @@ var _air_time := 0.0
 func _ready() -> void:
 	add_to_group("car")
 	_load_tuning()
+	if handling == null:
+		handling = HandlingProfile.new()
+	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	if not use_override:
+		ensure_actions()
 	mass = 1250.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.28, 0.0)
@@ -117,6 +149,7 @@ func _physics_process(delta: float) -> void:
 	dbg_phys_count += 1
 	dbg_force = Vector3.ZERO
 	_read_input()
+	var hp := handling
 
 	var basis := global_transform.basis
 	var fwd := -basis.z
@@ -133,25 +166,100 @@ func _physics_process(delta: float) -> void:
 	_apply_suspension(up)
 	airborne = grounded_wheels == 0
 	nitro_active = false
+	# Our own air damping (RL numbers) replaces the body's while flying.
+	angular_damp = 0.8 if grounded_wheels > 0 else 0.0
+
+	_since_jump += delta
+	_sticky_off = maxf(_sticky_off - delta, 0.0)
+	_recover_t = maxf(_recover_t - delta, 0.0)
+	# Wheels back on something: jump and flip re-arm (not on the frames right after a jump,
+	# while the suspension rays are still touching the ground the car is leaving).
+	if grounded_wheels >= 2 and _since_jump > 0.25 and not dodging:
+		jumped = false
+		has_flip = false
+		jumps_done = 0
+		_jump_hold_t = -1.0
+		flip_cancelled = false
+	elif grounded_wheels == 0 and not jumped and jumps_done == 0:
+		has_flip = true   # drove off a ramp: RL keeps one jump/dodge in hand until landing
 
 	if grounded_wheels > 0:
 		_apply_drive(fwd, v_fwd)
 		_apply_grip(right, v_lat)
-		_apply_steering(up, v_fwd)
+		if grounded_wheels >= 2:
+			_apply_steering(up, v_fwd)
 		_apply_nitro(fwd, v_fwd)
 		if throttle < -0.01 and v_fwd > 1.0:
 			apply_central_force(-fwd * brake_force * absf(throttle))
+		elif throttle > 0.01 and v_fwd < -1.0:
+			apply_central_force(fwd * brake_force * throttle)
+		elif absf(throttle) <= 0.01 and absf(v_fwd) > 0.05:
+			var coast := minf(hp.coast_decel, absf(v_fwd) / delta)
+			apply_central_force(-fwd * signf(v_fwd) * coast * mass)
+		if _sticky_off <= 0.0:
+			var stick := hp.sticky_accel
+			if _ground_n.dot(Vector3.UP) < cos(deg_to_rad(hp.wall_angle_deg)):
+				stick += hp.wall_stick_accel
+			apply_central_force(-_ground_n * stick * mass)
+	else:
+		apply_central_force(Vector3.DOWN * _gravity * (hp.air_gravity_mult - 1.0) * mass)
+		_apply_air(delta, basis, fwd)
+
+	_update_jump(delta, up, fwd, right)
+	_land_assist(delta, up)
 
 	# aerodynamic drag
 	if v.length() > 0.1:
 		dbg_force += -v.normalized() * drag_coeff * v.length_squared()
 		apply_central_force(-v.normalized() * drag_coeff * v.length_squared())
 
+	supersonic = v.length() > max_speed * nitro_speed_mult * 0.95
 	_update_heat(delta)
 	_update_recovery(delta)
 	_update_wheel_visuals()
 	if _fx:
 		_fx.update({"drifting": drifting, "slip": slip, "speed_kmh": speed_kmh})
+
+
+## Named actions, added only when missing so project.godot / the settings rebinding (#25, #27)
+## always win. Keyboard + gamepad, Rocket League's default pad layout where it does not clash with
+## the weapons. Layout and reasoning: docs/handling-research.md ("Controls").
+static func ensure_actions() -> void:
+	var defs := {
+		# action: [keys..., ["joy_btn", index] | ["joy_axis", axis, sign]]
+		"drive_forward": [KEY_W, KEY_UP, ["joy_axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
+		"drive_back": [KEY_S, KEY_DOWN, ["joy_axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
+		"steer_left": [KEY_A, KEY_LEFT, ["joy_axis", JOY_AXIS_LEFT_X, -1.0]],
+		"steer_right": [KEY_D, KEY_RIGHT, ["joy_axis", JOY_AXIS_LEFT_X, 1.0]],
+		"air_pitch_down": [KEY_W, KEY_UP, ["joy_axis", JOY_AXIS_LEFT_Y, -1.0]],
+		"air_pitch_up": [KEY_S, KEY_DOWN, ["joy_axis", JOY_AXIS_LEFT_Y, 1.0]],
+		"jump": [KEY_SPACE, ["joy_btn", JOY_BUTTON_A]],
+		"boost": [KEY_SHIFT, ["joy_btn", JOY_BUTTON_B]],
+		"powerslide": [KEY_CTRL, ["joy_btn", JOY_BUTTON_X]],
+		"air_roll_left": [KEY_Z],
+		"air_roll_right": [KEY_X],
+		"cam_target": [KEY_C, ["joy_btn", JOY_BUTTON_RIGHT_STICK]],
+		"cam_look_left": [["joy_axis", JOY_AXIS_RIGHT_X, -1.0]],
+		"cam_look_right": [["joy_axis", JOY_AXIS_RIGHT_X, 1.0]],
+	}
+	for action in defs:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action, 0.2)
+		for d in defs[action]:
+			if d is int:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = d
+				InputMap.action_add_event(action, ev)
+			elif d[0] == "joy_btn":
+				var jb := InputEventJoypadButton.new()
+				jb.button_index = d[1]
+				InputMap.action_add_event(action, jb)
+			else:
+				var ja := InputEventJoypadMotion.new()
+				ja.axis = d[1]
+				ja.axis_value = d[2]
+				InputMap.action_add_event(action, ja)
 
 
 func _read_input() -> void:
@@ -160,28 +268,66 @@ func _read_input() -> void:
 		steer = 0.0
 		handbrake = false
 		nitro = false
+		jump = false
+		pitch_in = 0.0
+		roll_in = 0.0
 		return
 	if use_override:
 		throttle = override_in.get("throttle", 0.0)
 		steer = override_in.get("steer", 0.0)
 		handbrake = override_in.get("handbrake", false)
 		nitro = override_in.get("nitro", false)
+		jump = override_in.get("jump", false)
+		pitch_in = override_in.get("pitch", 0.0)
+		roll_in = override_in.get("roll", 0.0)
 		return
+	if not InputMap.has_action("jump"):
+		ensure_actions()
+	throttle = Input.get_action_strength("drive_forward") - Input.get_action_strength("drive_back")
+	steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+	pitch_in = Input.get_action_strength("air_pitch_down") - Input.get_action_strength("air_pitch_up")
+	roll_in = Input.get_action_strength("air_roll_left") - Input.get_action_strength("air_roll_right")
+	handbrake = Input.is_action_pressed("powerslide")
+	nitro = Input.is_action_pressed("boost")
+	jump = Input.is_action_pressed("jump")
 
-	throttle = 0.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		throttle += 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		throttle -= 1.0
 
-	steer = 0.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		steer += 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		steer -= 1.0
+## RL ground steering: the car follows a speed-dependent curvature (tight at low speed, wide at the
+## top end) as a yaw-rate target, reached in a few ticks. No torque fight with the grip model.
+func _apply_steering(up: Vector3, v_fwd: float) -> void:
+	var hp := handling
+	var yaw := angular_velocity.dot(up)
+	var target := 0.0
+	var rate := hp.straighten_rate
+	if absf(steer) > 0.01:
+		target = steer * curvature(absf(v_fwd)) * hp.steer_curvature_scale * v_fwd
+		if handbrake:
+			target *= hp.powerslide_yaw_mult
+		target = clampf(target, -hp.steer_rate_max, hp.steer_rate_max)
+		rate = turn_rate
+	elif handbrake or drifting:
+		return   # let a slide carry its own rotation
+	var new_yaw := yaw + (target - yaw) * (1.0 - exp(-rate * get_physics_process_delta_time()))
+	angular_velocity += up * (new_yaw - yaw)
 
-	handbrake = Input.is_physical_key_pressed(KEY_SPACE)
-	nitro = Input.is_physical_key_pressed(KEY_SHIFT)
+
+## RL turning curvature (1/m in our units) for a forward speed in m/s: RLBot wiki / samuelpmish's
+## piecewise fit, evaluated at the RL-equivalent speed and scaled to our car size.
+func curvature(speed: float) -> float:
+	var s := handling.length_scale
+	var v := speed / s * 100.0          # uu/s
+	var c := 0.0
+	if v < 500.0:
+		c = 0.0069 - 5.84e-6 * v
+	elif v < 1000.0:
+		c = 0.00561 - 3.26e-6 * v
+	elif v < 1500.0:
+		c = 0.0043 - 1.95e-6 * v
+	elif v < 1750.0:
+		c = 0.003025 - 1.1e-6 * v
+	elif v < 2500.0:
+		c = 0.0018 - 4e-7 * v
+	return c * 100.0 / s
 
 
 func _apply_nitro(fwd: Vector3, v_fwd: float) -> void:
@@ -189,8 +335,173 @@ func _apply_nitro(fwd: Vector3, v_fwd: float) -> void:
 	nitro_active = nitro and heat > 0.5
 	if not nitro_active:
 		return
-	var headroom := clampf(1.0 - maxf(v_fwd, 0.0) / (max_speed * nitro_speed_mult), 0.0, 1.0)
-	apply_central_force(fwd * nitro_force * headroom)
+	apply_central_force(fwd * nitro_force * _boost_headroom(maxf(v_fwd, 0.0)))
+
+
+## Full boost push until the last 8% below the supersonic cap, then a short taper to zero (RL boost
+## is a flat 992 uu/s^2 up to the 2300 cap; a linear taper never let the car reach supersonic).
+func _boost_headroom(speed: float) -> float:
+	var cap := max_speed * nitro_speed_mult
+	return clampf((cap - speed) / (cap * 0.08), 0.0, 1.0)
+
+
+func _apply_air(delta: float, basis: Basis, fwd: Vector3) -> void:
+	var hp := handling
+	# Boost and (a little) throttle work in the air, along the nose: that is what makes aerials.
+	nitro_active = nitro and heat > 0.5
+	if nitro_active:
+		apply_central_force(fwd * nitro_force * hp.air_boost_mult * _boost_headroom(linear_velocity.length()))
+	if absf(throttle) > 0.01:
+		apply_central_force(fwd * hp.air_throttle_accel * throttle * mass)
+	if dodging or _recover_t > 0.0:
+		return
+	# RL aerial control: tau = T*u + D*w in the car frame; pitch/yaw damping off at full input,
+	# roll damping always on; spin capped at 5.5 rad/s.
+	var w := basis.transposed() * angular_velocity
+	var u_pitch := -pitch_in
+	var u_yaw := steer
+	var u_roll := clampf(roll_in, -1.0, 1.0)
+	if handbrake:          # free air roll: the steer axis rolls instead of yaws
+		u_roll = clampf(u_roll + steer, -1.0, 1.0)
+		u_yaw = 0.0
+	w.x += (hp.air_pitch_accel * u_pitch - hp.air_pitch_damp * (1.0 - absf(u_pitch)) * w.x) * delta
+	w.y += (hp.air_yaw_accel * u_yaw - hp.air_yaw_damp * (1.0 - absf(u_yaw)) * w.y) * delta
+	w.z += (hp.air_roll_accel * u_roll - hp.air_roll_damp * w.z) * delta
+	if w.length() > hp.air_max_spin:
+		w = w.normalized() * hp.air_max_spin
+	angular_velocity = basis * w
+
+
+func _update_jump(delta: float, up: Vector3, fwd: Vector3, right: Vector3) -> void:
+	var hp := handling
+	var pressed := jump and not _jump_prev
+	_jump_prev = jump
+
+	# First-jump hold bonus (min 3 RL ticks, max 0.2 s), then the second-jump window opens.
+	if _jump_hold_t >= 0.0:
+		_jump_hold_t += delta
+		if (jump or _jump_hold_t < 0.025) and _jump_hold_t <= hp.jump_hold_max:
+			linear_velocity += up * hp.jump_hold_accel * delta
+		else:
+			_jump_hold_t = -1.0
+			_flip_timer = hp.second_jump_window
+	elif jumped and _flip_timer > 0.0:
+		_flip_timer -= delta
+		if _flip_timer <= 0.0:
+			has_flip = false
+
+	if dodging:
+		_dodge_t += delta
+		if pitch_in * _dodge_fwd < -0.5 and absf(_dodge_spin_local.x) > 0.0:
+			flip_cancelled = true          # stick pulled against the flip: stop the pitch (half-flip)
+			_dodge_spin_local.x = 0.0
+		angular_velocity = global_transform.basis * _dodge_spin_local
+		var vy := linear_velocity.y
+		if _dodge_t > hp.dodge_zcancel_start and (vy < 0.0 or _dodge_t < hp.dodge_zcancel_start + 0.067):
+			linear_velocity.y = vy * pow(hp.dodge_zcancel_tick120, 120.0 * delta)
+		if _dodge_t >= hp.dodge_time or grounded_wheels >= 3:
+			dodging = false
+
+	if not pressed:
+		return
+	if _turtled():
+		_recover()
+		return
+	if grounded_wheels > 0 and not jumped:
+		linear_velocity += up * hp.jump_impulse
+		jumped = true
+		has_flip = true
+		jumps_done = 1
+		_jump_hold_t = 0.0
+		_since_jump = 0.0
+		_sticky_off = hp.sticky_off_after_jump
+		return
+	if grounded_wheels == 0 and has_flip and not dodging:
+		has_flip = false
+		jumps_done = 2
+		_since_jump = 0.0
+		var stick := Vector2(steer, pitch_in)
+		if stick.length() >= hp.dodge_deadzone:
+			_start_dodge(stick, fwd, right)
+		else:
+			linear_velocity += up * hp.double_jump_impulse
+
+
+func _start_dodge(stick: Vector2, fwd: Vector3, right: Vector3) -> void:
+	var hp := handling
+	var n := stick.normalized()
+	var flat_f := Vector3(fwd.x, 0.0, fwd.z)
+	var flat_r := Vector3(right.x, 0.0, right.z)
+	if flat_f.length() < 0.1:
+		flat_f = -flat_r.cross(Vector3.UP)
+	flat_f = flat_f.normalized()
+	flat_r = flat_r.normalized() if flat_r.length() > 0.1 else flat_f.cross(Vector3.UP)
+	var dir := (flat_f * n.y - flat_r * n.x).normalized()   # steer +1 = left
+	var power := hp.dodge_impulse * (hp.dodge_back_mult if n.y < -0.5 else 1.0)
+	linear_velocity += dir * power
+	_dodge_fwd = signf(n.y) if absf(n.y) > 0.2 else 0.0
+	# Forward stick = nose down (negative about +X); left stick = roll left (positive about +Z).
+	_dodge_spin_local = Vector3(-n.y, 0.0, n.x) * hp.dodge_spin
+	dodging = true
+	flip_cancelled = false
+	_dodge_t = 0.0
+
+
+## Car is on its roof or side, slow, resting on something: a jump press flips it back.
+func _turtled() -> bool:
+	if global_transform.basis.y.dot(Vector3.UP) > 0.35 or grounded_wheels >= 2 or speed_kmh > 18.0:
+		return false
+	return _ground_below(2.4) != Vector3.ZERO
+
+
+func _recover() -> void:
+	var hp := handling
+	var up := global_transform.basis.y
+	var axis := up.cross(Vector3.UP)
+	if axis.length() < 0.2:
+		axis = -global_transform.basis.z      # flat on the roof: barrel-roll about the nose
+	linear_velocity = Vector3(linear_velocity.x * 0.5, hp.recover_lift, linear_velocity.z * 0.5)
+	angular_velocity = axis.normalized() * hp.recover_spin
+	_recover_t = 0.45
+	recoveries += 1
+	_flip_time = 0.0
+	jumped = true
+	has_flip = false
+	_since_jump = 0.0
+
+
+## Normal of the surface within `reach` m below the car centre (world down), or ZERO.
+func _ground_below(reach: float) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var from := global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * reach, 1)
+	q.exclude = [get_rid()]
+	var h := space.intersect_ray(q)
+	if h.is_empty():
+		return Vector3.ZERO
+	return h.normal
+
+
+## Landing assist: near the ground and not mid-flip, ease the car's up axis onto the surface normal
+## so landings from a sloppy angle end on the wheels (RL cars land "magnetically").
+func _land_assist(delta: float, up: Vector3) -> void:
+	var hp := handling
+	if dodging or _recover_t > 0.0 or grounded_wheels >= 3:
+		return
+	var n := _ground_n if grounded_wheels > 0 else _ground_below(hp.land_assist_range + 0.6)
+	if n == Vector3.ZERO or linear_velocity.y > 2.5:
+		return
+	var tilt := up.angle_to(n)
+	if tilt < deg_to_rad(2.0) or tilt > deg_to_rad(hp.land_assist_max_deg):
+		return
+	var strength := 1.0
+	if absf(pitch_in) > 0.3 or absf(roll_in) > 0.3 or (handbrake and absf(steer) > 0.3):
+		strength = 0.3   # the player is steering the car in the air: assist only a little
+	var axis := up.cross(n).normalized()
+	var w := angular_velocity
+	var spin_n := n * w.dot(n)
+	var want := axis * tilt * hp.land_assist_rate * strength
+	angular_velocity = spin_n + (w - spin_n).lerp(want, 1.0 - exp(-10.0 * delta))
 
 
 ## Combat-earned Heat (machine-gun hits). Held briefly so it can be spent, then decays as usual.
@@ -210,6 +521,7 @@ func spend_heat(amount: float) -> bool:
 func _apply_suspension(up: Vector3) -> void:
 	grounded_wheels = 0
 	var ray_len := rest_length + wheel_radius
+	var n_sum := Vector3.ZERO
 	for i in _wheels.size():
 		var ray := _wheels[i]
 		ray.force_raycast_update()
@@ -217,6 +529,7 @@ func _apply_suspension(up: Vector3) -> void:
 			_wheel_dist[i] = ray_len
 			continue
 		grounded_wheels += 1
+		n_sum += ray.get_collision_normal()
 		var mount := ray.global_position
 		var contact := ray.get_collision_point()
 		var dist := mount.distance_to(contact)
@@ -227,11 +540,14 @@ func _apply_suspension(up: Vector3) -> void:
 		var spring_force := stiffness * compression - damping * vel_up
 		spring_force = maxf(spring_force, 0.0)
 		apply_force(up * spring_force, mount - global_position)
+	_ground_n = n_sum.normalized() if grounded_wheels > 0 else Vector3.UP
 
 
+## RL throttle curve: full push from rest, tapering to 10% just under the cap, zero at the cap.
 func _apply_drive(fwd: Vector3, v_fwd: float) -> void:
 	if throttle > 0.01:
-		var headroom := clampf(1.0 - maxf(v_fwd, 0.0) / max_speed, 0.0, 1.0)
+		var r := maxf(v_fwd, 0.0) / max_speed
+		var headroom := 0.0 if r >= 1.0 else clampf(1.0 - 0.9 * r, 0.0, 1.0)
 		last_engine_force = accel_force * throttle * headroom
 		dbg_force += fwd * last_engine_force
 		apply_central_force(fwd * last_engine_force)
@@ -249,18 +565,6 @@ func _apply_grip(right: Vector3, v_lat: float) -> void:
 	apply_central_force(-right * v_lat * mass * rate)
 
 
-func _apply_steering(up: Vector3, v_fwd: float) -> void:
-	if absf(steer) < 0.01:
-		return
-	var speed_factor := clampf(absf(v_fwd) / 4.0, 0.0, 1.0)
-	# Taper steering authority at the top end so 140 km/h is stable, not twitchy,
-	# while low speed stays sharp — "heavy steering" was mostly this curve.
-	speed_factor *= lerpf(1.0, 0.55, clampf(speed_kmh / 160.0, 0.0, 1.0))
-	var direction := 1.0 if v_fwd >= 0.0 else -1.0
-	var torque := steer * turn_rate * mass * speed_factor * direction
-	apply_torque(up * torque)
-
-
 func _update_heat(delta: float) -> void:
 	var gain := 0.0
 	drifting = grounded_wheels > 0 and absf(forward_speed) > drift_min_speed and slip > drift_slip_threshold
@@ -271,7 +575,8 @@ func _update_heat(delta: float) -> void:
 		gain += heat_drift_rate * clampf(slip / 10.0, 0.3, 2.0)
 	if heat_speed_rate > 0.0 and speed_kmh > 70.0:
 		gain += heat_speed_rate * clampf((speed_kmh - 70.0) / 60.0, 0.0, 1.0)
-	if airborne and _air_time > 0.35:
+	# Air Heat is for launches (ramps, blasts), not for hopping: a jump-born airtime pays nothing.
+	if airborne and _air_time > 0.35 and not jumped:
 		gain += heat_air_rate
 	if nitro_active:
 		heat = maxf(heat - nitro_heat_cost * delta, 0.0)
@@ -299,7 +604,8 @@ func _update_recovery(delta: float) -> void:
 		_flip_time += delta
 	else:
 		_flip_time = 0.0
-	if _flip_time > 1.5:
+	var limit := handling.auto_recover_s if use_override else handling.player_auto_recover_s
+	if _flip_time > limit:
 		_flip_time = 0.0
 		var yaw := global_transform.basis.get_euler().y
 		global_position += Vector3.UP * 1.4

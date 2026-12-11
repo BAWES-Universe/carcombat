@@ -5,17 +5,17 @@ class_name CarTuning
 ## to git, and reloaded without touching code. Saved at res://config/car_tuning.tres.
 
 @export_group("Engine")
-@export var max_speed := 46.0
-@export var accel_force := 23500.0
-@export var reverse_force := 9000.0
-@export var brake_force := 26000.0
-@export var drag_coeff := 0.85
+@export var max_speed := 44.0
+@export var accel_force := 32500.0
+@export var reverse_force := 12000.0
+@export var brake_force := 32000.0
+@export var drag_coeff := 0.3
 
 @export_group("Steering")
-@export var turn_rate := 4.3
-@export var grip_rate := 7.0
+@export var turn_rate := 9.0
+@export var grip_rate := 12.0
 @export var drift_grip_mult := 0.30
-@export var handbrake_grip_mult := 0.10
+@export var handbrake_grip_mult := 0.12
 @export var drift_slip_threshold := 4.5
 @export var drift_min_speed := 7.0
 
@@ -36,9 +36,9 @@ class_name CarTuning
 @export var heat_cap_bleed := 6.0
 
 @export_group("Nitro")
-@export var nitro_force := 15000.0
-@export var nitro_heat_cost := 30.0
-@export var nitro_speed_mult := 1.3
+@export var nitro_force := 24000.0
+@export var nitro_heat_cost := 33.3
+@export var nitro_speed_mult := 1.4
 
 
 ## Property names that the dev overlay is allowed to edit, in display order.

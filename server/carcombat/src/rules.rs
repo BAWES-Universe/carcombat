@@ -212,6 +212,27 @@ pub fn validate_hit(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3
     Ok(claimed.min(left))
 }
 
+/// MG bursts share one fire event (one shot_id per ~0.9 s burst), but the car keeps turning and
+/// re-aiming while it fires, so later rounds leave the burst's first ray. Those rounds are
+/// checked instead from the shooter's latest accepted pose: the victim must sit inside the game's
+/// own MG aim-assist cone (Combatant.lock_cone_deg = 26) around the car's nose, plus slack. A
+/// client can therefore only hit what an honest client's lock could have hit at that moment.
+pub const MG_REAIM_CONE_DEG: f32 = 30.0;
+
+/// Nose direction (-Z forward, Godot convention) of a car with rotation quaternion (x, y, z, w).
+pub fn nose(qx: f32, qy: f32, qz: f32, qw: f32) -> Vec3 {
+    [-2.0 * (qx * qz + qw * qy), -2.0 * (qy * qz - qw * qx), -(1.0 - 2.0 * (qx * qx + qy * qy))]
+}
+
+/// validate_hit for an MG round that left its burst's ray: same age / range / cap rules, aim
+/// checked from `shooter_pos` along `shooter_nose` within MG_REAIM_CONE_DEG.
+pub fn validate_mg_reaim(spec: &WeaponSpec, shooter_pos: Vec3, shooter_nose: Vec3, victim_pos: Vec3,
+                         age_s: f32, claimed: f32, already: f32, firepower_mult: f32) -> Result<f32, HitError> {
+    let mut s = *spec;
+    s.aim = Aim::Ray { cone_deg: MG_REAIM_CONE_DEG, min_m: 4.0 };
+    validate_hit(&s, shooter_pos, shooter_nose, victim_pos, age_s, claimed, already, firepower_mult)
+}
+
 /// Ram damage: closing speed above 9 m/s at 1.8 per m/s, capped.
 pub const RAM_MIN_SPEED: f32 = 9.0;
 pub const RAM_DMG_PER_MS: f32 = 1.8;
@@ -439,6 +460,25 @@ mod tests {
         assert_eq!(dmg, Ok(48.0));
         let again = validate_hit(rocket(), [0.0; 3], [0.0, 0.0, -1.0], [0.5, 0.0, -30.0], 0.7, 10.0, 48.0, 1.0);
         assert_eq!(again, Err(HitError::NothingLeft));
+    }
+
+    #[test]
+    fn mg_reaim_follows_the_shooters_nose() {
+        let mg = weapon("mg").unwrap();
+        // identity rotation: nose is -Z
+        let n = nose(0.0, 0.0, 0.0, 1.0);
+        assert!((n[2] + 1.0).abs() < 1e-5 && n[0].abs() < 1e-5);
+        // turned 90 deg left (yaw +90 about Y): nose is -X
+        let h = std::f32::consts::FRAC_PI_4;
+        let n = nose(0.0, h.sin(), 0.0, h.cos());
+        assert!((n[0] + 1.0).abs() < 1e-4, "{n:?}");
+        // 20 deg off the nose at 25 m: inside the aim-assist cone
+        let v = [-25.0 * 20f32.to_radians().sin(), 0.0, -25.0 * 20f32.to_radians().cos()];
+        assert!(validate_mg_reaim(mg, [0.0; 3], nose(0.0, 0.0, 0.0, 1.0), v, 0.5, 3.5, 0.0, 1.0).is_ok());
+        // 60 deg off, or behind: still rejected
+        let v = [-25.0 * 60f32.to_radians().sin(), 0.0, -25.0 * 60f32.to_radians().cos()];
+        assert_eq!(validate_mg_reaim(mg, [0.0; 3], nose(0.0, 0.0, 0.0, 1.0), v, 0.5, 3.5, 0.0, 1.0), Err(HitError::OffLine));
+        assert_eq!(validate_mg_reaim(mg, [0.0; 3], nose(0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 25.0], 0.5, 3.5, 0.0, 1.0), Err(HitError::OffLine));
     }
 
     #[test]

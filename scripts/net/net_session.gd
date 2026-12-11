@@ -203,8 +203,23 @@ func fire(shot_id: int, weapon: String, origin: Vector3, dir: Vector3, target_mp
 	client.reducers.fire_weapon(match_id, shot_id, weapon, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, t)
 
 
+## Hit reports the server accepted / rejected (smoke test and debugging).
+var hits_ok := 0
+var hits_rejected := 0
+var last_reject := ""
+
+
 func report_hit(shot_id: int, victim_mp: int, damage: float) -> void:
-	client.reducers.report_hit(match_id, shot_id, victim_mp, damage)
+	_track_hit(client.reducers.report_hit(match_id, shot_id, victim_mp, damage))
+
+
+func _track_hit(c: SpacetimeDBReducerCall) -> void:
+	await c.wait_for_response(5.0)
+	if c.is_ok():
+		hits_ok += 1
+	else:
+		hits_rejected += 1
+		last_reject = c.error_message
 
 
 func report_ram(victim_mp: int, closing: float) -> void:

@@ -162,7 +162,7 @@ func _impact(hit: Dictionary) -> void:
 	var parent := get_parent()
 	if kind == KIND_MG:
 		if victim:
-			victim.take_hit({"attacker": shooter, "amount": damage, "point": point, "normal": normal,
+			victim.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": damage, "point": point, "normal": normal,
 				"dir": velocity.normalized(), "impulse": velocity.normalized() * impulse, "weapon": "MG"})
 			FX.sparks(parent, point, normal)
 			AudioDirector.play_bullet_hit(point)
@@ -201,7 +201,7 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 		var dmg := (damage if is_direct else 0.0) + splash_damage * fall
 		if c == shooter:
 			dmg = 0.0  # no self-damage, but rocket-jumping off your own blast is allowed
-		c.take_hit({"attacker": shooter, "amount": dmg, "point": pos, "normal": normal,
+		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": dmg, "point": pos, "normal": normal,
 			"dir": push.normalized(), "impulse": push.normalized() * impulse * fall,
 			"weapon": weapon_name, "central": true})
 	# Loose props and debris get shoved too.

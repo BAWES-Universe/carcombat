@@ -162,3 +162,8 @@ docs/design.md             locked decisions, research constraints, milestones
   4.6 makes Jolt the default for new projects. Switching to Jolt is a feel change: own PR, re-measure
   every baseline. `devtools_test` re-saves `config/car_tuning.tres`; 4.6 drops values equal to the script
   defaults, so `git checkout config/car_tuning.tres` after a local run unless you meant to change it.
+- **Online (step 3).** `addons/SpacetimeDB/` is the MIT SpacetimeDB SDK (owner-approved dependency) and
+  `spacetime_bindings/` is generated from `server/carcombat`: never hand-edit either. `OnlineMode`
+  replaces bots with server rows; gameplay code must keep going through `MatchAuthority`
+  (never apply damage/score/pickups directly) or it will desync online. Smoke test:
+  `bash tools/online_smoke.sh` against a local `spacetime start` (server/README.md).

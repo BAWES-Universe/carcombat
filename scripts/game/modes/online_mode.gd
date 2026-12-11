@@ -1,0 +1,340 @@
+extends DeathmatchMode
+class_name OnlineMode
+
+## Online deathmatch against the SpacetimeDB module (multiplayer plan step 3).
+## - The local car is simulated here and sent with update_car_state at SEND_HZ. When the server
+##   bumps spawn_seq (respawn) or correction_seq (clamped / rejected move) the car snaps to it.
+## - Remote cars are kinematic copies placed INTERP_DELAY_S behind the newest car_state rows
+##   (position lerp, rotation slerp, short velocity extrapolation), with RemoteCarInput.
+## - Shots: the local player's go out through NetworkAuthority (fire_weapon / report_hit);
+##   other players' fire_event rows spawn cosmetic projectiles that never deal damage here.
+## - Health, kills, deaths, ammo, shield, pads and the match phase come from the server rows.
+## Options: online = {host, create, name, one_time_token}. Bots are always 0 online.
+
+const SEND_HZ := 20.0
+const INTERP_DELAY_S := 0.10
+const EXTRAPOLATE_MAX_S := 0.25
+const ORD := preload("res://scripts/combat/special_ordnance.gd")
+const PROJ := preload("res://scripts/combat/projectile.gd")
+
+var session: NetSession
+var authority: NetworkAuthority
+var remotes := {}            ## mp_id -> Combatant
+var _clock_off := {}         ## mp_id -> local - server clock offset (s)
+var _buffers := {}           ## mp_id -> Array of {t, p: Vector3, q: Quaternion, v: Vector3}
+var _send_acc := 0.0
+var _tick := 0
+var _spawn_seq := -1
+var _corr_seq := -1
+var _server_pose := Transform3D.IDENTITY
+var _pad_ready := {}
+var _was_alive := {}
+var snaps := 0               ## spawn/correction snaps applied (tests read it)
+var sent := 0                ## car updates sent
+
+
+func mode_id() -> String:
+	return "deathmatch"
+
+
+func _ready() -> void:
+	options["bots"] = 0
+	options["autostart"] = false
+	super._ready()
+	var o: Dictionary = options.get("online", {})
+	session = NetSession.new()
+	session.host = str(o.get("host", NetSession.saved_host()))
+	session.database = str(o.get("database", NetSession.saved_database()))
+	session.create = bool(o.get("create", true))
+	session.player_name = str(o.get("name", player.display_name))
+	session.one_time_token = bool(o.get("one_time_token", true))
+	authority = NetworkAuthority.new(session, player)
+	MatchAuthority.install(authority)
+	session.joined.connect(_on_joined)
+	session.failed.connect(_on_failed)
+	session.match_state_changed.connect(_on_match_state)
+	session.player_row.connect(_on_player_row)
+	session.player_left.connect(_on_player_left)
+	session.car_row.connect(_on_car_row)
+	session.pad_row.connect(_on_pad_row)
+	session.fire_row.connect(_on_fire_row)
+	session.kill_row.connect(_on_kill_row)
+	add_child(session)
+	player.spawn_provider = func(_who): return _server_pose
+
+
+func _exit_tree() -> void:
+	if session:
+		session.leave()
+	MatchAuthority.install(null)
+
+
+func _on_failed(reason: String) -> void:
+	push_warning("online: " + reason)
+	print("NET failed: ", reason)
+	if hud:
+		hud.flash_message("OFFLINE", Color(1, 0.3, 0.2), 4.0, reason)
+
+
+func _on_joined(_mid: int, mp: int) -> void:
+	NetIds.unregister(player.net_id)
+	player.net_id = mp
+	NetIds.register(mp, player)
+	if hud:
+		hud.flash_message("WAITING FOR DRIVERS", Color(1.0, 0.8, 0.3), 3.0)
+
+
+# --- match phase -------------------------------------------------------------------------------
+
+func _on_match_state(s: int) -> void:
+	match s:
+		CarcombatTypes.MatchState.Countdown:
+			winner = null
+			kill_log.clear()
+			if state != COUNTDOWN:
+				flow.go(COUNTDOWN)
+			_set_frozen(true, true)
+		CarcombatTypes.MatchState.Live:
+			if state != PLAYING:
+				_begin_fight()
+		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:
+			if state != ENDED:
+				_end_round()
+			var gm = session.game_match()
+			if gm and gm.winner_mp.is_some():
+				winner = combatant_by_net_id(int(gm.winner_mp.unwrap()))
+
+
+func start_round() -> void:
+	pass   # the server runs the rounds
+
+
+func _on_kill_scored(_victim, _killer, _weapon: String) -> void:
+	pass   # the server ends the match on its kill target
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	flow.tick(delta)
+	var gm = session.game_match() if session else null
+	if gm and gm.phase_ends_at.is_some():
+		var left := (int(gm.phase_ends_at.unwrap()) - int(Time.get_unix_time_from_system() * 1_000_000.0)) / 1_000_000.0
+		if state == COUNTDOWN:
+			countdown_left = maxf(left, 0.0)
+		elif state == PLAYING:
+			time_left = maxf(left, 0.0)
+	if state == PLAYING:
+		BOUNDS.clamp_body(player.car)
+	_interpolate_remotes()
+
+
+## Own car state at SEND_HZ on the fixed physics clock (holds the rate when rendering is slow).
+func _physics_process(delta: float) -> void:
+	if session and session.match_id != 0 and (state == COUNTDOWN or state == PLAYING) and player.alive:
+		_send_acc += delta
+		if _send_acc >= 1.0 / SEND_HZ - 0.0001:
+			_send_acc = 0.0
+			_tick += 1
+			sent += 1
+			session.send_car(player.car, _tick)
+
+
+# --- rows --------------------------------------------------------------------------------------
+
+func _on_player_row(row) -> void:
+	var c = player if row.id == session.mp_id else _remote_for(row)
+	if c == null:
+		return
+	c.health = row.health
+	c.kills = row.kills
+	c.deaths = row.deaths
+	var now_us := int(Time.get_unix_time_from_system() * 1_000_000.0)
+	c.shield = maxf(0.0, (row.shield_until - now_us) / 1_000_000.0)
+	if c == player:
+		var sp = SpecialWeapons.of(player)
+		if sp:
+			for k in ["homing", "napalm", "power", "mines", "freeze"]:
+				var key: String = k if SpecialWeapons.is_weapon(k) else k.trim_suffix("s")
+				var n: int = row.get("ammo_" + k)
+				if n > 0:
+					sp.ammo[key] = n
+				else:
+					sp.ammo.erase(key)
+			if sp.current != "" and not sp.ammo.has(sp.current):
+				sp.current = sp.ammo.keys()[0] if sp.ammo.size() > 0 else ""
+			sp.changed.emit()
+	if row.alive and not c.alive and c != player:
+		c.respawn()   # remote revived: wreck left behind, pose follows its car_state
+	c._update_tag()
+
+
+func _remote_for(row):
+	if remotes.has(row.id):
+		return remotes[row.id]
+	var car: RigidBody3D = CAR_SCENE.instantiate()
+	car.name = "Net_%d" % row.id
+	car.set_meta("visual_variant", BOT_DEFS[row.id % BOT_DEFS.size()].variant)
+	var cs = session.car_state(row.id)
+	if cs:
+		car.transform = Transform3D(Basis(Quaternion(cs.qx, cs.qy, cs.qz, cs.qw).normalized()), Vector3(cs.x, cs.y, cs.z))
+	else:
+		car.position = Vector3(0, -50, 0)   # parked under the map until its first car_state row
+	car.input_source = RemoteCarInput.new()
+	main.add_child(car)
+	car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	car.freeze = true
+	var def: Dictionary = BOT_DEFS[row.id % BOT_DEFS.size()]
+	var vis = car.get_node_or_null("Visual")
+	if vis:
+		vis.set_paint(def.paint)
+	var c = COMBATANT.new()
+	c.display_name = row.name
+	c.color = def.color
+	car.add_child(c)
+	_wire(c)
+	c.net_id = row.id
+	NetIds.register(row.id, c)
+	c.spawn_provider = func(_who): return car.global_transform
+	c.alive = row.alive
+	remotes[row.id] = c
+	print("NET remote car mp=", row.id, " name=", row.name)
+	return c
+
+
+func _on_player_left(row) -> void:
+	var c = remotes.get(row.id)
+	if c:
+		combatants.erase(c)
+		c.car.queue_free()
+		remotes.erase(row.id)
+		_buffers.erase(row.id)
+
+
+func _on_car_row(row) -> void:
+	var p := Vector3(row.x, row.y, row.z)
+	var q := Quaternion(row.qx, row.qy, row.qz, row.qw).normalized()
+	if row.mp_id == session.mp_id:
+		_server_pose = Transform3D(Basis(q), p)
+		var spawned: bool = row.spawn_seq != _spawn_seq
+		var corrected: bool = row.correction_seq != _corr_seq and _corr_seq >= 0
+		if spawned or corrected:
+			snaps += 1
+			if spawned and not player.alive:
+				player.respawn()          # uses spawn_provider -> _server_pose
+			player.car.global_transform = _server_pose
+			player.car.linear_velocity = Vector3.ZERO if spawned else Vector3(row.vx, row.vy, row.vz)
+			player.car.angular_velocity = Vector3.ZERO
+		_spawn_seq = row.spawn_seq
+		_corr_seq = row.correction_seq
+		return
+	var c = remotes.get(row.mp_id)
+	if c == null:
+		var pr = session.player(row.mp_id)
+		if pr == null:
+			return
+		c = _remote_for(pr)
+	var buf: Array = _buffers.get(row.mp_id, [])
+	if buf.size() > 0 and row.spawn_seq != int(buf[-1].seq):
+		buf.clear()   # respawned: don't interpolate across the map
+	# Time samples by the server's receive time (updated_at), mapped onto the local clock with the
+	# smallest offset seen: rows that arrive bunched together keep their real spacing.
+	var now := Time.get_ticks_msec() / 1000.0
+	var server_t: float = row.updated_at / 1_000_000.0
+	var off: float = minf(float(_clock_off.get(row.mp_id, INF)), now - server_t)
+	_clock_off[row.mp_id] = off
+	buf.append({"t": server_t + off, "p": p, "q": q, "v": Vector3(row.vx, row.vy, row.vz), "seq": row.spawn_seq})
+	while buf.size() > 20:
+		buf.pop_front()
+	_buffers[row.mp_id] = buf
+
+
+func _interpolate_remotes() -> void:
+	var render_t := Time.get_ticks_msec() / 1000.0 - INTERP_DELAY_S
+	for id in _buffers:
+		var c = remotes.get(id)
+		var buf: Array = _buffers[id]
+		if c == null or buf.is_empty():
+			continue
+		var xf := sample(buf, render_t)
+		c.car.global_transform = xf
+		var ri = c.car.input_source
+		if ri is RemoteCarInput and buf.size() >= 1:
+			var v: Vector3 = buf[-1].v
+			ri.push({"throttle": clampf(v.dot(-xf.basis.z) / 10.0, -1.0, 1.0)})
+
+
+## Pose at time `t` from a buffer of timed samples: lerp/slerp between the two around `t`, or
+## extrapolate along the newest velocity for at most EXTRAPOLATE_MAX_S. Static for tests.
+static func sample(buf: Array, t: float) -> Transform3D:
+	if buf.size() == 1 or t <= float(buf[0].t):
+		var s0: Dictionary = buf[0] if t <= float(buf[0].t) else buf[-1]
+		return Transform3D(Basis(s0.q), s0.p)
+	for i in range(buf.size() - 1, 0, -1):
+		var a: Dictionary = buf[i - 1]
+		var b: Dictionary = buf[i]
+		if t >= float(a.t) and t <= float(b.t):
+			var k := (t - float(a.t)) / maxf(float(b.t) - float(a.t), 0.0001)
+			return Transform3D(Basis((a.q as Quaternion).slerp(b.q, k)), (a.p as Vector3).lerp(b.p, k))
+	var last: Dictionary = buf[-1]
+	var dt := clampf(t - float(last.t), 0.0, EXTRAPOLATE_MAX_S)
+	return Transform3D(Basis(last.q), last.p + (last.v as Vector3) * dt)
+
+
+func _on_pad_row(row) -> void:
+	if pickups == null:
+		return
+	var left := 0.0
+	if row.respawn_at.is_some():
+		left = maxf(0.0, (int(row.respawn_at.unwrap()) - int(Time.get_unix_time_from_system() * 1_000_000.0)) / 1_000_000.0)
+	var was: bool = _pad_ready.get(row.pad_id, true)
+	_pad_ready[row.pad_id] = row.ready
+	pickups.set_pad_ready(row.pad_id, row.ready, left)
+	if was and not row.ready and row.last_taken_by.is_some() and int(row.last_taken_by.unwrap()) == session.mp_id:
+		# Ours. Ammo, health and shield arrive on our match_player row; Heat is client-side.
+		if row.kind == "heat":
+			player.car.add_heat(45.0)
+		AudioDirector.play_sfx("pickup_power" if row.kind == "power" else "pickup", Vector3(row.x, row.y, row.z), 2.0)
+
+
+func _on_fire_row(row) -> void:
+	if row.shooter_mp == session.mp_id:
+		return
+	var c = remotes.get(row.shooter_mp)
+	if c == null or not c.alive:
+		return
+	var origin := Vector3(row.ox, row.oy, row.oz)
+	var dir := Vector3(row.dx, row.dy, row.dz).normalized()
+	var tgt = null
+	if row.target_mp.is_some():
+		tgt = combatant_by_net_id(int(row.target_mp.unwrap()))
+	match str(row.weapon):
+		"mg":
+			_cosmetic_projectile(c, PROJ.KIND_MG, origin, dir * c.mg_speed, null)
+		"napalm":
+			main.add_child(ORD.spawn(ORD.NAPALM, c, origin, dir * 30.0))
+		"mines":
+			main.add_child(ORD.spawn(ORD.MINE, c, origin, Vector3.ZERO))
+		"freeze":
+			main.add_child(ORD.spawn(ORD.FREEZE, c, origin, dir * ORD.FREEZE_SPEED, tgt))
+		_:
+			_cosmetic_projectile(c, PROJ.KIND_ROCKET, origin, dir * c.rocket_speed, tgt)
+
+
+func _cosmetic_projectile(c, kind: int, origin: Vector3, vel: Vector3, tgt) -> void:
+	var p = PROJ.new()
+	p.setup(kind, c, origin, vel)
+	p.damage = 0.0
+	p.splash_damage = 0.0
+	p.target = tgt
+	if kind == PROJ.KIND_ROCKET:
+		p.life = 3.0
+	main.add_child(p)
+
+
+func _on_kill_row(row) -> void:
+	var victim = combatant_by_net_id(row.victim_mp)
+	if victim == null or not victim.alive:
+		return
+	var killer = combatant_by_net_id(int(row.killer_mp.unwrap())) if row.killer_mp.is_some() else null
+	victim.health = 0.0
+	victim._die(killer, str(row.weapon).to_upper())

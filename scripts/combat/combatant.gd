@@ -64,6 +64,14 @@ var hits_landed := 0
 var stunned := 0.0
 ## Stable network id (NetIds): 1 = player slot, bots 2.. (GameMode); 0 = not in a match.
 var net_id := 0
+## 0 = free for all; 1 / 2 = team (online team deathmatch). Allies never target or damage each other.
+var team := 0
+
+
+## True when a and b are different combatants on the same team (never in free for all).
+static func allied(a, b) -> bool:
+	return a != null and b != null and a != b and is_instance_valid(a) and is_instance_valid(b) \
+		and int(a.team) != 0 and int(a.team) == int(b.team)
 ## Per-shooter shot counter: the server's `shot_id`. Projectile net_id = NetIds.projectile_id().
 var shot_seq := 0
 
@@ -208,7 +216,7 @@ func find_target():
 	var cos_cone := cos(deg_to_rad(lock_cone_deg))
 	var origin := car.global_position + Vector3.UP * 0.6
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if c == self or not c.alive:
+		if c == self or not c.alive or Combatant.allied(c, self):
 			continue
 		var to: Vector3 = c.car.global_position + Vector3.UP * 0.4 - origin
 		var d := to.length()
@@ -321,8 +329,8 @@ func fire_rocket() -> bool:
 ## Every damage source ends here (#4: one shared Hit path). The match authority decides whether
 ## and when it lands (local: immediately, through apply_hit).
 func take_hit(info: Dictionary) -> void:
-	if not alive:
-		return
+	if not alive or Combatant.allied(self, info.get("attacker")):
+		return   # no friendly fire (the server refuses it too)
 	MatchAuthority.current().submit_hit(self, info)
 
 

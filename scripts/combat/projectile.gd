@@ -140,7 +140,7 @@ func _steer(delta: float) -> void:
 
 func _proximity_fuse() -> bool:
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if c == shooter or not c.alive:
+		if c == shooter or not c.alive or Combatant.allied(c, shooter):
 			continue
 		if c.car.global_position.distance_to(global_position) < 2.3:
 			_explode(global_position, c, -velocity.normalized())
@@ -185,7 +185,7 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 	FX.explosion(parent, pos, fx_scale)
 	AudioDirector.play_explosion(pos, fx_scale > 1.5)   # also shakes the camera (GameMode doesn't, no double)
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if not c.alive:
+		if not c.alive or Combatant.allied(c, shooter):
 			continue
 		var cpos: Vector3 = c.car.global_position
 		var d := cpos.distance_to(pos)

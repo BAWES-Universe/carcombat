@@ -235,7 +235,7 @@ func pick_target(cone_deg: float = 60.0, max_d: float = 120.0):
 	var best = null
 	var best_d := max_d
 	for c in get_tree().get_nodes_in_group("combatant"):
-		if c == combat or not c.alive:
+		if c == combat or not c.alive or Combatant.allied(c, combat):
 			continue
 		var to: Vector3 = c.car.global_position - car.global_position
 		var d := to.length()

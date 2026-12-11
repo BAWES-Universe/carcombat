@@ -17,6 +17,7 @@ signal car_row(row)                               ## CarcombatCarState insert/up
 signal pad_row(row)                               ## CarcombatPickupPad insert/update
 signal fire_row(row)                              ## CarcombatFireEvent insert
 signal kill_row(row)                              ## CarcombatKillEvent insert
+signal object_row(row)                            ## CarcombatMapObject insert/update
 signal connection_lost                            ## socket dropped mid-match; auto-reconnect running
 signal reconnected                                ## back, subscriptions re-applied, rows resynced
 
@@ -40,6 +41,7 @@ const MATCH_QUERIES := [
 	"SELECT * FROM kill_event WHERE match_id = %d",
 	"SELECT * FROM salvage_drop WHERE match_id = %d",
 	"SELECT * FROM car_upgrade WHERE match_id = %d",
+	"SELECT * FROM map_object WHERE match_id = %d",
 ]
 
 var host := DEFAULT_HOST
@@ -150,6 +152,8 @@ func _on_reconnected() -> void:
 		player_row.emit(row)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
+	for row in client.db.map_object.iter():
+		object_row.emit(row)
 
 
 func _on_connected(id: PackedByteArray, _token: String) -> void:
@@ -178,7 +182,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		var waited := 0.0
 		while best == null and waited <= join_wait_s:   # a host may still be creating its match
 			for m in client.db.game_match.iter():
-				if m.state == CarcombatTypes.MatchState.Lobby and (best == null or m.id > best.id):
+				# Only lobbies on the arena this client loaded (the map is picked before going online).
+				if m.state == CarcombatTypes.MatchState.Lobby and m.map_id == MapRegistry.active().id \
+						and (best == null or m.id > best.id):
 					best = m
 			if best == null:
 				await get_tree().create_timer(0.5).timeout
@@ -215,6 +221,8 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		player_row.emit(row)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
+	for row in client.db.map_object.iter():
+		object_row.emit(row)
 
 
 func _my_seat():
@@ -244,6 +252,8 @@ func _on_row(table: StringName, row, _inserted: bool) -> void:
 			car_row.emit(row)
 		&"pickup_pad":
 			pad_row.emit(row)
+		&"map_object":
+			object_row.emit(row)
 		&"fire_event":
 			if _inserted and not resyncing:
 				fire_row.emit(row)
@@ -335,6 +345,18 @@ func upgrades():
 
 func salvage_drops() -> Array:
 	return client.db.salvage_drop.iter() if match_id else []
+
+
+func hit_object(key: String, amount: float) -> void:
+	client.reducers.hit_object(match_id, key, amount)
+
+
+func trigger_hazard(key: String, by_explosion: bool) -> void:
+	client.reducers.trigger_hazard(match_id, key, by_explosion)
+
+
+func report_env_damage(key: String, amount: float) -> void:
+	client.reducers.report_env_damage(match_id, key, amount)
 
 
 func report_self_destruct() -> void:

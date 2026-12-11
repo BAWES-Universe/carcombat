@@ -27,6 +27,13 @@ func is_networked() -> bool:
 
 
 func submit_hit(victim, info: Dictionary) -> void:
+	var env := str(info.get("env_key", ""))
+	if env != "":
+		# Landmark blast / hazard: each car reports only its own damage; the server checks the
+		# object is dangerous right now and credits whoever set it off.
+		if victim == local and session.match_id != 0 and float(info.get("amount", 0.0)) > 0.0:
+			session.report_env_damage(env, float(info.get("amount", 0.0)))
+		return
 	if local == null or info.get("attacker") != local or victim == local or victim.net_id <= 0:
 		return   # someone else's projectile (cosmetic here) or a hit on us: the server decides
 	var amount: float = info.get("amount", 0.0)

@@ -14,6 +14,27 @@ pub struct PadInfo {
     pub respawn_s: f32,
 }
 
+/// A destructible landmark or hazard zone, keyed by its node path under the map's world node.
+pub struct ObjInfo {
+    pub key: &'static str,
+    /// "destructible" or "hazard"
+    pub kind: &'static str,
+    pub pos: [f32; 3],
+    pub max_hp: f32,
+    /// Destructible: seconds until it is rebuilt (<= 0: stays broken).
+    pub respawn_s: f32,
+    pub warn_s: f32,
+    pub active_s: f32,
+    pub cooldown_s: f32,
+    /// Most damage one report may claim (blast damage / hazard hit + half a second of dps).
+    pub damage_cap: f32,
+    pub weapon: &'static str,
+    /// Hazard set off instantly when this destructible breaks ("" = none).
+    pub chain: &'static str,
+    /// Hazard trigger plates: [x, y, z, radius].
+    pub triggers: &'static [[f32; 4]],
+}
+
 pub struct MapInfo {
     pub id: &'static str,
     pub bounds_radius: f32,
@@ -21,6 +42,7 @@ pub struct MapInfo {
     pub modes: &'static [&'static str],
     pub spawns: &'static [SpawnInfo],
     pub pads: &'static [PadInfo],
+    pub objects: &'static [ObjInfo],
 }
 
 pub use crate::map_data::{MAPS, PICKUP_RADIUS};

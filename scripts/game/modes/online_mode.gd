@@ -65,9 +65,11 @@ func _ready() -> void:
 	session.pad_row.connect(_on_pad_row)
 	session.fire_row.connect(_on_fire_row)
 	session.kill_row.connect(_on_kill_row)
+	session.object_row.connect(_on_object_row)
 	session.connection_lost.connect(_on_connection_lost)
 	session.reconnected.connect(_on_reconnected)
 	add_child(session)
+	_hook_map_objects()
 	lobby = OnlineLobby.new(session)
 	add_child(lobby)
 	upgrades_ui = OnlineUpgrades.new(session)
@@ -89,6 +91,49 @@ func _on_failed(reason: String) -> void:
 		lobby.visible = false
 	if hud:
 		hud.flash_message("OFFLINE", Color(1, 0.3, 0.2), 4.0, reason)
+
+
+# --- map objects: destructible landmarks + hazard zones (server: map_object) -------------------
+
+var map_objects := {}        ## key -> Destructible / HazardZone
+var objects_broken := 0      ## breaks applied from server rows (tests read it)
+var hazards_fired := 0       ## hazard WARN / ACTIVE applied from server rows
+
+func _hook_map_objects() -> void:
+	var nodes: Array = get_tree().get_nodes_in_group("map_destructible") + get_tree().get_nodes_in_group("map_hazard_zone")
+	for n in nodes:
+		var world: Node = n
+		while world != null and not world.has_meta("map_id"):
+			world = world.get_parent()
+		if world == null:
+			continue
+		var key := str(world.get_path_to(n))
+		n.net_key = key
+		n.net_driven = true
+		map_objects[key] = n
+		if n is Destructible:
+			n.net_hit.connect(func(amount: float, by): if by == player: session.hit_object(key, amount))
+		else:
+			n.net_trigger.connect(func(by, expl: bool): if by == player: session.trigger_hazard(key, expl))
+	print("NET map objects: ", map_objects.keys())
+
+
+func _on_object_row(row) -> void:
+	var n = map_objects.get(row.key)
+	if n == null:
+		return
+	var by = combatant_by_net_id(int(row.by_mp.unwrap())) if row.by_mp.is_some() else null
+	if n is Destructible:
+		n.hp = row.hp
+		if row.state == 1 and not n.is_broken:
+			objects_broken += 1
+			n.break_now(by)
+		elif row.state == 0 and n.is_broken:
+			n.restore()
+	else:
+		if row.state in [1, 2] and n.state == HazardZone.IDLE:
+			hazards_fired += 1
+		n.net_apply(int(row.state), by)
 
 
 func _on_connection_lost() -> void:

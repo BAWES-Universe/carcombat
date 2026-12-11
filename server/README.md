@@ -154,6 +154,12 @@ godot --headless --path . --import
 godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
 ```
 
+Map objects (step 8): destructible landmarks and hazard zones are server-owned `map_object` rows
+(exported from the map scripts into `map_data.rs` with their key = node path under the map's world
+node). Clients request `hit_object` / `trigger_hazard`; the server runs hp, breaks, rebuild and
+hazard-phase timers (`object_timer`), chains a wellhead's fire, and every client replays the rows.
+Each car reports only its own blast / hazard damage (`report_env_damage`), accepted only while the
+object is dangerous and capped; whoever set it off gets the kill. `MAP=<id> bash tools/online_smoke.sh`.
 Teams: the ONLINE panel's TEAMS button creates a `team_deathmatch` match (team colours, no friendly
 targeting, team score bar). Reconnect: the SDK auto-reconnects with the same token, the server keeps
 the seat (`connected=false` meanwhile), and `NetSession` resyncs without replaying old fire/kill

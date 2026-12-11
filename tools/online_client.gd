@@ -30,6 +30,7 @@ var _pick_cd := 0.0
 var _drops_seen := 0
 var _first_drop_t := -1.0
 var _cut := false
+var _poked := false
 var _sent_at_cut := 0
 var _mp_at_cut := 0
 var _bought := false
@@ -105,6 +106,16 @@ func _process(delta: float) -> bool:
 			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
 			_game.player.car.linear_velocity = Vector3.ZERO
 		_drops_seen = maxi(_drops_seen, _game._salvage_nodes.size())
+		# Host: blow up every landmark and set off every plate hazard once, through the normal
+		# client paths (Destructible.hit / HazardZone.on_explosion -> server -> map_object rows).
+		if _role == "host" and not _poked and _live_t > 10.0 and _game.player.alive:
+			_poked = true
+			for key in _game.map_objects:
+				var n = _game.map_objects[key]
+				if n is Destructible:
+					n.hit(5.0, _game.player)
+				elif not n.triggers.is_empty():
+					n.on_explosion(n.triggers[0].pos, 1.0, _game.player)
 		# Join: cut the socket once mid-match; the SDK must reconnect into the same seat.
 		if _role == "join" and not _cut and _live_t > 10.0:
 			_cut = true
@@ -114,7 +125,9 @@ func _process(delta: float) -> bool:
 		if _cut and _sent_at_cut == 0 and _game.session.reconnects > 0:
 			_sent_at_cut = _game.sent
 		if _first_drop_t < 0.0 and _drops_seen > 0:
-			_first_drop_t = _live_t
+			# Simulated time, not wall time: a slow rendered client runs fewer physics ticks per
+			# second, so wall-clock budgets made this check flaky there.
+			_first_drop_t = float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
 		# Join: once a wreck drops salvage, stop fighting and drive over it (collect_salvage).
 		var drops: Array = _game.session.salvage_drops()
 		var brain = _game.player.car.get_node_or_null("Brain")
@@ -167,9 +180,25 @@ func _process(delta: float) -> bool:
 			_check("dropped connection reconnected into the same seat", s.drops >= 1 and s.reconnects >= 1 \
 				and s.mp_id == _mp_at_cut and me != null and me.connected)
 			_check("kept sending car state after reconnecting", _sent_at_cut > 0 and _game.sent - _sent_at_cut > 20)
+		var n_d := 0
+		var n_h := 0
+		for key in _game.map_objects:
+			var o = _game.map_objects[key]
+			if o is Destructible:
+				n_d += 1
+			elif not o.triggers.is_empty():
+				n_h += 1
+		print("ONLINE_OBJECTS role=", _role, " destructibles=", n_d, " plate_hazards=", n_h,
+			" broken_applied=", _game.objects_broken, " hazards_applied=", _game.hazards_fired)
+		if _live_t > 14.0:
+			if n_d > 0:
+				_check("server broke the landmarks and this client replayed it", _game.objects_broken >= n_d)
+			if n_h > 0:
+				_check("server fired the plate hazard and this client replayed it", _game.hazards_fired >= 1)
 		_check("upgrade bay shown during the match", _game.upgrades_ui.visible or _game.state == GameMode.ENDED)
 		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
-		if _role == "join" and _first_drop_t >= 0.0 and _live_t - _first_drop_t > 15.0:
+		var sim_now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+		if _role == "join" and _first_drop_t >= 0.0 and sim_now - _first_drop_t > 15.0:
 			# Either we collected it, or the other driver beat us to it (the drop row is gone).
 			_check("salvage got collected and credited by the server", me != null and (me.salvage > 0 or _bought \
 				or s.salvage_drops().size() < _drops_seen))

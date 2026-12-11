@@ -51,12 +51,24 @@ func fire_weapon(match_id: int, shot_id: int, weapon: String, ox: float, oy: flo
 	return _client.call_reducer('fire_weapon', [match_id, shot_id, weapon, ox, oy, oz, dx, dy, dz, target_mp], [&'u64', &'u32', &'string', &'f32', &'f32', &'f32', &'f32', &'f32', &'f32', &'u64'], &'')
 
 ## 0. match_id: int [br]
+## 1. key: String [br]
+## 2. amount: float [br]
+func hit_object(match_id: int, key: String, amount: float) -> SpacetimeDBReducerCall:
+	return _client.call_reducer('hit_object', [match_id, key, amount], [&'u64', &'string', &'f32'], &'')
+
+## 0. match_id: int [br]
 func join_match(match_id: int) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('join_match', [match_id], [&'u64'], &'')
 
 
 func leave_match() -> SpacetimeDBReducerCall:
 	return _client.call_reducer('leave_match', [], [], &'')
+
+## 0. match_id: int [br]
+## 1. key: String [br]
+## 2. amount: float [br]
+func report_env_damage(match_id: int, key: String, amount: float) -> SpacetimeDBReducerCall:
+	return _client.call_reducer('report_env_damage', [match_id, key, amount], [&'u64', &'string', &'f32'], &'')
 
 ## 0. match_id: int [br]
 ## 1. shot_id: int [br]
@@ -83,6 +95,12 @@ func set_name(name: String) -> SpacetimeDBReducerCall:
 ## 1. ready: bool [br]
 func set_ready(match_id: int, ready: bool) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('set_ready', [match_id, ready], [&'u64', &'bool'], &'')
+
+## 0. match_id: int [br]
+## 1. key: String [br]
+## 2. by_explosion: bool [br]
+func trigger_hazard(match_id: int, key: String, by_explosion: bool) -> SpacetimeDBReducerCall:
+	return _client.call_reducer('trigger_hazard', [match_id, key, by_explosion], [&'u64', &'string', &'bool'], &'')
 
 ## 0. match_id: int [br]
 ## 1. x: float [br]

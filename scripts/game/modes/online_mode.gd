@@ -44,6 +44,7 @@ func _ready() -> void:
 	var o: Dictionary = options.get("online", {})
 	session = NetSession.new()
 	session.host = str(o.get("host", NetSession.saved_host()))
+	session.database = str(o.get("database", NetSession.saved_database()))
 	session.create = bool(o.get("create", true))
 	session.player_name = str(o.get("name", player.display_name))
 	session.one_time_token = bool(o.get("one_time_token", true))

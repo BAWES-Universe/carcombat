@@ -53,6 +53,20 @@ static func save_host(h: String) -> void:
 	cfg.save(SETTINGS)
 
 
+static func saved_database() -> String:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		return str(cfg.get_value("online", "database", DEFAULT_DB))
+	return DEFAULT_DB
+
+
+static func save_database(d: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("online", "database", d)
+	cfg.save(SETTINGS)
+
+
 func _ready() -> void:
 	name = "NetSession"
 	client = CarcombatModuleClient.new()

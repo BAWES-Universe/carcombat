@@ -269,11 +269,12 @@ func _hide_title() -> void:
 
 
 # --- Online (multiplayer plan step 3) ------------------------------------------------------------
-# A small panel: server host (saved to user://settings.cfg, default the local SpacetimeDB) and
+# A small panel: server host and database name (saved to user://settings.cfg, defaults local / carcombat) and
 # CREATE / JOIN. Either reloads the arena as an OnlineMode match on that host.
 
 var _online_panel: PanelContainer
 var _host_edit: LineEdit
+var _db_edit: LineEdit
 
 
 func _on_online() -> void:
@@ -288,6 +289,11 @@ func _on_online() -> void:
 		_host_edit.text = NetSession.saved_host()
 		_host_edit.placeholder_text = NetSession.DEFAULT_HOST
 		box.add_child(_host_edit)
+		_db_edit = LineEdit.new()
+		_db_edit.custom_minimum_size = Vector2(420, 40)
+		_db_edit.text = NetSession.saved_database()
+		_db_edit.placeholder_text = NetSession.DEFAULT_DB
+		box.add_child(_db_edit)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 24)
 		box.add_child(row)
@@ -303,11 +309,15 @@ func _go_online(create: bool) -> void:
 	if h == "":
 		h = NetSession.DEFAULT_HOST
 	NetSession.save_host(h)
+	var db := _db_edit.text.strip_edges()
+	if db == "":
+		db = NetSession.DEFAULT_DB
+	NetSession.save_database(db)
 	var tree := get_tree()
 	var old := tree.current_scene
 	var m = (load("res://main.tscn") as PackedScene).instantiate()
 	# Same arena, online rules. The real game keeps one identity per install.
-	m.game_options = {"online": {"host": h, "create": create, "one_time_token": false}}
+	m.game_options = {"online": {"host": h, "database": db, "create": create, "one_time_token": false}}
 	tree.root.add_child(m)
 	tree.current_scene = m
 	if old:

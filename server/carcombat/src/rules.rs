@@ -267,6 +267,17 @@ pub fn firepower_mult(level: u8) -> f32 { 1.0 + 0.06 * level.min(UPGRADE_MAX_LEV
 /// Speed cap multiplier for movement validation.
 pub fn speed_mult(level: u8) -> f32 { 1.0 + 0.05 * level.min(UPGRADE_MAX_LEVEL) as f32 }
 
+// ---------------------------------------------------------------- lobby car choice
+pub const CAR_VARIANTS: &[&str] = &["balanced", "speed", "armor"];
+/// (max health, top-speed multiplier) per lobby car. Client mirror: OnlineLobby.CARS.
+pub fn car_stats(variant: &str) -> (f32, f32) {
+    match variant {
+        "speed" => (85.0, 1.10),
+        "armor" => (125.0, 0.92),
+        _ => (MAX_HEALTH, 1.0),
+    }
+}
+
 // ---------------------------------------------------------------- persistent progression
 pub const XP_PER_MATCH: u64 = 100;
 pub const XP_PER_KILL: u64 = 100;
@@ -589,5 +600,16 @@ mod tests {
         let c = [[0.0, 0.0, 0.0], [50.0, 0.0, 0.0], [-50.0, 0.0, 0.0]];
         assert_eq!(pick_spawn(&c, &[[45.0, 0.0, 0.0]], 0), 2);
         assert_eq!(pick_spawn(&c, &[], 4), 1);
+    }
+
+    #[test]
+    fn lobby_cars_trade_health_for_speed() {
+        let (hb, sb) = car_stats("balanced");
+        let (hs, ss) = car_stats("speed");
+        let (ha, sa) = car_stats("armor");
+        assert!(hs < hb && hb < ha);
+        assert!(sa < sb && sb < ss);
+        assert_eq!(car_stats("nonsense"), car_stats("balanced"));
+        for v in CAR_VARIANTS { assert!(car_stats(v).0 > 0.0); }
     }
 }

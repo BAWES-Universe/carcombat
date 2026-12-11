@@ -154,8 +154,8 @@ godot --headless --path . --import
 godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
 ```
 
-**Not done yet online:** report_self_destruct (arena/kill-floor deaths), salvage pickup and
-buy_upgrade UI, napalm fire-pool burn damage (pools have no shot of their own), TDM, choose_car,
+**Not done yet online:** salvage pickup and
+buy_upgrade UI, TDM, choose_car,
 a lobby screen (players auto-ready on join; the match starts when 2+ are seated), reconnect UI,
 and narrowing the subscription (it subscribes to every table for now). MG rounds after the first in a
 burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,

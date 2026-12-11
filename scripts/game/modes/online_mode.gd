@@ -124,8 +124,33 @@ func _process(delta: float) -> void:
 		elif state == PLAYING:
 			time_left = maxf(left, 0.0)
 	if state == PLAYING:
-		BOUNDS.clamp_body(player.car)
+		_check_arena_death(delta)
 	_interpolate_remotes()
+
+
+var _out_t := -1.0
+var self_destructs := 0      ## arena / kill-floor deaths reported (tests read it)
+
+## Offline, a car below the kill floor or through the wall is put back inside. Online that
+## teleport would be rejected, so it is an arena death: report_self_destruct, and the server
+## kills and respawns us (spawn_seq). If the server does not answer, fall back to the clamp.
+func _check_arena_death(delta: float) -> void:
+	var p: Vector3 = player.car.global_position
+	var out: bool = p.y < BOUNDS.kill_y or Vector2(p.x, p.z).length() > BOUNDS.radius + 6.0
+	if not out or not player.alive:
+		_out_t = -1.0
+		return
+	if _out_t < 0.0:
+		_out_t = 0.0
+		self_destructs += 1
+		session.report_self_destruct()
+		player.car.input_enabled = false
+		return
+	_out_t += delta
+	if _out_t > 2.0:
+		BOUNDS.clamp_body(player.car)
+		player.car.input_enabled = true
+		_out_t = -1.0
 
 
 ## Own car state at SEND_HZ on the fixed physics clock (holds the rate when rendering is slow).

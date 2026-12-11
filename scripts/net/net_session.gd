@@ -226,6 +226,11 @@ func report_ram(victim_mp: int, closing: float) -> void:
 	client.reducers.report_ram(match_id, victim_mp, closing)
 
 
+## Our car died to the arena (fell below the kill floor / left the wall). Counts as a suicide.
+func report_self_destruct() -> void:
+	client.reducers.report_self_destruct(match_id)
+
+
 func claim_pickup(pad_id: String) -> void:
 	client.reducers.claim_pickup(match_id, pad_id)
 

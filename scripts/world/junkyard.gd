@@ -407,8 +407,8 @@ static func _ramps(parent: Node3D) -> void:
 	var g := Node3D.new()
 	g.name = "Ramps"
 	parent.add_child(g)
-	# North kicker: off the Crown's north edge, across the north lane, up and over into the loop.
-	_ramp(g, Vector3(0.0, 0.0, -52.0), 0.0, 16.0, 12.0, 2.8)
+	# North kicker (lands ~35 m on, well short of the wall), across the north lane, up and over into the loop.
+	_ramp(g, Vector3(0.0, 0.0, -40.0), 0.0, 16.0, 12.0, 2.8)
 	# Tangential jumps on the outer loop (launch counter-clockwise, land on a pickup).
 	for j in LOOP_JUMPS:
 		var a := deg_to_rad(float(j[0]))

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Local mirror of .github/workflows/verify.yml. Same order, same pass/fail meaning, so an agent can
-# reproduce a CI failure without guessing which binary or which flags CI used.
+# Local mirror of .github/workflows/verify.yml, plus the fixed-step playlist regression suite.
 #
-#   tools/ci_local.sh              # six checks
+#   tools/ci_local.sh              # run the full local suite
 #   tools/ci_local.sh --keep       # leave shot.png / overview.png / logs.*.txt for inspection
 #
 # Exit code = number of failing enforced checks (brawl is reported, not enforced — it is flaky).
@@ -55,6 +54,7 @@ run "handling_test" logs.handling.txt "$GODOT" --headless --path . -s tools/hand
 run "ui_test"       logs.ui.txt       "$GODOT" --headless --path . -s tools/ui_test.gd
 run "map_test"      logs.maps.txt     "$GODOT" --headless --path . -s tools/map_test.gd
 run "net_test"      logs.net.txt      "$GODOT" --headless --path . -s tools/net_test.gd
+run "playlist_test" logs.playlist.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/playlist_test.gd
 
 # 5. flaky soak — reported only, matching CI
 echo "=== brawl_test (informational) ==="

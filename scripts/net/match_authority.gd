@@ -53,3 +53,19 @@ func on_shot(_shooter, _p) -> void:
 ## says so (match_player.respawn_at / car_state.spawn_seq).
 func may_respawn(_who) -> bool:
 	return true
+
+
+## Heatball is a local playlist. Online scoring requires a server-owned ball.
+func submit_goal(match_mode, team: int) -> void:
+	if not is_networked():
+		match_mode.apply_goal(team)
+
+
+func collect_salvage(field, id: int, c) -> void:
+	if not is_networked():
+		field.apply_collection(id, c)
+
+
+func buy_upgrade(field, c, stat: String) -> void:
+	if not is_networked():
+		field.apply_purchase(c, stat)

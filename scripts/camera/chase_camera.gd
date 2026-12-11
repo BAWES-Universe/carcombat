@@ -86,7 +86,9 @@ func _physics_process(delta: float) -> void:
 		if vflat.length() > 6.0 and flat.length() < 0.5:
 			flat = vflat
 	if flat.length() > 0.2:
-		_heading = _heading.slerp(flat.normalized(), 1.0 - exp(-heading_rate * delta)).normalized()
+		# Planar steering has a known axis. A 3D slerp loses precision near a 180° turn.
+		var yaw := _heading.signed_angle_to(flat, Vector3.UP)
+		_heading = _heading.rotated(Vector3.UP, yaw * (1.0 - exp(-heading_rate * delta))).normalized()
 
 	var look_in := 0.0
 	if InputMap.has_action("cam_look_left"):

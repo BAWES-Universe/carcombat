@@ -13,6 +13,7 @@ var index := 0
 var _stage: CarStage
 var _car: Node3D
 var _overlay: Control
+var _hits := {}
 var _big: Font
 var _font: Font
 var _clock := 0.0
@@ -47,7 +48,8 @@ func _ready() -> void:
 	add_child(tr)
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_overlay.gui_input.connect(_on_pointer)
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
 	_show_car()
@@ -85,6 +87,24 @@ func _process(delta: float) -> void:
 	_overlay.queue_redraw()
 
 
+func _on_pointer(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed:
+		return
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		cancelled.emit()
+	elif event.button_index == MOUSE_BUTTON_LEFT:
+		for action in _hits:
+			if not _hits[action].has_point(event.position):
+				continue
+			match action:
+				"prev": select(index - 1)
+				"next": select(index + 1)
+				"confirm": confirm()
+				"back": cancelled.emit()
+				_: select(action)
+			return
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
@@ -98,7 +118,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		cancelled.emit()
 	else:
 		return
-	get_viewport().set_input_as_handled()
+	# Confirming a different arena can remove this scene immediately.
+	if is_inside_tree():
+		get_viewport().set_input_as_handled()
 
 
 func confirm() -> void:
@@ -122,6 +144,9 @@ func _draw_overlay() -> void:
 	var nm: String = info.name
 	var ny := vp.y * 0.24 + 140.0 * u
 	var nw := _big.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, int(96.0 * u)).x
+	_hits.clear()
+	_hits.prev = Rect2(Vector2(x, ny) + Vector2(-28, -78) * u, Vector2(84, 88) * u)
+	_hits.next = Rect2(Vector2(x + nw, ny) + Vector2(54, -78) * u, Vector2(84, 88) * u)
 	HudIcons.banner(ci, Rect2(x - 20.0 * u, ny - 92.0 * u, nw + 160.0 * u, 118.0 * u), Color(HudIcons.INK, 0.75), 17, 0.25)
 	HudIcons.text(ci, _big, Vector2(x + 50.0 * u, ny), nm, int(96.0 * u), Color(accent.lightened(0.25), k), HORIZONTAL_ALIGNMENT_LEFT, -1, int(10 * u))
 	var ap := 0.6 + 0.4 * sin(_clock * 5.0)
@@ -156,6 +181,7 @@ func _draw_overlay() -> void:
 		var inf := CarRoster.info(v)
 		var sel := i == index
 		var c := Vector2(sx + i * sw, ry)
+		_hits[i] = Rect2(c - Vector2.ONE * sw * 0.5, Vector2.ONE * sw)
 		HudIcons.draw_emblem(ci, inf.emblem, c, (40.0 if sel else 30.0) * u, inf.accent if sel else Color(inf.accent, 0.45))
 		if sel:
 			ci.draw_arc(c, 50.0 * u, 0, TAU, 32, HudIcons.HOT, 4.0 * u, true)
@@ -165,9 +191,11 @@ func _draw_overlay() -> void:
 	fx = _keycap(Vector2(fx, fy), "A / D", HudIcons.BONE)
 	HudIcons.draw(ci, "garage", Vector2(fx + 26.0 * u, fy - 10.0 * u), 15.0 * u, Color(1, 1, 1, 0.75))
 	fx += 110.0 * u
+	_hits.confirm = Rect2(Vector2(fx, fy) - Vector2(12, 43) * u, Vector2(172, 72) * u)
 	fx = _keycap(Vector2(fx, fy), "ENTER", HudIcons.BONE)
 	HudIcons.draw(ci, "play", Vector2(fx + 26.0 * u, fy - 10.0 * u), 15.0 * u, HudIcons.HOT)
 	fx += 110.0 * u
+	_hits.back = Rect2(Vector2(fx, fy) - Vector2(12, 43) * u, Vector2(158, 72) * u)
 	fx = _keycap(Vector2(fx, fy), "ESC", HudIcons.BONE)
 	HudIcons.draw(ci, "quit", Vector2(fx + 26.0 * u, fy - 10.0 * u), 12.0 * u, Color(1, 1, 1, 0.75))
 

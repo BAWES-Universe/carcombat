@@ -34,6 +34,7 @@ var _pad_ready := {}
 var _was_alive := {}
 var lobby: OnlineLobby
 var upgrades_ui: OnlineUpgrades
+var lobby_status := "CONNECTING"
 var snaps := 0               ## spawn/correction snaps applied (tests read it)
 var sent := 0                ## car updates sent
 
@@ -82,6 +83,7 @@ func _exit_tree() -> void:
 
 func _on_failed(reason: String) -> void:
 	push_warning("online: " + reason)
+	lobby_status = "NO OPEN MATCH" if reason == "no open match to join" else "CONNECTION FAILED"
 	print("NET failed: ", reason)
 	if lobby:
 		lobby.visible = false

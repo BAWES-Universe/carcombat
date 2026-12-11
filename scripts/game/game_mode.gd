@@ -23,6 +23,7 @@ const ENDED := MatchState.RESULTS
 
 ## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
 const MODES := {
+	"heatball": "res://scripts/game/modes/heatball_mode.gd",
 	"deathmatch": "res://scripts/game/modes/deathmatch_mode.gd",
 	"online": "res://scripts/game/modes/online_mode.gd",   ## online deathmatch (SpacetimeDB)
 }
@@ -62,6 +63,7 @@ var player
 var combatants: Array = []
 var bots: Array = []
 var hud
+var salvage: SalvageField
 var pickups = null          ## PickupField: Heat/repair/shield crates around the arena (#9)
 var time_left := 0.0
 var countdown_left := 0.0
@@ -132,6 +134,10 @@ func _ready() -> void:
 
 	pickups = PICKUP_FIELD.new()
 	main.add_child(pickups)
+	if not self is OnlineMode:
+		salvage = SalvageField.new()
+		salvage.game = self
+		main.add_child(salvage)
 
 	if options.get("autostart", false):
 		start_round()
@@ -224,6 +230,8 @@ func start_round() -> void:
 		MatchRng.reseed(match_seed + round_index - 1)
 	if cam and cam.has_method("end_kill_cam"):
 		cam.end_kill_cam(true)
+	if salvage:
+		salvage.reset()
 	kill_log.clear()
 	if pickups:
 		pickups.reset()
@@ -346,6 +354,8 @@ func _on_died(victim, killer, weapon: String) -> void:
 	if victim == player and cam and cam.has_method("start_kill_cam"):
 		var kcar = killer.car if (killer != null and is_instance_valid(killer) and killer != victim) else null
 		cam.start_kill_cam(victim.car.global_position, kcar)
+	if salvage and state == PLAYING:
+		salvage.add_drop(victim.car.global_position)
 	kill_log.append({"killer": killer, "victim": victim, "weapon": weapon, "t": _clock})
 	if hud:
 		hud.on_kill(victim, killer, weapon)

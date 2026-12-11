@@ -11,6 +11,7 @@ Junkyard any more.
 | `flare_field` | Flare Field | Oil field at last light (Holland / Hoover Dam inspired): open sand bowl, wall-ride berm, four jumpable hills with turbo, power missile between four destructible wellheads that burn when blown. r = 96 m. |
 | `corniche` | Corniche | Gulf seafront (Paris / Casino City inspired): souq roof with the power missile, two end ramps, and the destructible Sea Tower that falls onto the roof as a third ramp. r = 94 m. |
 | `desal` | Desal Works | Desalination plant (Hoover Dam / Black Rock inspired): sunken brine channel with the power missile at the bottom; two surge switches electrify the channel (warning, damage, launch). r = 94 m. |
+| `furnace` | Furnace Bay | Floodlit harbour with cut corners, enclosed nets and an overhead ball stop. Ten free-for-all starts and four per team. Heatball uses the first two per side, named goal volumes, the centre ball spawn and the six Heat pads. |
 
 Research and design rationale: `docs/map-research.md`.
 

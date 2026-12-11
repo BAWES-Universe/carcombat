@@ -24,6 +24,8 @@ func _ready() -> void:
 	audio.name = "AudioDirector"
 	add_child(audio)
 	# Map (#33): game_options.map > `-- --map=<id>` > MapRegistry.select() > default (junkyard).
+	if game_options is Dictionary and game_options.get("mode") == "heatball":
+		game_options["map"] = "furnace"
 	map_def = MapRegistry.get_def(MapRegistry.requested_id(game_options))
 	MapRegistry.build_environment(map_def, self)
 	var world := MapRegistry.load_map(map_def.id, self)
@@ -63,9 +65,15 @@ func _ready() -> void:
 		game.options = opts
 		game.map = map_def
 		add_child(game)
+		if opts.has("variant"):
+			CarRoster.apply(car, game.player, opts.variant)
+		var menu := MatchMenu.new()
+		menu.name = "MatchMenu"
+		menu.game = game
+		add_child(menu)
 		# Front door (Muse lane): the title screen owns the menu state. Shown when
 		# running as the real game, or when a tool asks for it explicitly.
-		if get_tree().current_scene == self or opts.get("title_screen", false):
+		if game_options == null or opts.get("title_screen", false):
 			var title = TITLE_SCREEN.new()
 			title.name = "TitleScreen"
 			title.game = game

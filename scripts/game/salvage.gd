@@ -1,0 +1,163 @@
+extends Node3D
+class_name SalvageField
+
+## One spinning brass nut per wreck. Offline the authority creates/retires drops here.
+## OnlineMode already manages its own drops from the server rows.
+const STATS := OnlineUpgrades.STATS
+const ICONS := ["armor", "speed", "special"]
+const GOLD := Color("ffcf42")
+const MAX_LEVEL := OnlineUpgrades.MAX_LEVEL
+
+var game
+var drops := {}
+var _next_id := 0
+var _time := 0.0
+var bay: OnlineUpgrades
+var _mesh: ArrayMesh
+
+
+static func cost(level: int) -> int:
+	return OnlineUpgrades.cost(level)
+
+
+func _ready() -> void:
+	bay = OnlineUpgrades.new(null)
+	bay.field = self
+	bay.hide()
+	add_child(bay)
+
+
+func reset() -> void:
+	for id in drops.keys():
+		remove_drop(id)
+	for c in game.combatants:
+		c.salvage = 0
+		c.set_upgrades(0, 0, 0)
+
+
+func add_drop(pos: Vector3, amount := 2, id := 0) -> void:
+	if id == 0:
+		_next_id += 1
+		id = _next_id
+	if drops.has(id):
+		return
+	if not _mesh:
+		_mesh = _make_nut()
+	var nut := MeshInstance3D.new()
+	nut.mesh = _mesh
+	nut.position = pos + Vector3.UP
+	add_child(nut)
+	drops[id] = {"node": nut, "pos": pos, "amount": amount, "retry": 0.0}
+
+
+func remove_drop(id: int) -> void:
+	if drops.has(id):
+		drops[id].node.queue_free()
+		drops.erase(id)
+
+
+func _physics_process(delta: float) -> void:
+	bay.visible = (
+		game.state == GameMode.PLAYING and (game.player.salvage > 0 or game.player.upgrades.values().max() > 0)
+	)
+	if game.state != GameMode.PLAYING:
+		return
+	_time += delta
+	var authority := MatchAuthority.current()
+	for id in drops.keys():
+		var drop: Dictionary = drops[id]
+		drop.node.rotation = Vector3(0.2, _time * 2.4, 0)
+		drop.node.position.y = drop.pos.y + 1.0 + sin(_time * 3.0) * 0.24
+		if _time < drop.retry:
+			continue
+		for c in game.combatants:
+			if c.alive and c.car.global_position.distance_to(drop.pos) < 4.0:
+				drop.retry = _time + 0.45
+				authority.collect_salvage(self, id, c)
+				break
+
+
+func apply_collection(id: int, c) -> void:
+	if not drops.has(id) or not c.alive:
+		return
+	set_balance(c, c.salvage + drops[id].amount)
+	remove_drop(id)
+	if c != game.player:
+		# Rotate spending priorities across the roster. Never consume the match RNG.
+		for i in 3:
+			var stat: String = STATS[(i + c.net_id) % 3]
+			if can_buy(c, stat):
+				MatchAuthority.current().buy_upgrade(self, c, stat)
+				break
+
+
+func set_balance(c, value: int) -> void:
+	if c == game.player and value > c.salvage:
+		AudioDirector.play_sfx("pickup_power", c.car.global_position)
+	c.salvage = value
+
+
+func can_buy(c, stat: String) -> bool:
+	return (
+		game.state == GameMode.PLAYING
+		and c.alive
+		and stat in STATS
+		and (c.upgrades[stat] < MAX_LEVEL and c.salvage >= cost(c.upgrades[stat]))
+	)
+
+
+func apply_purchase(c, stat: String) -> void:
+	if not can_buy(c, stat):
+		return
+	set_balance(c, c.salvage - cost(c.upgrades[stat]))
+	var levels: Dictionary = c.upgrades.duplicate()
+	levels[stat] += 1
+	apply_levels(c, levels.armor, levels.speed, levels.firepower)
+
+
+func apply_levels(c, armor: int, speed: int, firepower: int) -> void:
+	if c == game.player and game.state == GameMode.PLAYING:
+		var levels := [armor, speed, firepower]
+		for i in 3:
+			if levels[i] > c.upgrades[STATS[i]]:
+				AudioDirector.play_sfx("pickup", c.car.global_position, 2.0, 1.35)
+				game.hud.flash_message("+%d%%" % ([8, 5, 6][i] * levels[i]), GOLD, 0.85, "", ICONS[i])
+	c.set_upgrades(armor, speed, firepower)
+
+
+## Chunky hexagonal nut with a bevel and dark bore, luminous enough to read in shadow.
+func _make_nut() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var profile := [
+		Vector2(0.38, -0.24),
+		Vector2(0.79, -0.24),
+		Vector2(0.91, -0.13),
+		Vector2(0.91, 0.13),
+		Vector2(0.79, 0.24),
+		Vector2(0.38, 0.24)
+	]
+	for i in 6:
+		var a := Vector3.RIGHT.rotated(Vector3.BACK, i * TAU / 6)
+		var b := Vector3.RIGHT.rotated(Vector3.BACK, (i + 1) * TAU / 6)
+		for j in profile.size():
+			var p: Vector2 = profile[j - 1]
+			var q: Vector2 = profile[j]
+			var n := (a + b).normalized() * (q.y - p.y) + Vector3.FORWARD * (q.x - p.x)
+			ArenaMesh._quad(
+				st,
+				a * p.x + Vector3.BACK * p.y,
+				b * p.x + Vector3.BACK * p.y,
+				b * q.x + Vector3.BACK * q.y,
+				a * q.x + Vector3.BACK * q.y,
+				n
+			)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = GOLD
+	mat.emission_enabled = true
+	mat.emission = Color("ff9f0a")
+	mat.emission_energy_multiplier = 0.85
+	mat.metallic = 0.54
+	mat.roughness = 0.24
+	st.set_material(mat)
+	return st.commit()

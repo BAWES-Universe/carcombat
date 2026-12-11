@@ -2,7 +2,7 @@ extends TitleScreen
 class_name FrontEnd
 
 ## Visual main menu (#32) built ON Muse's TitleScreen (#24): same wiring (game, arena_name),
-## same auto-hide when the round leaves the menu state, same Play -> GameMode.start_round().
+## Play opens the playlist, then the garage for a deathmatch or a Heatball kickoff.
 ## This subclass only replaces the look — live arena behind a slow orbiting camera, dark grit
 ## vignette, logo, big stencil buttons with glyphs, controls as keycaps + glyphs — and puts the
 ## car select (CarSelect) between PLAY and the countdown. title_screen.gd is not modified.
@@ -12,8 +12,10 @@ var _fx: Control
 var _buttons: Array = []         ## [{btn, icon}]
 var _orbit: Camera3D
 var _select: CarSelect
+var _playlist: Playlist
+var _match_options := {}
 var _clock2 := 0.0
-var _toast_t := -10.0
+var _panel: CenterContainer
 var _big: Font
 var u := 1.0
 var _map_thumb: TextureRect      ## map picker (#maps): thumbnail of the loaded arena
@@ -123,7 +125,12 @@ func _update_orbit(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _select != null:
+	if _select != null or (_playlist and _playlist.visible):
+		return
+	if _panel:
+		if event.is_action_pressed("ui_cancel"):
+			_close_panel()
+			get_viewport().set_input_as_handled()
 		return
 	# Map picker: left / right (or click the arrows / card) cycles the arena; the menu reloads
 	# with the new map orbiting behind it.
@@ -194,30 +201,14 @@ func _draw_fx() -> void:
 				Color(HudIcons.INK, 0.55), 34, 0.3)
 		HudIcons.draw(ci, e.icon, Vector2(r.position.x + 46.0 * u, r.get_center().y), 24.0 * u,
 			HudIcons.BONE if focused else Color(HudIcons.BONE, 0.6))
-	# Settings toast (stub until Muse's settings menu, #25).
-	if _clock2 - _toast_t < 2.0:
-		var a := clampf((2.0 - (_clock2 - _toast_t)) / 0.4, 0.0, 1.0)
-		var sb: Button = _buttons[1].btn
-		var p := sb.global_position + Vector2(sb.size.x + 10.0 * u, sb.size.y * 0.5)
-		HudIcons.draw(ci, "gear", p + Vector2(20.0 * u, 0), 18.0 * u * (1.0 + 0.1 * sin(_clock2 * 8.0)), Color(1, 1, 1, a * 0.8))
-		HudIcons.text(ci, ThemeDB.fallback_font, p + Vector2(48.0 * u, 8.0 * u), "SOON", int(22.0 * u), Color(1, 1, 1, 0.75 * a))
-	# Deathmatch rules as glyphs, top-right: bots, kill target, time.
-	var nb := 4
-	var kt := 10
-	var mins := 3
-	if game != null:
-		nb = game.bots.size()
-		kt = game.kill_target
-		mins = int(game.round_time / 60.0)
-	var rx := vp.x - 470.0 * u
-	var ry := 70.0 * u
-	HudIcons.banner(ci, Rect2(rx - 20.0 * u, ry - 34.0 * u, 460.0 * u, 62.0 * u), Color(HudIcons.INK, 0.7), 41, 0.3)
-	HudIcons.draw(ci, "car", Vector2(rx + 22.0 * u, ry), 20.0 * u, HudIcons.BONE)
-	HudIcons.text(ci, _big, Vector2(rx + 50.0 * u, ry + 13.0 * u), "x%d" % (nb + 1), int(34.0 * u), HudIcons.BONE)
-	HudIcons.draw(ci, "skull", Vector2(rx + 170.0 * u, ry), 17.0 * u, HudIcons.BONE)
-	HudIcons.text(ci, _big, Vector2(rx + 195.0 * u, ry + 13.0 * u), "%d" % kt, int(34.0 * u), HudIcons.BONE)
-	HudIcons.draw(ci, "clock", Vector2(rx + 290.0 * u, ry), 17.0 * u, HudIcons.BONE)
-	HudIcons.text(ci, _big, Vector2(rx + 316.0 * u, ry + 13.0 * u), "%d:00" % mins, int(34.0 * u), HudIcons.BONE)
+	# Feature art doubles as a preview of the new playlist.
+	if _play_button.has_focus():
+		var r := Rect2(vp.x-657*u,85*u,566*u,318*u)
+		ci.draw_rect(r.grow(6*u),Color("0a1020"))
+		ci.draw_texture_rect(preload("res://assets/maps/heatball.jpg"),r,false)
+		HudIcons.banner(ci,Rect2(r.position+Vector2(-25,253)*u,Vector2(478,85)*u),Color("09233e"),2)
+		HudIcons.text(ci,_big,r.position+Vector2(10,315)*u,"HEATBALL",int(64*u),Color("42dfff"))
+		HudIcons.text(ci,_big,r.position+Vector2(0,381)*u,"2 V 2     /     SPLIT SCREEN",int(29*u),HudIcons.BONE)
 	_draw_map_picker(ci, vp)
 	# Controls strip: keycaps + glyphs instead of a sentence.
 	var cx := 150.0 * u
@@ -250,7 +241,7 @@ func _draw_map_picker(ci: CanvasItem, vp: Vector2) -> void:
 	var w := 440.0 * u
 	var h := w * 9.0 / 16.0
 	var x := vp.x - w - 50.0 * u
-	var y := 150.0 * u
+	var y := 582.0 * u
 	HudIcons.banner(ci, Rect2(x - 26.0 * u, y - 12.0 * u, w + 52.0 * u, h + 96.0 * u), Color(HudIcons.INK, 0.72), 52, 0.2)
 	if _map_thumb != null:
 		_map_thumb.position = Vector2(x, y)
@@ -292,6 +283,31 @@ func _cap(ci: CanvasItem, x: float, y: float, label: String, icon: String) -> fl
 # ------------------------------------------------------------ flow (Muse's hooks)
 
 func _on_play() -> void:
+	_ui.hide()
+	if _playlist == null:
+		_playlist = Playlist.new()
+		_playlist.name = "Playlist"
+		add_child(_playlist)
+		_playlist.selected.connect(_choose_match)
+		_playlist.cancelled.connect(_close_playlist)
+	if not MapRegistry.selected_id.is_empty():
+		_playlist.index = 3 + MapRegistry.ids().find(game.map.id)
+	_playlist.show()
+
+
+func _close_playlist() -> void:
+	_playlist.hide()
+	_match_options.clear()
+	_ui.show()
+	_play_button.grab_focus()
+
+
+func _choose_match(opts: Dictionary) -> void:
+	_match_options = opts
+	if opts.mode == "heatball":
+		MatchMenu.launch(get_tree(),opts)
+		return
+	_playlist.hide()
 	open_car_select()
 
 
@@ -317,17 +333,96 @@ func _close_select() -> void:
 		_select = null
 	var col: Control = _ui.get_node("Buttons")
 	col.visible = true
-	_play_button.grab_focus()
+	if _playlist and not _match_options.is_empty():
+		_playlist.show()
+	else:
+		_play_button.grab_focus()
 
 
 func _on_car_chosen(v: String) -> void:
+	if not _match_options.is_empty() and _match_options.map != game.map.id:
+		_match_options.merge({"variant":v,"autostart":true})
+		MatchMenu.launch(get_tree(),_match_options)
+		return
 	if game != null:
 		CarRoster.apply(game.player_car, game.player, v)
 	super._on_play()
 
 
 func _on_settings() -> void:
-	_toast_t = _clock2
+	var box := _open_panel("SETTINGS")
+	var first: HSlider
+	for bus in ["Master","Music","Engine","SFX"]:
+		var idx := AudioServer.get_bus_index(bus)
+		_caption(box,bus.to_upper())
+		var slider := HSlider.new()
+		slider.max_value = 100
+		slider.value = roundi(100*db_to_linear(AudioServer.get_bus_volume_db(idx)))
+		slider.custom_minimum_size = Vector2(430,25)
+		slider.value_changed.connect(_volume.bind(bus))
+		box.add_child(slider)
+		if not first:
+			first = slider
+	_panel_button(box,"BACK",_close_panel)
+	first.grab_focus()
+
+
+func _volume(value: float, bus: String) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus),linear_to_db(value / 100.0))
+	var cfg := ConfigFile.new()
+	cfg.load(NetSession.SETTINGS)
+	cfg.set_value("audio",bus,value)
+	cfg.save(NetSession.SETTINGS)
+
+
+func _open_panel(title: String) -> VBoxContainer:
+	_ui.hide()
+	_panel = CenterContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_panel)
+	var plate := PanelContainer.new()
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("070d1af0")
+	bg.border_color = HudIcons.HOT
+	bg.border_width_top = 4
+	bg.set_content_margin_all(32)
+	plate.add_theme_stylebox_override("panel",bg)
+	_panel.add_child(plate)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation",12)
+	plate.add_child(box)
+	var header := Label.new()
+	header.text = title
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.add_theme_font_override("font",_big)
+	header.add_theme_font_size_override("font_size",34)
+	box.add_child(header)
+	return box
+
+
+func _caption(box: VBoxContainer, label: String) -> void:
+	var text := Label.new()
+	text.text = label
+	text.add_theme_color_override("font_color",Color("ffce80"))
+	text.add_theme_font_size_override("font_size",15)
+	box.add_child(text)
+
+
+func _panel_button(parent: Control, label: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = label
+	b.custom_minimum_size.y = 46
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+
+func _close_panel() -> void:
+	_panel.queue_free()
+	_panel = null
+	_ui.show()
+	_play_button.grab_focus()
 
 
 func _hide_title() -> void:
@@ -345,37 +440,39 @@ func _hide_title() -> void:
 # A small panel: server host and database name (saved to user://settings.cfg, defaults local / carcombat) and
 # CREATE / JOIN. Either reloads the arena as an OnlineMode match on that host.
 
-var _online_panel: PanelContainer
 var _host_edit: LineEdit
 var _db_edit: LineEdit
+var _arenas: OptionButton
 
 
 func _on_online() -> void:
-	if _online_panel == null:
-		_online_panel = PanelContainer.new()
-		_online_panel.set_anchors_preset(Control.PRESET_CENTER)
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 10)
-		_online_panel.add_child(box)
-		_host_edit = LineEdit.new()
-		_host_edit.custom_minimum_size = Vector2(420, 40)
-		_host_edit.text = NetSession.saved_host()
-		_host_edit.placeholder_text = NetSession.DEFAULT_HOST
-		box.add_child(_host_edit)
-		_db_edit = LineEdit.new()
-		_db_edit.custom_minimum_size = Vector2(420, 40)
-		_db_edit.text = NetSession.saved_database()
-		_db_edit.placeholder_text = NetSession.DEFAULT_DB
-		box.add_child(_db_edit)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 24)
-		box.add_child(row)
-		_make_btn("CREATE", "play", row).pressed.connect(_go_online.bind(true))
-		_make_btn("TEAMS", "play", row).pressed.connect(_go_online.bind(true, "team_deathmatch"))
-		_make_btn("JOIN", "play", row).pressed.connect(_go_online.bind(false))
-		_ui.add_child(_online_panel)
-		_online_panel.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(220, 60)
-	_online_panel.visible = not _online_panel.visible
+	var box := _open_panel("ONLINE DEATHMATCH")
+	_caption(box,"SERVER")
+	_host_edit = LineEdit.new()
+	_host_edit.custom_minimum_size = Vector2(490,40)
+	_host_edit.text = NetSession.saved_host()
+	_host_edit.placeholder_text = NetSession.DEFAULT_HOST
+	box.add_child(_host_edit)
+	_caption(box,"DATABASE")
+	_db_edit = LineEdit.new()
+	_db_edit.text = NetSession.saved_database()
+	_db_edit.placeholder_text = NetSession.DEFAULT_DB
+	box.add_child(_db_edit)
+	_caption(box,"ARENA   /   MATCH THE HOST")
+	_arenas = OptionButton.new()
+	for arena in MapRegistry.maps_for_mode("deathmatch"):
+		_arenas.add_item(arena.display_name.to_upper())
+		var i := _arenas.item_count-1
+		_arenas.set_item_metadata(i,arena.id)
+		if arena.id == game.map.id:
+			_arenas.select(i)
+	box.add_child(_arenas)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	_panel_button(row,"CREATE",_go_online.bind(true)).grab_focus()
+	_panel_button(row,"TEAMS",_go_online.bind(true, "team_deathmatch"))
+	_panel_button(row,"JOIN",_go_online.bind(false))
+	_panel_button(row,"BACK",_close_panel)
 
 
 func _go_online(create: bool, mode := "deathmatch") -> void:
@@ -387,13 +484,5 @@ func _go_online(create: bool, mode := "deathmatch") -> void:
 	if db == "":
 		db = NetSession.DEFAULT_DB
 	NetSession.save_database(db)
-	var tree := get_tree()
-	var old := tree.current_scene
-	var m = (load("res://main.tscn") as PackedScene).instantiate()
-	# Same arena, online rules. The real game keeps one identity per install.
-	m.game_options = {"online": {"host": h, "database": db, "create": create, "mode": mode,
-		"one_time_token": false}}
-	tree.root.add_child(m)
-	tree.current_scene = m
-	if old:
-		old.queue_free()
+	MatchMenu.launch(get_tree(),{"map":_arenas.get_item_metadata(_arenas.selected),
+		"online":{"host":h, "database":db, "create":create, "mode":mode, "one_time_token":false}})

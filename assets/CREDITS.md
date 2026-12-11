@@ -41,6 +41,9 @@ Every file below is produced by a script in this repo — rerun the script to re
 |---|---|---|
 | `assets/models/car_hero/car_hero_body.glb`, `car_hero_wheel.glb` | `tools/blender/build_hero_car.py` (Blender 4.2, headless) | Hero combat car, ~7.6k + 4×888 tris; materials re-skinned at runtime by `scripts/vehicle/car_visual.gd` |
 | `assets/audio/*.wav`, `assets/audio/music_loop.ogg` | `tools/audio/gen_audio.py` (numpy + scipy, ffmpeg for OGG) | Engine loops, tyres, weapons, impacts, explosions, boost, wind, music — pure synthesis, no samples |
+| `assets/audio/heatball_{tick,kickoff,goal}.wav` | `python3 tools/audio/gen_heatball.py` | Original CC0 synthesis from oscillators and seeded noise. No recorded samples. |
+| Furnace Bay, pitch, water, sky, ball and salvage nut | `scripts/world/furnace_bay.gd`, `scripts/shaders/{pitch,harbour,bay_sky}.gdshader`, `scripts/heatball/ball.gd`, `scripts/game/salvage.gd` | Original procedural geometry, lighting and materials. Pitch uses the existing concrete textures above. |
+| `assets/maps/heatball.jpg`, `assets/maps/furnace_thumb.jpg` | `tools/heatball_shots.gd --fixed-fps 10 -- --poster` and `tools/map_shots.gd -- --map=furnace --thumb` | Godot renders using the project's cars, arena, fonts and materials. The screenshots in `docs/evidence/` use the same assets. |
 | Ribbed containers, jersey barriers, ramp wedges | `scripts/world/arena_mesh.gd` (runtime) | Procedural ArrayMeshes, textured with the Poly Haven PBR sets above |
 | Fence, floodlights, centre pad, sand drifts, sign, hazard stripes, chain-link texture | `scripts/world/arena_dressing.gd`, `scripts/world/junkyard.gd` (runtime) | Visual only, no collision |
 

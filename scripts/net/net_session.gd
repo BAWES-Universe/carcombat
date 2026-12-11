@@ -128,6 +128,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		var waited := 0.0
 		while best == null and waited <= join_wait_s:   # a host may still be creating its match
 			for m in client.db.game_match.iter():
+				# Load the same geometry as the host for either online playlist.
+				if m.map_id != MapRegistry.active().id or m.mode_id not in ["deathmatch", "team_deathmatch"]:
+					continue
 				if m.state == CarcombatTypes.MatchState.Lobby and (best == null or m.id > best.id):
 					best = m
 			if best == null:

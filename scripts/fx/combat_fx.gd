@@ -345,6 +345,9 @@ static func trail(kind: String) -> CPUParticles3D:
 		p.color_ramp = _ramp([[0.0, Color(0.12, 0.11, 0.1, 0.0)], [0.15, Color(0.13, 0.12, 0.11, 0.7)],
 			[1.0, Color(0.3, 0.28, 0.26, 0)]])
 	p.mesh = quad
+	# Compatibility draws not-yet-emitted particles as black quads at the emitter (the black
+	# "ball" that trailed rockets). Pre-warm so every particle is live from the first frame.
+	p.preprocess = p.lifetime
 	return p
 
 

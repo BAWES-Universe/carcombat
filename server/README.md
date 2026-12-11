@@ -128,6 +128,38 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
   - A second report for the same shot can only use the rest of that cap.
 - **Not checked yet:** line of sight (there's no level geometry on the server), projectile travel time versus distance, and a client lying about its own position within the speed envelope. See the risks section.
 
+## Godot client (implemented, step 3)
+
+| Piece | File |
+|---|---|
+| SDK (MIT, v3.0.0) | `addons/SpacetimeDB/` |
+| Generated bindings | `spacetime_bindings/` (regenerate below) |
+| Connection, create/join, reducer calls | `scripts/net/net_session.gd` |
+| Server-authoritative hits/pickups/score | `scripts/net/network_authority.gd` |
+| Online deathmatch (send, snap, interpolate, rows) | `scripts/game/modes/online_mode.gd` |
+| Front end | title menu ONLINE: host field (saved to `user://settings.cfg`, default `http://127.0.0.1:3000`), CREATE / JOIN |
+
+Two-client smoke test against a local server (not in CI yet, it needs `spacetime start`):
+
+```bash
+spacetime start &                                   # :3000
+(cd server/carcombat && spacetime publish carcombat -s local --yes)
+bash tools/online_smoke.sh 25                       # host + join, both headless, exit = failures
+```
+
+**Regenerate bindings** after any schema change (server running with the new module published):
+
+```bash
+godot --headless --path . --import
+godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
+```
+
+**Not done yet online:** report_self_destruct (arena/kill-floor deaths), salvage pickup and
+buy_upgrade UI, napalm fire-pool burn damage (pools have no shot of their own), TDM, choose_car,
+a lobby screen (players auto-ready on join; the match starts when 2+ are seated), reconnect UI,
+and narrowing the subscription (it subscribes to every table for now). About 1 in 3 MG/rocket
+hit reports are rejected `OffLine` by the server's cone check in bot-vs-bot smoke runs.
+
 ## Client contract (Godot, after the 4.6 upgrade)
 
 **Connect and identity.** Connect with the saved token so the identity persists. The server creates the

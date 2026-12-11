@@ -1,0 +1,99 @@
+extends SceneTree
+# One online client for the two-client smoke test (tools/online_smoke.sh). Joins the local
+# SpacetimeDB module, lets the autopilot brain drive and fight, and prints what it saw.
+#   godot --headless --path . -s tools/online_client.gd -- --role=host|join [--host=URL]
+#         [--live=12] [--shot=res://online_shot.png]   (--shot needs a renderer, not --headless)
+# Exit code = failed checks.
+
+var _role := "host"
+var _host := "http://127.0.0.1:3000"
+var _live_s := 12.0
+var _shot := ""
+var _scene
+var _game
+var _t := 0.0
+var _live_t := -1.0
+var _fails := 0
+var _shot_done := false
+var _remote_moved := 0.0
+var _remote_last := Vector3.INF
+var _fire_rows := 0
+
+
+func _check(label: String, ok: bool) -> void:
+	print(("  PASS " if ok else "  FAIL ") + "[" + _role + "] " + label)
+	if not ok:
+		_fails += 1
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--role="):
+			_role = a.substr(7)
+		elif a.begins_with("--host="):
+			_host = a.substr(7)
+		elif a.begins_with("--live="):
+			_live_s = float(a.substr(7))
+		elif a.begins_with("--shot="):
+			_shot = a.substr(7)
+	_scene = (load("res://main.tscn") as PackedScene).instantiate()
+	_scene.game_options = {"online": {"host": _host, "create": _role == "host", "name": _role.to_upper()},
+		"player_autopilot": true, "hitstop": false}
+	root.add_child(_scene)
+	print("ONLINE_CLIENT_START role=", _role)
+
+
+func _process(delta: float) -> bool:
+	_t += delta
+	if _game == null:
+		_game = _scene.get_node_or_null("Game")
+		if _game:
+			_game.session.fire_row.connect(func(_r): _fire_rows += 1)
+		return false
+	if _game.state == GameMode.PLAYING:
+		if _live_t < 0.0:
+			_live_t = 0.0
+			print("ONLINE live role=", _role, " mp=", _game.session.mp_id)
+		_live_t += delta
+		for id in _game.remotes:
+			var p: Vector3 = _game.remotes[id].car.global_position
+			if _remote_last != Vector3.INF:
+				_remote_moved += p.distance_to(_remote_last)
+			_remote_last = p
+		if _shot != "" and not _shot_done and _live_t > _live_s * 0.6:
+			_shot_done = true
+			var img := root.get_viewport().get_texture().get_image()
+			img.save_png(_shot)
+			print("ONLINE_SHOT ", _shot)
+	var done: bool = _live_t >= _live_s or (_game.state == GameMode.ENDED and _live_t > 0.0)
+	if done or _t > _live_s + 60.0:
+		var s: NetSession = _game.session
+		var me = s.player(s.mp_id) if s.mp_id else null
+		var others := []
+		for id in _game.remotes:
+			var r = s.player(id)
+			if r:
+				others.append("%s hp=%.0f k=%d d=%d" % [r.name, r.health, r.kills, r.deaths])
+		print("ONLINE_RESULT role=", _role, " match=", s.match_id, " mp=", s.mp_id, " sent=", _game.sent,
+			" snaps=", _game.snaps, " remotes=", _game.remotes.size(), " remote_moved=%.1f" % _remote_moved,
+			" fire_rows_from_others=", _fire_rows,
+			" me=", ("hp=%.0f k=%d d=%d" % [me.health, me.kills, me.deaths]) if me else "none", " others=", others)
+		_check("joined a match", s.match_id > 0 and s.mp_id > 0)
+		_check("match went Live", _live_t > 0.0)
+		_check("sent car state at ~20 Hz", _game.sent >= int(_live_s * 15.0 * 0.8))
+		_check("sees the other car", _game.remotes.size() >= 1)
+		_check("the other car moves (interpolated from its rows)", _remote_moved > 5.0)
+		_check("received the other client's shots", _fire_rows > 0)
+		var dmg := false
+		if me and (me.health < 100.0 or me.deaths > 0):
+			dmg = true
+		for id in _game.remotes:
+			var r = s.player(id)
+			if r and (r.health < 100.0 or r.deaths > 0):
+				dmg = true
+		_check("server applied damage from a reported hit", dmg)
+		s.leave()
+		print("ONLINE_DONE role=", _role, " fails=", _fails)
+		quit(_fails)
+		return true
+	return false

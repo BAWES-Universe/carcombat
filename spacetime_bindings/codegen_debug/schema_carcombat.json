@@ -1,0 +1,3788 @@
+{
+	"module": "Carcombat",
+	"types": [
+		{
+			"name": "CarState",
+			"namespace": [],
+			"source_name": "CarState",
+			"struct": [
+				{
+					"name": "mp_id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "owner",
+					"type": "__identity__"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "qx",
+					"type": "F32"
+				},
+				{
+					"name": "qy",
+					"type": "F32"
+				},
+				{
+					"name": "qz",
+					"type": "F32"
+				},
+				{
+					"name": "qw",
+					"type": "F32"
+				},
+				{
+					"name": "vx",
+					"type": "F32"
+				},
+				{
+					"name": "vy",
+					"type": "F32"
+				},
+				{
+					"name": "vz",
+					"type": "F32"
+				},
+				{
+					"name": "client_tick",
+					"type": "U32"
+				},
+				{
+					"name": "updated_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "spawn_seq",
+					"type": "U32"
+				},
+				{
+					"name": "correction_seq",
+					"type": "U32"
+				}
+			],
+			"table_names": [
+				"car_state"
+			],
+			"table_name": "car_state",
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "CarUpgrade",
+			"namespace": [],
+			"source_name": "CarUpgrade",
+			"struct": [
+				{
+					"name": "mp_id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "armor",
+					"type": "U8"
+				},
+				{
+					"name": "speed",
+					"type": "U8"
+				},
+				{
+					"name": "firepower",
+					"type": "U8"
+				}
+			],
+			"table_names": [
+				"car_upgrade"
+			],
+			"table_name": "car_upgrade",
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "DamageEvent",
+			"namespace": [],
+			"source_name": "DamageEvent",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "attacker_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "weapon",
+					"type": "String"
+				},
+				{
+					"name": "amount",
+					"type": "F32"
+				},
+				{
+					"name": "at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"damage_event"
+			],
+			"table_name": "damage_event",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "FireEvent",
+			"namespace": [],
+			"source_name": "FireEvent",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "shooter_mp",
+					"type": "U64"
+				},
+				{
+					"name": "shot_id",
+					"type": "U32"
+				},
+				{
+					"name": "weapon",
+					"type": "String"
+				},
+				{
+					"name": "ox",
+					"type": "F32"
+				},
+				{
+					"name": "oy",
+					"type": "F32"
+				},
+				{
+					"name": "oz",
+					"type": "F32"
+				},
+				{
+					"name": "dx",
+					"type": "F32"
+				},
+				{
+					"name": "dy",
+					"type": "F32"
+				},
+				{
+					"name": "dz",
+					"type": "F32"
+				},
+				{
+					"name": "target_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "fired_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"fire_event"
+			],
+			"table_name": "fire_event",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "GameMatch",
+			"namespace": [],
+			"source_name": "GameMatch",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "map_id",
+					"type": "String"
+				},
+				{
+					"name": "mode_id",
+					"type": "String"
+				},
+				{
+					"name": "state",
+					"type": "MatchState",
+					"type_idx": 5
+				},
+				{
+					"name": "host",
+					"type": "__identity__"
+				},
+				{
+					"name": "seed",
+					"type": "U64"
+				},
+				{
+					"name": "kill_target",
+					"type": "U32"
+				},
+				{
+					"name": "time_limit_s",
+					"type": "U32"
+				},
+				{
+					"name": "min_players",
+					"type": "U32"
+				},
+				{
+					"name": "max_players",
+					"type": "U32"
+				},
+				{
+					"name": "created_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "state_changed_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "phase_ends_at",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "winner_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "winner_team",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U8"
+				}
+			],
+			"table_names": [
+				"game_match"
+			],
+			"table_name": "game_match",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "MatchState",
+			"namespace": [],
+			"source_name": "MatchState",
+			"is_sum_type": false,
+			"enum": [
+				{
+					"name": "lobby"
+				},
+				{
+					"name": "countdown"
+				},
+				{
+					"name": "live"
+				},
+				{
+					"name": "results"
+				},
+				{
+					"name": "finished"
+				}
+			]
+		},
+		{
+			"name": "HitLedger",
+			"namespace": [],
+			"source_name": "HitLedger",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "fire_id",
+					"type": "U64"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "dealt",
+					"type": "F32"
+				}
+			],
+			"table_names": [
+				"hit_ledger"
+			],
+			"table_name": "hit_ledger",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				false
+			]
+		},
+		{
+			"name": "HousekeepingTimer",
+			"namespace": [],
+			"source_name": "HousekeepingTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				}
+			],
+			"table_names": [
+				"housekeeping_timer"
+			],
+			"table_name": "housekeeping_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "housekeeping",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "KillEvent",
+			"namespace": [],
+			"source_name": "KillEvent",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "killer_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "weapon",
+					"type": "String"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"kill_event"
+			],
+			"table_name": "kill_event",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "MatchPlayer",
+			"namespace": [],
+			"source_name": "MatchPlayer",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "identity",
+					"type": "__identity__"
+				},
+				{
+					"name": "name",
+					"type": "String"
+				},
+				{
+					"name": "team",
+					"type": "U8"
+				},
+				{
+					"name": "car_variant",
+					"type": "String"
+				},
+				{
+					"name": "ready",
+					"type": "Bool"
+				},
+				{
+					"name": "connected",
+					"type": "Bool"
+				},
+				{
+					"name": "alive",
+					"type": "Bool"
+				},
+				{
+					"name": "health",
+					"type": "F32"
+				},
+				{
+					"name": "heat",
+					"type": "F32"
+				},
+				{
+					"name": "kills",
+					"type": "U32"
+				},
+				{
+					"name": "deaths",
+					"type": "U32"
+				},
+				{
+					"name": "score",
+					"type": "I32"
+				},
+				{
+					"name": "salvage",
+					"type": "U32"
+				},
+				{
+					"name": "ammo_homing",
+					"type": "U32"
+				},
+				{
+					"name": "ammo_napalm",
+					"type": "U32"
+				},
+				{
+					"name": "ammo_power",
+					"type": "U32"
+				},
+				{
+					"name": "ammo_mines",
+					"type": "U32"
+				},
+				{
+					"name": "ammo_freeze",
+					"type": "U32"
+				},
+				{
+					"name": "shield_until",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "frozen_until",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "respawn_at",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "spawn_id",
+					"type": "String"
+				},
+				{
+					"name": "last_mg_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "last_rocket_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "last_special_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "last_ram_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"match_player"
+			],
+			"table_name": "match_player",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "MatchTimer",
+			"namespace": [],
+			"source_name": "MatchTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "kind",
+					"type": "TimerKind",
+					"type_idx": 11
+				}
+			],
+			"table_names": [
+				"match_timer"
+			],
+			"table_name": "match_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "match_timer_fire",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "TimerKind",
+			"namespace": [],
+			"source_name": "TimerKind",
+			"is_sum_type": false,
+			"enum": [
+				{
+					"name": "countdownDone"
+				},
+				{
+					"name": "timeLimit"
+				},
+				{
+					"name": "resultsDone"
+				}
+			]
+		},
+		{
+			"name": "PadTimer",
+			"namespace": [],
+			"source_name": "PadTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				},
+				{
+					"name": "pad_row",
+					"type": "U64"
+				}
+			],
+			"table_names": [
+				"pad_timer"
+			],
+			"table_name": "pad_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "pad_respawn",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "PickupPad",
+			"namespace": [],
+			"source_name": "PickupPad",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "pad_id",
+					"type": "String"
+				},
+				{
+					"name": "kind",
+					"type": "String"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "respawn_s",
+					"type": "F32"
+				},
+				{
+					"name": "ready",
+					"type": "Bool"
+				},
+				{
+					"name": "respawn_at",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "last_taken_by",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				}
+			],
+			"table_names": [
+				"pickup_pad"
+			],
+			"table_name": "pickup_pad",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "Player",
+			"namespace": [],
+			"source_name": "Player",
+			"struct": [
+				{
+					"name": "identity",
+					"type": "__identity__"
+				},
+				{
+					"name": "name",
+					"type": "String"
+				},
+				{
+					"name": "online",
+					"type": "Bool"
+				},
+				{
+					"name": "xp",
+					"type": "U64"
+				},
+				{
+					"name": "level",
+					"type": "U32"
+				},
+				{
+					"name": "current_match",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				},
+				{
+					"name": "equipped_paint",
+					"type": "String"
+				},
+				{
+					"name": "created_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"player"
+			],
+			"table_name": "player",
+			"primary_key": 0,
+			"primary_key_name": "identity",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "RespawnTimer",
+			"namespace": [],
+			"source_name": "RespawnTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				},
+				{
+					"name": "mp_id",
+					"type": "U64"
+				}
+			],
+			"table_names": [
+				"respawn_timer"
+			],
+			"table_name": "respawn_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "respawn_car",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "SalvageDrop",
+			"namespace": [],
+			"source_name": "SalvageDrop",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "amount",
+					"type": "U32"
+				},
+				{
+					"name": "dropped_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"salvage_drop"
+			],
+			"table_name": "salvage_drop",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "Unlock",
+			"namespace": [],
+			"source_name": "Unlock",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "owner",
+					"type": "__identity__"
+				},
+				{
+					"name": "item_id",
+					"type": "String"
+				},
+				{
+					"name": "unlocked_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"unlock"
+			],
+			"table_name": "unlock",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				true
+			]
+		}
+	],
+	"reducers": [
+		{
+			"name": "buy_upgrade",
+			"wire_name": "buy_upgrade",
+			"namespace": [],
+			"local_name": "buy_upgrade",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "stat",
+					"type": "String"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "choose_car",
+			"wire_name": "choose_car",
+			"namespace": [],
+			"local_name": "choose_car",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "car_variant",
+					"type": "String"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "claim_pickup",
+			"wire_name": "claim_pickup",
+			"namespace": [],
+			"local_name": "claim_pickup",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "pad_id",
+					"type": "String"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "collect_salvage",
+			"wire_name": "collect_salvage",
+			"namespace": [],
+			"local_name": "collect_salvage",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "drop_id",
+					"type": "U64"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "create_match",
+			"wire_name": "create_match",
+			"namespace": [],
+			"local_name": "create_match",
+			"params": [
+				{
+					"name": "map_id",
+					"type": "String"
+				},
+				{
+					"name": "mode_id",
+					"type": "String"
+				},
+				{
+					"name": "kill_target",
+					"type": "U32"
+				},
+				{
+					"name": "time_limit_s",
+					"type": "U32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "equip_cosmetic",
+			"wire_name": "equip_cosmetic",
+			"namespace": [],
+			"local_name": "equip_cosmetic",
+			"params": [
+				{
+					"name": "item_id",
+					"type": "String"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "fire_weapon",
+			"wire_name": "fire_weapon",
+			"namespace": [],
+			"local_name": "fire_weapon",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "shot_id",
+					"type": "U32"
+				},
+				{
+					"name": "weapon",
+					"type": "String"
+				},
+				{
+					"name": "ox",
+					"type": "F32"
+				},
+				{
+					"name": "oy",
+					"type": "F32"
+				},
+				{
+					"name": "oz",
+					"type": "F32"
+				},
+				{
+					"name": "dx",
+					"type": "F32"
+				},
+				{
+					"name": "dy",
+					"type": "F32"
+				},
+				{
+					"name": "dz",
+					"type": "F32"
+				},
+				{
+					"name": "target_mp",
+					"nested_type": [
+						"Option"
+					],
+					"is_option": true,
+					"type": "U64"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "housekeeping",
+			"wire_name": "housekeeping",
+			"namespace": [],
+			"local_name": "housekeeping",
+			"params": [
+				{
+					"name": "t",
+					"type": "HousekeepingTimer",
+					"type_idx": 7
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
+			"name": "join_match",
+			"wire_name": "join_match",
+			"namespace": [],
+			"local_name": "join_match",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "leave_match",
+			"wire_name": "leave_match",
+			"namespace": [],
+			"local_name": "leave_match",
+			"params": [],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "match_timer_fire",
+			"wire_name": "match_timer_fire",
+			"namespace": [],
+			"local_name": "match_timer_fire",
+			"params": [
+				{
+					"name": "t",
+					"type": "MatchTimer",
+					"type_idx": 10
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
+			"name": "pad_respawn",
+			"wire_name": "pad_respawn",
+			"namespace": [],
+			"local_name": "pad_respawn",
+			"params": [
+				{
+					"name": "t",
+					"type": "PadTimer",
+					"type_idx": 12
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
+			"name": "report_hit",
+			"wire_name": "report_hit",
+			"namespace": [],
+			"local_name": "report_hit",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "shot_id",
+					"type": "U32"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "damage",
+					"type": "F32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "report_ram",
+			"wire_name": "report_ram",
+			"namespace": [],
+			"local_name": "report_ram",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "closing_speed",
+					"type": "F32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "report_self_destruct",
+			"wire_name": "report_self_destruct",
+			"namespace": [],
+			"local_name": "report_self_destruct",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "respawn_car",
+			"wire_name": "respawn_car",
+			"namespace": [],
+			"local_name": "respawn_car",
+			"params": [
+				{
+					"name": "t",
+					"type": "RespawnTimer",
+					"type_idx": 15
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
+			"name": "set_name",
+			"wire_name": "set_name",
+			"namespace": [],
+			"local_name": "set_name",
+			"params": [
+				{
+					"name": "name",
+					"type": "String"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "set_ready",
+			"wire_name": "set_ready",
+			"namespace": [],
+			"local_name": "set_ready",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "ready",
+					"type": "Bool"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "update_car_state",
+			"wire_name": "update_car_state",
+			"namespace": [],
+			"local_name": "update_car_state",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "qx",
+					"type": "F32"
+				},
+				{
+					"name": "qy",
+					"type": "F32"
+				},
+				{
+					"name": "qz",
+					"type": "F32"
+				},
+				{
+					"name": "qw",
+					"type": "F32"
+				},
+				{
+					"name": "vx",
+					"type": "F32"
+				},
+				{
+					"name": "vy",
+					"type": "F32"
+				},
+				{
+					"name": "vz",
+					"type": "F32"
+				},
+				{
+					"name": "client_tick",
+					"type": "U32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		}
+	],
+	"procedures": [],
+	"tables": [
+		{
+			"name": "car_state",
+			"wire_name": "car_state",
+			"namespace": [],
+			"local_name": "car_state",
+			"type_idx": 0,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"unique_indexes": [
+				{
+					"name": "mp_id",
+					"type": "U64",
+					"constraint_name": "car_state_mp_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "car_upgrade",
+			"wire_name": "car_upgrade",
+			"namespace": [],
+			"local_name": "car_upgrade",
+			"type_idx": 1,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"unique_indexes": [
+				{
+					"name": "mp_id",
+					"type": "U64",
+					"constraint_name": "car_upgrade_mp_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "damage_event",
+			"wire_name": "damage_event",
+			"namespace": [],
+			"local_name": "damage_event",
+			"type_idx": 2,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "damage_event_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "fire_event",
+			"wire_name": "fire_event",
+			"namespace": [],
+			"local_name": "fire_event",
+			"type_idx": 3,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "fire_event_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "fired_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "game_match",
+			"wire_name": "game_match",
+			"namespace": [],
+			"local_name": "game_match",
+			"type_idx": 4,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "game_match_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "state",
+					"type": "MatchState",
+					"type_idx": 5
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "hit_ledger",
+			"wire_name": "hit_ledger",
+			"namespace": [],
+			"local_name": "hit_ledger",
+			"type_idx": 6,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "hit_ledger_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
+			"name": "housekeeping_timer",
+			"wire_name": "housekeeping_timer",
+			"namespace": [],
+			"local_name": "housekeeping_timer",
+			"type_idx": 7,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "housekeeping_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "housekeeping",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "kill_event",
+			"wire_name": "kill_event",
+			"namespace": [],
+			"local_name": "kill_event",
+			"type_idx": 8,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "kill_event_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "match_player",
+			"wire_name": "match_player",
+			"namespace": [],
+			"local_name": "match_player",
+			"type_idx": 9,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "match_player_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "match_timer",
+			"wire_name": "match_timer",
+			"namespace": [],
+			"local_name": "match_timer",
+			"type_idx": 10,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "match_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "match_timer_fire",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "pad_timer",
+			"wire_name": "pad_timer",
+			"namespace": [],
+			"local_name": "pad_timer",
+			"type_idx": 12,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "pad_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "pad_respawn",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "pickup_pad",
+			"wire_name": "pickup_pad",
+			"namespace": [],
+			"local_name": "pickup_pad",
+			"type_idx": 13,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "pickup_pad_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "player",
+			"wire_name": "player",
+			"namespace": [],
+			"local_name": "player",
+			"type_idx": 14,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "identity",
+			"unique_indexes": [
+				{
+					"name": "identity",
+					"type": "__identity__",
+					"constraint_name": "player_identity_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": true
+		},
+		{
+			"name": "respawn_timer",
+			"wire_name": "respawn_timer",
+			"namespace": [],
+			"local_name": "respawn_timer",
+			"type_idx": 15,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "respawn_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "respawn_car",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "salvage_drop",
+			"wire_name": "salvage_drop",
+			"namespace": [],
+			"local_name": "salvage_drop",
+			"type_idx": 16,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "salvage_drop_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "unlock",
+			"wire_name": "unlock",
+			"namespace": [],
+			"local_name": "unlock",
+			"type_idx": 17,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "unlock_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "owner",
+					"type": "__identity__"
+				}
+			],
+			"is_public": true
+		}
+	],
+	"type_map": {
+		"__identity__": "PackedByteArray",
+		"__schedule_at__": "ScheduleAt",
+		"__connection_id__": "PackedByteArray",
+		"__uuid__": "PackedByteArray",
+		"__timestamp_micros_since_unix_epoch__": "int",
+		"__time_duration_micros__": "int",
+		"U128": "PackedByteArray",
+		"I128": "PackedByteArray",
+		"U256": "PackedByteArray",
+		"I256": "PackedByteArray",
+		"I8": "int",
+		"I16": "int",
+		"I32": "int",
+		"I64": "int",
+		"U8": "int",
+		"U16": "int",
+		"U32": "int",
+		"U64": "int",
+		"F32": "float",
+		"F64": "float",
+		"String": "String",
+		"Bool": "bool",
+		"Nil": "null",
+		"Vector4": "Vector4",
+		"Vector4I": "Vector4i",
+		"Vector3": "Vector3",
+		"Vector3I": "Vector3i",
+		"Vector2": "Vector2",
+		"Vector2I": "Vector2i",
+		"Quaternion": "Quaternion",
+		"Color": "Color",
+		"Plane": "Plane",
+		"CarState": "CarcombatCarState",
+		"CarUpgrade": "CarcombatCarUpgrade",
+		"DamageEvent": "CarcombatDamageEvent",
+		"FireEvent": "CarcombatFireEvent",
+		"GameMatch": "CarcombatGameMatch",
+		"MatchState": "CarcombatTypes.MatchState",
+		"HitLedger": "CarcombatHitLedger",
+		"HousekeepingTimer": "CarcombatHousekeepingTimer",
+		"KillEvent": "CarcombatKillEvent",
+		"MatchPlayer": "CarcombatMatchPlayer",
+		"MatchTimer": "CarcombatMatchTimer",
+		"TimerKind": "CarcombatTypes.TimerKind",
+		"PadTimer": "CarcombatPadTimer",
+		"PickupPad": "CarcombatPickupPad",
+		"Player": "CarcombatPlayer",
+		"RespawnTimer": "CarcombatRespawnTimer",
+		"SalvageDrop": "CarcombatSalvageDrop",
+		"Unlock": "CarcombatUnlock"
+	},
+	"meta_type_map": {
+		"I8": "i8",
+		"I16": "i16",
+		"I32": "i32",
+		"I64": "i64",
+		"U8": "u8",
+		"U16": "u16",
+		"U32": "u32",
+		"U64": "u64",
+		"U128": "u128",
+		"I128": "i128",
+		"U256": "u256",
+		"I256": "i256",
+		"F32": "f32",
+		"F64": "f64",
+		"String": "string",
+		"Bool": "bool",
+		"Nil": "nil",
+		"Vector4": "vector4",
+		"Vector4I": "vector4i",
+		"Vector3": "vector3",
+		"Vector3I": "vector3i",
+		"Vector2": "vector2",
+		"Vector2I": "vector2i",
+		"Quaternion": "quaternion",
+		"Color": "color",
+		"__identity__": "identity",
+		"__connection_id__": "connection_id",
+		"__uuid__": "u128",
+		"__timestamp_micros_since_unix_epoch__": "i64",
+		"__time_duration_micros__": "i64",
+		"__schedule_at__": "scheduled_at",
+		"CarState": "CarcombatCarState",
+		"CarUpgrade": "CarcombatCarUpgrade",
+		"DamageEvent": "CarcombatDamageEvent",
+		"FireEvent": "CarcombatFireEvent",
+		"GameMatch": "CarcombatGameMatch",
+		"MatchState": "u8",
+		"HitLedger": "CarcombatHitLedger",
+		"HousekeepingTimer": "CarcombatHousekeepingTimer",
+		"KillEvent": "CarcombatKillEvent",
+		"MatchPlayer": "CarcombatMatchPlayer",
+		"MatchTimer": "CarcombatMatchTimer",
+		"TimerKind": "u8",
+		"PadTimer": "CarcombatPadTimer",
+		"PickupPad": "CarcombatPickupPad",
+		"Player": "CarcombatPlayer",
+		"RespawnTimer": "CarcombatRespawnTimer",
+		"SalvageDrop": "CarcombatSalvageDrop",
+		"Unlock": "CarcombatUnlock"
+	},
+	"typespace": [
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "owner"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "x"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "y"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "z"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "qx"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "qy"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "qz"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "qw"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "vx"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "vy"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "vz"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "client_tick"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "updated_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "spawn_seq"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "correction_seq"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "armor"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "speed"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "firepower"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "attacker_mp"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "victim_mp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "weapon"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "amount"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "shooter_mp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "shot_id"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "weapon"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "ox"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "oy"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "oz"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "dx"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "dy"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "dz"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "target_mp"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "fired_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "map_id"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "mode_id"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "state"
+						},
+						"algebraic_type": {
+							"Ref": 5.0
+						}
+					},
+					{
+						"name": {
+							"some": "host"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "seed"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "kill_target"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "time_limit_s"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "min_players"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "max_players"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "created_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "state_changed_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "phase_ends_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "winner_mp"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "winner_team"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U8": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Sum": {
+				"variants": [
+					{
+						"name": {
+							"some": "lobby"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "countdown"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "live"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "results"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "finished"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "fire_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "victim_mp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "dealt"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "killer_mp"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "victim_mp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "weapon"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "x"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "y"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "z"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "identity"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "name"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "team"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "car_variant"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "ready"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "connected"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "alive"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "health"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "heat"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "kills"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "deaths"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "score"
+						},
+						"algebraic_type": {
+							"I32": []
+						}
+					},
+					{
+						"name": {
+							"some": "salvage"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ammo_homing"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ammo_napalm"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ammo_power"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ammo_mines"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ammo_freeze"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "shield_until"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "frozen_until"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "respawn_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "spawn_id"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "last_mg_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "last_rocket_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "last_special_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "last_ram_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "kind"
+						},
+						"algebraic_type": {
+							"Ref": 11.0
+						}
+					}
+				]
+			}
+		},
+		{
+			"Sum": {
+				"variants": [
+					{
+						"name": {
+							"some": "countdownDone"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "timeLimit"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "resultsDone"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": []
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "pad_row"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "pad_id"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "kind"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "x"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "y"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "z"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "respawn_s"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "ready"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "respawn_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "last_taken_by"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "identity"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "name"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "online"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "xp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "level"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "current_match"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "some"
+										},
+										"algebraic_type": {
+											"U64": []
+										}
+									},
+									{
+										"name": {
+											"some": "none"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": []
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "equipped_paint"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "created_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "x"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "y"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "z"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "amount"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "dropped_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "owner"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "item_id"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "unlocked_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		}
+	],
+	"incomplete": false,
+	"skipped_sections": []
+}

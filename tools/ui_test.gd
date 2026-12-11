@@ -38,7 +38,7 @@ func _process(_delta: float) -> bool:
 			_front = _scene.get_node_or_null("TitleScreen")
 			_check(_game != null, "game mode present")
 			_check(_front is FrontEnd and _front is TitleScreen, "front end extends Muse's TitleScreen")
-			_check(_front._buttons.size() == 3, "front end has 3 buttons")
+			_check(_front._buttons.size() == 4, "front end has 4 buttons (PLAY, ONLINE, SETTINGS, QUIT)")
 			_check(_game.menu_enter_starts == false, "front end owns ENTER in the menu")
 			_check(_game.state == _game.MENU, "starts in menu")
 		1:

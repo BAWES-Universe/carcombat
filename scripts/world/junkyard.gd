@@ -15,6 +15,9 @@ static func build(parent: Node3D, seed_value: int = 1234) -> void:
 	_ramps(parent)
 	_scatter(parent, rng)
 	_dunes(parent, rng)
+	# Visual-only dressing (no collision): pad, fence, floodlights, tyre walls, drifts, sign.
+	ArenaDressing.build(parent, rng, _sand_mat(),
+		_pbr("concrete", Vector3(1.0, 1.0, 1.0), true, Color(0.85, 0.82, 0.76), 1.0))
 
 
 static func _mat(color: Color, roughness: float = 0.9, metallic: float = 0.0) -> StandardMaterial3D:
@@ -126,10 +129,9 @@ static func _container(parent: Node3D, pos: Vector3, yaw_deg: float, color: Colo
 	body.position = pos
 	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = CONTAINER
-	mesh.mesh = box
-	mesh.material_override = _pbr("rust_iron", Vector3(4.0, 1.2, 1.2), false, _brighten(color, 1.9), 0.95)
+	# Issue #2: real corrugation in one ArrayMesh (one draw call), collider stays a box.
+	mesh.mesh = ArenaMesh.container(CONTAINER, 12)
+	mesh.material_override = _container_mat(color)
 	body.add_child(mesh)
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -137,6 +139,16 @@ static func _container(parent: Node3D, pos: Vector3, yaw_deg: float, color: Colo
 	cs.shape = shape
 	body.add_child(cs)
 	parent.add_child(body)
+
+
+static var _cmats := {}
+static func _container_mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not _cmats.has(key):
+		var m := _pbr("rust_iron", Vector3(0.45, 0.45, 0.45), true, _brighten(color, 1.9), 0.95)
+		m.normal_scale = 0.5
+		_cmats[key] = m
+	return _cmats[key]
 
 
 static func _ring(parent: Node3D, rng: RandomNumberGenerator) -> void:
@@ -243,12 +255,16 @@ static func _barrier(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
 	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	var size := Vector3(0.62, 0.85, 2.2)
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	mesh.material_override = _pbr("concrete", Vector3(1.0, 1.0, 1.0), false, Color(0.88, 0.86, 0.80), 1.0)
-	mesh.position = Vector3(0.0, size.y * 0.5, 0.0)
+	mesh.mesh = ArenaMesh.jersey(size.z)
+	mesh.material_override = _pbr("concrete", Vector3(0.8, 0.8, 0.8), true, Color(0.88, 0.86, 0.80), 1.0)
 	body.add_child(mesh)
+	var stripe := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.2, 0.12, size.z + 0.01)
+	stripe.mesh = sb
+	stripe.material_override = _mat(Color(0.85, 0.12, 0.06), 0.7)
+	stripe.position = Vector3(0.0, 0.76, 0.0)
+	body.add_child(stripe)
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -262,6 +278,22 @@ static func _wreck(parent: Node3D, pos: Vector3, yaw_deg: float) -> void:
 	var body := StaticBody3D.new()
 	body.position = pos
 	body.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	if ResourceLoader.exists("res://assets/models/car_hero/car_hero_body.glb"):
+		var burnt := _pbr("rust_iron", Vector3(0.6, 0.6, 0.6), true, Color(0.42, 0.26, 0.18), 1.0)
+		var hull: Node3D = (load("res://assets/models/car_hero/car_hero_body.glb") as PackedScene).instantiate()
+		for mi in _mesh_instances(hull):
+			mi.material_override = burnt
+		hull.position = Vector3(0.0, 0.36, 0.0)
+		hull.rotation_degrees = Vector3(3.0, 0.0, 6.0)
+		body.add_child(hull)
+		var cs0 := CollisionShape3D.new()
+		var shape0 := BoxShape3D.new()
+		shape0.size = Vector3(1.85, 1.2, 4.2)
+		cs0.shape = shape0
+		cs0.position = Vector3(0.0, 0.6, 0.0)
+		body.add_child(cs0)
+		parent.add_child(body)
+		return
 	var shell := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(1.8, 0.75, 4.1)
@@ -356,11 +388,34 @@ static func _ramp(parent: Node3D, pos: Vector3, yaw_deg: float, length: float, w
 	var lip_box := BoxMesh.new()
 	lip_box.size = Vector3(width, 0.18, 0.9)
 	lip.mesh = lip_box
-	lip.material_override = _mat(Color(0.62, 0.42, 0.10), 0.7, 0.2)
+	lip.material_override = _hazard_mat()
 	lip.position = Vector3(0.0, thick * 0.5, -size.z * 0.5 + 0.45)
 	body.add_child(lip)
 
 	parent.add_child(body)
+	# Visual-only wedge under the slab so ramps read as solid earthworks, not floating plates.
+	var under := MeshInstance3D.new()
+	under.mesh = ArenaMesh.wedge(width * 0.97, length * 0.98, maxf(rise - 0.25, 0.1))
+	under.material_override = _pbr("concrete", Vector3(0.5, 0.5, 0.5), true, Color(0.62, 0.56, 0.48), 1.0)
+	under.position = pos
+	under.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
+	parent.add_child(under)
+
+
+static var _hazard: StandardMaterial3D
+static func _hazard_mat() -> StandardMaterial3D:
+	if _hazard:
+		return _hazard
+	var img := Image.create(64, 8, false, Image.FORMAT_RGB8)
+	for x in 64:
+		for y in 8:
+			var on := ((x + y * 2) / 8) % 2 == 0
+			img.set_pixel(x, y, Color(0.95, 0.70, 0.05) if on else Color(0.05, 0.05, 0.05))
+	_hazard = StandardMaterial3D.new()
+	_hazard.albedo_texture = ImageTexture.create_from_image(img)
+	_hazard.uv1_scale = Vector3(3.0, 1.0, 1.0)
+	_hazard.roughness = 0.6
+	return _hazard
 
 
 static func _ramps(parent: Node3D) -> void:

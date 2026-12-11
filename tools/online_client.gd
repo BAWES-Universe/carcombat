@@ -76,7 +76,8 @@ func _process(delta: float) -> bool:
 				others.append("%s hp=%.0f k=%d d=%d" % [r.name, r.health, r.kills, r.deaths])
 		print("ONLINE_RESULT role=", _role, " match=", s.match_id, " mp=", s.mp_id, " sent=", _game.sent,
 			" snaps=", _game.snaps, " remotes=", _game.remotes.size(), " remote_moved=%.1f" % _remote_moved,
-			" fire_rows_from_others=", _fire_rows,
+			" fire_rows_from_others=", _fire_rows, " hits_ok=", s.hits_ok, " hits_rejected=", s.hits_rejected,
+			" last_reject=", s.last_reject,
 			" me=", ("hp=%.0f k=%d d=%d" % [me.health, me.kills, me.deaths]) if me else "none", " others=", others)
 		_check("joined a match", s.match_id > 0 and s.mp_id > 0)
 		_check("match went Live", _live_t > 0.0)
@@ -92,6 +93,9 @@ func _process(delta: float) -> bool:
 			if r and (r.health < 100.0 or r.deaths > 0):
 				dmg = true
 		_check("server applied damage from a reported hit", dmg)
+		var reported: int = s.hits_ok + s.hits_rejected
+		# "victim is not alive" / "match is not live" are normal races at a kill or the final bell.
+		_check("server accepts >= 90% of this client's hit reports", reported == 0 or s.hits_ok >= reported * 0.9)
 		s.leave()
 		print("ONLINE_DONE role=", _role, " fails=", _fails)
 		quit(_fails)

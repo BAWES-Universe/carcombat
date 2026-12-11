@@ -121,7 +121,7 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
   - The shot is at most the weapon's flight/fuse time old, plus 0.6 s.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
-    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash.
+    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 39, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
@@ -157,8 +157,9 @@ godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads add
 **Not done yet online:** report_self_destruct (arena/kill-floor deaths), salvage pickup and
 buy_upgrade UI, napalm fire-pool burn damage (pools have no shot of their own), TDM, choose_car,
 a lobby screen (players auto-ready on join; the match starts when 2+ are seated), reconnect UI,
-and narrowing the subscription (it subscribes to every table for now). About 1 in 3 MG/rocket
-hit reports are rejected `OffLine` by the server's cone check in bot-vs-bot smoke runs.
+and narrowing the subscription (it subscribes to every table for now). MG rounds after the first in a
+burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,
+`rules::MG_REAIM_CONE_DEG`); before that fix about a third of MG reports were rejected `OffLine`.
 
 ## Client contract (Godot, after the 4.6 upgrade)
 

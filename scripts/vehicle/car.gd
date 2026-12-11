@@ -281,6 +281,16 @@ func apply_tuning(t) -> void:
 
 
 func _build_body_mesh() -> void:
+	# Hero model + audio (visual/audio only; collider, mass and handling are untouched).
+	# Falls back to the primitive blockout below when the model files are missing.
+	if CarVisual.is_available():
+		var vis := CarVisual.new()
+		vis.name = "Visual"
+		vis.car = self
+		add_child(vis)
+		_add_fx_and_audio()
+		return
+
 	var rust := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/rust_iron/diffuse.jpg"):
 		rust.albedo_texture = load("res://assets/textures/rust_iron/diffuse.jpg")
@@ -380,6 +390,10 @@ func _build_body_mesh() -> void:
 		add_child(wheel)
 		_wheel_meshes.append(wheel)
 
+	_add_fx_and_audio()
+
+
+func _add_fx_and_audio() -> void:
 	_fx = load("res://scripts/fx/tire_fx.gd").new()
 	_fx.name = "TireFX"
 	_fx.build([
@@ -387,6 +401,14 @@ func _build_body_mesh() -> void:
 		Vector3(0.98, 0.12, 1.45),
 	])
 	add_child(_fx)
+	var skids = load("res://scripts/fx/skid_marks.gd").new()
+	skids.name = "SkidMarks"
+	skids.car = self
+	add_child(skids)
+	var audio = load("res://scripts/audio/car_audio.gd").new()
+	audio.name = "CarAudio"
+	audio.car = self
+	add_child(audio)
 
 
 func _update_wheel_visuals() -> void:

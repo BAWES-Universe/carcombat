@@ -9,6 +9,18 @@ const SMOKE_TEX_SIZE := 64
 var _rear: Array[GPUParticles3D] = []
 var _dust: GPUParticles3D
 var _peak_scale := 0.0
+var _last_sand := true
+
+
+func _surface_is_sand() -> bool:
+	var car = get_parent()
+	if car == null or not ("_wheels" in car):
+		return true
+	var rays: Array = car._wheels
+	if rays.size() > 2 and rays[2].is_colliding():
+		var c = rays[2].get_collider()
+		return c != null and String(c.name) == "Ground"
+	return true
 
 
 static func _soft_texture() -> GradientTexture2D:
@@ -114,6 +126,13 @@ func update(state: Dictionary) -> void:
 	var drift: bool = state.get("drifting", false)
 	var slip: float = state.get("slip", 0.0)
 	var speed: float = state.get("speed_kmh", 0.0)
+	# Surface-aware tint (issue #6): warm dust on sand, grey tyre smoke on concrete/props.
+	var sand := _surface_is_sand()
+	if sand != _last_sand:
+		_last_sand = sand
+		var col := Color(0.80, 0.68, 0.50, 0.30) if sand else Color(0.62, 0.62, 0.64, 0.34)
+		for p in _rear:
+			(p.process_material as ParticleProcessMaterial).color = col
 	for p in _rear:
 		p.emitting = drift
 	if _dust:

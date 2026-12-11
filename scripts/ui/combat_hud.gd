@@ -21,6 +21,8 @@ var _msg_dur := 1.0
 var _sub := ""
 var _rockets: Array = []
 var _clock := 0.0
+var _toasts: Array = []      ## [{text, color, t}] pickup notices (#23)
+var _pickups_wired = null
 
 const ORANGE := Color(1.0, 0.55, 0.15)
 
@@ -42,6 +44,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_overlay.queue_redraw()
+	_wire_pickups()
 	# The driving HUD (speed / Heat / controls hint) only belongs on screen while driving; on the
 	# start and results screens it just clutters the corners behind the overlay.
 	if game != null and game.main != null:
@@ -90,6 +93,74 @@ func on_kill(victim, killer, weapon: String) -> void:
 		flash_message("WRECKED BY %s" % kname, Color(1, 0.3, 0.25), 2.0, "respawning...")
 
 
+## Pickup notices (#23): your own grabs as toasts over the weapon panel; anyone grabbing the
+## power missile goes to the feed, because that is the moment everyone should turn around.
+func _wire_pickups() -> void:
+	if game == null or game.get("pickups") == null or game.pickups == _pickups_wired:
+		return
+	_pickups_wired = game.pickups
+	if not game.pickups.picked.is_connected(on_pickup):
+		game.pickups.picked.connect(on_pickup)
+
+
+func on_pickup(kind: String, by, _pos: Vector3) -> void:
+	var def: Dictionary = game.pickups.KINDS.get(kind, {})
+	var col: Color = def.get("color", Color.WHITE)
+	var label: String = def.get("label", kind.to_upper())
+	var p = game.player if game else null
+	if by == p and p != null:
+		var sp = p.car.get_node_or_null("Specials")
+		var extra := ""
+		if sp != null and SpecialWeapons.is_weapon(kind):
+			extra = "  x%d" % sp.count(kind)
+		_toasts.push_front({"text": "+ " + label + extra, "color": col, "t": _clock})
+		if _toasts.size() > 4:
+			_toasts.pop_back()
+	if kind == "power" and by != null:
+		_feed.push_front({"killer": by.display_name, "kcol": by.color, "victim": "",
+			"vcol": col, "weapon": "GOT THE POWER MISSILE", "t": _clock})
+		if _feed.size() > 5:
+			_feed.pop_back()
+
+
+func _draw_specials(vp: Vector2, p) -> void:
+	var sp = p.car.get_node_or_null("Specials")
+	var w := 330.0
+	var x := vp.x - w - 32.0
+	var y := vp.y - 150.0
+	_overlay.draw_rect(Rect2(x - 12, y - 34, w + 24, 132), Color(0, 0, 0, 0.35))
+	_txt(Vector2(x, y - 12), "SPECIAL  [E / RB]   NEXT [Q / D-PAD]", 13, Color(1, 1, 1, 0.65))
+	if sp == null or not sp.has_any():
+		_txt(Vector2(x, y + 26), "NONE  -  grab a weapon pad", 20, Color(1, 1, 1, 0.45))
+	else:
+		var def: Dictionary = SpecialWeapons.WEAPONS[sp.current]
+		var col: Color = def.color
+		var pulse := 0.85 + 0.15 * sin(_clock * 6.0)
+		_txt(Vector2(x, y + 28), def.name, 30, Color(col.r, col.g, col.b, pulse))
+		var n: int = sp.count(sp.current)
+		for i in n:
+			_overlay.draw_rect(Rect2(x + i * 22.0, y + 40, 16, 16), col)
+			_overlay.draw_rect(Rect2(x + i * 22.0, y + 40, 16, 16), Color(0, 0, 0, 0.6), false, 1.0)
+		var others := ""
+		for k in sp.held_list():
+			if k != sp.current:
+				others += "%s x%d   " % [SpecialWeapons.WEAPONS[k].name, sp.count(k)]
+		if others != "":
+			_txt(Vector2(x, y + 82), others, 14, Color(1, 1, 1, 0.75))
+	if p.stunned > 0.0:
+		_txt(Vector2(0, vp.y * 0.5 + 160), "FROZEN!", 40, Color(0.6, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+	# Toasts stack upward from the panel.
+	var ty := y - 50.0
+	for t in _toasts:
+		var age: float = _clock - t.t
+		if age > 2.6:
+			continue
+		var c: Color = t.color
+		c.a = clampf((2.6 - age) / 0.5, 0.0, 1.0)
+		_txt(Vector2(x, ty), t.text, 24, c)
+		ty -= 30.0
+
+
 func on_rocket(shooter, rocket) -> void:
 	_rockets.append(rocket)
 
@@ -136,6 +207,7 @@ func _draw_overlay() -> void:
 	_draw_world_markers(cam, p)
 	_draw_damage_arcs(cam, center, p)
 	_draw_player_panel(vp, p)
+	_draw_specials(vp, p)
 	_draw_round_info(vp)
 	_draw_feed(vp)
 	_draw_incoming(vp, p)

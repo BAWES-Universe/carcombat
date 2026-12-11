@@ -60,6 +60,8 @@ var last_hit_time := -100.0
 var target = null                ## current lock (or null)
 var shots_fired := 0
 var hits_landed := 0
+## FREEZE special (#23): seconds left frozen. No driving, no firing (SpecialWeapons drives it).
+var stunned := 0.0
 
 ## Fire intents. The player's are read from input; bots write them directly.
 var want_mg := false
@@ -175,6 +177,9 @@ func _physics_process(delta: float) -> void:
 	if read_player_input:
 		want_mg = Input.is_physical_key_pressed(KEY_J) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		want_rocket = Input.is_physical_key_pressed(KEY_K) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if stunned > 0.0:
+		want_mg = false
+		want_rocket = false
 
 	_impact_cd = maxf(_impact_cd - delta, 0.0)
 	if car.nitro_active and not _was_boosting:
@@ -548,8 +553,15 @@ func _leave_husk() -> void:
 	parent.add_child(husk)
 	# Settle the husk upright on the sand where the car died.
 	var p := xf.origin
+	# Arena v2 (#23): the floor may be the Crown deck, so settle on whatever is under the wreck.
+	var floor_y := 0.0
+	var rq := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 30.0, 1)
+	rq.exclude = [car.get_rid()]
+	var fh := car.get_world_3d().direct_space_state.intersect_ray(rq)
+	if not fh.is_empty():
+		floor_y = maxf((fh.position as Vector3).y, 0.0)
 	husk.global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y).rotated(Vector3.FORWARD, randf_range(-0.08, 0.08)),
-		Vector3(p.x, 0.35, p.z))
+		Vector3(p.x, floor_y + 0.35, p.z))
 	_husks.append(husk)
 	while _husks.size() > 6:
 		var old = _husks.pop_front()

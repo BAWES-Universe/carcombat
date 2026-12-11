@@ -92,6 +92,12 @@ func _ready() -> void:
 	for id in ["mg_shot", "rocket_launch", "explosion", "explosion_small", "impact_metal",
 			"bullet_hit", "boost"]:
 		_streams[id] = load_stream(id)
+	# Pickups + special weapons (#23); optional, so a missing file only mutes that cue.
+	for id in ["pickup", "pickup_power", "cycle", "power_launch", "napalm_launch", "napalm",
+			"mine_drop", "freeze_fire", "freeze_hit"]:
+		var s := load_stream(id)
+		if s != null:
+			_streams[id] = s
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
@@ -151,6 +157,10 @@ static func play_impact(pos: Vector3, strength := 0.6) -> void:
 
 static func play_bullet_hit(pos: Vector3) -> void:
 	_do("bullet_hit", pos, -6.0)
+
+## Any loaded cue by id (pickups, special weapons, ...).
+static func play_sfx(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
+	_do(id, pos, vol, pitch)
 
 static func play_boost(pos: Vector3) -> void:
 	_do("boost", pos, 0.0)

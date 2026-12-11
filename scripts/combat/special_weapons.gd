@@ -1,0 +1,359 @@
+extends Node
+class_name SpecialWeapons
+
+## Special weapons picked up from arena pads (#23), Twisted Metal style: limited ammo on top of
+## the free MG and Heat rockets. A car can hold several and cycle them. Lives as a child named
+## "Specials" of the car; created on first pickup (SpecialWeapons.of). Lost on death.
+##
+## Player controls (input actions, registered at runtime if the project has none, so Muse's
+## settings/remap work can take them over): special_fire = E / L / middle mouse / pad RB,
+## special_next = Q / Tab / pad D-right, special_prev = pad D-left.
+
+signal changed
+signal fired(kind: String)
+
+const PROJECTILE := preload("res://scripts/combat/projectile.gd")
+const ORD := preload("res://scripts/combat/special_ordnance.gd")
+const FX := preload("res://scripts/fx/combat_fx.gd")
+
+const WEAPONS := {
+	"homing": {"name": "HOMING", "ammo": 4, "color": Color(0.35, 0.65, 1.0), "cd": 0.45},
+	"napalm": {"name": "NAPALM", "ammo": 3, "color": Color(1.0, 0.38, 0.08), "cd": 0.9},
+	"power": {"name": "POWER MISSILE", "ammo": 1, "color": Color(1.0, 0.86, 0.15), "cd": 1.0},
+	"mines": {"name": "MINES", "ammo": 3, "color": Color(0.95, 0.22, 0.28), "cd": 0.55},
+	"freeze": {"name": "FREEZE", "ammo": 2, "color": Color(0.55, 0.95, 1.0), "cd": 1.0},
+}
+const ORDER := ["power", "homing", "freeze", "napalm", "mines"]
+const AMMO_CAP_MULT := 2      ## grabbing more of the same tops up to 2x a pad's ammo
+
+var combat
+var car: RigidBody3D
+var ammo := {}                 ## kind -> rounds left
+var current := ""
+var want_fire := false
+var frozen := 0.0
+
+var _cd := 0.0
+var _prev_fire := false
+var _prev_next := false
+var _prev_prev := false
+var _ice: MeshInstance3D
+
+
+static func of(p_combat) -> SpecialWeapons:
+	if p_combat == null or p_combat.car == null:
+		return null
+	var n = p_combat.car.get_node_or_null("Specials")
+	if n == null:
+		n = SpecialWeapons.new()
+		n.combat = p_combat
+		n.name = "Specials"
+		p_combat.car.add_child(n)
+	return n
+
+
+static func is_weapon(kind: String) -> bool:
+	return WEAPONS.has(kind)
+
+
+static func ensure_actions() -> void:
+	var defs := {
+		"special_fire": [KEY_E, KEY_L, MOUSE_BUTTON_MIDDLE, JOY_BUTTON_RIGHT_SHOULDER],
+		"special_next": [KEY_Q, KEY_TAB, -1, JOY_BUTTON_DPAD_RIGHT],
+		"special_prev": [-1, -1, -1, JOY_BUTTON_DPAD_LEFT],
+	}
+	for action in defs:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action)
+		var d: Array = defs[action]
+		for k in [d[0], d[1]]:
+			if k >= 0:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = k
+				InputMap.action_add_event(action, ev)
+		if d[2] >= 0:
+			var mb := InputEventMouseButton.new()
+			mb.button_index = d[2]
+			InputMap.action_add_event(action, mb)
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = d[3]
+		InputMap.action_add_event(action, jb)
+
+
+func _ready() -> void:
+	name = "Specials"
+	add_to_group("specials")
+	car = get_parent() as RigidBody3D
+	if combat == null:
+		combat = car.get_node_or_null("Combat")
+	ensure_actions()
+	if combat and not combat.died.is_connected(_on_died):
+		combat.died.connect(_on_died)
+
+
+func _on_died(_victim, _killer, _weapon) -> void:
+	clear()
+	_end_freeze()
+
+
+## Remove every special (death, new round).
+func clear() -> void:
+	ammo.clear()
+	current = ""
+	changed.emit()
+
+
+func has_any() -> bool:
+	return not ammo.is_empty()
+
+
+func count(kind: String) -> int:
+	return int(ammo.get(kind, 0))
+
+
+## Add a pad's ammo. Returns rounds actually added (0 = already full: the pad stays armed).
+func give(kind: String, amount: int = -1) -> int:
+	if not WEAPONS.has(kind):
+		return 0
+	var base: int = WEAPONS[kind].ammo
+	if amount < 0:
+		amount = base
+	var have := count(kind)
+	var add := mini(amount, base * AMMO_CAP_MULT - have)
+	if add <= 0:
+		return 0
+	ammo[kind] = have + add
+	if current == "" or not ammo.has(current):
+		current = kind
+	elif kind == "power":
+		current = kind     # the big one goes straight to the trigger
+	changed.emit()
+	return add
+
+
+func select(kind: String) -> bool:
+	if not ammo.has(kind):
+		return false
+	current = kind
+	changed.emit()
+	return true
+
+
+func cycle(dir: int = 1) -> void:
+	if ammo.is_empty():
+		return
+	var held: Array = []
+	for k in ORDER:
+		if ammo.has(k):
+			held.append(k)
+	var i := held.find(current)
+	current = held[(i + dir + held.size()) % held.size()] if i >= 0 else held[0]
+	changed.emit()
+	AudioDirector.play_sfx("cycle", car.global_position, -6.0)
+
+
+func held_list() -> Array:
+	var out: Array = []
+	for k in ORDER:
+		if ammo.has(k):
+			out.append(k)
+	return out
+
+
+func _physics_process(delta: float) -> void:
+	_cd = maxf(_cd - delta, 0.0)
+	if frozen > 0.0:
+		frozen -= delta
+		combat.stunned = maxf(frozen, 0.0)
+		car.input_enabled = false
+		# Frozen solid: bleed off speed fast and kill the spin.
+		car.linear_velocity = car.linear_velocity.lerp(Vector3(0.0, car.linear_velocity.y, 0.0), clampf(delta * 6.0, 0.0, 1.0))
+		car.angular_velocity = car.angular_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+		if frozen <= 0.0:
+			_end_freeze()
+	if combat == null or not combat.alive:
+		return
+	if combat.read_player_input:
+		var f := Input.is_action_pressed("special_fire")
+		var n := Input.is_action_pressed("special_next")
+		var p := Input.is_action_pressed("special_prev")
+		if n and not _prev_next:
+			cycle(1)
+		if p and not _prev_prev:
+			cycle(-1)
+		want_fire = f and not _prev_fire
+		_prev_fire = f
+		_prev_next = n
+		_prev_prev = p
+	if want_fire:
+		want_fire = false
+		fire()
+
+
+## Fire the selected special. Returns true when something left the car.
+func fire() -> bool:
+	if combat == null or not combat.alive or frozen > 0.0 or _cd > 0.0 or current == "" or count(current) <= 0:
+		return false
+	var kind := current
+	var ok := false
+	match kind:
+		"homing":
+			ok = _fire_missile(46.0, 12.0, 14.0, 5.5, 7000.0, 3.4, 4.0, 1.0, 0.9, "HOMING")
+		"power":
+			ok = _fire_missile(34.0, 42.0, 30.0, 9.0, 21000.0, 0.8, 5.0, 2.3, 2.2, "POWER")
+			if ok:
+				car.apply_central_impulse(car.global_transform.basis.z * 4200.0)
+		"napalm":
+			ok = _fire_napalm()
+		"mines":
+			ok = _drop_mine()
+		"freeze":
+			ok = _fire_freeze()
+	if not ok:
+		return false
+	_cd = WEAPONS[kind].cd
+	ammo[kind] = count(kind) - 1
+	if ammo[kind] <= 0:
+		ammo.erase(kind)
+		var held := held_list()
+		current = held[0] if held.size() > 0 else ""
+	fired.emit(kind)
+	changed.emit()
+	return true
+
+
+## Best enemy for a special: the current lock, else the nearest visible enemy in a wide cone.
+func pick_target(cone_deg: float = 60.0, max_d: float = 120.0):
+	if combat.target != null and is_instance_valid(combat.target) and combat.target.alive:
+		return combat.target
+	var fwd := -car.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var best = null
+	var best_d := max_d
+	for c in get_tree().get_nodes_in_group("combatant"):
+		if c == combat or not c.alive:
+			continue
+		var to: Vector3 = c.car.global_position - car.global_position
+		var d := to.length()
+		to.y = 0.0
+		if d > best_d or fwd.dot(to.normalized()) < cos(deg_to_rad(cone_deg)):
+			continue
+		if not combat.has_line_of_sight(c):
+			continue
+		best_d = d
+		best = c
+	return best
+
+
+func _muzzle() -> Vector3:
+	return car.global_transform * Vector3(0.0, 0.9, -2.4)
+
+
+func _fire_missile(speed: float, dmg: float, splash: float, radius: float, impulse: float,
+		turn: float, life: float, scale: float, fx_scale: float, wname: String) -> bool:
+	var tgt = pick_target()
+	var origin := _muzzle()
+	var dir := -car.global_transform.basis.z
+	dir.y = clampf(dir.y, -0.05, 0.2)
+	if tgt != null:
+		dir = (dir * 0.6 + (tgt.car.global_position + Vector3.UP * 0.4 - origin).normalized() * 0.4).normalized()
+	var p := PROJECTILE.new()
+	p.setup(PROJECTILE.KIND_ROCKET, combat, origin, dir.normalized() * speed + car.linear_velocity * 0.5)
+	p.damage = dmg
+	p.splash_damage = splash
+	p.splash_radius = radius
+	p.impulse = impulse
+	p.life = life
+	p.homing_rate = turn
+	p.target = tgt
+	p.glow_color = WEAPONS["power" if wname == "POWER" else "homing"].color
+	p.body_scale = scale
+	p.fx_scale = fx_scale
+	p.weapon_name = wname
+	car.get_parent().add_child(p)
+	FX.muzzle_flash(car, car.to_local(origin))
+	AudioDirector.play_rocket(origin)
+	if wname == "POWER":
+		AudioDirector.play_sfx("power_launch", origin, 3.0)
+	get_tree().call_group("rocket_listener", "on_rocket_fired", combat, p)
+	return true
+
+
+func _fire_napalm() -> bool:
+	var origin := car.global_transform * Vector3(0.0, 1.4, -1.6)
+	var tgt = pick_target(40.0, 60.0)
+	var fwd := -car.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var land: Vector3 = tgt.car.global_position + tgt.car.linear_velocity * 0.6 if tgt != null \
+		else car.global_position + fwd * 28.0
+	var flat := Vector3(land.x - origin.x, 0.0, land.z - origin.z)
+	var t := clampf(flat.length() / 30.0, 0.45, 1.6)
+	var vel := flat / t
+	vel.y = (land.y - origin.y + 0.5 * ORD.NAPALM_GRAVITY * t * t) / t
+	var o := ORD.spawn(ORD.NAPALM, combat, origin, vel)
+	car.get_parent().add_child(o)
+	AudioDirector.play_sfx("napalm_launch", origin, 0.0)
+	return true
+
+
+func _drop_mine() -> bool:
+	var back := car.global_transform * Vector3(0.0, 0.5, 3.0)
+	var q := PhysicsRayQueryParameters3D.create(back + Vector3.UP * 1.0, back + Vector3.DOWN * 20.0, 1)
+	q.exclude = [car.get_rid()]
+	var h := car.get_world_3d().direct_space_state.intersect_ray(q)
+	var p: Vector3 = (h.position as Vector3) if not h.is_empty() else Vector3(back.x, 0.0, back.z)
+	var o := ORD.spawn(ORD.MINE, combat, p, Vector3.ZERO)
+	car.get_parent().add_child(o)
+	AudioDirector.play_sfx("mine_drop", p, -2.0)
+	return true
+
+
+func _fire_freeze() -> bool:
+	var tgt = pick_target(45.0, 90.0)
+	var origin := _muzzle()
+	var dir := -car.global_transform.basis.z
+	if tgt != null:
+		dir = (tgt.car.global_position + Vector3.UP * 0.4 - origin).normalized()
+	var o := ORD.spawn(ORD.FREEZE, combat, origin, dir * ORD.FREEZE_SPEED + car.linear_velocity * 0.3, tgt)
+	car.get_parent().add_child(o)
+	AudioDirector.play_sfx("freeze_fire", origin, 0.0)
+	return true
+
+
+## Hit by a FREEZE bolt: no driving, no shooting for `secs`.
+func apply_freeze(secs: float) -> void:
+	if combat == null or not combat.alive:
+		return
+	frozen = maxf(frozen, secs)
+	combat.stunned = frozen
+	car.input_enabled = false
+	if _ice == null:
+		_ice = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.4, 1.7, 4.9)
+		_ice.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.6, 0.9, 1.0, 0.38)
+		m.emission_enabled = true
+		m.emission = Color(0.4, 0.8, 1.0)
+		m.emission_energy_multiplier = 1.4
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.metallic = 0.3
+		m.roughness = 0.05
+		_ice.material_override = m
+		_ice.position = Vector3(0.0, 0.75, 0.0)
+		car.add_child(_ice)
+	_ice.visible = true
+
+
+func _end_freeze() -> void:
+	frozen = 0.0
+	if combat:
+		combat.stunned = 0.0
+		if combat.alive:
+			car.input_enabled = true
+	if _ice:
+		_ice.visible = false

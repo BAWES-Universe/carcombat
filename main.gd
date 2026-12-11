@@ -7,6 +7,7 @@ const JUNKYARD := preload("res://scripts/world/junkyard.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
 const ARENA_BOUNDS := preload("res://scripts/world/arena_bounds.gd")
 const GAME_MODE := preload("res://scripts/game/game_mode.gd")
+const TITLE_SCREEN := preload("res://scripts/ui/title_screen.gd")
 
 var car: RigidBody3D
 var cam
@@ -64,6 +65,14 @@ func _ready() -> void:
 		game.cam = cam
 		game.options = opts
 		add_child(game)
+		# Front door (Muse lane): the title screen owns the menu state. Shown when
+		# running as the real game, or when a tool asks for it explicitly.
+		if get_tree().current_scene == self or opts.get("title_screen", false):
+			var title = TITLE_SCREEN.new()
+			title.name = "TitleScreen"
+			title.game = game
+			title.arena_name = world.name
+			add_child(title)
 
 	print("WORLD_READY car=", car.name, " props=", world.get_child_count())
 

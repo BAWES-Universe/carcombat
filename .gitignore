@@ -8,3 +8,4 @@ qa_*/
 
 pickup_shot.png
 *.tmp
+logs.*.txt

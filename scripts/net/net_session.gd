@@ -56,6 +56,7 @@ var match_state := -1
 var identity := PackedByteArray()
 var _subscribed := false
 var match_sub: SpacetimeDBSubscription
+var mode_id := "deathmatch"   ## for create: "deathmatch" or "team_deathmatch"
 
 
 static func saved_host() -> String:
@@ -117,7 +118,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	_subscribed = true
 	client.reducers.set_name(player_name)
 	if create:
-		var c := client.reducers.create_match(MapRegistry.active().id, "deathmatch", 0, 0)
+		var c := client.reducers.create_match(MapRegistry.active().id, mode_id, 0, 0)
 		await c.wait_for_response(5.0)
 		if not c.is_ok():
 			failed.emit("create_match: %s" % c.error_message)

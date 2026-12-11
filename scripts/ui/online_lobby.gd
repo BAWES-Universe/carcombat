@@ -213,6 +213,8 @@ func _draw() -> void:
 		ci.draw_rect(rc, Color(0.09, 0.075, 0.06))
 		ci.draw_rect(rc, HudIcons.HOT if you else Color(1, 1, 1, 0.12), false, (3.0 if you else 1.5) * u)
 		ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, 6.0 * u)), info.accent)
+		if r.team != 0:   # team deathmatch: team colour down the card's left edge
+			ci.draw_rect(Rect2(rc.position, Vector2(10.0 * u, rc.size.y)), OnlineMode.TEAM_COLORS.get(int(r.team), Color.WHITE))
 		var st: CarStage = _stages.get(r.id)
 		if st:
 			var pr := Rect2(rc.position + Vector2(6.0, 12.0) * u, Vector2(cw - 12.0 * u, (cw - 12.0 * u) * 0.625))

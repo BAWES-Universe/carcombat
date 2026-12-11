@@ -20,6 +20,7 @@ var _remote_last := Vector3.INF
 var _fire_rows := 0
 var _dropped := false
 var _lobby_shot := ""
+var _mode := "deathmatch"
 var _lobby_seen := false
 var _lobby_t := 0.0
 var _readied := false
@@ -44,12 +45,15 @@ func _initialize() -> void:
 			_host = a.substr(7)
 		elif a.begins_with("--live="):
 			_live_s = float(a.substr(7))
+		elif a.begins_with("--mode="):
+			_mode = a.substr(7)
 		elif a.begins_with("--lobbyshot="):
 			_lobby_shot = a.substr(12)
 		elif a.begins_with("--shot="):
 			_shot = a.substr(7)
 	_scene = (load("res://main.tscn") as PackedScene).instantiate()
-	_scene.game_options = {"online": {"host": _host, "create": _role == "host", "name": _role.to_upper()},
+	_scene.game_options = {"online": {"host": _host, "create": _role == "host", "name": _role.to_upper(),
+		"mode": _mode},
 		"player_autopilot": true, "hitstop": false}
 	root.add_child(_scene)
 	print("ONLINE_CLIENT_START role=", _role)
@@ -139,6 +143,11 @@ func _process(delta: float) -> bool:
 		_check("server spawned the chosen %s car with %.0f HP" % [_car, want.health], absf(_live_hp - want.health) < 0.1)
 		_check("local car uses the chosen car's stats", absf(_game.player.max_health - want.health) < 0.1 and me != null and me.car_variant == _car)
 		_check("lobby hidden once the match starts", not _game.lobby.visible)
+		if _mode == "team_deathmatch" or (s.game_match() != null and s.game_match().mode_id == "team_deathmatch"):
+			var gmt = s.game_match()
+			_check("team deathmatch match with a team each", gmt != null and gmt.mode_id == "team_deathmatch" \
+				and _game.player.team in [1, 2] and _game.remotes.size() > 0 \
+				and _game.remotes.values()[0].team in [1, 2] and _game.remotes.values()[0].team != _game.player.team)
 		_check("upgrade bay shown during the match", _game.upgrades_ui.visible or _game.state == GameMode.ENDED)
 		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
 		if _role == "join":

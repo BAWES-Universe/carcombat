@@ -86,6 +86,7 @@ func _draw() -> void:
 	var ci := _overlay
 	var vp := ci.size
 	var u := clampf(vp.y / 720.0, 0.5, 3.0)
+	_draw_teams(ci, vp, u)
 	var sv := salvage()
 	var tw := 74.0 * u
 	var th := 64.0 * u
@@ -121,3 +122,32 @@ func _draw() -> void:
 				ci.draw_circle(gp, 2.5 * u, Color(1.0, 0.85, 0.4) if k < sv else Color(1, 1, 1, 0.2))
 		HudIcons.text(ci, ThemeDB.fallback_font, t.position + Vector2(4.0 * u, 12.0 * u), str(i + 1), int(11.0 * u),
 			Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+
+
+## Team deathmatch: two team slabs under the top HUD, team kills vs the kill target, ours first.
+func _draw_teams(ci: CanvasItem, vp: Vector2, u: float) -> void:
+	var gm = session.game_match()
+	if gm == null or gm.mode_id != "team_deathmatch" or not session.match_id:
+		return
+	var kills := {1: 0, 2: 0}
+	for r in session.client.db.match_player.find_by_match_id(session.match_id):
+		if kills.has(r.team):
+			kills[r.team] += int(r.kills)
+	var me = session.player(session.mp_id)
+	var mine: int = int(me.team) if me else 1
+	var target: int = maxi(int(gm.kill_target), 1)
+	var font := HudIcons.display_font()
+	for i in 2:
+		var t: int = mine if i == 0 else 3 - mine
+		var col: Color = OnlineMode.TEAM_COLORS[t]
+		var w := 150.0 * u
+		var x := vp.x * 0.5 + (-w - 6.0 * u if i == 0 else 6.0 * u)
+		var y := 92.0 * u
+		ci.draw_rect(Rect2(x, y, w, 34.0 * u), Color(HudIcons.INK, 0.8))
+		var f := clampf(float(kills[t]) / float(target), 0.0, 1.0)
+		var fill := Rect2(x + (w * (1.0 - f) if i == 0 else 0.0), y, w * f, 34.0 * u)
+		ci.draw_rect(fill, Color(col, 0.75))
+		ci.draw_rect(Rect2(x, y, w, 34.0 * u), col, false, (3.0 if i == 0 else 1.5) * u)
+		HudIcons.draw(ci, "skull", Vector2(x + (w - 18.0 * u if i == 0 else 18.0 * u), y + 17.0 * u), 10.0 * u, HudIcons.BONE)
+		HudIcons.text(ci, font, Vector2(x, y + 27.0 * u), str(kills[t]), int(26.0 * u), HudIcons.BONE,
+			HORIZONTAL_ALIGNMENT_CENTER, w)

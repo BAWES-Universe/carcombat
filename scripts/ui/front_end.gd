@@ -298,13 +298,14 @@ func _on_online() -> void:
 		row.add_theme_constant_override("separation", 24)
 		box.add_child(row)
 		_make_btn("CREATE", "play", row).pressed.connect(_go_online.bind(true))
+		_make_btn("TEAMS", "play", row).pressed.connect(_go_online.bind(true, "team_deathmatch"))
 		_make_btn("JOIN", "play", row).pressed.connect(_go_online.bind(false))
 		_ui.add_child(_online_panel)
 		_online_panel.position = get_viewport().get_visible_rect().size * 0.5 - Vector2(220, 60)
 	_online_panel.visible = not _online_panel.visible
 
 
-func _go_online(create: bool) -> void:
+func _go_online(create: bool, mode := "deathmatch") -> void:
 	var h := _host_edit.text.strip_edges()
 	if h == "":
 		h = NetSession.DEFAULT_HOST
@@ -317,7 +318,8 @@ func _go_online(create: bool) -> void:
 	var old := tree.current_scene
 	var m = (load("res://main.tscn") as PackedScene).instantiate()
 	# Same arena, online rules. The real game keeps one identity per install.
-	m.game_options = {"online": {"host": h, "database": db, "create": create, "one_time_token": false}}
+	m.game_options = {"online": {"host": h, "database": db, "create": create, "mode": mode,
+		"one_time_token": false}}
 	tree.root.add_child(m)
 	tree.current_scene = m
 	if old:

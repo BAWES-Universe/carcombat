@@ -42,6 +42,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_overlay.queue_redraw()
+	# The driving HUD (speed / Heat / controls hint) only belongs on screen while driving; on the
+	# start and results screens it just clutters the corners behind the overlay.
+	if game != null and game.main != null:
+		var drive_hud = game.main.get_node_or_null("HUD")
+		if drive_hud != null:
+			drive_hud.visible = game.state == game.COUNTDOWN or game.state == game.PLAYING
 
 
 # ---------------------------------------------------------------- events
@@ -305,8 +311,11 @@ func _draw_incoming(vp: Vector2, p) -> void:
 
 
 func _draw_menu(vp: Vector2) -> void:
-	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.03, 0.02, 0.55))
+	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.03, 0.02, 0.45))
 	var cy := vp.y * 0.30
+	# Card behind the text so it reads over a busy arena.
+	_overlay.draw_rect(Rect2(vp.x * 0.5 - 470.0, cy - 92.0, 940.0, 400.0), Color(0.03, 0.02, 0.015, 0.62))
+	_overlay.draw_rect(Rect2(vp.x * 0.5 - 470.0, cy - 92.0, 940.0, 4.0), ORANGE)
 	_txt(Vector2(0, cy), "JUNKYARD HEAT", 86, ORANGE, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	_txt(Vector2(0, cy + 44), "car combat in a Kuwait desert junkyard", 22, Color(1, 0.9, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 	var lines := [
@@ -324,7 +333,9 @@ func _draw_menu(vp: Vector2) -> void:
 
 
 func _draw_results(vp: Vector2) -> void:
-	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.03, 0.02, 0.6))
+	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.03, 0.02, 0.5))
+	_overlay.draw_rect(Rect2(vp.x * 0.5 - 330.0, vp.y * 0.28 - 88.0, 660.0, 430.0), Color(0.03, 0.02, 0.015, 0.62))
+	_overlay.draw_rect(Rect2(vp.x * 0.5 - 330.0, vp.y * 0.28 - 88.0, 660.0, 4.0), ORANGE)
 	var w = game.winner
 	var title := "ROUND OVER"
 	var tc := ORANGE

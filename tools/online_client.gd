@@ -99,6 +99,14 @@ func _process(delta: float) -> bool:
 			if r and (r.health < 100.0 or r.deaths > 0):
 				dmg = true
 		_check("server applied damage from a reported hit", dmg)
+		var foreign := 0
+		for r in s.client.db.match_player.iter():
+			if r.match_id != s.match_id:
+				foreign += 1
+		for r in s.client.db.car_state.iter():
+			if r.match_id != s.match_id:
+				foreign += 1
+		_check("cache holds only this match's players and cars (scoped subscriptions)", foreign == 0)
 		if _role == "host":
 			_check("kill-floor fall reported as an arena death", _game.self_destructs >= 1 and me != null and me.deaths >= 1)
 		var reported: int = s.hits_ok + s.hits_rejected

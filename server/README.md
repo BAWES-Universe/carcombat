@@ -155,8 +155,10 @@ godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads add
 ```
 
 **Not done yet online:** salvage pickup and
-buy_upgrade UI, TDM, choose_car,
-a lobby screen (players auto-ready on join; the match starts when 2+ are seated), reconnect UI.
+buy_upgrade UI, TDM, reconnect UI.
+Lobby: `OnlineLobby` lists the seated drivers, `choose_car` (balanced / speed / armor; the server
+owns the stats in `rules::car_stats`: max health at spawn/repair, movement speed cap) and a READY
+button (`set_ready`); the countdown starts when all seated players (2+) are ready.
 The client subscribes to its own player/unlock/seat rows plus `game_match`, then (once seated) only
 its match's rows (`NetSession.LOBBY_QUERIES` / `MATCH_QUERIES`). MG rounds after the first in a
 burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,

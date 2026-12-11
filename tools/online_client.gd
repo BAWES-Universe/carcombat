@@ -19,6 +19,13 @@ var _remote_moved := 0.0
 var _remote_last := Vector3.INF
 var _fire_rows := 0
 var _dropped := false
+var _lobby_shot := ""
+var _lobby_seen := false
+var _lobby_t := 0.0
+var _readied := false
+var _live_hp := -1.0
+var _car := ""
+var _pick_cd := 0.0
 
 
 func _check(label: String, ok: bool) -> void:
@@ -35,6 +42,8 @@ func _initialize() -> void:
 			_host = a.substr(7)
 		elif a.begins_with("--live="):
 			_live_s = float(a.substr(7))
+		elif a.begins_with("--lobbyshot="):
+			_lobby_shot = a.substr(12)
 		elif a.begins_with("--shot="):
 			_shot = a.substr(7)
 	_scene = (load("res://main.tscn") as PackedScene).instantiate()
@@ -51,9 +60,33 @@ func _process(delta: float) -> bool:
 		if _game:
 			_game.session.fire_row.connect(func(_r): _fire_rows += 1)
 		return false
+	_car = "armor" if _role == "host" else "speed"
+	var s0: NetSession = _game.session
+	if s0.match_id and s0.match_state == CarcombatTypes.MatchState.Lobby and _game.lobby.visible:
+		# Drive the lobby screen like a player: pick a car, wait for the other driver, press READY.
+		_lobby_seen = true
+		var me0 = _game.lobby.me()
+		if me0 and me0.car_variant != _car:
+			_pick_cd -= delta
+			if _pick_cd <= 0.0:
+				_pick_cd = 1.0
+				_game.lobby.pick(_car)
+		var seated: int = s0.client.db.match_player.find_by_match_id(s0.match_id).size()
+		if seated >= 2 and me0 and me0.car_variant == _car:
+			_lobby_t += delta
+			if _lobby_t > 1.5 and _lobby_shot != "" and _role == "join":
+				var img := root.get_viewport().get_texture().get_image()
+				img.save_png(_lobby_shot)
+				print("ONLINE_LOBBY_SHOT ", _lobby_shot)
+				_lobby_shot = ""
+			if _lobby_t > 2.0 and not _readied:
+				_readied = true
+				_game.lobby.set_ready(true)
 	if _game.state == GameMode.PLAYING:
 		if _live_t < 0.0:
 			_live_t = 0.0
+			var mr = _game.session.player(_game.session.mp_id)
+			_live_hp = mr.health if mr else -1.0
 			print("ONLINE live role=", _role, " mp=", _game.session.mp_id)
 		_live_t += delta
 		# Host: drop the car through the kill floor once -> must become a server-side arena death.
@@ -86,17 +119,22 @@ func _process(delta: float) -> bool:
 			" last_reject=", s.last_reject,
 			" me=", ("hp=%.0f k=%d d=%d" % [me.health, me.kills, me.deaths]) if me else "none", " others=", others)
 		_check("joined a match", s.match_id > 0 and s.mp_id > 0)
+		var want: Dictionary = OnlineLobby.stats(_car)
+		_check("lobby screen shown; READY pressed by hand (no auto-ready)", _lobby_seen and _readied)
+		_check("server spawned the chosen %s car with %.0f HP" % [_car, want.health], absf(_live_hp - want.health) < 0.1)
+		_check("local car uses the chosen car's stats", absf(_game.player.max_health - want.health) < 0.1 and me != null and me.car_variant == _car)
+		_check("lobby hidden once the match starts", not _game.lobby.visible)
 		_check("match went Live", _live_t > 0.0)
 		_check("sent car state at ~20 Hz", _game.sent >= int(_live_s * 15.0 * 0.8))
 		_check("sees the other car", _game.remotes.size() >= 1)
 		_check("the other car moves (interpolated from its rows)", _remote_moved > 5.0)
 		_check("received the other client's shots", _fire_rows > 0)
 		var dmg := false
-		if me and (me.health < 100.0 or me.deaths > 0):
+		if me and (me.health < OnlineLobby.stats(me.car_variant).health or me.deaths > 0):
 			dmg = true
 		for id in _game.remotes:
 			var r = s.player(id)
-			if r and (r.health < 100.0 or r.deaths > 0):
+			if r and (r.health < OnlineLobby.stats(r.car_variant).health or r.deaths > 0):
 				dmg = true
 		_check("server applied damage from a reported hit", dmg)
 		var foreign := 0

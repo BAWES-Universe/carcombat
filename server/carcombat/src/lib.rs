@@ -592,8 +592,7 @@ fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
 
 #[spacetimedb::reducer]
 pub fn choose_car(ctx: &ReducerContext, match_id: u64, car_variant: String) -> Result<(), String> {
-    const VARIANTS: &[&str] = &["balanced", "speed", "armor"];
-    if !VARIANTS.contains(&car_variant.as_str()) {
+    if !rules::CAR_VARIANTS.contains(&car_variant.as_str()) {
         return Err(format!("unknown car {car_variant}"));
     }
     let m = get_match(ctx, match_id)?;
@@ -762,7 +761,7 @@ fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
         });
     }
     ctx.db.match_player().id().update(MatchPlayer {
-        alive: true, health: rules::MAX_HEALTH, heat: rules::MAX_HEAT, respawn_at: None,
+        alive: true, health: rules::car_stats(&mp.car_variant).0, heat: rules::MAX_HEAT, respawn_at: None,
         spawn_id: s.id.into(), shield_until: at_plus(ctx.timestamp, rules::SPAWN_SHIELD_S),
         frozen_until: epoch(), ..mp
     });
@@ -811,7 +810,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     let map = map_of(&m);
     let up = upgrades(ctx, mp.id);
     // Countdown: cars are parked on their spawns.
-    let speed_mult = if m.state == MatchState::Countdown { 0.0 } else { rules::speed_mult(up.speed) };
+    let speed_mult = if m.state == MatchState::Countdown { 0.0 } else { rules::speed_mult(up.speed) * rules::car_stats(&mp.car_variant).1 };
     let frozen = us(mp.frozen_until) > us(ctx.timestamp);
     let speed_mult = if frozen { speed_mult * 0.3 } else { speed_mult };
     let verdict = rules::validate_move(car_pos(&c), [x, y, z], [vx, vy, vz], dt, speed_mult,
@@ -1098,7 +1097,7 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     }
     let mp = match pad.kind.as_str() {
         "heat" => MatchPlayer { heat: (mp.heat + 45.0).min(rules::MAX_HEAT), ..mp },
-        "repair" => MatchPlayer { health: (mp.health + 35.0).min(rules::MAX_HEALTH), ..mp },
+        "repair" => MatchPlayer { health: (mp.health + 35.0).min(rules::car_stats(&mp.car_variant).0), ..mp },
         "shield" => MatchPlayer { shield_until: at_plus(ctx.timestamp, 3.0), ..mp },
         k => {
             let n = (ammo_of(&mp, k) + rules::pad_ammo(k)).min(rules::ammo_cap(k));

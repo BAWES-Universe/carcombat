@@ -12,6 +12,9 @@ var hud
 
 
 func _ready() -> void:
+	var audio := AudioDirector.new()
+	audio.name = "AudioDirector"
+	add_child(audio)
 	_build_environment()
 
 	var world := Node3D.new()
@@ -29,6 +32,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.target = car
 	cam.current = true
+	PostFX.apply($WorldEnvironment.environment, cam)
+	AudioDirector.start_music()
 
 	hud = HUD_SCRIPT.new()
 	hud.name = "HUD"

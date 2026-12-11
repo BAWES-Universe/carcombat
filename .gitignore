@@ -3,3 +3,5 @@
 shot*.png
 build/
 export/
+qa/
+qa_*/

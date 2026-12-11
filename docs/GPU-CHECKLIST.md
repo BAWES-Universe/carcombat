@@ -21,3 +21,28 @@ and compare the same spots.
 Also check: **fps** with F1 dev panel open (record a number with and without
 `--no-forward-extras`), and that brake lights brighten on S / SPACE.
 Report: GPU model, resolution, fps both ways, and any row that failed with a screenshot.
+
+## Automated pass — `tools/gpu_qa.gd`
+
+One script produces the numbers and the frames, in either renderer, at any resolution. Run these on the
+Windows box (Forward+ is the project default; the switch is only for the A/B):
+
+```
+godot.exe --path . -s tools/gpu_qa.gd -- --state=menu    --res=1920x1080 --tag=fp-menu
+godot.exe --path . -s tools/gpu_qa.gd -- --state=fight   --res=1920x1080 --tag=fp-fight --seconds=60
+godot.exe --path . -s tools/gpu_qa.gd -- --state=fight   --res=1920x1080 --tag=fp-fight-noextras --seconds=60 --no-forward-extras
+godot.exe --path . -s tools/gpu_qa.gd -- --state=fight   --res=1920x1080 --tag=compat-fight --seconds=60 \
+    --rendering-driver opengl3
+godot.exe --path . -s tools/gpu_qa.gd -- --state=results --res=1920x1080 --tag=fp-results
+```
+
+The fight run also accepts `--write-movie qa.avi --fixed-fps 30` for a clip
+(`ffmpeg -i qa.avi -c:v libx264 -pix_fmt yuv420p qa.mp4`).
+
+Each run writes `qa/<tag>_{start,mid,explosion,end}.png` and one `qa/<tag>.json` line beginning
+`QA_RESULT` with: `fps_avg`, `fps_1pct_low`, `fps_median`, `frame_ms_avg/p99/worst/best`,
+`draw_calls_avg`, `primitives_avg/peak`, `process_ms_avg`, `physics_ms_avg`, `node_count_peak`,
+`vram_mb`, `renderer`, `adapter`, `resolution`, `kills_seen`.
+
+Report row per run: GPU + driver, resolution, renderer, fps_avg, fps_1pct_low, draws, frame_ms_p99.
+`process_ms` under software rendering includes the rasteriser, so it is only meaningful on a GPU.

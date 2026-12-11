@@ -21,6 +21,9 @@ const DEFAULT_ID := "junkyard"
 const MAPS := [
 	"res://scripts/maps/junkyard_map.gd",
 	"res://scripts/maps/canyon_map.gd",
+	"res://scripts/maps/flare_field_map.gd",
+	"res://scripts/maps/corniche_map.gd",
+	"res://scripts/maps/desal_map.gd",
 ]
 
 static var current: MapDef = null

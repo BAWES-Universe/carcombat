@@ -16,6 +16,8 @@ var _clock2 := 0.0
 var _toast_t := -10.0
 var _big: Font
 var u := 1.0
+var _map_thumb: TextureRect      ## map picker (#maps): thumbnail of the loaded arena
+var _map_hit := {}               ## "prev"/"next"/"card" -> Rect2 (screen) for mouse picks
 
 
 func _ready() -> void:
@@ -40,6 +42,15 @@ func _ready() -> void:
 	_make_btn("ONLINE", "play", col).pressed.connect(_on_online)
 	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
 	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
+	_map_thumb = TextureRect.new()
+	_map_thumb.name = "MapThumb"
+	_map_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_map_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var md := MapRegistry.active()
+	if md != null and ResourceLoader.exists(md.thumbnail):
+		_map_thumb.texture = load(md.thumbnail)
+	_ui.add_child(_map_thumb)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -114,6 +125,18 @@ func _update_orbit(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _select != null:
 		return
+	# Map picker: left / right (or click the arrows / card) cycles the arena; the menu reloads
+	# with the new map orbiting behind it.
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		cycle_map(-1 if event.is_action_pressed("ui_left") else 1)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for k in _map_hit:
+			if (_map_hit[k] as Rect2).has_point(event.position):
+				cycle_map(-1 if k == "prev" else 1)
+				get_viewport().set_input_as_handled()
+				return
 	# Gamepad / arrow focus wrap so the menu never loses focus.
 	if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up"):
 		var f := get_viewport().gui_get_focus_owner()
@@ -126,6 +149,8 @@ func _draw_fx() -> void:
 	var ci := _fx
 	var vp := ci.size
 	u = clampf(vp.y / 1080.0, 0.5, 2.0)
+	if _map_thumb != null:
+		_map_thumb.visible = _select == null
 	if _select != null:
 		return
 	# Vignette: heavy dark on the left (menu side), fading right so the arena reads.
@@ -193,6 +218,7 @@ func _draw_fx() -> void:
 	HudIcons.text(ci, _big, Vector2(rx + 195.0 * u, ry + 13.0 * u), "%d" % kt, int(34.0 * u), HudIcons.BONE)
 	HudIcons.draw(ci, "clock", Vector2(rx + 290.0 * u, ry), 17.0 * u, HudIcons.BONE)
 	HudIcons.text(ci, _big, Vector2(rx + 316.0 * u, ry + 13.0 * u), "%d:00" % mins, int(34.0 * u), HudIcons.BONE)
+	_draw_map_picker(ci, vp)
 	# Controls strip: keycaps + glyphs instead of a sentence.
 	var cx := 150.0 * u
 	var cy := vp.y - 52.0 * u
@@ -203,6 +229,53 @@ func _draw_fx() -> void:
 	cx = _cap(ci, cx, cy, "SHIFT", "heat")
 	cx = _cap(ci, cx, cy, "E", "homing")
 	cx = _cap(ci, cx, cy, "Q", "garage")
+
+
+## Select the previous / next map and reload the menu scene on it. Returns the new map id.
+func cycle_map(dir: int) -> String:
+	var ids := MapRegistry.ids()
+	var cur := MapRegistry.active().id if MapRegistry.active() != null else MapRegistry.DEFAULT_ID
+	var nid := ids[posmod(ids.find(cur) + dir, ids.size())]
+	MapRegistry.select(nid)
+	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6.0)
+	if game != null and game.main != null and get_tree().current_scene == game.main:
+		get_tree().reload_current_scene.call_deferred()
+	return nid
+
+
+func _draw_map_picker(ci: CanvasItem, vp: Vector2) -> void:
+	var md := MapRegistry.active()
+	if md == null:
+		return
+	var w := 440.0 * u
+	var h := w * 9.0 / 16.0
+	var x := vp.x - w - 50.0 * u
+	var y := 150.0 * u
+	HudIcons.banner(ci, Rect2(x - 26.0 * u, y - 12.0 * u, w + 52.0 * u, h + 96.0 * u), Color(HudIcons.INK, 0.72), 52, 0.2)
+	if _map_thumb != null:
+		_map_thumb.position = Vector2(x, y)
+		_map_thumb.size = Vector2(w, h)
+		_map_thumb.visible = _map_thumb.texture != null
+	if _map_thumb == null or _map_thumb.texture == null:
+		ci.draw_rect(Rect2(x, y, w, h), Color(0.15, 0.1, 0.07, 0.9))
+	ci.draw_rect(Rect2(x, y, w, h), Color(HudIcons.BONE, 0.6), false, 2.0 * u)
+	# Name with < > arrows, then one pip per map.
+	var ny := y + h + 50.0 * u
+	HudIcons.text(ci, _big, Vector2(x, ny), md.display_name.to_upper(), int(38.0 * u), HudIcons.BONE, HORIZONTAL_ALIGNMENT_CENTER, w, int(6 * u))
+	var pulse := 1.0 + 0.12 * sin(_clock2 * 5.0)
+	var ay := ny - 14.0 * u
+	var al := Vector2(x + 18.0 * u, ay)
+	var ar := Vector2(x + w - 18.0 * u, ay)
+	ci.draw_colored_polygon(PackedVector2Array([al + Vector2(14, -16) * u * pulse, al + Vector2(14, 16) * u * pulse, al + Vector2(-12, 0) * u * pulse]), HudIcons.HOT)
+	ci.draw_colored_polygon(PackedVector2Array([ar + Vector2(-14, -16) * u * pulse, ar + Vector2(12, 0) * u * pulse, ar + Vector2(-14, 16) * u * pulse]), HudIcons.HOT)
+	_map_hit = {"prev": Rect2(al - Vector2(30, 30) * u, Vector2(60, 60) * u), "next": Rect2(ar - Vector2(30, 30) * u, Vector2(60, 60) * u),
+		"card": Rect2(x, y, w, h)}
+	var ids := MapRegistry.ids()
+	var pw := 22.0 * u
+	var px := x + w * 0.5 - (ids.size() * (pw + 8.0 * u)) * 0.5
+	for i in ids.size():
+		var on := ids[i] == md.id
+		ci.draw_rect(Rect2(px + i * (pw + 8.0 * u), ny + 16.0 * u, pw, 7.0 * u), HudIcons.HOT if on else Color(HudIcons.BONE, 0.35))
 
 
 func _cap(ci: CanvasItem, x: float, y: float, label: String, icon: String) -> float:

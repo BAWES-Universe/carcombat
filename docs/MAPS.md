@@ -8,6 +8,18 @@ Junkyard any more.
 |---|---|---|
 | `junkyard` | Junkyard | Arena v2 (#23): the Crown (4-ramp platform, power missile on top), container islands, loop jumps. Dusk HDRI. r = 98 m. |
 | `canyon` | Rust Canyon | Oil field in a red-rock canyon: the Spine (36 m causeway, ramps at the ends only, power missile in the middle), two mesas + two hoodoos splitting the ring into lanes, tank farms (one burning), pipelines, derricks, kickers. Procedural sky, midday light. r = 92 m. |
+| `flare_field` | Flare Field | Oil field at last light (Holland / Hoover Dam inspired): open sand bowl, wall-ride berm, four jumpable hills with turbo, power missile between four destructible wellheads that burn when blown. r = 96 m. |
+| `corniche` | Corniche | Gulf seafront (Paris / Casino City inspired): souq roof with the power missile, two end ramps, and the destructible Sea Tower that falls onto the roof as a third ramp. r = 94 m. |
+| `desal` | Desal Works | Desalination plant (Hoover Dam / Black Rock inspired): sunken brine channel with the power missile at the bottom; two surge switches electrify the channel (warning, damage, launch). r = 94 m. |
+
+Research and design rationale: `docs/map-research.md`.
+
+## Hazards and landmarks (offline only for now)
+
+- `scripts/world/destructible.gd` (`Destructible`): rockets / MG damage it, it swaps `intact` for a `wreck`, blasts nearby cars (credited to the breaker) and optionally rebuilds. Group `map_destructible`.
+- `scripts/world/hazard_zone.gd` (`HazardZone`): idle -> warning -> active -> cooldown, triggered by driving on a plate or by an explosion next to it. Group `map_hazard_zone`.
+- `scripts/world/arena_kit.gd` (`ArenaKit`): shared box/cylinder bodies, a smooth heightfield ground, bot detour helper.
+- `map_test` breaks every Destructible and fires every triggered HazardZone. Online matches do not sync landmark or hazard state yet.
 
 ## Choosing a map
 

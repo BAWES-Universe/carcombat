@@ -12,6 +12,7 @@ var hud
 
 
 func _ready() -> void:
+	UITheme.apply(get_tree().root)
 	var audio := AudioDirector.new()
 	audio.name = "AudioDirector"
 	add_child(audio)

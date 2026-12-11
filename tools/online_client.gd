@@ -26,6 +26,8 @@ var _readied := false
 var _live_hp := -1.0
 var _car := ""
 var _pick_cd := 0.0
+var _drops_seen := 0
+var _bought := false
 
 
 func _check(label: String, ok: bool) -> void:
@@ -94,6 +96,19 @@ func _process(delta: float) -> bool:
 			_dropped = true
 			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
 			_game.player.car.linear_velocity = Vector3.ZERO
+		_drops_seen = maxi(_drops_seen, _game._salvage_nodes.size())
+		# Join: once a wreck drops salvage, stop fighting and drive over it (collect_salvage).
+		var drops: Array = _game.session.salvage_drops()
+		var brain = _game.player.car.get_node_or_null("Brain")
+		if _role == "join" and brain and _game.player.alive and drops.size() > 0 and _game.salvage_claims < 40:
+			var d = drops[0]
+			var goal := Vector3(d.x, d.y, d.z)
+			brain.seek = goal
+		elif brain:
+			brain.seek = null
+		if not _bought and _game.upgrades_ui.can_buy("armor"):
+			_bought = true
+			_game.upgrades_ui.buy("armor")
 		for id in _game.remotes:
 			var p: Vector3 = _game.remotes[id].car.global_position
 			if _remote_last != Vector3.INF:
@@ -124,6 +139,15 @@ func _process(delta: float) -> bool:
 		_check("server spawned the chosen %s car with %.0f HP" % [_car, want.health], absf(_live_hp - want.health) < 0.1)
 		_check("local car uses the chosen car's stats", absf(_game.player.max_health - want.health) < 0.1 and me != null and me.car_variant == _car)
 		_check("lobby hidden once the match starts", not _game.lobby.visible)
+		_check("upgrade bay shown during the match", _game.upgrades_ui.visible or _game.state == GameMode.ENDED)
+		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
+		if _role == "join":
+			_check("drove over the salvage and the server credited it", me != null and (me.salvage > 0 or _bought))
+		var up = s.upgrades()
+		print("ONLINE_SALVAGE role=", _role, " drops_seen=", _drops_seen, " claims=", _game.salvage_claims,
+			" salvage=", me.salvage if me else -1, " bought=", _bought, " armor_lvl=", up.armor if up else -1)
+		if _bought:
+			_check("server applied the bought armor upgrade", up != null and up.armor >= 1)
 		_check("match went Live", _live_t > 0.0)
 		_check("sent car state at ~20 Hz", _game.sent >= int(_live_s * 15.0 * 0.8))
 		_check("sees the other car", _game.remotes.size() >= 1)

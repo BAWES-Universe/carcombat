@@ -18,6 +18,7 @@ var reaction := 0.25        ## s from lock to trigger
 var rocket_chance := 0.9    ## per-second chance to fire a rocket when a good shot exists
 
 var goal_target = null
+var seek = null              ## Vector3 to drive to instead (online salvage, tests); null = normal
 var state := "hunt"
 var dbg_goal := Vector3.ZERO
 
@@ -120,6 +121,10 @@ func _physics_process(delta: float) -> void:
 		goal = _loot.position
 		if state != "flee":
 			state = "loot"
+
+	if seek != null:
+		goal = seek
+		state = "loot"
 
 	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
 	goal = MapRegistry.active().route(pos, goal)

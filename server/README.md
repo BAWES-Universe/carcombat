@@ -154,8 +154,9 @@ godot --headless --path . --import
 godot --headless --path . --script res://addons/SpacetimeDB/cli.gd   # reads addons/SpacetimeDB/plugin_config.tres
 ```
 
-**Not done yet online:** salvage pickup and
-buy_upgrade UI, TDM, reconnect UI.
+**Not done yet online:** TDM, reconnect UI.
+Salvage: wrecks drop glowing gears (`salvage_drop`); driving within 4 m calls `collect_salvage`.
+The upgrade bay (`OnlineUpgrades`, keys 1/2/3 or click) calls `buy_upgrade`.
 Lobby: `OnlineLobby` lists the seated drivers, `choose_car` (balanced / speed / armor; the server
 owns the stats in `rules::car_stats`: max health at spawn/repair, movement speed cap) and a READY
 button (`set_ready`); the countdown starts when all seated players (2+) are ready.

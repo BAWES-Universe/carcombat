@@ -30,6 +30,7 @@ var _server_pose := Transform3D.IDENTITY
 var _pad_ready := {}
 var _was_alive := {}
 var lobby: OnlineLobby
+var upgrades_ui: OnlineUpgrades
 var snaps := 0               ## spawn/correction snaps applied (tests read it)
 var sent := 0                ## car updates sent
 
@@ -63,6 +64,9 @@ func _ready() -> void:
 	add_child(session)
 	lobby = OnlineLobby.new(session)
 	add_child(lobby)
+	upgrades_ui = OnlineUpgrades.new(session)
+	upgrades_ui.visible = false
+	add_child(upgrades_ui)
 	player.spawn_provider = func(_who): return _server_pose
 
 
@@ -93,6 +97,8 @@ func _on_joined(_mid: int, mp: int) -> void:
 func _on_match_state(s: int) -> void:
 	if lobby:
 		lobby.visible = s == CarcombatTypes.MatchState.Lobby
+	if upgrades_ui:
+		upgrades_ui.visible = s == CarcombatTypes.MatchState.Live
 	match s:
 		CarcombatTypes.MatchState.Countdown:
 			winner = null
@@ -131,7 +137,76 @@ func _process(delta: float) -> void:
 			time_left = maxf(left, 0.0)
 	if state == PLAYING:
 		_check_arena_death(delta)
+	_sync_salvage(delta)
 	_interpolate_remotes()
+
+
+# --- salvage + upgrades (server: collect_salvage / buy_upgrade) ---------------------------------
+
+var _salvage_nodes := {}     ## drop id -> Node3D
+var _claim_at := {}          ## drop id -> next claim time
+var salvage_claims := 0      ## collect_salvage calls sent (tests read it)
+var _speed_lvl := -1
+
+func _sync_salvage(_delta: float) -> void:
+	var seen := {}
+	for d in session.salvage_drops():
+		seen[d.id] = true
+		var n: Node3D = _salvage_nodes.get(d.id)
+		if n == null:
+			n = _salvage_node()
+			n.position = Vector3(d.x, d.y + 0.8, d.z)
+			main.add_child(n)
+			_salvage_nodes[d.id] = n
+		n.rotation.y = _clock * 2.5
+		n.position.y = d.y + 0.8 + 0.2 * sin(_clock * 3.0 + d.id)
+		if state == PLAYING and player.alive and _clock >= float(_claim_at.get(d.id, 0.0)) \
+				and player.car.global_position.distance_to(Vector3(d.x, d.y, d.z)) < 4.0:
+			_claim_at[d.id] = _clock + 0.5
+			salvage_claims += 1
+			session.collect_salvage(d.id)
+	for id in _salvage_nodes.keys():
+		if not seen.has(id):
+			_salvage_nodes[id].queue_free()
+			_salvage_nodes.erase(id)
+			_claim_at.erase(id)
+	var up = session.upgrades()
+	var lvl: int = int(up.speed) if up else 0
+	if lvl != _speed_lvl:
+		_speed_lvl = lvl
+		_apply_speed()
+
+
+## Top speed = base x lobby car (rules::car_stats) x speed upgrade (rules::speed_mult).
+func _apply_speed() -> void:
+	var car: RigidBody3D = player.car
+	if not car.has_meta("base_max_speed"):
+		car.set_meta("base_max_speed", car.max_speed)
+	var st: Dictionary = OnlineLobby.stats(str(player.get_meta("net_car", "balanced")))
+	car.max_speed = float(car.get_meta("base_max_speed")) * float(st.speed) * (1.0 + 0.05 * maxi(_speed_lvl, 0))
+
+
+func _salvage_node() -> Node3D:
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.35
+	tm.outer_radius = 0.7
+	mi.mesh = tm
+	mi.rotation_degrees.x = 90.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.85, 0.7, 0.35)
+	mat.metallic = 0.8
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.7, 0.2)
+	mat.emission_energy_multiplier = 1.5
+	mi.material_override = mat
+	root.add_child(mi)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.75, 0.3)
+	light.omni_range = 4.0
+	root.add_child(light)
+	return root
 
 
 var _out_t := -1.0
@@ -213,9 +288,7 @@ func _apply_car(c, variant: String) -> void:
 		if c != player:
 			vis.set_paint(BOT_DEFS[c.net_id % BOT_DEFS.size()].paint)
 	if c == player:
-		if not car.has_meta("base_max_speed"):
-			car.set_meta("base_max_speed", car.max_speed)
-		car.max_speed = float(car.get_meta("base_max_speed")) * float(st.speed)
+		_apply_speed()
 
 
 func _remote_for(row):

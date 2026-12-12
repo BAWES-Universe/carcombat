@@ -11,35 +11,51 @@ You need neither Godot nor a SpacetimeDB login to play. **Play** works offline. 
 
 ![PlayStation settings, seat assignments, playlists and Heatball kickoff](evidence/windows/controls.jpg)
 
-The top row uses the PlayStation prompt override. The lower row shows the installed Windows game under Wine.
+These earlier screenshots show installation and Heatball under Wine. The bindings have changed since then. Use the in-game **Controls** page for your current layout.
 
-## Play with controllers
+## Play solo or with a friend on the couch
 
-1. Connect each DualSense with a data-capable USB cable. For Bluetooth, disconnect the cable, hold Create and PS until the lights flash, then choose **Settings → Bluetooth & devices → Add device → Bluetooth** in Windows and select the controller. Repeat for the other pad.
-2. Use the D-pad to navigate, Cross to select and Circle to go back. The title footer counts connected controllers. Press **Square** or **H** there for controls and current seat assignments.
-3. Choose **Play → Couch Duel** or **Couch + Bots**, then an arena. For soccer choose **Heatball → Versus** or **Co-op**. With two pads connected before the match, the first is P1 and the second P2. One pad in split-screen belongs to P2 while P1 uses the keyboard. A single pad in solo play drives P1.
-4. Press **Options** to pause. Disconnecting a driver's controller pauses local play. Reconnect it and resume. An online match continues during the menu or a controller disconnect. You can use the keyboard to keep driving.
+1. Connect a DualSense or Xbox controller with a data-capable USB cable. For Bluetooth, disconnect the cable. Hold Create and PS on DualSense or the Pair button on a Bluetooth-capable Xbox controller until the lights flash. Choose **Settings → Bluetooth & devices → Add device → Bluetooth** in Windows and select the controller. Repeat for the other pad.
+2. Use the D-pad to navigate, Cross or Xbox A to select and Circle or Xbox B to go back. The title footer counts connected controllers. Press **Square**, **Xbox X** or **H** there for **Controls**. Choose **Pickup Guide** for the symbols or **Safat Flight School** for five drills.
+3. Choose **Play → Couch Duel** or **Couch + Bots**, then an arena. For soccer choose **Heatball → Versus** or **Co-op**. Connect at least one pad for split-screen. With one pad, P2 uses it. With two pads connected before the match, the first is P1 and the second P2. Keyboard and mouse always belong to P1. A single pad in solo play drives P1.
+4. Press **Esc**, **Options** or **Xbox Menu** to pause. Disconnecting a driver's controller pauses local play. Reconnect it and resume. An online match continues during the menu or a controller disconnect. You can use the keyboard to keep driving.
 
-| Default | DualSense |
-|---|---|
-| Accelerate / brake or reverse | R2 / L2 |
-| Steer and pitch in air | Left stick |
-| Jump or flip / boost / powerslide | Cross / Circle / Square |
-| Primary / rocket / special | L1 / Triangle / R1 |
-| Previous / next special | D-pad left / right |
-| Target or ball camera | R3 |
-| Buy armor / speed / firepower in combat | D-pad up / down / L3 |
+## Drive and fight
 
-**Settings** lets you remap buttons, set rumble strength, toggle the lightbar and force PlayStation prompts. The game uses Godot's standard controller interface. Rumble and LEDs depend on the device, driver and connection. If the count is wrong or prompts show Xbox buttons, try USB, close controller translation software or Steam Input for this game, then reconnect. Windows' **Set up USB game controllers** panel can confirm that each physical pad appears only once.
+**Fire both weapons at once.** Hold the left mouse button, L1 or LB for the machine gun. Keep it held while you select another weapon with the wheel, number keys or D-pad. Right click, R1 or RB fires the selection. The machine gun needs no Heat or ammo.
+
+You start with Heat rockets selected. Pickups add to your rack and keep your selection. Hold the selected weapon button for repeated rockets or tap once per shot for limited ammo. When switching weapons, release and press that button again. Your machine gun can keep firing throughout.
+
+| Action | Keyboard and mouse | DualSense | Xbox |
+|---|---|---|---|
+| Accelerate / brake or reverse | W / S | R2 / L2 | RT / LT |
+| Steer / pitch | A and D / W and S | Left stick | Left stick |
+| Jump or flip / boost / drift | Space / Shift / Ctrl | Cross / Circle / Square | A / B / X |
+| Machine gun | Hold left click | Hold L1 | Hold LB |
+| Fire selected | Right click | R1 | RB |
+| Next / previous weapon | Wheel down / up | D-pad right / left | D-pad right / left |
+| Return to last selection | Q | Unbound | Unbound |
+| Look around | Mouse | Right stick | Right stick |
+| Toggle target or ball camera | E | R3 | Press right stick |
+| Look behind | Hold C | Hold Triangle | Hold Y |
+| Wafra map | M | Create | View |
+| Buy armor / speed / damage | F / G / H | D-pad up / down / L3 | D-pad up / down / press left stick |
+
+**Weapon shortcuts** stay in the same order all match. 1 selects Heat rockets, 2 power missiles, 3 homing, 4 freeze, 5 napalm, 6 mines and 7 the driver's signature. The signature charges with damage dealt offline. Free look moves the camera. Turn the car to aim. Press **V** to center the view. Hold **Alt** for the cursor to click upgrades.
+
+**Settings** has four controls tabs. Select **Arsenal**, **Slots**, **Drive** or **View**, then select an action and press the new key, mouse button, wheel direction or pad control. Move a stick in the direction you want to bind or squeeze a trigger. If two actions have bindings, they swap. When prompted, repeat the input to confirm clearing or taking a binding. **Esc**, **Options** or **Xbox Menu** cancels capture. Keyboard and pad assignments save separately.
+
+**Each pad can have its own layout.** P2 follows P1 until you change a binding under **Pad P2**. This copies the current P1 layout so further edits only affect the selected seat. Select **Use P1 Layout** to link them again. The **Controls** page lets you preview each layout when they differ or two controllers are connected.
+
+**Settings** also lets you adjust mouse and stick look independently, set rumble strength, toggle the lightbar and choose a prompt style. The game uses Godot's standard controller interface. Rumble and LEDs depend on the device, driver and connection. If the count is wrong or prompts show Xbox buttons, try USB, close controller translation software or Steam Input for this game, then reconnect. Windows' **Set up USB game controllers** panel can confirm that each physical pad appears only once.
 
 ## Host and join
 
 1. The owner must publish the matching database once. Send your friend the same Setup file or a download link to it. The server ZIP stays with the owner.
 2. On the host PC, open **Online**. Keep the generated driver name, use **Roll**, or type one. Choose **Dust Crown** (2–32 on Wafra, 2–16 on smaller maps), **Free For All**, **Teams** or **Bounty**, then choose an arena. Select **Host Room**.
-3. While the lobby is open, click the room code or press **Square** or **C** to copy it. Send the whole invitation including any leading zeros to your friend. Codes identify public rooms. Anyone can find a public lobby.
+3. While the lobby is open, click the room code or press **Square**, **Xbox X** or **C** to copy it. Send the whole invitation including any leading zeros to your friend. Codes identify public rooms. Anyone can find a public lobby.
 4. Your friend opens **Online**, enters the digits using the controller keypad or keyboard, or uses **Paste** or **Ctrl+V** for the full invitation. Select **Join Room**. The host's arena and rules load automatically. If you used a custom database, paste the entire `database/000123` invitation.
-5. Choose cars using left/right. Both players select **Ready** with Cross or Enter. Wait for the countdown. The first 12 seconds of live play, or 20 seconds in Dust Crown on Wafra, allow driving only. Online is one driver per PC. Heatball, Couch Clash and 965 Rush are local playlists.
-
+5. Choose cars using left/right. Both players select **Ready** with Cross, Xbox A or Enter. Wait for the countdown. The first 12 seconds of live play, or 20 seconds in Dust Crown on Wafra, allow driving only. Online is one driver per PC. Heatball, Couch Clash and 965 Rush are local playlists.
 6. After the match, choose **Rematch**. The host opens a new lobby. Guests have a 45-second search window for the same host. Wait for everyone before readying up. A new code also works.
 
 **Find Open Game** searches the selected arena and mode without a code. A wrong code never sends you to a different room. If a match already started, ask for a fresh lobby. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.

@@ -155,14 +155,13 @@ func _view(seat: int, size: Vector2) -> void:
 	D.plate(_ui, Rect2(21, y - 16, 12, 32), col, col, 7)
 	D.label(_ui, Vector2(25 + w * 0.5, y), label, 19, col)
 	_draw_gauge(car, size, split, col)
-	var pad := cam.controls.device() >= 0
-	var key := "R3" if pad else ("C" if seat == 0 else "I")
+	var key := cam.controls.label("cam_target")
 	var active := GOLD if cam.target_cam else D.STEEL
-	var origin := Vector2(45, size.y - 32)
-	D.field(_ui, Rect2(origin - Vector2(24, 14), Vector2(159, 28)), INK)
-	D.plate(_ui, Rect2(origin - Vector2(24, 14), Vector2(48, 28)), active, active)
-	D.label(_ui, origin, key, 16, D.INK)
-	D.label(_ui, origin + Vector2(76, 0), "BALL CAM" if cam.target_cam else "CAR CAM", 13, D.IVORY, D.SMALL)
+	var span := UITheme.PADS.width(key, 28)
+	var origin := Vector2(21, size.y - 32)
+	D.field(_ui, Rect2(origin - Vector2(0, 16), Vector2(span + 124, 32)), INK)
+	UITheme.PADS.draw_key(_ui, origin + Vector2(span * 0.5 + 3, 0), key, active)
+	D.label(_ui, origin + Vector2(span + 62, 0), "BALL CAM" if cam.target_cam else "CAR CAM", 13, D.IVORY, D.SMALL)
 	if game.celebration > 0:
 		var goal_color: Color = COLORS[game.scoring_team]
 		var age := HeatballMode.CELEBRATION - float(game.celebration)
@@ -171,13 +170,12 @@ func _view(seat: int, size: Vector2) -> void:
 		D.field(_ui, Rect2(c - Vector2(145, -11), Vector2(290, 40)), INK)
 		D.label(_ui, c + Vector2(0, 31), "%s    %d KM/H" % [game.scorer, game.speed], 19, D.IVORY)
 	elif game.state == GameMode.COUNTDOWN:
-		var buttons := ["SPACE", "SHIFT", "CTRL"] if seat == 0 else ["L", "K", "J"]
-		if pad:
-			var device: int = cam.controls.device()
-			buttons = [UITheme.action_label("jump", device), UITheme.action_label("boost", device),
-				UITheme.action_label("powerslide", device)]
+		var buttons := [cam.controls.label("jump"), cam.controls.label("boost"), cam.controls.label("powerslide")]
 		var row := Vector2(c.x, size.y - 31)
-		D.field(_ui, Rect2(row - Vector2(204, 19), Vector2(408, 38)), INK)
+		var width := 266.0
+		for button in buttons:
+			width += UITheme.PADS.width(button, 21)
+		D.field(_ui, Rect2(row - Vector2(width * 0.5, 19), Vector2(width, 38)), INK)
 		UITheme.hint_row(_ui, row, buttons, ["JUMP", "BOOST", "SLIDE"])
 		if game.overtime:
 			_text(c + Vector2(0, 24), "GOLDEN GOAL", 26, GOLD)

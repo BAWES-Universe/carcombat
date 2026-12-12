@@ -40,11 +40,21 @@ func _key(code: Key, down := true) -> void:
 	Input.flush_buffered_events()
 
 
-func _axis(axis: JoyAxis, amount: float) -> void:
+func _axis(car: CarController, axis: JoyAxis, amount: float) -> void:
 	var event := InputEventJoypadMotion.new()
 	event.device = 8
 	event.axis = axis
 	event.axis_value = amount
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	car.active_input().observe(event, car)
+
+
+func _pad_jump(down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = 8
+	event.button_index = JOY_BUTTON_A
+	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -98,10 +108,10 @@ func _run() -> void:
 	await _ticks(9)
 	_key(KEY_SPACE, false)
 	_check(car.airborne and car.throttle == 1.0 and car.pitch_in == 0.0, "rebound jump stays level")
-	_axis(JOY_AXIS_LEFT_Y, -0.6)
+	_axis(car, JOY_AXIS_LEFT_Y, -0.6)
 	await _ticks(2)
 	_check(is_equal_approx(car.pitch_in, 0.5), "stick still controls pitch during keyboard assist")
-	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_axis(car, JOY_AXIS_LEFT_Y, 0.0)
 	_key(KEY_I, false)
 	await _ticks(2)
 	_key(KEY_I)
@@ -124,38 +134,61 @@ func _run() -> void:
 	# Split controls must not leak between seats. Use both implementations.
 	var one := _car(SeatInput.new(0, true), -15.0)
 	var two := _car(CLASH_INPUT.new(1, true), 15.0)
+	for driver in [one, two]:
+		driver.input_source._pair = SeatInput.allocate([8], [])
 	await _ticks(45)
-	_key(KEY_W)
 	_key(KEY_UP)
+	_key(KEY_L)
+	await _ticks(2)
+	_check(two.throttle == 0 and not two.jumped, "legacy keyboard cluster cannot operate P2")
+	_key(KEY_UP, false)
+	_key(KEY_L, false)
+	_key(KEY_W)
+	_axis(two, JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	await _ticks(10)
 	_key(KEY_SPACE)
-	_key(KEY_L)
+	_pad_jump(true)
 	await _ticks(8)
 	_key(KEY_SPACE, false)
-	_key(KEY_L, false)
+	_pad_jump(false)
 	_check(one.airborne and two.airborne and one.pitch_in == 0.0 and two.pitch_in == 0.0, "both seats jump level")
 	_key(KEY_W, false)
 	await _ticks(3)
 	_key(KEY_SPACE)
-	_key(KEY_RIGHT)
-	_key(KEY_L)
+	_axis(two, JOY_AXIS_LEFT_X, 1.0)
+	_pad_jump(true)
 	await _ticks(3)
 	_check(one.jumps_done == 2 and not one.dodging and one.linear_velocity.y > 8.0, "release W for neutral double")
-	_check(two.dodging and two.linear_velocity.x > 12.0 and two.throttle == 1.0, "held Up + right on P2 dodges sideways")
-	for key in [KEY_SPACE, KEY_UP, KEY_L, KEY_RIGHT]:
-		_key(key, false)
+	_check(two.dodging and two.linear_velocity.x > 12.0 and two.throttle == 1.0, "P2 throttle + steering right dodges sideways")
+	_key(KEY_SPACE, false)
+	_axis(two, JOY_AXIS_LEFT_X, 0.0)
+	_axis(two, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_pad_jump(false)
 	one.queue_free()
 	two.queue_free()
 
 	car = _car()
 	await _ticks(45)
-	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
-	_axis(JOY_AXIS_LEFT_Y, -1.0)
+	_axis(car, JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_axis(car, JOY_AXIS_LEFT_Y, -1.0)
 	_key(KEY_SPACE)
 	await _ticks(10)
 	_check(car.airborne and car.pitch_in == 1.0 and car.throttle == 1.0, "trigger and stick stay independent")
-	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_axis(car, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(car, JOY_AXIS_LEFT_Y, 0.0)
 	_key(KEY_SPACE, false)
+	# An independent pitch key remains live even on the initial takeoff.
+	UserSettings.rebind("air_pitch_down", false, KEY_T)
+	UserSettings.apply_controls()
+	_key(KEY_W)
+	_key(KEY_T)
+	car.active_input().on_takeoff()
+	var frame := car.active_input().drive(car)
+	_check(not frame.carried_forward and frame.throttle == 1.0 and frame.pitch == 1.0,
+		"independent pitch binding stays active while holding throttle")
+	_key(KEY_T, false)
+	_key(KEY_W, false)
+	UserSettings.key_overrides.clear()
+	UserSettings.apply_controls()
 	print("TAKEOFF_DONE fails=", failures)
 	quit(failures)

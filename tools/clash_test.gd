@@ -29,6 +29,32 @@ func _key(code: Key, down := true) -> void:
 	Input.flush_buffered_events()
 
 
+func _p1_fire(down: bool, button := MOUSE_BUTTON_LEFT) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _p2(button: JoyButton, down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = 8
+	event.button_index = button
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _throttle(value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 8
+	event.axis = JOY_AXIS_TRIGGER_RIGHT
+	event.axis_value = value
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
 func _run() -> void:
 	var opts := {"mode": "clash", "map": "junkyard", "countdown": 3.0, "kill_target": 2, "bots": 0, "seed": 44}
 	MatchMenu.launch(self, opts)
@@ -37,6 +63,8 @@ func _run() -> void:
 	_check(g.combatants.size() == 2 and g.seats.size() == 2, "duel roster")
 	var p1: Combatant = g.seats[0]
 	var p2: Combatant = g.seats[1]
+	for seat in [p1, p2]:
+		seat.car.input_source._pair = SeatInput.allocate([8], [])
 	var cam1: Camera3D = g.cameras[0]
 	var cam2: Camera3D = g.cameras[1]
 	_check(cam1.get_viewport() != cam2.get_viewport() and cam1.get_world_3d() == cam2.get_world_3d(), "split world")
@@ -47,30 +75,35 @@ func _run() -> void:
 	_key(KEY_ESCAPE, false)
 	_check(paused, "pause")
 	current_scene.get_node("MatchMenu").resume()
-	_key(KEY_F)
-	_key(KEY_U)
+	_p1_fire(true)
+	_p1_fire(true, MOUSE_BUTTON_RIGHT)
+	_p2(JOY_BUTTON_LEFT_SHOULDER, true)
+	_p2(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await _frames(4)
-	_check(g.ceasefire_left() > 0 and p1.shots_fired == 0 and p2.shots_fired == 0, "deployment blocks both seats")
-	_key(KEY_F, false)
-	_key(KEY_U, false)
+	_check(g.ceasefire_left() > 0 and p1.shot_seq == 0 and p2.shot_seq == 0, "deployment blocks both triggers and seats")
+	_p1_fire(false)
+	_p1_fire(false, MOUSE_BUTTON_RIGHT)
+	_p2(JOY_BUTTON_LEFT_SHOULDER, false)
+	_p2(JOY_BUTTON_RIGHT_SHOULDER, false)
 	g.flow.tick(12.0)
 	await _frames(3)
-	_key(KEY_F)
-	_key(KEY_I)
-	_key(KEY_UP)
+	_p1_fire(true)
+	_p1_fire(true, MOUSE_BUTTON_RIGHT)
+	_p2(JOY_BUTTON_RIGHT_STICK, true)
+	_throttle(1.0)
 	await _frames(4)
-	_check(p1.shots_fired > 0 and p2.shots_fired == 0, "P1 fire")
+	_check(p1.shots_fired > 0 and p1.get_rocket_cooldown() > 0 and p2.shot_seq == 0, "P1 fires MG and rocket together")
 	_check(not g.cameras[0].target_cam and g.cameras[1].target_cam, "P2 target cam")
 	_check(
 		p1.car.input_source.drive(p1.car).throttle == 0 and p2.car.input_source.drive(p2.car).throttle > 0,
 		"P2 throttle"
 	)
-	_key(KEY_F, false)
-	_key(KEY_I, false)
-	_key(KEY_UP, false)
-	_key(KEY_U)
+	_p1_fire(false)
+	_p1_fire(false, MOUSE_BUTTON_RIGHT)
+	_p2(JOY_BUTTON_RIGHT_STICK, false)
+	_throttle(0.0)
+	_p2(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _frames(4)
-	_key(KEY_U, false)
 	_check(p2.shots_fired > 0, "P2 fire")
 	var pad: Dictionary = g.pickups.slot_by_id("homing_1")
 	p2.car.global_position = pad.position + Vector3.UP
@@ -78,10 +111,16 @@ func _run() -> void:
 	var sp := SpecialWeapons.of(p2)
 	_check(not pad.ready and sp.count("homing") > 0, "P2 pickup")
 	var n := sp.count("homing")
-	_key(KEY_Y)
-	await _frames(4)
-	_key(KEY_Y, false)
+	var fired := p2.shots_fired
+	_p2(JOY_BUTTON_DPAD_LEFT, true)
+	_p2(JOY_BUTTON_DPAD_LEFT, false)
+	_check(p2.car.input_source.loadout.selected == "homing", "P2 cycles to the pickup")
+	_p2(JOY_BUTTON_RIGHT_SHOULDER, true)
+	await _frames(8)
+	_p2(JOY_BUTTON_RIGHT_SHOULDER, false)
+	_p2(JOY_BUTTON_LEFT_SHOULDER, false)
 	_check(sp.count("homing") < n, "P2 special")
+	_check(p2.shots_fired > fired, "P2 MG keeps firing through a cycle and special")
 	var hit := {"amount": 150.0, "attacker": p1}
 	p2.take_hit(hit)
 	_check(p1.kills == 1 and g.cameras[1].kc_active and not g.cameras[0].kc_active, "KO and victim camera")
@@ -120,5 +159,7 @@ func _run() -> void:
 	await _frames(6)
 	g = current_scene.game
 	_check(g.bots.size() == 2 and g.combatants.size() == 4 and g.state == GameMode.PLAYING, "four-car FFA")
+	unload_current_scene()
+	await _frames(3)
 	print("CLASH_DONE failures=", failures)
 	quit(int(failures > 0))

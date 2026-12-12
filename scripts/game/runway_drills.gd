@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Optional, local practice at Safat. Score the actual car and a live rocket
 ## instead of accepting key presses. No player profile, ranking or custom physics.
 const D := preload("res://scripts/ui/ui_theme.gd")
+const SELECTOR := preload("res://scripts/input/weapon_selector.gd")
 const LABELS := ["LEVEL FLIGHT", "FRONT FLIP", "DODGE THE ROCKET", "DRIFT TO BOOST", "FREEZE THE RIVAL"]
 const PASSED := ["WHEELS DOWN", "FLIP LANDED", "CLEAN MISS", "AFTERBURN", "TARGET FROZEN"]
 const START := Vector3(10, 0.8, 106)
@@ -117,7 +118,9 @@ func _physics_process(dt: float) -> void:
 	if stage == LABELS.size():
 		return
 	if _release_gas:
-		if car.active_input().drive(car).throttle <= 0.0:
+		# Do not consume pending jump taps by sampling another drive frame.
+		var controls := car.active_input() as LocalCarInput
+		if controls and not controls.pressed("drive_forward"):
 			_release_gas = false
 			car.input_enabled = true
 		return
@@ -180,24 +183,31 @@ func _physics_process(dt: float) -> void:
 
 func _draw_board() -> void:
 	var done := stage == LABELS.size()
-	var pad := D.using_pad()
+	var controls := car.active_input() as LocalCarInput
+	if not controls:
+		return
+	var pad := controls.prompt_device() >= 0
 	var title: String = "RUNWAY CLEAR" if done else LABELS[stage]
 	var accent := D.GOLD
 	var keys: Array = []
 	var verbs: Array = []
 	var detail := ""
-	var jump := D.action_label("jump")
-	var drive := D.action_label("drive_forward")
-	var turn := "L-STICK" if pad else D.action_label("steer_left") + " / " + D.action_label("steer_right")
+	var jump := controls.label("jump")
+	var drive := controls.label("drive_forward")
+	var turn := controls.label("steer_right")
+	if turn == "—":
+		turn = controls.label("steer_left")
+	var pitch := controls.label("air_pitch_up" if UserSettings.invert_y else "air_pitch_down")
+	var gas_key := UserSettings.display_key("drive_forward")
+	var linked := not pad and gas_key > 0 and gas_key == UserSettings.display_key("air_pitch_down")
 	match stage:
 		0:
 			keys = [drive, jump]
 			verbs = ["HOLD", "HOLD FOR HEIGHT"]
-			detail = "Use the left stick to pitch in the air." if pad else "Stay on the gas to fly level. Release and press it again to pitch."
+			detail = "Stay on the gas to fly level. Release and press it again to pitch." if linked else "Hold the throttle with no steering or pitch until you land."
 		1:
-			keys = [drive, jump, "L-STICK" if pad else drive, jump]
-			var stick := "PULL BACK" if UserSettings.invert_y else "FORWARD"
-			verbs = ["DRIVE", "JUMP", stick if pad else "KEEP HELD", "AGAIN"]
+			keys = [drive, jump, drive if linked else pitch, jump]
+			verbs = ["DRIVE", "JUMP", "KEEP HELD" if linked else "PITCH DOWN", "AGAIN"]
 			detail = "Tap twice for speed. Release the direction for a double jump."
 		2:
 			keys = [jump, turn, jump]
@@ -212,17 +222,47 @@ func _draw_board() -> void:
 				keys = [drive]
 				verbs = ["RELEASE"]
 		3:
-			keys = [drive, turn, D.action_label("powerslide"), D.action_label("boost")]
+			keys = [drive, turn, controls.label("powerslide"), controls.label("boost")]
 			verbs = ["GAS", "TURN", "SLIDE", "BOOST"]
 			detail = "Release slide and hold boost." if _charged else "Slide at speed to earn Heat. Spend it before it cools."
 		4:
-			keys = [D.action_label("special_next"), D.action_label("special_fire")]
-			verbs = ["CYCLE TO FREEZE", "FIRE"]
-			detail = "The large icon shows your selected special."
+			var direct := controls.label(SELECTOR.SLOTS[SELECTOR.ORDER.find("freeze")])
+			if controls.loadout.selected == "freeze":
+				keys = [controls.label("weapon_fire")]
+				verbs = ["FIRE FREEZE"]
+				title = "FREEZE SELECTED"
+				detail = "Aim with the nose of the car. Tap fire for one shot."
+				if controls.label("mg_fire") != "—":
+					keys.push_front(controls.label("mg_fire"))
+					verbs.push_front("HOLD MG")
+					detail = "You can keep firing the machine gun as you launch Freeze."
+				if controls.loadout.release_required:
+					keys = [controls.label("weapon_fire")]
+					verbs = ["RELEASE"]
+					detail = "Release the selected weapon trigger. Tap again to shoot."
+			else:
+				# Teach the short way round the current rack, including a wrap.
+				var belt := controls.loadout.available(car)
+				var ahead := posmod(belt.find("freeze") - belt.find(controls.loadout.selected), belt.size())
+				var step := controls.label("weapon_next")
+				var previous := controls.label("weapon_prev")
+				if step == "—" or (previous != "—" and ahead > belt.size() - ahead):
+					step = previous
+				if step != "—":
+					keys.append(step)
+					verbs.append("CYCLE TO FREEZE")
+				if direct != "—":
+					keys.append(direct)
+					verbs.append("SELECT FREEZE")
+				detail = "Select the snowflake. Your machine gun stays on its own trigger."
 		_:
-			keys = [D.pad_label("START") if pad else "ESC"]
+			keys = [D.pad_label("START", controls.prompt_device()) if pad else "ESC"]
 			verbs = ["RESTART OR LEAVE"]
 			detail = "All five drills complete. Try another run or head to the arena."
+	if keys.is_empty() or keys.has("—"):
+		detail = "A control for this drill is unbound. Open Settings from the pause menu."
+		keys = [D.pad_label("START", controls.prompt_device()) if pad else "ESC"]
+		verbs = ["PAUSE"]
 	if _complete > 0.0 or _retry > 0.0:
 		title = PASSED[stage] if _complete > 0.0 else "TRY AGAIN"
 		keys = []

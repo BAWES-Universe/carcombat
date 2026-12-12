@@ -227,51 +227,8 @@ func _physics_process(delta: float) -> void:
 		_fx.update({"drifting": drifting, "slip": slip, "speed_kmh": speed_kmh})
 
 
-## Named actions, added only when missing so project.godot / the settings rebinding (#25, #27)
-## always win. Keyboard + gamepad, Rocket League's default pad layout where it does not clash with
-## the weapons. Layout and reasoning: docs/handling-research.md ("Controls").
 static func ensure_actions() -> void:
-	var defs := {
-		# action: [keys..., ["joy_btn", index] | ["joy_axis", axis, sign]]
-		"drive_forward": [KEY_W, KEY_UP, ["joy_axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]],
-		"drive_back": [KEY_S, KEY_DOWN, ["joy_axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
-		"steer_left": [KEY_A, KEY_LEFT, ["joy_axis", JOY_AXIS_LEFT_X, -1.0]],
-		"steer_right": [KEY_D, KEY_RIGHT, ["joy_axis", JOY_AXIS_LEFT_X, 1.0]],
-		"air_pitch_down": [KEY_W, KEY_UP, ["joy_axis", JOY_AXIS_LEFT_Y, -1.0]],
-		# The stick still works even while assisted takeoff filters a held key.
-		"stick_pitch_down": [["joy_axis", JOY_AXIS_LEFT_Y, -1.0]],
-		"air_pitch_up": [KEY_S, KEY_DOWN, ["joy_axis", JOY_AXIS_LEFT_Y, 1.0]],
-		"jump": [KEY_SPACE, ["joy_btn", JOY_BUTTON_A]],
-		"boost": [KEY_SHIFT, ["joy_btn", JOY_BUTTON_B]],
-		"powerslide": [KEY_CTRL, ["joy_btn", JOY_BUTTON_X]],
-		"air_roll_left": [KEY_Z],
-		"air_roll_right": [KEY_X],
-		"cam_target": [KEY_C, ["joy_btn", JOY_BUTTON_RIGHT_STICK]],
-		"cam_look_left": [["joy_axis", JOY_AXIS_RIGHT_X, -1.0]],
-		"cam_look_right": [["joy_axis", JOY_AXIS_RIGHT_X, 1.0]],
-	}
-	for action in defs:
-		if InputMap.has_action(action):
-			continue
-		InputMap.add_action(action, 0.2)
-		for d in defs[action]:
-			if d is int:
-				var ev := InputEventKey.new()
-				ev.physical_keycode = d
-				InputMap.action_add_event(action, ev)
-			elif d[0] == "joy_btn":
-				var jb := InputEventJoypadButton.new()
-				# InputMap serves solo. The active controller may have any
-				# SDL device ID, especially after disconnecting and returning.
-				jb.device = -1
-				jb.button_index = d[1]
-				InputMap.action_add_event(action, jb)
-			else:
-				var ja := InputEventJoypadMotion.new()
-				ja.device = -1
-				ja.axis = d[1]
-				ja.axis_value = d[2]
-				InputMap.action_add_event(action, ja)
+	UserSettings.ensure_actions()
 
 
 func _read_input() -> void:

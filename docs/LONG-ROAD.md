@@ -33,7 +33,7 @@ There are 119 pads. High-value routes have more than one way out.
 - **Lose a tail.** Drop into either wadi for shields. Six bridges give you a choice between crossing fast and driving under cover. Keep one eye on the next white-green circle.
 - **Take the high road.** Each district has a two-ended loading ramp with loot on the roof. Cut beneath it if someone is waiting on top.
 - **Use the landmarks.** The three blue water towers mark the central market. Palm rows break up the west, glasshouses line the east and grain silos rise to the north. Four outlying towns have fuel depots that can explode.
-- **Plan the crossing.** Press **M** or the controller's **Back / Create** action for a north-up chart. It lists nearby repairs, shields and power missiles. The rotating radar shows local threats within 200 m and tightens as the eye shrinks. The chart stays live. Bind the map in Settings.
+- **Plan the crossing.** Press **M** or the controller's **View / Create** action for a north-up chart. It lists nearby repairs, shields and power missiles. The rotating radar shows local threats within 200 m and tightens as the eye shrinks. The chart stays live. Bind the map in Settings.
 
 ![Under the crossing](evidence/long-road/wadi.jpg)
 
@@ -60,7 +60,7 @@ knockouts and then seat order settle simultaneous finishes.
 ![Field guide to all twelve badges](evidence/long-road/pickups.jpg)
 
 The **star** marks your driver's earned special in local combat. Deal 65 actual armor damage to charge it.
-The **brass nut** at a wreck buys upgrades. Drive over it, then press **1 / 2 / 3**
+The **brass nut** at a wreck buys upgrades. Drive over it, then press **F / G / H**
 or hold **Alt** and click. Upgrades survive a respawn. A pad's number tells you how long
 to wait for a refill. Tags follow your approach and check for roofs and walls.
 Open **Controls → Pickup Guide** before the round to see every mark.
@@ -68,7 +68,7 @@ Open **Controls → Pickup Guide** before the round to see every mark.
 ![Signature earned, next selection and remaining ammunition](evidence/long-road/signature.jpg)
 ![Per-seat supplies, triggers and the shared start cue](evidence/long-road/split.jpg)
 
-Use the **wheel** or **Q** to select a special, then **E** or middle click to fire.
+The images above show the original Long Road controls. [Control Room](CONTROLS.md) keeps the machine gun on **left click**. Use **1–7** or the **wheel** to select a second weapon, **Q** to swap back and **right click** to fire it. You can hold both buttons.
 The camera looks around independently. **V** centers it. The muzzle still aims with your car
 and the reticle reflects that. Menus, focus loss and results release the cursor.
 The first split-screen seat owns the mouse. The second player's camera stays independent.

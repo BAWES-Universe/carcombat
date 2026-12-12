@@ -306,10 +306,7 @@ func _draw_overlay() -> void:
 		if p.alive:
 			_draw_cluster(vp, p)
 			if not game.options.get("drills", false) or p.read_player_input:
-				_rack.draw(_overlay, vp, p, [
-					UITheme.action_label("mg_fire"), UITheme.action_label("rocket_fire"),
-					UITheme.action_label("special_fire"), UITheme.action_label("special_next")
-				], false, not UITheme.using_pad())
+				_rack.draw(_overlay, vp, p)
 			if not royale:
 				_draw_radar(vp, p)
 			_draw_pops(vp)
@@ -364,7 +361,7 @@ func _draw_cluster(vp: Vector2, p) -> void:
 	_meter(c + Vector2(87, -16), "armor", armor, pct, _hp_lag, ceili(maxf(0, p.health)), 10)
 	_meter(c + Vector2(83, 13), "heat", heat_color, heat, heat, roundi(car.heat), 5)
 	_rack.draw_heat(ci, c + Vector2(165, 58), car,
-		UITheme.action_label("powerslide" if _rack.needs_heat else "boost"))
+		_rack.label("powerslide" if _rack.needs_heat else "boost"))
 	# One texture rendered on variant change, then reused until another car is selected.
 	var tint := Color(1.5, 0.68, 0.57) if _clock - _hurt_t < 0.14 else Color.WHITE
 	ci.draw_texture_rect(_stage.get_texture(), Rect2(c + Vector2(114, -121), Vector2(118, 118)), false, tint)
@@ -683,13 +680,16 @@ func _draw_countdown(center: Vector2) -> void:
 		D.field(_overlay, Rect2(center+Vector2(-345,54),Vector2(690,78)),Color(D.INK,0.92),12)
 		D.label(_overlay,center+Vector2(0,77),"FINAL CALL    /    %d OF 3    /    %s" % [i+1,stop.event],24,D.GOLD)
 		D.label(_overlay,center+Vector2(0,106),stop.brief,19,D.IVORY,ThemeDB.fallback_font)
-	if UITheme.using_pad():
-		var row := center + Vector2(0, 187)
-		D.field(_overlay, Rect2(row - Vector2(265, 23), Vector2(530, 46)))
-		UITheme.hint_row(_overlay, row, [
-			UITheme.action_label("drive_forward"), UITheme.action_label("drive_back"),
-			UITheme.action_label("jump"), UITheme.action_label("boost"), UITheme.action_label("powerslide")
-		], ["DRIVE", "BRAKE", "JUMP", "BOOST", "SLIDE"], D.IVORY)
+	var row := center + Vector2(0, 185)
+	D.field(_overlay, Rect2(row - Vector2(342, 25), Vector2(684, 86)))
+	UITheme.hint_row(_overlay, row, [
+		_rack.label("drive_forward"), _rack.label("drive_back"), _rack.label("jump"),
+		_rack.label("boost"), _rack.label("powerslide")
+	], ["DRIVE", "BRAKE", "JUMP", "BOOST", "SLIDE"], D.IVORY)
+	UITheme.hint_row(_overlay, row + Vector2(0, 36), [
+		_rack.label("mg_fire"), _rack.label("weapon_fire"), _rack.label("weapon_next"),
+		_rack.label("cam_target"), _rack.label("cam_rear")
+	], ["MG", "FIRE", "CYCLE", "TARGET CAM", "REAR VIEW"], D.GOLD)
 
 
 func _draw_message(center: Vector2) -> void:

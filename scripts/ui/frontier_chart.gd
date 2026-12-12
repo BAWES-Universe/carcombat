@@ -44,15 +44,11 @@ func _init(front) -> void:
 	_marks.draw.connect(_symbols)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if game.state != GameMode.PLAYING or not event.is_action_pressed("field_map"):
-		return
-	var pause = game.main.get_node_or_null("MatchMenu")
-	if pause and pause.visible:
-		return
-	expanded = not expanded
-	AudioDirector.play_sfx("cycle", Vector3.ZERO, -8.0)
-	get_viewport().set_input_as_handled()
+func _physics_process(_delta: float) -> void:
+	var seat := game.player_car.input_source as LocalCarInput
+	if seat and seat.tapped("field_map") and game.state == GameMode.PLAYING:
+		expanded = not expanded
+		AudioDirector.play_sfx("cycle", Vector3.ZERO, -8.0)
 
 
 func _process(_delta: float) -> void:
@@ -111,7 +107,8 @@ func _symbols() -> void:
 	if marker.distance_to(_at) < _radius:
 		ci.draw_circle(marker, 3.5, D.INK, true, -1, true)
 		ci.draw_circle(marker, 2.0, SAFE, true, -1, true)
-	var key := UITheme.action_label("field_map")
+	var seat := game.player_car.input_source as LocalCarInput
+	var key := seat.label("field_map") if seat else UITheme.action_label("field_map")
 	var nearest := _supplies(ci)
 	if expanded:
 		for zone in _districts:

@@ -62,10 +62,11 @@ run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path 
 run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
 # Desktop controls and room selection are testable without SDL hardware or a server.
-for suite in controller_seats pad_prompts rooms friends_menu royale safat driver tour visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra supply; do
+for suite in controller_seats gamepad pad_prompts weapon_selector rooms friends_menu royale safat driver tour visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra supply; do
 	run "${suite}_test" "logs.$suite.txt" "$GODOT" --headless --fixed-fps 60 --path . -s "tools/${suite}_test.gd"
 done
 
+run "settings_persist_test" logs.settings.txt env GODOT="$GODOT" bash tools/controls_persistence.sh
 run "audio_test" logs.audio.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/audio_test.gd -- --audio-test
 
 # 5. flaky soak — reported only, matching CI

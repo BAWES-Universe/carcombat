@@ -7,7 +7,7 @@ extends SceneTree
 # "set" writes non-default values (and an [online] host, which must survive);
 # "check" runs in a fresh process, loads + applies, and asserts the saved
 # values are live (bus dB, InputMap binding, quality, sensitivity).
-# Exit code = failures. Not in CI: it writes the real user://settings.cfg.
+# Exit code = failures. Use controls_persistence.sh on Linux to isolate user://settings.cfg.
 
 var _fails := 0
 
@@ -30,7 +30,16 @@ func _initialize() -> void:
 			UserSettings.quality = "performance"
 			UserSettings.volumes["music"] = 0.35
 			UserSettings.volumes["master"] = 0.8
-			UserSettings.key_overrides["jump"] = KEY_F
+			UserSettings.rebind("jump", false, KEY_F)
+			UserSettings.rebind("weapon_fire", false, -MOUSE_BUTTON_XBUTTON2)
+			UserSettings.rebind("mg_fire", false, -MOUSE_BUTTON_XBUTTON1)
+			UserSettings.rebind("weapon_next", false, -MOUSE_BUTTON_WHEEL_UP)
+			UserSettings.rebind("cam_rear", true, UserSettings.pad_code("drive_back"))
+			UserSettings.rebind("cam_target", true, -1)
+			UserSettings.rebind("jump", true, JOY_BUTTON_X, 1)
+			UserSettings.rebind("cam_rear", true, JOY_BUTTON_RIGHT_SHOULDER)
+			UserSettings.stick_sensitivity = 1.35
+			UserSettings.stick_invert_y = true
 			UserSettings.sensitivity = 1.4
 			UserSettings.invert_y = true
 			UserSettings.mouse_sensitivity = 2.25
@@ -45,10 +54,24 @@ func _initialize() -> void:
 			old.set_value("audio", "Master", 50.0)
 			old.set_value("audio", "Music", 20.0)
 			old.set_value("video", "quality", "cinematic")
+			old.set_value("controls", "jump", KEY_F)
+			old.set_value("controls", "special_prev", KEY_R)
+			old.set_value("controls", "mg_fire", KEY_J)
+			old.set_value("controls", "rocket_fire", KEY_K)
+			old.set_value("controls", "special_fire", KEY_L)
+			old.set_value("controls_pad", "mg_fire", JOY_BUTTON_X)
+			old.set_value("controls_pad", "special_fire", JOY_BUTTON_Y)
+			old.set_value("controls_pad", "boost", JOY_BUTTON_RIGHT_SHOULDER)
 			old.save(UserSettings.PATH)
 			UserSettings.load_settings()
 			_check(UserSettings.mouse_sensitivity == 1.0 and not UserSettings.mouse_invert_y,
 				"legacy files start with default mouse look")
+			_check(UserSettings.display_key("jump") == KEY_F and UserSettings.display_key("upgrade_1") == KEY_SPACE,
+				"legacy jump still works and upgrade gets the vacated key")
+			_check(UserSettings.display_key("weapon_prev") == KEY_R and UserSettings.display_key("mg_fire") == KEY_J
+				and UserSettings.display_key("weapon_fire") == KEY_K, "legacy MG, rocket and cycling keys survive")
+			_check(UserSettings.pad_label("boost") == "RB" and UserSettings.pad_label("mg_fire") == "X"
+				and UserSettings.pad_label("weapon_fire") == "Y", "preserve MG and fall back to custom special button")
 			_check(UserSettings.quality == "cinematic", "#55 [video] quality kept (got %s)" % UserSettings.quality)
 			_check(is_equal_approx(UserSettings.volumes["master"], 0.5), "Master=50 -> 0.5 (got %s)" % UserSettings.volumes["master"])
 			var want := 0.2 / db_to_linear(-8.0)
@@ -67,6 +90,9 @@ func _initialize() -> void:
 			UserSettings.reset_defaults()
 			_check(UserSettings.mouse_sensitivity == 1.0 and not UserSettings.mouse_invert_y,
 				"mouse defaults restored")
+			_check(UserSettings.stick_sensitivity == 1.0 and not UserSettings.stick_invert_y
+				and UserSettings.keyboard_label("mg_fire") == "LMB" and UserSettings.keyboard_label("weapon_fire") == "RMB", "stick and mouse bindings restored")
+			_check(UserSettings.p2_layout.is_empty(), "reset restores shared layout")
 			print("PERSIST_RESET defaults restored")
 		_:
 			UserSettings.load_settings()
@@ -91,6 +117,16 @@ func _initialize() -> void:
 			_check(UserSettings.invert_y, "invert_y survived")
 			_check(UserSettings.mouse_sensitivity == 2.25 and UserSettings.mouse_invert_y,
 				"mouse look survived independently from steering")
+			_check(UserSettings.stick_sensitivity == 1.35 and UserSettings.stick_invert_y,
+				"stick settings independent from mouse and steering")
+			_check(UserSettings.keyboard_label("weapon_fire") == "M5" and UserSettings.keyboard_label("mg_fire") == "M4"
+				and UserSettings.keyboard_label("weapon_next") == "WHEEL UP"
+				and UserSettings.keyboard_label("weapon_prev") == "WHEEL DN", "mouse and wheel persisted")
+			_check(UserSettings.pad_label("weapon_fire") == "LT" and UserSettings.pad_label("drive_back") == "Y"
+				and UserSettings.pad_label("cam_target") == "—", "trigger swap and unassigned button persisted")
+			_check(UserSettings.pad_label("jump", 1) == "X" and UserSettings.pad_label("jump") == "A"
+				and UserSettings.pad_label("cam_rear", 1) == "LT" and UserSettings.pad_label("cam_target", 1) == "—",
+				"P2 keeps a complete copy independent from later P1 changes")
 			_check(NetSession.saved_host() == "http://persist-test.invalid:3000",
 				"[online] host preserved alongside settings (got %s)" % NetSession.saved_host())
 			print("PERSIST_DONE fails=", _fails)

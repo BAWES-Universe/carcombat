@@ -13,21 +13,22 @@ extends Camera3D
 @export var pos_lerp := 7.0
 @export var stiffness := 0.4         ## RL: lower = the camera falls back further at speed
 @export var heading_rate := 7.0      ## 1/s: how fast the camera swings round behind the car
-@export var swivel_speed := 5.0      ## 1/s: right-stick free look follow (RL swivel speed)
+@export var swivel_speed := 4.4      ## rad/s at full stick, before player sensitivity
 @export var fov_base := 74.0         ## vertical FOV; 74 = ~106 deg horizontal at 16:9 (RL 110)
 @export var fov_per_ms := 0.12
 @export var fov_max := 86.0
 @export var shake_decay := 4.0
 ## Target cam (RL ball cam analogue): keeps the nearest enemy in front of the camera.
 @export var target_cam_range := 140.0
-## When set, read only this local seat. Normal matches keep the remappable global actions.
-const SeatControls := preload("res://scripts/input/clash_input.gd")
-var seat_controls: SeatControls
-var _toggle_down := false
+## The camera stays with its owner even when spectating a different car.
+var seat_controls: LocalCarInput
+var controls_enabled := false
+const STICK_DEADZONE := 0.18
+var _rear := false
+var _boom := Vector3.INF
 var target_cam := false
 var target_enemy: Node3D = null
 var _heading := Vector3.FORWARD
-var _look_yaw := 0.0
 var _mouse_yaw := 0.0
 var _mouse_pitch := 0.0
 var _mouse_hold := 0.0
@@ -78,13 +79,44 @@ func hold(secs: float) -> void:
 ## Free look rotates the whole smoothed rig around the driver. Never change
 ## vehicle heading, aim, lock selection or the other seat's controller state.
 func mouse_look(pixels: Vector2) -> void:
-	if kc_active or pixels.is_zero_approx():
+	if kc_active or _rear or pixels.is_zero_approx():
 		return
 	var motion := pixels * deg_to_rad(0.12) * UserSettings.mouse_sensitivity
+	_orbit_motion(motion, UserSettings.mouse_invert_y, 0.85)
+
+
+## Use the same orbit for all devices. Keep the full 360° sweep on pad,
+## with a circular deadzone, fine centre control and a fast outer sweep.
+func _stick_look(stick: Vector2, delta: float) -> void:
+	var amount := stick.length()
+	if amount <= STICK_DEADZONE:
+		return
+	var travel := (minf(1.0, amount) - STICK_DEADZONE) / (1.0 - STICK_DEADZONE)
+	var response := travel * lerpf(0.35, 1.0, travel)
+	var motion := stick / amount * response * swivel_speed * UserSettings.stick_sensitivity * delta
+	motion.y *= 0.42
+	_orbit_motion(motion, UserSettings.stick_invert_y, 0.45)
+
+
+func _orbit_motion(motion: Vector2, inverted: bool, delay: float) -> void:
 	_mouse_yaw = wrapf(_mouse_yaw - motion.x, -PI, PI)
-	_mouse_pitch = clampf(_mouse_pitch + (-motion.y if UserSettings.mouse_invert_y else motion.y),
+	_mouse_pitch = clampf(_mouse_pitch + (-motion.y if inverted else motion.y),
 		deg_to_rad(-14.0), deg_to_rad(45.0))
-	_mouse_hold = 0.85
+	_mouse_hold = delay
+
+
+func _view_input(controls: LocalCarInput, delta: float) -> void:
+	_rear = false
+	if not controls_enabled or not controls:
+		return
+	_rear = controls.pressed("cam_rear")
+	var toggle := controls.tapped("cam_target")
+	if toggle:
+		target_cam = not target_cam
+	if controls.tapped("cam_center") or toggle:
+		center_mouse()
+	elif not _rear:
+		_stick_look(controls.look_vector(), delta)
 
 
 func center_mouse() -> void:
@@ -97,20 +129,32 @@ func center_mouse() -> void:
 ## Hold still to scout. Once moving, ease back to the selected chase/track view.
 func _apply_orbit(pivot: Vector3, speed: float, delta: float) -> void:
 	_orbit = Transform3D.IDENTITY
-	if _mouse_yaw == 0.0 and _mouse_pitch == 0.0:
+	if not _rear and _mouse_yaw == 0.0 and _mouse_pitch == 0.0:
 		return
-	_mouse_hold -= delta
-	if _mouse_hold <= 0.0 and speed > 2.0:
+	if not _rear:
+		_mouse_hold -= delta
+	if not _rear and _mouse_hold <= 0.0 and speed > 2.0:
 		var retain := exp(-4.5 * delta)
 		_mouse_yaw *= retain
 		_mouse_pitch *= retain
 		if absf(_mouse_yaw) + absf(_mouse_pitch) < 0.001:
 			center_mouse()
 			return
-	var right := (pivot - global_position).cross(Vector3.UP)
-	if right.length_squared() < 0.001:
+	var forward := pivot - global_position
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
 		return
-	var turn := Basis(Vector3.UP, _mouse_yaw) * Basis(right.normalized(), -_mouse_pitch)
+	var turn: Basis
+	if _rear:
+		# A glance is always behind the car, even when tracking the ball
+		# or another driver. Preserve the scout angle for the release.
+		var back := target.global_basis.z
+		back.y = 0.0
+		var angle := forward.signed_angle_to(back, Vector3.UP) if back.length() > 0.2 else PI
+		turn = Basis(Vector3.UP, angle)
+	else:
+		var right := forward.cross(Vector3.UP).normalized()
+		turn = Basis(Vector3.UP, _mouse_yaw) * Basis(right, -_mouse_pitch)
 	_orbit = Transform3D(turn, pivot - turn * pivot)
 	global_position = _orbit * global_position
 
@@ -126,22 +170,15 @@ func _physics_process(delta: float) -> void:
 		_kill_cam_step(delta)
 		return
 
-	# Continue smoothing in the original chase frame, not the last orbit frame.
-	if _orbit != Transform3D.IDENTITY:
-		global_position = _orbit.inverse() * global_position
+	# Never feed wall retraction, shake or free look back into the spring.
+	if _boom.is_finite():
+		global_position = _boom
 	var body := target as RigidBody3D
 	var speed := 0.0
 	if body:
 		speed = body.linear_velocity.length()
-	if seat_controls:
-		var pressed := seat_controls.cam_button()
-		if pressed and not _toggle_down:
-			center_mouse()
-			target_cam = not target_cam
-		_toggle_down = pressed
-	elif InputMap.has_action("cam_target") and Input.is_action_just_pressed("cam_target"):
-		center_mouse()
-		target_cam = not target_cam
+	_view_input(seat_controls, delta)
+	target_enemy = _nearest_enemy() if target_cam else null
 
 	var t := target.global_transform
 	# Heading is yaw-only: flips, air rolls and wall rides never roll or pitch the camera.
@@ -150,34 +187,21 @@ func _physics_process(delta: float) -> void:
 		var vflat := Vector3(body.linear_velocity.x, 0.0, body.linear_velocity.z)
 		if vflat.length() > 6.0 and flat.length() < 0.5:
 			flat = vflat
+	# Track with the same angular spring as chase. A linear blend between
+	# opposite camera positions passes right through the driver's seat.
+	var rise := 0.0
+	if target_enemy:
+		var offset := target_enemy.global_position - t.origin
+		flat = Vector3(offset.x, 0, offset.z)
+		rise = clampf(offset.y * look_ahead / maxf(flat.length(), 1.0), -2.0, 3.0)
 	if flat.length() > 0.2:
 		# Planar steering has a known axis. A 3D slerp loses precision near a 180° turn.
 		var yaw := _heading.signed_angle_to(flat, Vector3.UP)
 		_heading = _heading.rotated(Vector3.UP, yaw * (1.0 - exp(-heading_rate * delta))).normalized()
 
-	var look_in := 0.0
-	if seat_controls:
-		look_in = seat_controls.swivel()
-	elif InputMap.has_action("cam_look_left"):
-		look_in = Input.get_action_strength("cam_look_right") - Input.get_action_strength("cam_look_left")
-	if absf(look_in) > 0.05:
-		center_mouse()
-	_look_yaw = lerpf(_look_yaw, -look_in * PI * 0.8, 1.0 - exp(-swivel_speed * delta))
-	var heading := _heading.rotated(Vector3.UP, _look_yaw)
-
-	target_enemy = _nearest_enemy() if target_cam else null
 	var dist := distance * (1.0 + (1.0 - stiffness) * clampf(speed / 60.0, 0.0, 1.0) * 0.35)
-	var desired: Vector3
-	var look_target: Vector3
-	if target_enemy:
-		var away := t.origin - target_enemy.global_position
-		away.y = 0.0
-		away = away.normalized() if away.length() > 0.5 else -heading
-		desired = t.origin + away * dist + Vector3.UP * (height + 0.6)
-		look_target = target_enemy.global_position.lerp(t.origin, 0.3) + Vector3.UP * look_height
-	else:
-		desired = t.origin - heading * dist + Vector3.UP * height
-		look_target = t.origin + Vector3.UP * look_height + heading * look_ahead
+	var desired := t.origin - _heading * dist + Vector3.UP * (height + (0.6 if target_enemy else 0.0))
+	var look_target := t.origin + Vector3.UP * (look_height + rise) + _heading * look_ahead
 	look_target += Vector3.UP * (tan(deg_to_rad(angle_deg)) * look_ahead)
 	# Feed the car's velocity forward so the lag is only from acceleration and turning: at 220 km/h
 	# a plain lerp trailed ~9 m and the car shrank to a dot mid-aerial.
@@ -186,6 +210,7 @@ func _physics_process(delta: float) -> void:
 		_look += body.linear_velocity * delta
 	var follow := 1.0 - exp(-pos_lerp * delta)
 	global_position = global_position.lerp(desired, follow)
+	_boom = global_position
 	var pivot := t.origin + Vector3.UP * 1.3
 	_apply_orbit(pivot, speed, delta)
 	if collide:
@@ -206,12 +231,18 @@ func _physics_process(delta: float) -> void:
 	var extra := _wake.advance(self, target as CarController, delta)
 	var gain := 0.0 if UserSettings.reduced_motion else speed * fov_per_ms
 	_speed_fov = lerpf(_speed_fov, minf(fov_base + gain, fov_max), 1.0 - exp(-3.0 * delta))
-	fov = minf(fov_max, _speed_fov + extra * (0.7 if seat_controls else 1.0))
+	var split: bool = seat_controls is SeatInput and seat_controls.split
+	fov = minf(fov_max, _speed_fov + extra * (0.7 if split else 1.0))
 
 
 ## Project the normal chase sight from before the orbit. Free look must not
 ## suggest that the car can shoot sideways. Lock brackets track their own target.
 func sight_point(neutral: Vector2) -> Vector2:
+	if _rear:
+		return Vector2.INF
+	if target_cam and target:
+		var bore := target.global_position - target.global_basis.z * 48.0
+		return Vector2.INF if is_position_behind(bore) else unproject_position(bore)
 	if _orbit == Transform3D.IDENTITY:
 		return neutral
 	var anchor := _orbit.inverse() * project_position(neutral, 48.0)
@@ -230,8 +261,12 @@ func _nearest_enemy() -> Node3D:
 		if Combatant.allied(viewer, n.get_node_or_null("Combat")):
 			continue
 		var d: float = (n as Node3D).global_position.distance_to(target.global_position)
-		if d < best_d:
-			best_d = d
+		# Resist swapping back and forth when two rivals are neck and neck.
+		if d >= target_cam_range:
+			continue
+		var score := d * (0.80 if n == target_enemy else 1.0)
+		if score < best_d:
+			best_d = score
 			best = n
 	return best
 
@@ -272,6 +307,8 @@ func add_shake(amount: float) -> void:
 ## killer. `killer` may be null (fell out of the world / self-inflicted): then it just orbits.
 func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
 	center_mouse()
+	_rear = false
+	_boom = Vector3.INF
 	_look = _orbit * _look
 	_orbit = Transform3D.IDENTITY
 	kc_active = true
@@ -304,6 +341,9 @@ func end_kill_cam(snap := true) -> void:
 ## A broadcast cut between survivors must not fly through the arena.
 func snap_to_target() -> void:
 	center_mouse()
+	_rear = false
+	target_enemy = null
+	_boom = Vector3.INF
 	_orbit = Transform3D.IDENTITY
 	_wake.clear()
 	if target:

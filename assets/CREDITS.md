@@ -34,7 +34,6 @@ project owner.
 | Asset | Type | Used for |
 |---|---|---|
 | `Black Ops One` (Copyright 2022 The Black-Ops Project Authors) | Font | Wordmark and branding. See `BLACK_OPS_ONE_OFL.txt`. |
-| [Barlow Condensed Bold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) and [Barlow Semi Condensed SemiBold](https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) | Fonts | Interface and instruments. See `BARLOW_OFL.txt`. |
 
 UI icons (weapons, pickups, emblems, stat glyphs) are drawn procedurally in `scripts/ui/hud_icons.gd`; no icon files are imported.
 
@@ -47,6 +46,7 @@ Every file below is produced by a script in this repo — rerun the script to re
 | `assets/models/car_hero/car_hero_body.glb`, `car_hero_wheel.glb` | `tools/blender/build_hero_car.py` (Blender 4.2, headless) | Hero combat car, ~7.6k + 4×888 tris; materials re-skinned at runtime by `scripts/vehicle/car_visual.gd` |
 | `assets/audio/*.wav`, `assets/audio/music_{loop,pursuit}.ogg` | [Audio notes](../tools/audio/README.md), `tools/audio/{gen_audio,dust_crown_score}.py` | Original CC0 synthesis including engine, tyres, combat, rain, thunder and the two layers of *After the Ferry*. No recordings. |
 | `assets/models/car_hero/car_{raider,scrap,desert,police,toxic}_body.glb` | `tools/blender/{build_hero_car,crown_bodykits}.py` with Blender 4.3 | Five original CC0 body kits on the same chassis. |
+| `assets/fonts/Safat{Text,Display}.ttf` | `python3 tools/branding/safat_type.py` with Shapely 2 and fontTools | Original CC0 typefaces drawn from scratch on a 12-unit grid. No source fonts. |
 | `assets/drivers/*.png` | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
 | Safat Airfield and its thumbnail | `scripts/world/safat_{airfield,freighter}.gd`, `scripts/shaders/safat_runway.gdshader`, `tools/map_shots.gd` | Fictional airport, marks and freighter built in Godot using original geometry and project materials. |
 | Weather, sand wall, puddles and shield | `scripts/shaders/` | Original procedural effects using generated noise and existing concrete. |

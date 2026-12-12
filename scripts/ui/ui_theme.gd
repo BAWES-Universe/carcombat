@@ -1,12 +1,12 @@
 extends RefCounted
 class_name UITheme
 
-## Game-wide UI look: Barlow (SIL OFL) everywhere plus dark, orange-edged panels and bars.
+## Game-wide UI look: Safat (CC0) everywhere plus dark, orange-edged panels and bars.
 ## Applied once to the root Window from main.gd, so every HUD (hud.gd, combat_hud.gd, menus)
 ## inherits it without touching their logic. Per-label colour/size overrides still win.
 
-const FONT := "res://assets/fonts/BarlowSemiCondensed-SemiBold.ttf"
-const FONT_NARROW := "res://assets/fonts/BarlowCondensed-Bold.ttf"
+const FONT := "res://assets/fonts/SafatText.ttf"
+const FONT_NARROW := "res://assets/fonts/SafatDisplay.ttf"
 
 
 static func build() -> Theme:

@@ -10,7 +10,7 @@ class_name HudIcons
 ## Shapes are authored in a unit box (-1..1, y down). Plus "grit" helpers for the dark, torn,
 ## high-contrast panels (torn_rect, banner, ring segments). See docs/ui-design-brief.md.
 
-const DISPLAY_FONT := "res://assets/fonts/BarlowCondensed-Bold.ttf"
+const DISPLAY_FONT := "res://assets/fonts/SafatDisplay.ttf"
 const INK := Color(0.04, 0.03, 0.025)
 const HOT := Color(1.0, 0.42, 0.08)
 const BLOOD := Color(0.82, 0.08, 0.05)

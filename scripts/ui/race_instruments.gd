@@ -10,7 +10,7 @@ const CYAN := Color("5bf2ff")
 const HOT := Color("ff7330")
 const GOLD := Color("ffd06b")
 const ALERT := Color("ff4738")
-const SMALL := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
+const SMALL := preload("res://assets/fonts/SafatDisplay.ttf")
 
 
 static func plate(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, slant := 7.0) -> void:

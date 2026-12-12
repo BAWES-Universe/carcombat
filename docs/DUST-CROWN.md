@@ -61,7 +61,7 @@ Drive under a roof and listen for engine reflections. Run up through the gears, 
 - The [Kuwait Meteorological Department's climate guide](https://www.met.gov.kw/Climate/climate.php) describes spring Al-Sarayat thunderstorms, winter fog and dry, dust-bearing winds. These forecasts are artistic presets, independent of real-time weather.
 - [Kuwait International Airport Terminal 2](https://www.airport-technology.com/projects/kuwait-international-airport-new-terminal/) informed the filtered daylight and tapering supports. Safat, its carriers and its track layout are fictional.
 - [Godot 4.6 fog guidance](https://docs.godotengine.org/en/4.6/tutorials/3d/volumetric_fog.html) informed the split between distance fog and a small number of animated banks. Performance mode halves the particle budget and skips the banks and puddles. Rain shelter uses a static height map. Thin, angled and destructible roofs can be approximate. The mixer separately checks for actual overhead cover.
-- [Xbox accessibility guidance on text](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) informed the use of mixed-width Barlow faces, dark backing panels and prominent action prompts. Small secondary labels still need a living-room readability test. Font licenses and all asset provenance are in [credits](../assets/CREDITS.md).
+- [Xbox accessibility guidance on text](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/101) informed the use of mixed-width Safat faces, dark backing panels and prominent action prompts. Small secondary labels still need a living-room readability test. Font licenses and all asset provenance are in [credits](../assets/CREDITS.md).
 
 ## Reproduce
 

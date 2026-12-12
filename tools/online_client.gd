@@ -113,7 +113,10 @@ func _process(delta: float) -> bool:
 			for key in _game.map_objects:
 				var n = _game.map_objects[key]
 				if n is Destructible:
-					n.hit(5.0, _game.player)
+					# The server caps one landmark report at objects::MAX_HIT_PER_REPORT (3 hp), so a
+					# landmark with more hp (Corniche SeaTower: 4) needs several reports, like real fire.
+					for k in int(ceil(n.max_hp / 3.0)) + 1:
+						n.hit(3.0, _game.player)
 				elif not n.triggers.is_empty():
 					n.on_explosion(n.triggers[0].pos, 1.0, _game.player)
 		# Join: cut the socket once mid-match; the SDK must reconnect into the same seat.
@@ -162,6 +165,7 @@ func _process(delta: float) -> bool:
 		print("ONLINE_RESULT role=", _role, " match=", s.match_id, " mp=", s.mp_id, " sent=", _game.sent,
 			" snaps=", _game.snaps, " remotes=", _game.remotes.size(), " remote_moved=%.1f" % _remote_moved,
 			" fire_rows_from_others=", _fire_rows, " hits_ok=", s.hits_ok, " hits_rejected=", s.hits_rejected,
+			" hits_raced=", s.hits_raced, " hits_lost=", s.hits_lost,
 			" last_reject=", s.last_reject,
 			" me=", ("hp=%.0f k=%d d=%d" % [me.health, me.kills, me.deaths]) if me else "none", " others=", others)
 		_check("joined a match", s.match_id > 0 and s.mp_id > 0)
@@ -240,8 +244,9 @@ func _process(delta: float) -> bool:
 		_check("cache holds only this match's players and cars (scoped subscriptions)", foreign == 0)
 		if _role == "host":
 			_check("kill-floor fall reported as an arena death", _game.self_destructs >= 1 and me != null and me.deaths >= 1)
+		# Only reports the server actually judged count: a kill or the final bell beating a report
+		# (hits_raced) and reports lost in the test's deliberate link drop (hits_lost) are not refusals.
 		var reported: int = s.hits_ok + s.hits_rejected
-		# "victim is not alive" / "match is not live" are normal races at a kill or the final bell.
 		_check("server accepts >= 90% of this client's hit reports", reported == 0 or s.hits_ok >= reported * 0.9)
 		s.leave()
 		print("ONLINE_DONE role=", _role, " fails=", _fails)

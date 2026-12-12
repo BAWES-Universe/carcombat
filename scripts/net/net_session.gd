@@ -241,6 +241,13 @@ func _on_reconnected() -> void:
 	reconnected.emit()
 	for row in client.db.match_player.find_by_match_id(match_id):
 		player_row.emit(row)
+	# A resubscription may skip unchanged car rows. Dust Crown has no
+	# respawn, so restore the live seat from the authoritative snapshot
+	# before the first new local movement update can overwrite it.
+	if mode_id == "royale" and gm.state == CarcombatTypes.MatchState.Live and player(mp_id).alive:
+		var pose = car_state(mp_id)
+		if pose != null:
+			car_row.emit(pose)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():

@@ -2,14 +2,16 @@ extends CanvasLayer
 class_name OnlineUpgrades
 
 ## Shared upgrade bay. Online the server validates spending, offline SalvageField handles it.
-## Gear icon + salvage count, then three tiles (armor / speed / firepower) with level pips and the
+## Brass nut + salvage count, then three tiles (armor / speed / firepower) with level pips and the
 ## next cost in gold. Keys 1 / 2 / 3 (or a click) call buy_upgrade; the server checks the
 ## salvage and applies the effect (armor / firepower in its damage maths, speed in the move cap and,
 ## here, the car's top speed). Tiles light up when affordable.
 
 const D := preload("res://scripts/ui/race_instruments.gd")
 const STATS := ["armor", "speed", "firepower"]
-const ICONS := {"armor": "armor", "speed": "speed", "firepower": "mg"}
+const LABELS := preload("res://scripts/ui/supply_labels.gd")
+const NAMES := ["ARMOR", "SPEED", "DAMAGE"]
+const GAINS := [8, 5, 6]
 const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2), "firepower": Color(1.0, 0.4, 0.15)}
 ## Pad buttons for armor / speed / firepower. Must not overlap the weapon buttons (rocket is Y, #27).
 const PAD_BUTTONS := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_LEFT_STICK]
@@ -21,6 +23,9 @@ var _overlay: Control
 var _tiles: Array = []
 var _flash := {}
 var _clock := 0.0
+var _last_balance := 0
+var _gain := 0
+var _gained_at := -10.0
 var bought := 0               ## buy requests sent (tests read it)
 
 
@@ -96,7 +101,17 @@ func _on_gui(ev: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	if visible:
+		var balance := salvage()
+		if balance > _last_balance:
+			_gain = balance - _last_balance
+			_gained_at = _clock
+		elif balance < _last_balance:
+			_gained_at = -10.0
+		_last_balance = balance
 		_overlay.queue_redraw()
+	else:
+		_last_balance = 0
+		_gained_at = -10.0
 
 
 func _draw() -> void:
@@ -105,38 +120,50 @@ func _draw() -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
 	var vp := ci.size / scale_ui
 	var balance := salvage()
-	var c := Vector2(vp.x * 0.5, vp.y - 41)
-	var slot := Vector2(73, 52)
-	var pad := UITheme.using_pad()
-	var mark := c - Vector2(117, 0)
-	D.field(ci, Rect2(mark - Vector2(42, 26), Vector2(84, 52)), Color(D.INK, 0.90), 10)
-	HudIcons.draw_emblem(ci, "gear", mark - Vector2(15, 0), 16, D.GOLD if balance > 0 else D.STEEL)
-	D.label(ci, mark + Vector2(14, 0), str(balance), 23, D.IVORY)
 	_tiles.clear()
+	if balance == 0 and level("armor") + level("speed") + level("firepower") == 0:
+		return
+	var c := Vector2(vp.x * 0.5 - 24, vp.y - 49)
+	var slot := Vector2(105, 60)
+	var pad := UITheme.using_pad()
+	var mark := c - Vector2(165, 0)
+	D.field(ci, Rect2(mark - Vector2(47, 30), Vector2(94, 60)), Color(D.INK, 0.94), 8)
+	D.label(ci, mark - Vector2(0, 14), "SALVAGE", 15, D.GOLD)
+	LABELS.draw(ci, "salvage", mark + Vector2(-20, 9), 17)
+	D.label(ci, mark + Vector2(12, 9), str(balance), 26, D.IVORY)
+	if _clock - _gained_at < 2.65:
+		var toast := c - Vector2(0, 51)
+		var alpha := clampf((2.65 - _clock + _gained_at) * 3, 0, 1)
+		D.field(ci, Rect2(toast - Vector2(196, 16), Vector2(392, 32)), Color(D.INK, 0.93 * alpha))
+		var prompt := "CHOOSE AN UPGRADE" if pad else "HOLD ALT TO CLICK UPGRADES"
+		D.label(ci, toast - Vector2(117, 0), "SALVAGE  +%d" % _gain, 19, Color(D.GOLD, alpha))
+		D.label(ci, toast + Vector2(65, 0), prompt, 16, Color(D.IVORY, alpha))
 	for i in STATS.size():
 		var stat: String = STATS[i]
 		var tier := level(stat)
 		var affordable := can_buy(stat)
 		var col: Color = COLORS[stat]
-		var at := c + Vector2(-37 + i * 77, 0)
+		var at := c + Vector2(-61 + i * 110, 0)
 		var r := Rect2(at - slot * 0.5, slot)
 		_tiles.append(Rect2(r.position * scale_ui, slot * scale_ui))
 		var flash := clampf(1 - (_clock - float(_flash.get(stat, -1))) / 0.35, 0, 1)
-		var bg := Color(D.INK, 0.90).lerp(col, 0.22 if affordable else 0.0)
-		D.field(ci, r, bg.lerp(Color.WHITE, flash * 0.65), 10)
+		var bg := Color(D.INK, 0.94).lerp(col, 0.22 if affordable else 0.0)
+		D.field(ci, r, bg.lerp(Color.WHITE, flash * 0.65), 8)
 		if affordable:
 			var border := Color(col, 0.82 + 0.18 * sin(_clock * 5))
-			ci.draw_line(r.position + Vector2(10, 0), r.position + Vector2(slot.x, 0), border, 2)
-		# Input, icon and next cost. Keep level pips separate from the price.
+			ci.draw_line(r.position + Vector2(8, 0), r.position + Vector2(slot.x, 0), border, 2)
 		var tint := D.IVORY if affordable else D.STEEL
-		if pad and i < 2:
-			UITheme.PADS.draw_key(ci, at + Vector2(-22, -5), ["D-UP", "D-DOWN"][i], tint, 18)
+		var key: String = ["D-UP", "D-DOWN", "L3"][i] if pad else str(i + 1)
+		UITheme.PADS.draw_key(ci, at + Vector2(-28, -14), key, tint, 20)
+		D.label(ci, at + Vector2(12, -14), NAMES[i], 15, tint)
+		var gain: int = GAINS[i]
+		D.label(ci, at + Vector2(-23, 7), "+%d%%" % gain, 16, col.lightened(0.3))
+		if tier < MAX_LEVEL:
+			LABELS.draw(ci, "salvage", at + Vector2(9, 7), 10)
+			D.label(ci, at + Vector2(26, 7), str(cost(tier)), 18, D.GOLD if affordable else D.STEEL)
 		else:
-			D.label(ci, at + Vector2(-21, -5), "L3" if pad else str(i + 1), 11, tint, D.SMALL)
-		HudIcons.draw(ci, ICONS[stat], at + Vector2(0, -5), 11, col if affordable or tier else Color(col, 0.55))
-		var price := str(cost(tier)) if tier < MAX_LEVEL else "×"
-		D.label(ci, at + Vector2(20, -5), price, 15, D.GOLD if affordable else D.STEEL)
+			D.label(ci, at + Vector2(18, 7), "MAX", 16, D.GOLD)
 		for k in MAX_LEVEL:
-			var pip := Rect2(at + Vector2(-25 + k * 16, 12), Vector2(14, 5))
+			var pip := Rect2(at + Vector2(-39 + k * 25, 19), Vector2(22, 5))
 			var on := col if k < tier else Color(D.STEEL, 0.27)
 			D.plate(ci, pip, on, on, 2)

@@ -24,7 +24,7 @@ func weapons(_car) -> Dictionary:
 	var rocket := Input.is_physical_key_pressed(KEY_G if first else KEY_O)
 	var special := Input.is_physical_key_pressed(KEY_E if first else KEY_Y)
 	var cycle := Input.is_physical_key_pressed(KEY_Q if first else KEY_H)
-	if first:
+	if first and mouse_armed:
 		gun = gun or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		rocket = rocket or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if id >= 0:

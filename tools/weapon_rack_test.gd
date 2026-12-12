@@ -23,6 +23,8 @@ func _run() -> void:
 	MatchMenu.launch(self, {"mode": "clash", "map": "junkyard", "bots": 0, "seed": 44, "countdown": 0.01})
 	await _frames(8)
 	var g = current_scene.game
+	g.flow.tick(12.0)
+	await _frames(3)
 	var first: Combatant = g.seats[0]
 	var second: Combatant = g.seats[1]
 	var a = g.hud._racks[0]

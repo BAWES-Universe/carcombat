@@ -67,6 +67,7 @@ static func spawn(p_kind: int, p_shooter, pos: Vector3, vel: Vector3, p_target =
 
 
 func _ready() -> void:
+	add_to_group("round_ordnance")
 	match kind:
 		NAPALM:
 			life = 4.0
@@ -237,9 +238,15 @@ func _detonate(direct) -> void:
 	AudioDirector.play_explosion(p, false)
 	_splash(p, MINE_RADIUS, MINE_DAMAGE, MINE_IMPULSE, "MINE", direct)
 	get_tree().call_group("explosion_listener", "on_explosion", p, 1.3, shooter)
-	var list: Array = _mines.get(shooter, [])
-	list.erase(self)
 	_finish()
+
+
+func _exit_tree() -> void:
+	if kind == MINE and _mines.has(shooter):
+		var list: Array = _mines[shooter]
+		list.erase(self)
+		if list.is_empty():
+			_mines.erase(shooter)
 
 
 func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon: String, direct = null) -> void:

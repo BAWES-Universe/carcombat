@@ -5,8 +5,47 @@ use crate::rules::{ModeRules, Outcome, Standing, Vec3, dist_xz};
 use std::cmp::Ordering;
 
 pub const ID: &str = "royale";
-pub const SEATS: u32 = 16;
-pub const DURATION: u32 = 150;
+pub struct Profile {
+    pub seats: u32,
+    pub duration: u32,
+    pub truce: f32,
+    // Seconds and fraction of original map radius, including stationary holds.
+    radii: &'static [(f32, f32)],
+    // Phase start in seconds and damage per one-second tick.
+    damage: &'static [(f32, f32)],
+}
+
+const SPRINT: Profile = Profile {
+    seats: 16,
+    duration: 150,
+    truce: 12.0,
+    radii: &[
+        (0., 1.), (20., 1.), (50., 0.67), (65., 0.67),
+        (95., 0.36), (105., 0.36), (138., 0.08), (150., 0.),
+    ],
+    damage: &[(0., 5.), (65., 10.), (105., 20.)],
+};
+
+const WAFRA: Profile = Profile {
+    seats: 32,
+    duration: 420,
+    truce: 20.0,
+    radii: &[
+        (0., 1.), (60., 1.), (130., 0.72), (165., 0.72), (245., 0.42),
+        (275., 0.42), (340., 0.19), (355., 0.19), (400., 0.045), (420., 0.),
+    ],
+    damage: &[(0., 2.), (165., 5.), (275., 10.), (355., 20.)],
+};
+
+pub fn profile(map_id: &str) -> &'static Profile {
+    if map_id == "wafra" { &WAFRA } else { &SPRINT }
+}
+
+/// Legacy arenas have too few FFA starts for a full sprint, so include
+/// team starts too. Wafra has a dedicated widely dispersed royale grid.
+pub fn starts(map: &crate::maps::MapInfo) -> Vec<&'static crate::maps::SpawnInfo> {
+    if map.id == "wafra" { map.spawns_in("ffa") } else { map.spawns.iter().collect() }
+}
 
 pub struct Storm {
     pub center: Vec3,
@@ -14,18 +53,12 @@ pub struct Storm {
     pub damage: f32,
 }
 
-impl Storm {
-    pub fn at(seed: u64, bounds: f32, elapsed: u32, duration: u32) -> Self {
-        // Hold at full size, then move, hold, move, hold and close completely.
-        // Interpolating the focus along the same curve keeps every new disc
-        // inside its predecessor, even on the larger Safat airfield.
-        let time = (elapsed.min(duration) * DURATION) as f32 / duration as f32;
-        let keys = [
-            (0.0, 1.0), (20.0, 1.0), (50.0, 0.67), (65.0, 0.67),
-            (95.0, 0.36), (105.0, 0.36), (138.0, 0.08), (150.0, 0.0),
-        ];
+impl Profile {
+    pub fn storm(&self, seed: u64, bounds: f32, elapsed: u32, duration: u32) -> Storm {
+        // Scale both radius and damage phases for explicit short/custom games.
+        let time = (elapsed.min(duration) * self.duration) as f32 / duration as f32;
         let mut fraction = 0.0;
-        for pair in keys.windows(2) {
+        for pair in self.radii.windows(2) {
             let (start, from) = pair[0];
             let (end, to) = pair[1];
             if time <= end {
@@ -40,10 +73,12 @@ impl Storm {
             2 => [-offset, 0.0, 0.0],
             _ => [0.0, 0.0, -offset],
         };
-        let damage = if time < 65.0 { 5.0 } else if time < 105.0 { 10.0 } else { 20.0 };
-        Self { center, radius: bounds * fraction, damage }
+        let damage = self.damage.iter().rev().find(|(start, _)| time >= *start).unwrap().1;
+        Storm { center, radius: bounds * fraction, damage }
     }
+}
 
+impl Storm {
     pub fn outside(&self, position: Vec3) -> bool {
         // Vertical shortcuts and jumping do not change storm exposure.
         dist_xz(position, self.center) > self.radius
@@ -94,11 +129,11 @@ mod tests {
     use crate::rules;
 
     #[test]
-    fn sixteen_distinct_starts_on_every_royale_map() {
+    fn distinct_starts_for_every_seat_on_every_royale_map() {
         for map in crate::maps::MAPS.iter().filter(|m| m.supports(ID)) {
-            let points: Vec<_> = map.spawns.iter().map(|spawn| spawn.pos).collect();
+            let points: Vec<_> = starts(map).iter().map(|spawn| spawn.pos).collect();
             let mut occupied = Vec::new();
-            for driver in 0..SEATS {
+            for driver in 0..profile(map.id).seats {
                 let position = points[rules::pick_spawn(&points, &occupied, driver as u64)];
                 assert!(occupied.iter().all(|p| dist_xz(*p, position) >= 5.0), "{}", map.id);
                 assert!(dist_xz([0.; 3], position) <= map.bounds_radius, "{}", map.id);
@@ -108,32 +143,86 @@ mod tests {
     }
 
     #[test]
+    fn wafra_starts_are_clear_of_enemy_lock_and_gun_range() {
+        let map = crate::maps::find("wafra").unwrap();
+        let sites = starts(map);
+        assert_eq!(sites.len(), WAFRA.seats as usize);
+        for (i, a) in sites.iter().enumerate() {
+            assert_eq!(a.group, "ffa");
+            for b in &sites[i + 1..] {
+                assert!(dist_xz(a.pos, b.pos) > rules::MG.range_m + 12.);
+            }
+        }
+    }
+
+    #[test]
     fn storm_keyframes_and_damage() {
         for (second, radius, damage) in [(0, 100., 5.), (20, 100., 5.), (35, 83.5, 5.),
             (50, 67., 5.), (65, 67., 10.), (95, 36., 10.), (105, 36., 20.),
             (138, 8., 20.), (150, 0., 20.)] {
-            let s = Storm::at(2, 100., second, DURATION);
+            let s = SPRINT.storm(2, 100., second, SPRINT.duration);
             assert!((s.radius - radius).abs() < 0.001);
             assert!((s.center[0] + (100. - radius) * 0.25).abs() < 0.001);
             assert_eq!(s.damage, damage);
         }
-        let s = Storm::at(u64::MAX, 180., 15, 30);
+        let s = SPRINT.storm(u64::MAX, 180., 15, 30);
         assert!(s.center[2] < 0.0);
         assert!(!s.outside([0., 60., 0.]));
         assert!(s.outside([0., 60., 180.]));
     }
 
     #[test]
-    fn storm_discs_are_nested() {
+    fn wafra_holds_loot_and_hunt_windows_before_final_sprint() {
+        let p = profile("wafra");
+        assert_eq!((p.duration, p.seats, p.truce), (420, 32, 20.0));
+        for (second, radius, damage) in [
+            (0, 1050., 2.), (60, 1050., 2.), (130, 756., 2.), (164, 756., 2.),
+            (165, 756., 5.), (245, 441., 5.), (275, 441., 10.), (340, 199.5, 10.),
+            (355, 199.5, 20.), (400, 47.25, 20.), (420, 0., 20.),
+        ] {
+            let s = p.storm(1, 1050., second, p.duration);
+            assert!((s.radius - radius).abs() < 0.001);
+            assert_eq!(s.damage, damage);
+        }
+    }
+
+    #[test]
+    fn wafra_parked_field_survival_windows() {
+        // Control for the optional WAFRA_SOAK CLI run, with all four winds.
+        // No weapons, repairs or movement. Real driving can change these times.
+        let map = crate::maps::find("wafra").unwrap();
+        let field = starts(map);
         for seed in 0..4 {
-            let mut prev = Storm::at(seed, 184., 0, DURATION);
-            for sec in 1..=DURATION {
-                let s = Storm::at(seed, 184., sec, DURATION);
-                assert!(dist_xz(s.center, prev.center) + s.radius <= prev.radius + 0.001);
-                prev = s;
+            let mut health = vec![rules::MAX_HEALTH; field.len()];
+            let mut deaths = Vec::new();
+            for second in 1..=WAFRA.duration {
+                let storm = WAFRA.storm(seed, map.bounds_radius, second, WAFRA.duration);
+                for (start, hp) in field.iter().zip(health.iter_mut()) {
+                    if *hp > 0. && storm.outside(start.pos) {
+                        *hp -= storm.damage;
+                        if *hp <= 0. { deaths.push(second); }
+                    }
+                }
             }
-            assert_eq!(prev.radius, 0.);
-            assert_eq!(dist_xz(prev.center, [0.; 3]), 46.);
+            assert!(deaths[0] >= 120);
+            assert!((135..=155).contains(&deaths[field.len() / 2 - 1]));
+            assert!((285..=315).contains(&deaths[field.len() - 2]));
+        }
+    }
+
+    #[test]
+    fn storm_discs_are_nested() {
+        for (p, radius) in [(&SPRINT, 184.), (&WAFRA, 1050.)] {
+            for seed in 0..4 {
+                let mut prev = p.storm(seed, radius, 0, p.duration);
+                for sec in 1..=p.duration {
+                    let s = p.storm(seed, radius, sec, p.duration);
+                    assert!(dist_xz(s.center, prev.center) + s.radius <= prev.radius + 0.001);
+                    prev = s;
+                }
+                assert_eq!(prev.radius, 0.);
+                assert_eq!(dist_xz(prev.center, [0.; 3]), radius * 0.25);
+            }
         }
     }
 

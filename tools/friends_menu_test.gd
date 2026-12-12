@@ -80,6 +80,33 @@ func _run() -> void:
 	)
 	d._go(false, true)
 	_check(launches.size() == 3 and not launches[2].online.has("code"), "quick join is explicit")
+	# Changing playlists must not carry the title's small combat map into a royale.
+	d._rule.select(3)
+	d._rule.item_selected.emit(3)
+	_check(d.arenas.get_selected_metadata() == "wafra", "host defaults to Wafra")
+	d._go(true)
+	_check(launches.back().map == "wafra" and launches.back().online.mode == "royale", "host flagship royale")
+	d.arenas.select(1)
+	d.arenas.item_selected.emit(1)
+	d._go(true)
+	_check(d.arenas.text.contains("SPRINT") and launches.back().map == "junkyard", "deliberate Sprint")
+	d._rule.select(1)
+	d._rule.item_selected.emit(1)
+	_check(d.arenas.get_selected_metadata() == "junkyard", "teams restore previous arena")
+	d._rule.select(3)
+	d._go(false, true)
+	_check(launches.back().map == "wafra" and launches.back().online.filter_mode, "find full royale")
+	d._go(false)
+	_check(launches.back().online.code == "000013" and not launches.back().online.has("filter_mode"), "invite wins")
+	for capacity in [16, 32]:
+		var grid := Rect2(607, 149, 622, 322)
+		var slots: Array[Rect2] = []
+		var fits := true
+		for i in capacity:
+			var slot := OnlineLobby.grid_slot_rect(i, capacity)
+			fits = fits and grid.encloses(slot) and not slots.any(func(other): return slot.intersects(other))
+			slots.append(slot)
+		_check(fits, "all %d roster positions visible without overlap" % capacity)
 	await _tap(JOY_BUTTON_B)
 	_check(title._panel == null and title._buttons[1].btn.has_focus(), "back restores focus")
 	if had_file:

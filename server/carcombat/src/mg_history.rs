@@ -90,13 +90,13 @@ mod tests {
             let victim = [0., 0., -distance];
             let theta = degrees.to_radians();
             let turned = [theta.sin(), 0., -theta.cos()];
-            let hit = |pos, nose, dealt| validate_mg_reaim(&MG, pos, nose, victim, age, 3.5, dealt, 1.);
+            let hit = |pos, nose, dealt| validate_mg_reaim(&MG, pos, nose, victim, age, 1.5, dealt, 1.);
             assert_eq!(hit([0.; 3], turned, 0.), Err(HitError::OffLine));
             let samples = [pose(age - distance / SPEED), MgPose { nx: turned[0], nz: turned[2], ..pose(age) }];
             let (pos, nose) = nearest(samples.into_iter(), epoch(), 2, at_plus(epoch(), age), victim).unwrap();
-            assert_eq!(hit(pos, nose, 0.), Ok(3.5));
-            assert_eq!(hit(pos, nose, 38.), Ok(1.));
-            assert_eq!(hit(pos, nose, 39.), Err(HitError::NothingLeft));
+            assert_eq!(hit(pos, nose, 0.), Ok(1.5));
+            assert_eq!(hit(pos, nose, MG.cap_per_victim - 1.), Ok(1.));
+            assert_eq!(hit(pos, nose, MG.cap_per_victim), Err(HitError::NothingLeft));
         }
     }
 

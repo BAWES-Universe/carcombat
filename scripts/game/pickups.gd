@@ -12,10 +12,10 @@ signal picked(kind: String, by, position: Vector3)
 
 ## Arena v2 (#23): pads sit at fixed contested spots (MapDef.pads of the loaded map, #33), best weapon on the
 ## most exposed one (top of the Crown). Weapon kinds hand out SpecialWeapons ammo; the original
-## three (#9) are the power-ups. Every pad: glowing base + rim, light beam, spinning icon in its
-## own colour, no text tag (#32), and a countdown over the empty base while it re-arms.
+## three (#9) are the power-ups. Badges face each camera independently, even in Couch Clash.
+const BADGES := preload("res://scripts/ui/supply_labels.gd")
 const KINDS := {
-	"heat": {"color": Color(1.0, 0.55, 0.12), "heat": 45.0, "health": 0.0, "shield": 0.0, "label": "TURBO", "respawn": 10.0},
+	"heat": {"color": Color(1.0, 0.55, 0.12), "heat": 45.0, "health": 0.0, "shield": 0.0, "label": "HEAT", "respawn": 10.0},
 	"repair": {"color": Color(0.35, 0.95, 0.45), "heat": 0.0, "health": 35.0, "shield": 0.0, "label": "REPAIR", "respawn": 18.0},
 	"shield": {"color": Color(0.30, 0.85, 1.0), "heat": 0.0, "health": 0.0, "shield": 3.0, "label": "SHIELD", "respawn": 20.0},
 	"homing": {"color": Color(0.35, 0.65, 1.0), "label": "HOMING", "respawn": 14.0},
@@ -30,7 +30,14 @@ const RADIUS := 3.4          ## drive-over radius, metres
 const MIN_Y := 3.0           ## must be roughly on this side of the sand
 
 var slots: Array = []        ## [{kind, position, node, ready_at, ready}]
+const CELL_SIZE := 24.0
+const CULL_DISTANCE := 180.0
 var _clock := 0.0
+var _cells := {}
+var _by_id := {}
+var _visible_slots: Array = []
+var _next_cull := 0.0
+var _rearming: Array = []
 
 
 func _ready() -> void:
@@ -52,16 +59,29 @@ func _add_slot(kind: String, pos: Vector3, pad_id: String = "") -> void:
 	node.position = pos
 	node.set_meta("pad_id", pad_id)
 	add_child(node)
-	slots.append({"id": pad_id, "kind": kind, "position": pos, "node": node, "ready_at": 0.0, "ready": true})
+	var slot := {"id": pad_id, "kind": kind, "position": pos, "node": node,
+		"icon": node.get_node("Icon"), "timer": node.get_node("Timer"),
+		"ready_at": 0.0, "ready": true}
+	slots.append(slot)
+	_by_id[pad_id] = slot
+	_visible_slots.append(slot)
+	# Every cell touched by the drive-over sphere. Cars check one cell, including
+	# on boundaries. Keep the same slot and claimant priority as the small arenas.
+	var lo := _cell(pos - Vector3.ONE * RADIUS)
+	var hi := _cell(pos + Vector3.ONE * RADIUS)
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			_cells.get_or_add(Vector2i(x, z), []).append(slot)
+
+
+static func _cell(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x / CELL_SIZE), floori(pos.z / CELL_SIZE))
 
 
 ## Slot by stable pad id, or {}. Network hook: a server-owned pad state can be applied with
 ## set_pad_ready(id, ready, seconds_left).
 func slot_by_id(pad_id: String) -> Dictionary:
-	for s in slots:
-		if s.id == pad_id:
-			return s
-	return {}
+	return _by_id.get(pad_id, {})
 
 
 func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) -> bool:
@@ -71,17 +91,6 @@ func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) ->
 	s.ready_at = 0.0 if is_ready else _clock + seconds_left
 	_set_armed(s, is_ready)
 	return true
-
-
-static func _glow(col: Color, energy: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.emission_enabled = true
-	m.emission = col
-	m.emission_energy_multiplier = energy
-	m.roughness = 0.4
-	m.metallic = 0.3
-	return m
 
 
 func _make_pad(kind: String) -> Node3D:
@@ -119,7 +128,15 @@ func _make_pad(kind: String) -> Node3D:
 	rim.position.y = 0.13
 	pad.add_child(rim)
 
-	var icon := _make_icon(kind, col)
+	var icon := Sprite3D.new()
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	icon.texture = BADGES.SHEET
+	icon.hframes = 4
+	icon.vframes = 3
+	icon.frame = BADGES.KINDS.find(kind)
+	icon.pixel_size = 0.009
 	icon.name = "Icon"
 	icon.position.y = 1.5 if not big else 1.9
 	if big:
@@ -138,25 +155,12 @@ func _make_pad(kind: String) -> Node3D:
 	var bmat := ShaderMaterial.new()
 	bmat.shader = preload("res://scripts/shaders/beacon.gdshader")
 	bmat.set_shader_parameter("signal_color", col)
+	bmat.set_shader_parameter("badge_height", icon.position.y)
 	bmat.set_shader_parameter("height", cm.height)
 	beam.material_override = bmat
 	beam.position = Vector3(0.0, cm.height * 0.5, 0.0)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pad.add_child(beam)
-
-	var light := OmniLight3D.new()
-	light.name = "Light"
-	light.light_color = col
-	light.light_energy = 1.8 if not big else 3.0
-	light.omni_range = 7.0 if not big else 11.0
-	light.position = Vector3(0.0, 1.4, 0.0)
-	light.distance_fade_enabled = true
-	light.distance_fade_begin = 21.0
-	light.distance_fade_length = 14.0
-	pad.add_child(light)
-
-	# No floating name tag (#32): the spinning icon and its colour say what the pad is, and the
-	# HUD radar shows the same glyph. Only the re-arm countdown is text.
 
 	var timer := Label3D.new()
 	timer.name = "Timer"
@@ -168,120 +172,11 @@ func _make_pad(kind: String) -> Node3D:
 	timer.outline_modulate = Color(0.05, 0.04, 0.03)
 	timer.position.y = 1.6
 	timer.visible = false
-	if ResourceLoader.exists("res://assets/fonts/black_ops_one.ttf"):
-		timer.font = load("res://assets/fonts/black_ops_one.ttf")
+	timer.font = HudIcons.display_font()
 	pad.add_child(timer)
+	for part in pad.get_children():
+		part.visibility_range_end = CULL_DISTANCE
 	return pad
-
-
-func _part(root: Node3D, m: Material, mesh: Mesh, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> void:
-	var mi := MeshInstance3D.new()
-	if mesh is CylinderMesh:
-		mesh.radial_segments = 12
-	elif mesh is SphereMesh:
-		mesh.radial_segments = 14
-		mesh.rings = 7
-	mi.mesh = mesh
-	mi.material_override = m
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
-
-
-## A readable primitive icon per kind (no imported art): spins and bobs over the pad.
-func _make_icon(kind: String, col: Color) -> Node3D:
-	var root := Node3D.new()
-	var m := _glow(col, 3.2)
-	match kind:
-		"homing", "power":
-			# Missile(s): body + nose cone + fins, pointing up.
-			var n := 3 if kind == "homing" else 1
-			for i in n:
-				var off := Vector3((float(i) - float(n - 1) * 0.5) * 0.5, 0.0, 0.0)
-				var body := CylinderMesh.new()
-				body.top_radius = 0.13
-				body.bottom_radius = 0.13
-				body.height = 0.9
-				_part(root, m, body, off)
-				var nose := CylinderMesh.new()
-				nose.top_radius = 0.0
-				nose.bottom_radius = 0.13
-				nose.height = 0.3
-				_part(root, m, nose, off + Vector3(0.0, 0.6, 0.0))
-				var fin := BoxMesh.new()
-				fin.size = Vector3(0.5, 0.22, 0.04)
-				_part(root, m, fin, off + Vector3(0.0, -0.38, 0.0))
-				_part(root, m, fin, off + Vector3(0.0, -0.38, 0.0), Vector3(0.0, 90.0, 0.0))
-		"napalm":
-			var drum := CylinderMesh.new()
-			drum.top_radius = 0.35
-			drum.bottom_radius = 0.35
-			drum.height = 0.8
-			_part(root, m, drum, Vector3.ZERO)
-			var flame := SphereMesh.new()
-			flame.radius = 0.3
-			flame.height = 0.9
-			_part(root, m, flame, Vector3(0.0, 0.75, 0.0))
-		"mines":
-			var disc := CylinderMesh.new()
-			disc.top_radius = 0.45
-			disc.bottom_radius = 0.55
-			disc.height = 0.22
-			_part(root, m, disc, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-			var spike := CylinderMesh.new()
-			spike.top_radius = 0.0
-			spike.bottom_radius = 0.08
-			spike.height = 0.3
-			for k in 6:
-				var a := TAU * float(k) / 6.0
-				_part(root, m, spike, Vector3(cos(a) * 0.55, sin(a) * 0.55, 0.0), Vector3(0.0, 0.0, rad_to_deg(a) - 90.0))
-		"freeze":
-			# Snowflake: three crossed bars + a core.
-			var bar := BoxMesh.new()
-			bar.size = Vector3(1.1, 0.12, 0.12)
-			for k in 3:
-				_part(root, m, bar, Vector3.ZERO, Vector3(0.0, 0.0, 60.0 * float(k)))
-			var core := SphereMesh.new()
-			core.radius = 0.2
-			core.height = 0.4
-			_part(root, m, core, Vector3.ZERO)
-		"repair":
-			var arm := BoxMesh.new()
-			arm.size = Vector3(0.95, 0.3, 0.3)
-			_part(root, m, arm, Vector3.ZERO)
-			_part(root, m, arm, Vector3.ZERO, Vector3(0.0, 0.0, 90.0))
-		"shield":
-			var sph := SphereMesh.new()
-			sph.radius = 0.5
-			sph.height = 1.0
-			var sm := _glow(col, 2.0)
-			sm.albedo_color = Color(col.r, col.g, col.b, 0.45)
-			sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			var mi := MeshInstance3D.new()
-			mi.mesh = sph
-			mi.material_override = sm
-			root.add_child(mi)
-			var ring := TorusMesh.new()
-			ring.inner_radius = 0.55
-			ring.outer_radius = 0.65
-			_part(root, m, ring, Vector3.ZERO, Vector3(90.0, 0.0, 0.0))
-		_:  # heat / turbo: a double chevron
-			var chev := BoxMesh.new()
-			chev.size = Vector3(0.6, 0.16, 0.2)
-			for k in 2:
-				var y := float(k) * 0.35 - 0.15
-				_part(root, m, chev, Vector3(-0.2, y, 0.0), Vector3(0.0, 0.0, 40.0))
-				_part(root, m, chev, Vector3(0.2, y, 0.0), Vector3(0.0, 0.0, -40.0))
-	# Icons rotate as one unit. Merge the pieces into a single surface.
-	if root.get_child_count() > 1:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for part in root.get_children():
-			st.append_from(part.mesh, 0, part.transform)
-			part.free()
-		_part(root, m, st.commit(), Vector3.ZERO)
-	return root
 
 
 ## Stop the marker at the underside of the next road. The pad itself is
@@ -307,28 +202,44 @@ func _clip_beams() -> void:
 			beam.material_override.set_shader_parameter("height", height)
 
 
+# The renderer culls by camera (including both split views). On big worlds
+# also skip hidden nodes' script updates. Server timers and claims never pause.
+func _update_visible() -> void:
+	_visible_slots.clear()
+	var camera := get_viewport().get_camera_3d()
+	for slot in slots:
+		var near := camera == null or camera.global_position.distance_squared_to(slot.position) < 196.0 * 196.0
+		slot.node.visible = near
+		if near:
+			_visible_slots.append(slot)
+
+
 func _physics_process(delta: float) -> void:
 	if _clock == 0.0:
 		_clip_beams()
 	_clock += delta
-	var alive_cars := get_tree().get_nodes_in_group("car")
-	for s in slots:
-		var node: Node3D = s.node
-		var icon: Node3D = node.get_node_or_null("Icon")
-		if icon:
-			icon.rotation.y += delta * 1.6
-			icon.position.y = (1.9 if s.kind == "power" else 1.5) + sin(_clock * 2.2 + s.position.x) * 0.15
-		if not s.ready:
-			if _clock >= s.ready_at:
-				_set_armed(s, true)
-			else:
-				var t: Label3D = node.get_node_or_null("Timer")
-				if t:
-					t.text = "%d" % int(ceil(s.ready_at - _clock))
+	if slots.size() > 48 and _clock >= _next_cull:
+		_next_cull = _clock + 0.2
+		_update_visible()
+	for s in _visible_slots:
+		if s.ready:
+			s.icon.position.y = (1.9 if s.kind == "power" else 1.5) + sin(_clock * 2.2 + s.position.x) * 0.15
+	for i in range(_rearming.size() - 1, -1, -1):
+		var s: Dictionary = _rearming[i]
+		if _clock >= s.ready_at:
+			_set_armed(s, true)
+		elif s.node.visible:
+			s.timer.text = str(ceili(s.ready_at - _clock))
+	var cars := get_tree().get_nodes_in_group("car")
+	for car in cars:
+		var pos: Vector3 = car.global_position
+		var key := _cell(pos)
+		if not _cells.has(key):
 			continue
-		var car := _car_on_pad(s.position, alive_cars)
-		if car != null:
-			_collect(s, car)
+		for s in _cells[key]:
+			if s.ready and pos.distance_squared_to(s.position) < RADIUS * RADIUS:
+				if _car_on_pad(s.position, cars) == car:
+					_collect(s, car)
 
 
 func _car_on_pad(pos: Vector3, cars: Array) -> RigidBody3D:
@@ -336,7 +247,7 @@ func _car_on_pad(pos: Vector3, cars: Array) -> RigidBody3D:
 		if c is RigidBody3D and c.global_position.distance_to(pos) < RADIUS \
 				and c.global_position.y >= pos.y - 1.0 and c.global_position.y - pos.y < MIN_Y:
 			var combat = c.get_node_or_null("Combat")
-			if combat != null and combat.alive:
+			if combat != null and combat.alive and not combat.get("ceasefire"):
 				return c
 	return null
 
@@ -350,7 +261,7 @@ func _collect(s: Dictionary, car: RigidBody3D) -> void:
 func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	var def: Dictionary = KINDS[s.kind]
 	var combat = car.get_node_or_null("Combat")
-	if combat == null:
+	if combat == null or combat.get("ceasefire"):
 		return
 	var applied := false
 	if SpecialWeapons.is_weapon(s.kind):
@@ -383,18 +294,18 @@ func celebrate(kind: String, pos: Vector3, car: Node3D, volume: float) -> void:
 	surge.start(car, pos, KINDS[kind].color)
 
 
-## Armed: icon, beam, light and name visible. Re-arming: just the dimmed base and a countdown.
+## Armed: icon and beam visible. Re-arming: just the dimmed base and a countdown.
 func _set_armed(s: Dictionary, on: bool) -> void:
+	if on != s.ready:
+		if on:
+			_rearming.erase(s)
+		else:
+			_rearming.append(s)
 	s.ready = on
 	var node: Node3D = s.node
-	node.visible = true
-	for n in ["Icon", "Beam", "Light", "Tag"]:
-		var c = node.get_node_or_null(n)
-		if c:
-			c.visible = on
-	var t = node.get_node_or_null("Timer")
-	if t:
-		t.visible = not on
+	s.icon.visible = on
+	node.get_node("Beam").visible = on
+	s.timer.visible = not on
 	var rim = node.get_node_or_null("Rim")
 	if rim and rim.material_override:
 		rim.material_override.set_shader_parameter("ready", on)

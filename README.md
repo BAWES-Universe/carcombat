@@ -7,11 +7,13 @@ Choose **Play** for the local playlists or **Online** to host or join a Spacetim
 
 ## Dust Crown
 
-![Racing the storm at Safat Airfield](docs/evidence/dust/Storm.jpg)
+![Wafra Market, the farm belt and the water towers](docs/evidence/long-road/market.jpg)
 
-Try **Play → Dust Crown → Safat Airfield**. Twelve drivers start. The eye of the storm
-moves, the runway disappears and the last car takes the crown. Host a room for
-**2–16 drivers** online with the matching SpacetimeDB module.
+Choose **Play → Dust Crown → Wafra Frontier** for a 16-car field, or **Online → Dust Crown → Host Room** for 2–32 drivers. Take the first 20 seconds to drive and scout. Weapons and loot unlock together. Cross under the wadi bridges, raid a rooftop and stay inside the moving eye. One life per driver. **M** opens the district map.
+
+For a short match, move right to the **Sprint** arenas. Safat Airfield has a 150-second storm and room for up to 16 online. The compact arenas have a 12-second drive-only opening.
+
+[Read the field guide, see the measurements and compare recordings](docs/LONG-ROAD.md).
 
 Or try **Final Call**. Carry one driver through three rounds, score 20 points
 and catch the last flight out of Kuwait. [Driver guide, weather and tournament rules](docs/DUST-CROWN.md).
@@ -127,12 +129,15 @@ The [combat guide](docs/AFTERBURN.md) includes gameplay clips and the weapon rac
 
 ## Deathmatch
 
-Pick an arena and car. First to 10 kills wins the local round, or lead the score after three minutes.
+Pick an arena and car. First to 10 kills wins the local round, or lead the score after five minutes. The first 12 seconds are for positioning.
 Use **WASD**, **Space**, **Ctrl** and **Shift** as above. Fire with the mouse buttons or **J/K**.
-Use **Q** to cycle specials and **E** to fire one.
+Use **Q** or the mouse wheel to cycle specials and **E** or middle click to fire one.
+Look around with the mouse. **V** centers the camera and **Alt** frees the cursor for upgrades.
+Your weapons follow the car's nose and target lock. The star marks a local driver signature.
+See **Controls → Pickup Guide** for all twelve marks.
 
-Drive over a wreck's spinning gold salvage to earn two points. Spend on **1** armor,
-**2** speed or **3** firepower. Click the tiles or use D-pad up, D-pad down and left stick click.
+Drive over a wreck's brass salvage nut to earn two points. Spend on **1** armor,
+**2** speed or **3** firepower. Hold **Alt** to click the tiles or use D-pad up, D-pad down and left stick click.
 Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 

@@ -51,6 +51,7 @@ func setup(p_kind: int, p_shooter, origin: Vector3, vel: Vector3) -> void:
 
 
 func _ready() -> void:
+	add_to_group("round_ordnance")
 	if kind == KIND_MG:
 		var t := FX.tracer_mesh(color, 3.2)
 		add_child(t)

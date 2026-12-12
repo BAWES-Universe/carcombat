@@ -48,6 +48,14 @@ func _run() -> void:
 	_check(paused, "pause")
 	current_scene.get_node("MatchMenu").resume()
 	_key(KEY_F)
+	_key(KEY_U)
+	await _frames(4)
+	_check(g.ceasefire_left() > 0 and p1.shots_fired == 0 and p2.shots_fired == 0, "deployment blocks both seats")
+	_key(KEY_F, false)
+	_key(KEY_U, false)
+	g.flow.tick(12.0)
+	await _frames(3)
+	_key(KEY_F)
 	_key(KEY_I)
 	_key(KEY_UP)
 	await _frames(4)
@@ -95,6 +103,8 @@ func _run() -> void:
 	g.countdown_left = 0.001
 	g.time_left = 0.001
 	await _frames(5)
+	g.flow.tick(12.0)
+	await _frames(2)
 	_check(g.overtime, "tie goes to overtime")
 	g.seats[0].take_hit({"amount": 200.0, "attacker": g.seats[1]})
 	_check(g.winner == g.seats[1] and g.series.get("P2") == 1, "decider")

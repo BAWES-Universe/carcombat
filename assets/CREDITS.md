@@ -108,3 +108,11 @@ The existing Safat fonts and previously credited car and arena materials are reu
 - Tools used for capture and presentation include Godot 4.6.3 (MIT), Mesa
   (MIT), Xvfb (X.Org), FFmpeg (LGPL/GPL) and x264 (GPL). No audio or artwork
   from the reference games is included.
+
+## Long Road · Wafra Frontier
+
+Original project graphics for this update are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+- The Wafra terrain, palms, saltbush, glasshouses, water towers, bridges, road markings, flags, الوفرة lettering, buildings and props are original procedural work. See `scripts/world/wafra_*.gd`, `scripts/maps/wafra_map.gd` and the matching land and vegetation shaders. `assets/maps/wafra_thumb.jpg` is a Godot render. The map is fictional and uses no third-party survey, satellite or street data.
+- The Wafra district chart, radar, rolling start and pickup labels are drawn in Godot. Regenerate the enamel supply badges in `assets/ui/supplies.png` with `godot --rendering-method gl_compatibility -s tools/bake_supplies.gd` using the project's own icons. The graphics reuse the credited fonts and materials above. The deployment cue reuses the original Heatball audio.
+- The comparison images and movies are captured from the project with Godot Movie Maker, Xvfb and Mesa, then encoded with FFmpeg and x264. No external game assets, footage, music or map imagery were imported.

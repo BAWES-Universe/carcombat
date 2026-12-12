@@ -101,14 +101,14 @@ func _process(delta: float) -> bool:
 			print("ONLINE live role=", _role, " mp=", _game.session.mp_id)
 		_live_t += delta
 		# Host: drop the car through the kill floor once -> must become a server-side arena death.
-		if _role == "host" and not _dropped and _live_t > 6.0 and _game.player.alive:
+		if _role == "host" and not _dropped and _live_t > 15.0 and _game.player.alive:
 			_dropped = true
 			_game.player.car.global_position = Vector3(0.0, -20.0, 0.0)
 			_game.player.car.linear_velocity = Vector3.ZERO
 		_drops_seen = maxi(_drops_seen, _game._salvage_nodes.size())
 		# Host: blow up every landmark and set off every plate hazard once, through the normal
 		# client paths (Destructible.hit / HazardZone.on_explosion -> server -> map_object rows).
-		if _role == "host" and not _poked and _live_t > 10.0 and _game.player.alive:
+		if _role == "host" and not _poked and _live_t > 19.0 and _game.player.alive:
 			_poked = true
 			for key in _game.map_objects:
 				var n = _game.map_objects[key]

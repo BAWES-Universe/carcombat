@@ -72,7 +72,12 @@ func _roof(car: Node3D) -> float:
 		return _roof_of[id]
 	var top := -INF
 	var inv := car.global_transform.affine_inverse()
-	for m in car.find_children("*", "MeshInstance3D", true, false):
+	# Only bodywork belongs in the roof measurement. A muzzle flare can
+	# briefly extend a metre above the roof, especially on the first kill.
+	var body := car.get_node_or_null("Visual")
+	if body == null:
+		body = car  # Primitive fallback cars have no Visual subtree.
+	for m in body.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi == null or not mi.is_visible_in_tree() or mi.mesh == null:
 			continue

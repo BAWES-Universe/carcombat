@@ -103,6 +103,7 @@ func start_round() -> void:
 
 func _begin_fight() -> void:
 	flow.go(PLAYING)
+	_update_deployment()
 	_set_frozen(false, true)
 	pickups.set_physics_process(true)
 	for p in seats:
@@ -110,7 +111,8 @@ func _begin_fight() -> void:
 	for c in combatants:
 		c.shield = 0.0
 		c.car.add_heat(40.0)
-	hud.cue("kickoff")
+	if not _rolling:
+		hud.cue("kickoff")
 
 
 func _process(delta: float) -> void:
@@ -124,6 +126,7 @@ func _process(delta: float) -> void:
 		elif previous != ceili(countdown_left):
 			hud.cue("tick")
 	elif state == PLAYING:
+		_update_deployment()
 		for c in combatants:
 			BOUNDS.clamp_body(c.car)
 		time_left = maxf(0, time_left - delta)

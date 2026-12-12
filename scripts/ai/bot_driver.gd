@@ -32,6 +32,16 @@ var _wander := Vector3.ZERO
 var _wander_t := 0.0
 var _clock := 0.0
 var _weave_phase := 0.0
+var _side := 1.0
+var _drive_by_t := 0.0
+var _drive_by := Vector3.ZERO
+var _was_scouting := false
+var _sector := Vector2.ZERO
+var _engaged := 0.0
+var _regroup := 0.0
+var _last_lock
+var _last_obstacle := {}
+var _ray := PhysicsRayQueryParameters3D.new()
 var _escape_t := 0.0
 var _jturn_t := 0.0
 var _jturn_steer := 0.0
@@ -72,9 +82,12 @@ func _ready() -> void:
 	_weave_phase = MatchRng.value() * TAU
 	# Own stream: high-ground choices must not shift the shared MatchRng sequence.
 	_rng.seed = hash(String(car.name)) ^ 0x5eed
+	_side = 1.0 if cos(_weave_phase) >= 0.0 else -1.0
 	climber = _rng.randf_range(0.35, 1.0)
 	_perch_cd = _rng.randf_range(1.0, 6.0)
 	if combat:
+		if BOUNDS.radius > 400.0:
+			combat.search_stride = 3
 		combat.mg_spread_deg *= lerpf(2.2, 1.0, clampf(aim_skill, 0.0, 1.0))
 
 
@@ -91,49 +104,53 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_retarget_t -= delta
-	if _retarget_t <= 0.0 or goal_target == null or not is_instance_valid(goal_target) or not goal_target.alive:
+	if combat.ceasefire != _was_scouting:
+		_was_scouting = combat.ceasefire
+		goal_target = null
+		_retarget_t = 0.0
+		_wander_t = 0.0
+		_drive_by_t = 0.0
+		_loot_look_t = 0.0
+		if combat.ceasefire:
+			_sector = Vector2.ZERO
+			_engaged = 0.0
+			_regroup = 0.0
+	if _open_frontier():
+		_break_pursuit(delta)
+	else:
+		_regroup = 0.0
+	if not combat.ceasefire and (_retarget_t <= 0.0 or (goal_target != null and (
+			not is_instance_valid(goal_target) or not goal_target.alive))):
 		_pick_target()
-		_retarget_t = 0.6
+		_retarget_t = 0.45 + 0.3 * _weave_phase / TAU
 
 	var pos := car.global_position
 	if _progress_watchdog(delta, pos):
 		return
-	var fwd := -car.global_transform.basis.z
 	var speed := car.linear_velocity.length()
-	var dist := 0.0
+	var dist := INF
+	_drive_by_t -= delta
 	var goal: Vector3
 	if goal_target != null:
 		var tc: RigidBody3D = goal_target.car
 		dist = pos.distance_to(tc.global_position)
-		var lead := clampf(dist / 40.0, 0.0, 1.2)
-		goal = tc.global_position + tc.linear_velocity * lead
-		state = "attack" if dist < 60.0 else "hunt"
-		# Low health and outgunned: break off and circle away for a moment (kite / flee).
-		if combat.health < 30.0 and goal_target.health > combat.health + 25.0 and dist < 30.0:
-			state = "flee"
-			var away := (pos - tc.global_position)
-			away.y = 0
-			goal = pos + away.normalized().rotated(Vector3.UP, 0.9) * 30.0
+		goal = _intercept(tc, dist)
 	else:
-		state = "wander"
+		state = "scout" if combat.ceasefire else "wander"
 		_wander_t -= delta
 		if _wander_t <= 0.0 or pos.distance_to(_wander) < 8.0:
-			# Map hints (#33): wander between the map's waypoints, else in its wander ring.
-			var md := MapRegistry.active()
-			if md.waypoints.size() > 0:
-				_wander = md.waypoints[MatchRng.index(md.waypoints.size())].pos
-			else:
-				var a := MatchRng.value() * TAU
-				var r := MatchRng.frange(md.wander_ring.x, md.wander_ring.y)
-				_wander = Vector3(cos(a) * r, 0.0, sin(a) * r)
+			_wander = _patrol(pos)
 			_wander_t = 6.0
 		goal = _wander
+		if _regroup > 0.0:
+			state = "flee"
 
-	# Loot when it matters: hurt, or too poor to shoot. Never abandon a close fight for it.
+	# Commit to a supply run when alone or badly hurt. Avoid dogpiling on
+	# uncollectable pads while scouting.
 	_loot_look_t -= delta
 	if _loot_look_t <= 0.0:
-		_loot_look_t = 0.35
-		_loot = _want_loot(dist)
+		_loot_look_t = 0.30 + _weave_phase * 0.02
+		_loot = {} if combat.ceasefire else _want_loot(dist)
 	if _loot.size() > 0:
 		goal = _loot.position
 		if state != "flee":
@@ -149,7 +166,7 @@ func _physics_process(delta: float) -> void:
 			goal = high
 
 	if storm != null:
-		var safe: Vector3 = storm.safe_goal(pos, goal, car.linear_velocity, aggression)
+		var safe: Vector3 = _storm_route(pos, goal)
 		if safe != goal:
 			goal = safe
 			state = "escape"
@@ -171,7 +188,14 @@ func _physics_process(delta: float) -> void:
 	var ang_err := absf(_angle_to(goal))
 	var throttle := 1.0
 	var handbrake := false
-	if state == "perch":
+	if state == "attack":
+		# Keep moving across the opponent's sights without charging head on.
+		throttle = clampf(0.48 * aggression + (dist - 20.0) / 110.0, 0.4, 0.95)
+	elif state == "scout" or state == "wander":
+		throttle = 0.48 + 0.18 * aggression
+	elif state == "loot" and pos.distance_squared_to(goal) < 24.0 * 24.0:
+		throttle = 0.5
+	elif state == "perch":
 		# Camping: creep around the roof instead of launching off it.
 		throttle = clampf(pos.distance_to(goal) / 9.0, 0.32, 0.6)
 
@@ -218,7 +242,7 @@ func _physics_process(delta: float) -> void:
 		if _reverse_t <= 0.0:
 			_escape_t = 0.8
 		car.override_in = {"throttle": -1.0, "steer": _reverse_steer, "handbrake": false, "nitro": false}
-		_weapons(delta, dist)
+		_weapons(delta)
 		return
 	if _escape_t > 0.0:
 		_escape_t -= delta
@@ -241,13 +265,112 @@ func _physics_process(delta: float) -> void:
 		_stuck_t = maxf(_stuck_t - delta * 2.0, 0.0)
 
 	# Nitro: lined up, far away, Heat to spare (keep a rocket's worth in reserve).
-	var nitro: bool = state != "perch" and goal_target != null and ang_err < 0.18 and dist > 30.0 and \
-		car.heat > combat.rocket_heat_cost + 25.0 and not handbrake
+	var nitro: bool = (state == "hunt" or state == "ram") and ang_err < 0.18 and \
+		car.heat > combat.rocket_heat_cost + 25.0 and not handbrake and not avoid.hit
 
-	if state == "escape":
+	if state == "escape" or state == "flee":
 		nitro = ang_err < 0.24 and pos.distance_to(goal) > 24.0 and not handbrake and not avoid.hit
 	car.override_in = {"throttle": throttle, "steer": steer, "handbrake": handbrake, "nitro": nitro}
-	_weapons(delta, dist)
+	_weapons(delta)
+
+
+## Commit to a passing lane for the last few metres. Steering at a constantly
+## moving tangent right up to contact would make both cars orbit indefinitely.
+func _intercept(rival: RigidBody3D, dist: float) -> Vector3:
+	var pos := car.global_position
+	var to := rival.global_position - pos
+	to.y = 0.0
+	var dir := to.normalized()
+	if combat.health < 0.38 * combat.max_health and goal_target.health > combat.health + 18.0 and dist < 48.0:
+		state = "flee"
+		return pos - dir.rotated(Vector3.UP, _side * 0.8) * 50.0
+	if _drive_by_t > 0.0:
+		state = "pass"
+		return _drive_by
+	var intercept := rival.global_position + rival.linear_velocity * minf(dist / 50.0, 0.7)
+	var facing := rival.global_basis.z.dot(dir)
+	if aggression > 1.1 and facing < 0.35 and dist < 32.0 and combat.health > 55.0:
+		state = "ram"
+		return intercept
+	if dist < 15.0:
+		state = "pass"
+		_drive_by_t = 0.8
+		_drive_by = pos - car.global_basis.z * 26.0 + dir.cross(Vector3.UP) * _side * 12.0
+		return _drive_by
+	state = "attack" if dist < 65.0 else "hunt"
+	var gap := (6.0 + 5.0 * maxf(facing, 0.0)) / maxf(aggression, 0.7)
+	return intercept + dir.cross(Vector3.UP) * _side * gap
+
+
+func _open_frontier() -> bool:
+	return storm != null and BOUNDS.radius > 400.0 and storm.radius > 320.0
+
+
+## Make one pass, then break for supplies or the home sector. Shorten the
+## pursuit when hurt. Stop breaking off once the smaller eyes force a duel.
+func _break_pursuit(delta: float) -> void:
+	_regroup = maxf(0.0, _regroup - delta)
+	if not is_instance_valid(goal_target):
+		_engaged = 0.0
+		return
+	_engaged += delta
+	if _engaged < 5.0 * aggression and combat.health > 0.55 * combat.max_health:
+		return
+	goal_target = null
+	_engaged = 0.0
+	_wander_t = 0.0
+	_regroup = 8.0 + 3.0 * cos(_weave_phase)
+
+
+func _patrol(pos: Vector3) -> Vector3:
+	# Follow the perimeter during truce, then sweep different arcs of the
+	# eye when out of contact. Never use a distant rival as a waypoint.
+	if combat.ceasefire or (storm != null and BOUNDS.radius > 400.0):
+		var center: Vector2 = storm.center if storm != null else Vector2.ZERO
+		var radius: float = storm.radius if storm != null else BOUNDS.radius
+		var offset := Vector2(pos.x, pos.z) - center
+		if _open_frontier():
+			# Anchor to the actual spread start. Outer seats work the perimeter,
+			# inner seats scout the farms, on independent arcs and clocks.
+			if _sector.is_zero_approx():
+				_sector = offset / radius
+			var phase := _weave_phase + _clock * (0.10 + 0.04 * aggression)
+			var depth := clampf(_sector.length() + 0.09 * sin(phase), 0.32, 0.91)
+			var bearing := _sector.angle() + _side * 0.29 * cos(phase)
+			var sweep := center + Vector2.from_angle(bearing) * radius * depth
+			return Vector3(sweep.x, 0.0, sweep.y)
+		var angle := offset.angle() if offset.length() > 5.0 else _weave_phase
+		angle += _side * minf(0.95, 240.0 / maxf(radius, 1.0))
+		var ring := _rng.randf_range(0.4, 0.8) * radius
+		var at := center + Vector2.from_angle(angle) * ring
+		return Vector3(at.x, 0.0, at.y)
+	var md := MapRegistry.active()
+	if not md.waypoints.is_empty():
+		return md.waypoints[MatchRng.index(md.waypoints.size())].pos
+	var a := MatchRng.value() * TAU
+	var r := MatchRng.frange(md.wander_ring.x, md.wander_ring.y)
+	return Vector3(cos(a) * r, 0.0, sin(a) * r)
+
+
+## A long crossing needs a head start. Estimate travel time to the forecast
+## safe edge and take a line to a nearby sector instead of all aiming at centre.
+func _storm_route(pos: Vector3, goal: Vector3) -> Vector3:
+	if BOUNDS.radius <= 400.0 or storm.radius < 90.0:
+		return storm.safe_goal(pos, goal, car.linear_velocity, aggression)
+	var here := Vector2(pos.x, pos.z)
+	var ahead := here + Vector2(car.linear_velocity.x, car.linear_velocity.z) * 1.3
+	var offset: Vector2 = here - storm.next_center
+	var gap: float = offset.length() - storm.next_radius
+	var travel := gap / 12.0 + 9.0 / maxf(aggression, 0.5)
+	var danger: bool = maxf(here.distance_to(storm.center), ahead.distance_to(storm.center)) > storm.radius - 14.0
+	if danger or (storm.closing and gap > 0.0 and storm.remaining < travel):
+		var route: Vector2 = storm.next_center + offset.rotated(_side * 0.15).limit_length(storm.next_radius * 0.7)
+		return Vector3(route.x, 0.0, route.y)
+	var dest := Vector2(goal.x, goal.z)
+	if dest.distance_to(storm.center) > storm.radius - 10.0:
+		var inside: Vector2 = storm.center + (dest - storm.center).limit_length(storm.radius * 0.8)
+		return Vector3(inside.x, 0.0, inside.y)
+	return goal
 
 
 ## Returns true when it took over the car this tick.
@@ -284,9 +407,13 @@ func _progress_watchdog(delta: float, pos: Vector3) -> bool:
 	return false
 
 
-func _weapons(delta: float, dist: float) -> void:
-	_specials(delta)
-	var lock = combat.target
+func _weapons(delta: float) -> void:
+	if not combat.ceasefire:
+		_specials(delta)
+	var lock = null if combat.ceasefire else combat.target
+	if lock != _last_lock:
+		_lock_t = 0.0
+		_last_lock = lock
 	if lock == null:
 		_lock_t = 0.0
 		combat.want_mg = false
@@ -296,7 +423,7 @@ func _weapons(delta: float, dist: float) -> void:
 	var can_fire := _lock_t >= reaction
 	# Opening laps are for gearing up. Return fire immediately if ambushed,
 	# shoot in short bursts and save heat for escape until the eye tightens.
-	if storm != null and storm.age < 65.0:
+	if storm != null and (storm.age < 65.0 or storm.radius > 120.0):
 		var opening: bool = combat.last_attacker == null and storm.age < 12.0 / aggression
 		var burst := 0.45 + 0.4 * aggression
 		can_fire = can_fire and not opening and fmod(_clock + _weave_phase, 2.5) < burst
@@ -307,7 +434,13 @@ func _weapons(delta: float, dist: float) -> void:
 	combat.want_rocket = false
 	if can_fire and car.heat >= combat.rocket_heat_cost and to.length() > 8.0 and to.length() < 80.0 \
 			and absf(a) < deg_to_rad(14.0):
-		if MatchRng.value() < rocket_chance * aggression * delta * 2.0:
+		# Save rockets for settled long locks while the supply lanes are open.
+		var rate := 2.0
+		if _open_frontier():
+			if _lock_t < 0.7:
+				return
+			rate = 0.8
+		if MatchRng.value() < rocket_chance * aggression * delta * rate:
 			combat.want_rocket = true
 
 
@@ -320,10 +453,13 @@ func _want_loot(dist_to_target: float) -> Dictionary:
 		return {}
 	if field.has_method("best_for"):
 		var distance := dist_to_target
-		if storm != null and (storm.age < 12.0 / aggression or combat.health < 40.0):
+		if combat.health < 40.0 or (storm != null and storm.age < 12.0 / aggression):
 			# Commit to an initial supply run, or a repair even during close combat.
 			distance = 100.0
-		var loot: Dictionary = field.best_for(combat, distance)
+		var reach := 220.0 if BOUNDS.radius > 400.0 else 90.0
+		if _open_frontier() and combat.health > 55.0:
+			reach = 145.0
+		var loot: Dictionary = field.best_for(combat, distance, reach)
 		if storm != null:
 			return storm.loot_for(combat, loot, dist_to_target, aggression)
 		return loot
@@ -364,6 +500,8 @@ func _specials(delta: float) -> void:
 				break
 	var lock = combat.target
 	if pick == "" and lock != null and is_instance_valid(lock) and lock.alive:
+		if _open_frontier() and (lock != _last_lock or _lock_t < 0.55):
+			return
 		var to: Vector3 = lock.car.global_position - car.global_position
 		var d := to.length()
 		var a := absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z)))
@@ -380,6 +518,8 @@ func _specials(delta: float) -> void:
 		return
 	# Reaction + a little hesitation so five bots don't unload in the same frame.
 	_special_t = MatchRng.frange(0.5, 1.4) / maxf(aggression, 0.3)
+	if _open_frontier():
+		_special_t += 1.6
 	sp.select(pick)
 	sp.fire()
 
@@ -427,7 +567,7 @@ func _high_ground(delta: float, pos: Vector3, dist: float):
 	# Anywhere on the perch's level near it counts: camp where we topped out, not on a exact spot.
 	var up := pos.y > perch.y - 1.6 and Vector2(pos.x - perch.x, pos.z - perch.z).length() < PERCH_REACH + 22.0
 	if up and _camp_t <= 0.0 and _perch_t < 900.0:
-		_camp_t = _rng.randf_range(6.0, 11.0) * lerpf(0.75, 1.3, climber)
+		_camp_t = _rng.randf_range(8.0, 14.0) * lerpf(0.75, 1.3, climber)
 		_perch_t = 1000.0   # marks "reached"
 		perch_tops += 1
 		_camp_at = pos.lerp(Vector3(perch.x, perch.y, perch.z), 0.8)
@@ -455,22 +595,33 @@ func _high_ground(delta: float, pos: Vector3, dist: float):
 
 
 func _pick_target() -> void:
+	if _open_frontier() and _regroup > 0.0:
+		goal_target = null
+		return
+	var reach := 80.0 if _open_frontier() else 125.0
 	var best = null
 	var best_d := INF
 	var pos := car.global_position
-	# Grudge: whoever hit us last, if they're close enough to answer.
+	# Answer a recent attacker. Drop the grudge if they break contact.
 	var la = combat.last_attacker
-	if la != null and is_instance_valid(la) and la.alive and pos.distance_to(la.car.global_position) < 70.0:
+	if _clock - combat.last_hit_time < 4.0 and is_instance_valid(la) and la.alive and pos.distance_to(la.car.global_position) < 70.0:
 		goal_target = la
 		return
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if c == combat or not c.alive or Combatant.allied(c, combat):
 			continue
-		var d := pos.distance_to(c.car.global_position)
+		var to: Vector3 = c.car.global_position - pos
+		var d := to.length()
+		# On the wide map, a farm or a dune breaks pursuit. Sight checks
+		# happen on retarget, not per frame. Don't single out human players.
+		if BOUNDS.radius > 400.0 and (d > reach or (d > 35.0 and not combat.has_line_of_sight(c))):
+			continue
+		var heading := -car.global_basis.z.dot(to.normalized())
+		d *= 1.0 - 0.35 * heading
 		if c == goal_target:
-			d *= 0.7   # stickiness
-		if c.is_player and storm == null:
-			d *= 0.85  # slight bias: the player is the show
+			d *= 0.72
+		if c.target != null and c.target != combat:
+			d *= 1.20
 		if d < best_d:
 			best_d = d
 			best = c
@@ -501,22 +652,30 @@ func _steer_to(p: Vector3) -> float:
 
 
 func _feelers(speed: float) -> Dictionary:
+	# On the long open stretches of Wafra sample at 30 Hz. A detected
+	# obstacle always returns the driver to full-rate avoidance.
+	if BOUNDS.radius > 400.0 and not _last_obstacle.is_empty() and not _last_obstacle.hit:
+		var clear := _last_obstacle
+		_last_obstacle = {}
+		return clear
 	var space := car.get_world_3d().direct_space_state
 	var basis := car.global_transform.basis
 	# Low enough (~0.45 m) to see drums, tyre stacks, crates and barriers, not just containers.
 	var origin := car.global_position - car.global_transform.basis.y * 0.25
 	var length := clampf(7.0 + speed * 0.55, 7.0, 30.0)
 	var exclude: Array[RID] = [car.get_rid()]
-	if goal_target != null and is_instance_valid(goal_target):
+	if state == "ram" and goal_target != null and is_instance_valid(goal_target):
 		exclude.append(goal_target.car.get_rid())   # never "avoid" the car we want to ram
+	_ray.from = origin
+	_ray.collision_mask = 1
+	_ray.exclude = exclude
 	var res := {"hit": false, "steer": 0.0, "close": false}
 	var dists := {}
 	for deg in [-32.0, 0.0, 32.0]:
 		var dir: Vector3 = (-basis.z).rotated(Vector3.UP, deg_to_rad(deg))
 		dir.y = 0.0
-		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir.normalized() * length, 1)
-		q.exclude = exclude
-		var h := space.intersect_ray(q)
+		_ray.to = origin + dir.normalized() * length
+		var h := space.intersect_ray(_ray)
 		var d := length
 		if not h.is_empty():
 			var n: Vector3 = h.get("normal", Vector3.UP)
@@ -534,4 +693,5 @@ func _feelers(speed: float) -> Dictionary:
 			push = 1.0 if left >= right else -1.0
 		res.steer = clampf(push * 2.0, -1.0, 1.0)
 		res.close = center < length * 0.45
+	_last_obstacle = res
 	return res

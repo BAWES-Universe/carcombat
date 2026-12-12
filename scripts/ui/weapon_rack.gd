@@ -4,6 +4,7 @@ extends RefCounted
 ## plate. Everything above it follows the real cycle order, even when the
 ## server restores the inventory or the last shot auto-selects another kind.
 const D := preload("res://scripts/ui/race_instruments.gd")
+const LABELS := preload("res://scripts/ui/supply_labels.gd")
 const ART := preload("res://scripts/ui/rack_art.gd")
 const SHEET := preload("res://assets/ui/rack.png")
 const WIDTH := 414.0
@@ -72,17 +73,18 @@ func update(driver: Combatant, delta: float) -> void:
 		_gain_hold = 1.0
 	_heat = car.heat
 	rockets = floori(_heat / maxf(1, driver.rocket_heat_cost))
-	var blocked := driver.stunned > 0 or not driver.alive
+	var blocked := driver.ceasefire or driver.stunned > 0 or not driver.alive
 	# Teach at the failed input, then let the gain count replace the hint.
-	if car.nitro and _heat <= 0.5 and not blocked:
+	if car.nitro and _heat <= 0.5 and driver.alive and driver.stunned <= 0:
 		_dry = 1.2
 	else:
 		_dry = maxf(0, _dry - delta)
-	needs_heat = _dry > 0 and _heat <= 0.5 and not blocked
+	needs_heat = _dry > 0 and _heat <= 0.5 and driver.alive and driver.stunned <= 0
 	var can_launch := not blocked and rockets > 0 and driver.get_rocket_cooldown() <= 0
 	if can_launch and not rocket_ready:
 		_reloaded = 0.32
 	rocket_ready = can_launch
+	var received := false
 	var changed := sp != null and sp.ammo != _ammo
 	if changed:
 		for kind in sp.ammo:
@@ -90,7 +92,8 @@ func update(driver: Combatant, delta: float) -> void:
 			if increase > 0 and WEAPONS.has(kind):
 				_picked = kind
 				_added = increase
-				_catch = 1.15
+				_catch = 2.1
+				received = true
 		_ammo = sp.ammo.duplicate()
 	var active := sp.current if sp and WEAPONS.has(sp.current) and sp.count(sp.current) > 0 else ""
 	var wait := sp.get_cooldown() if sp else 0.0
@@ -104,6 +107,10 @@ func update(driver: Combatant, delta: float) -> void:
 		changed = true
 		_swap = 0.24
 		selected = active
+		if not received:
+			_picked = active
+			_added = 0
+			_catch = 1.4 if active else 0.0
 		_range_wait = 0
 		_signature_range = false
 	rounds = sp.count(selected) if selected else 0
@@ -114,7 +121,9 @@ func update(driver: Combatant, delta: float) -> void:
 			var index := held.find(selected)
 			for n in held.size() - int(index >= 0):
 				reserves.append(held[(index + 1 + n) % held.size()])
-	if blocked:
+	if driver.ceasefire:
+		state = "LOCKED"
+	elif blocked:
 		state = "FROZEN" if driver.alive else "WRECKED"
 	elif not selected:
 		state = "FIND A PAD" if reserves.is_empty() else "CYCLE"
@@ -134,8 +143,8 @@ func draw(ci: CanvasItem, size: Vector2, driver: Combatant, keys: Array, split :
 	_sidearms(ci, pos, h, driver, keys, mouse)
 	_main(ci, pos + Vector2(168, 0), h, info, keys[2])
 	_queue(ci, pos, sp, info, keys[3])
-	if not split and _catch > 0:
-		_collection(ci, pos, info)
+	if _catch > 0 and not driver.ceasefire and _ammo.has(_picked):
+		_collection(ci, pos, info, keys, split)
 
 
 # Fit custom long key names without shrinking normal controller prompts.
@@ -172,7 +181,7 @@ static func _mouse(ci: CanvasItem, p: Vector2, right: bool, tint: Color) -> void
 
 
 func _sidearms(ci: CanvasItem, p: Vector2, h: float, driver: Combatant, keys: Array, mouse: bool) -> void:
-	var blocked := driver.stunned > 0 or not driver.alive
+	var blocked := driver.ceasefire or driver.stunned > 0 or not driver.alive
 	var trigger := clampf(driver.get_mg_cooldown() * driver.mg_rate, 0, 1)
 	var flash := _reloaded / 0.32 if rocket_ready else 0.0
 	var heat := D.HOT.lerp(D.IVORY, flash) if rocket_ready else DIM
@@ -189,13 +198,13 @@ func _sidearms(ci: CanvasItem, p: Vector2, h: float, driver: Combatant, keys: Ar
 		var icon := center + Vector2(44, 0)
 		if row == 0:
 			_glyph(ci, "mg", icon + Vector2(1 - trigger, 0), 13, bullet)
-			D.label(ci, center + Vector2(81, 0), "MG", 19, D.IVORY)
+			D.label(ci, center + Vector2(81, 0), "MG", 19, DIM if blocked else D.IVORY)
 			for i in 2:
 				ci.draw_arc(center + Vector2(107 + i * 12, 0), 6, 0, TAU, 16, bullet, 3, true)
 		else:
 			_glyph(ci, "rocket", icon + Vector2(2, -1), 12 + flash, heat)
-			D.label(ci, center + Vector2(82, -3), "ROCKET", 16, D.IVORY)
-			D.label(ci, center + Vector2(117, 0), str(rockets), 25, D.IVORY if rockets else D.ALERT)
+			D.label(ci, center + Vector2(82, -3), "ROCKET", 16, DIM if blocked else D.IVORY)
+			D.label(ci, center + Vector2(117, 0), str(rockets), 25, DIM if blocked else (D.IVORY if rockets else D.ALERT))
 			var bank := center + Vector2(58, 9)
 			var ready := 1.0 - clampf(driver.get_rocket_cooldown() / maxf(driver.rocket_cooldown, 0.01), 0, 1)
 			var partial := clampf(_heat / maxf(1, driver.rocket_heat_cost), 0, 1)
@@ -241,7 +250,7 @@ func _main(ci: CanvasItem, p: Vector2, h: float, info: Dictionary, key: String) 
 	var bottom := p + Vector2(86, h * 0.69)
 	var color := tint if ready else DIM
 	_key(ci, bottom + Vector2(18, 0), key, color, 23, 41)
-	var indicator := READY if ready else (D.GOLD if selected else DIM)
+	var indicator := READY if ready else (D.GOLD if selected or state == "LOCKED" else DIM)
 	D.label(ci, bottom + Vector2(91, 0), state, 18 if h < 70 else 20, indicator)
 	if ready:
 		ci.draw_polyline(PackedVector2Array([bottom + Vector2(46, 0), bottom + Vector2(50, 4),
@@ -257,7 +266,7 @@ func _queue(ci: CanvasItem, p: Vector2, sp: SpecialWeapons, info: Dictionary, ke
 		var narrow := reserves.size() > 4
 		var width := 118 if narrow else 164
 		D.field(ci, Rect2(top, Vector2(width, 35)), PLATE)
-		HudIcons.draw_emblem(ci, info.emblem, top + Vector2(21, 15), 12, info.accent)
+		_glyph(ci, "special", top + Vector2(21, 15), 12)
 		D.label(ci, top + Vector2(73, 14), info.signature, 16, D.GOLD if f >= 1 else D.IVORY)
 		if not narrow:
 			var status := "FULL" if f >= 1 else "%d%%" % floori(f * 100)
@@ -275,7 +284,7 @@ func _queue(ci: CanvasItem, p: Vector2, sp: SpecialWeapons, info: Dictionary, ke
 	for j in reserves.size():
 		var kind: String = reserves[j]
 		var color := HudIcons.color_for(kind)
-		var k := clampf((_catch - 0.65) * 2, 0, 1) if _picked == kind else 0.0
+		var k := clampf((_catch - 1.6) * 2, 0, 1) if _picked == kind else 0.0
 		var base := origin + Vector2(j * 46, -3 * k)
 		D.field(ci, Rect2(base, Vector2(47, 35)), PLATE.lerp(color, 0.45 * k))
 		D.plate(ci, Rect2(base + Vector2(6, 0), Vector2(40, 3)), color, color)
@@ -283,18 +292,34 @@ func _queue(ci: CanvasItem, p: Vector2, sp: SpecialWeapons, info: Dictionary, ke
 		D.label(ci, base + Vector2(34, 18), str(_ammo.get(kind, 0)), 18, D.IVORY)
 
 
-func _collection(ci: CanvasItem, p: Vector2, info: Dictionary) -> void:
-	var k := clampf((_catch - 0.89) / 0.26, 0, 1)
+## The large plate stays the actual trigger. If the pickup went into
+## reserve, put the driver's cycle binding beside the new item instead.
+func _collection(ci: CanvasItem, p: Vector2, info: Dictionary, keys: Array, split: bool) -> void:
+	var duration := 2.1 if _added else 1.4
+	var k := clampf((_catch - duration + 0.26) / 0.26, 0, 1)
 	var a := clampf(_catch * 4, 0, 1)
-	var id := str(WEAPONS[_picked].name)
+	var title: String = WEAPONS[_picked].name
+	var tip: String = LABELS.TIPS.get(_picked, "")
 	if _picked == "special" and info:
-		id = info.signature
-	var label := id + "   +" + str(_added) if _picked != "special" else id + "   READY"
-	var center := p + Vector2(WIDTH - 98 - k * k * 62, -64)
+		title = info.signature + ("  EARNED" if _added else "")
+		tip = info.effect.to_upper().trim_suffix(".")
+	elif _added:
+		title += "   +%d" % _added
+	var active := selected == _picked
+	var cue := ("FIRE" if state == "READY" else "WAIT") if active else "CYCLE"
 	var tint := HudIcons.color_for(_picked)
-	D.field(ci, Rect2(center - Vector2(98, 18), Vector2(196, 36)), Color(PLATE, a))
-	_glyph(ci, _picked, center - Vector2(75, 0), 13, Color(Color.WHITE, a))
-	D.label(ci, center + Vector2(15, 0), label, 20, Color(tint, a))
+	var w := 351 if _picked == "special" else 276
+	var h := 45 if split else 52
+	var origin := p + Vector2(WIDTH - w - k * k * 40, -44 - h)
+	D.field(ci, Rect2(origin, Vector2(w, h)), Color(PLATE, a))
+	LABELS.draw(ci, _picked, origin + Vector2(31, h * 0.5), h * 0.45, a)
+	var center := origin + Vector2((w - 22) * 0.5, h * 0.5)
+	D.label(ci, center + Vector2(0, -9), title, 18 if split else 20, Color(tint, a))
+	var fit := minf(16, floorf((w - 139) / maxf(1.0, D.SMALL.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) * 16))
+	D.label(ci, center + Vector2(0, 10), tip, int(fit), Color(D.IVORY, a))
+	var key := origin + Vector2(w - 41, h * 0.5)
+	_key(ci, key - Vector2(0, 8), keys[2 if active else 3], Color(DIM if cue == "WAIT" else tint, a), 21, 54)
+	D.label(ci, key + Vector2(0, 11), cue, 14, Color(D.IVORY, a))
 
 
 ## The Heat meter and rocket slot draw from the same bank, never predicted ammo.

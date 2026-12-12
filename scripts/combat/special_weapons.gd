@@ -142,6 +142,14 @@ func clear() -> void:
 	changed.emit()
 
 
+func reset_for_round() -> void:
+	clear()
+	_cd = 0.0
+	want_fire = false
+	if frozen > 0.0:
+		_end_freeze()
+
+
 func has_any() -> bool:
 	return not ammo.is_empty()
 
@@ -235,7 +243,7 @@ func _physics_process(delta: float) -> void:
 
 ## Fire the selected special. Returns true when something left the car.
 func fire() -> bool:
-	if combat == null or not combat.alive or frozen > 0.0 or _cd > 0.0 or current == "" or count(current) <= 0:
+	if combat == null or not combat.alive or combat.ceasefire or frozen > 0.0 or _cd > 0.0 or current == "" or count(current) <= 0:
 		return false
 	var kind := current
 	var ok := false
@@ -384,7 +392,7 @@ func _fire_freeze() -> bool:
 
 ## Hit by a FREEZE bolt: no driving, no shooting for `secs`.
 func apply_freeze(secs: float) -> void:
-	if combat == null or not combat.alive:
+	if combat == null or not combat.alive or combat.ceasefire:
 		return
 	frozen = maxf(frozen, secs)
 	combat.stunned = frozen

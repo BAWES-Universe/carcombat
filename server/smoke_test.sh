@@ -3,7 +3,8 @@
 # CLI against a throwaway local standalone server.
 #
 #   server/smoke_test.sh               # starts its own in-memory server on 127.0.0.1:3077
-#   server/smoke_test.sh --royale      # separate 16-driver Dust Crown suite on :3097
+#   server/smoke_test.sh --royale      # separate 16- and 32-driver Dust Crown suite on :3097
+#   PREVIOUS_WASM=/absolute/path/old.wasm server/smoke_test.sh  # preserve a profile across publish
 #   STDB_URL=http://127.0.0.1:3000 server/smoke_test.sh   # use a server that is already running
 #
 # Two fake players (alice, bob) each get their own identity (own CLI config). Covers: join, ready,
@@ -38,9 +39,15 @@ check() { # check "<label>" "<actual>" "<expected>"
 if [ -z "${STDB_URL:-}" ]; then
   if curl -sf -o /dev/null "$URL/v1/ping"; then echo "port $PORT is busy: stop that server or set STDB_URL" >&2; exit 2; fi
   say "starting local in-memory SpacetimeDB on :$PORT"
-  spacetime start --in-memory --listen-addr "127.0.0.1:$PORT" --non-interactive >"$WORK/server.log" 2>&1 &
+  # Standalone locks its data directory even in memory. Isolate both ports
+  # from one another and from an already running local game.
+  spacetime start --in-memory --data-dir "$WORK/server-data" --listen-addr "127.0.0.1:$PORT" --non-interactive >"$WORK/server.log" 2>&1 &
   SERVER_PID=$!
   for _ in $(seq 1 50); do curl -sf -o /dev/null "$URL/v1/ping" && break; sleep 0.2; done
+  if ! curl -sf -o /dev/null "$URL/v1/ping"; then
+    echo "Local smoke server on port $PORT failed to start." >&2
+    exit 2
+  fi
 fi
 
 # One CLI config per identity. Tokens come from the local server's identity endpoint.
@@ -65,8 +72,15 @@ opt() { sed -E 's/^\(some = (.*)\)$/\1/; s/^\(none = \(\)\)$/none/'; }
 say "build + publish"
 mkid owner; mkid alice; mkid bob
 spacetime build >/dev/null 2>&1
-spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --yes >/dev/null
+if [ -n "${PREVIOUS_WASM:-}" ]; then
+  spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --yes=migrate >/dev/null
+  as owner set_name '"BeforeUpdate"' >/dev/null
+fi
+spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --yes=migrate >/dev/null
 ok "published $DB to $URL"
+if [ -n "${PREVIOUS_WASM:-}" ]; then
+  check "player profile survives upgrade" "$(val "SELECT name FROM player WHERE name = 'BeforeUpdate'")" BeforeUpdate
+fi
 
 if [ "${1:-}" = --royale ]; then
   # Reuse the private server, isolated CLI identities and cleanup trap above.
@@ -94,17 +108,28 @@ A=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Alice'")
 B=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Bob'")
 check "both spawned alive" "$(sql "SELECT alive FROM match_player WHERE match_id = $MID AND alive = true" | wc -l | tr -d ' ')" "2"
 expect_err "no firing during countdown" "not live" alice fire_weapon "$MID" 1 '"mg"' 0 0 0 0 0 -1 '{"none":[]}'
+as alice update_car_state "$MID" 0 0 0 0 0 0 1 0 0 0 1 >/dev/null
+check "countdown grid stays parked" "$(val "SELECT client_tick FROM car_state WHERE mp_id = $A")" 0
 sleep 3.4
 check "countdown -> live" "$(val "SELECT state FROM game_match WHERE id = $MID")" "(live = ())"
+
+say "opening rollout locks combat and loot, including claims sent by old clients"
+ARMED_AT=$((SECONDS + 13))
+expect_err "firing locked" "opening truce" alice fire_weapon "$MID" 1 '"mg"' 0 0 0 0 0 -1 '{"none":[]}'
+expect_err "hits locked" "opening truce" alice report_hit "$MID" 1 "$B" 100
+expect_err "rams locked" "opening truce" alice report_ram "$MID" "$B" 88
+expect_err "pad locked" "opening truce" alice claim_pickup "$MID" '"heat_1"'
+expect_err "salvage locked" "opening truce" alice collect_salvage "$MID" 1
+expect_err "environment locked" "opening truce" alice hit_object "$MID" '"test"' 1
 
 # ---- movement -------------------------------------------------------------------------------
 TICK_A=0; TICK_B=0
 pos() { val "SELECT x, y, z FROM car_state WHERE mp_id = $1" 1; }
 getpos() { sql "SELECT x, y, z FROM car_state WHERE mp_id = $1" | head -n 1 | tr '|' ' '; }
-send() { # send <who> <mp> <x> <y> <z>
+send() { # send <who> <mp> <x> <y> <z> [vz]
   local who=$1 t
   if [ "$who" = alice ]; then TICK_A=$((TICK_A + 1)); t=$TICK_A; else TICK_B=$((TICK_B + 1)); t=$TICK_B; fi
-  as "$who" update_car_state "$MID" "$3" "$4" "$5" 0 0 0 1 0 0 0 "$t" >/dev/null
+  as "$who" update_car_state "$MID" "$3" "$4" "$5" 0 0 0 1 0 0 "${6:-0}" "$t" >/dev/null
 }
 drive() { # drive <who> <mp> <x> <y> <z>: 5 m steps at ~15 Hz, like a real client
   local who=$1 mp=$2 tx=$3 ty=$4 tz=$5 step
@@ -134,6 +159,15 @@ send alice "$A" 0 0.8 -500
 check "teleport rejected (car stays put)" "$(near "$A" 0 0.8 30)" "yes"
 check "teleport bumps correction_seq" "$(val "SELECT correction_seq FROM car_state WHERE mp_id = $A")" "$((CS + 1))"
 
+if (( SECONDS < ARMED_AT )); then sleep "$((ARMED_AT - SECONDS))"; fi
+say "balanced car into armor, both travelling at 44 m/s"
+sleep 0.08
+send alice "$A" 0 0.8 30 44
+send bob "$B" 0 0.8 34 -44
+as bob report_ram "$MID" "$A" 88 >/dev/null
+as bob report_ram "$MID" "$A" 88 >/dev/null
+check "single mass-adjusted contact during cooldown" "$(LC_ALL=C printf '%.2f' "$(val "SELECT health FROM match_player WHERE id = $A")")" 103.37
+
 say "pickup race on heat_1"
 expect_err "claim from 37 m away rejected" "too far" bob claim_pickup "$MID" '"power_1"'
 drive alice "$A" 0 0.8 33.5
@@ -148,14 +182,18 @@ WINNER=$(val "SELECT last_taken_by FROM pickup_pad WHERE match_id = $MID AND pad
 if [ "$WINNER" = "$A" ] || [ "$WINNER" = "$B" ]; then ok "winner recorded: mp $WINNER"; else bad "winner '$WINNER'"; fi
 grep -q "pad not ready" "$WORK/race_a" "$WORK/race_b" && ok "loser told 'pad not ready'" || bad "loser error text"
 
+HEAT_READY=$((SECONDS + 11))
 say "alice takes the power missile on the Crown"
 drive alice "$A" 0 3.4 2
 as alice claim_pickup "$MID" '"power_1"' >/dev/null
 check "alice power ammo" "$(val "SELECT ammo_power FROM match_player WHERE id = $A")" "1"
+drive bob "$B" -60.6 0.8 42.4
+as bob claim_pickup "$MID" '"repair_1"' >/dev/null
+check "full-health driver leaves repair armed" "$(val "SELECT ready FROM pickup_pad WHERE match_id = $MID AND pad_id = 'repair_1'")" true
 drive bob "$B" 0 0.8 30
 
 say "pad respawn (heat_1 re-arms after 10 s)"
-sleep 9.5
+if (( SECONDS < HEAT_READY )); then sleep "$((HEAT_READY - SECONDS))"; fi
 check "heat_1 ready again" "$(val "SELECT ready FROM pickup_pad WHERE match_id = $MID AND pad_id = 'heat_1'")" "true"
 
 # ---- combat ---------------------------------------------------------------------------------
@@ -175,9 +213,10 @@ fire() { # fire <who> <shot> <weapon> <from mp> <to mp>
 }
 
 say "combat: alice kills bob"
+# Keep consecutive fire calls adjacent. A CLI round-trip checking ammo can consume the cooldown.
 fire alice 1 power "$A" "$B" >/dev/null
-check "power ammo spent" "$(val "SELECT ammo_power FROM match_player WHERE id = $A")" "0"
 expect_err "rapid re-fire rejected" "cooling down" alice fire_weapon "$MID" 2 '"power"' 0 4 0 0 0 1 '{"none":[]}'
+check "power ammo spent" "$(val "SELECT ammo_power FROM match_player WHERE id = $A")" "0"
 sleep 1.0
 # shellcheck disable=SC2046
 expect_err "empty weapon rejected" "no power ammo" alice fire_weapon "$MID" 2 '"power"' $(aim "$A" "$B") '{"none":[]}'
@@ -214,9 +253,10 @@ check "bob health reset" "$(val "SELECT health FROM match_player WHERE id = $B")
 check "respawn teleport (spawn_seq)" "$(val "SELECT spawn_seq FROM car_state WHERE mp_id = $B")" "$((SEQ + 1))"
 
 say "second kill ends the match (kill target 2)"
-sleep 1.6   # spawn shield
+sleep 4.1   # Includes fallback protection when every start is exposed.
 fire alice 4 rocket "$A" "$B" >/dev/null; as alice report_hit "$MID" 4 "$B" 48.0 >/dev/null
 fire alice 5 mg "$A" "$B" >/dev/null;     as alice report_hit "$MID" 5 "$B" 39.0 >/dev/null
+check "old 39 point MG burst is capped at 17" "$(val "SELECT health FROM match_player WHERE id = $B")" "35"
 sleep 0.65
 fire alice 6 rocket "$A" "$B" >/dev/null; as alice report_hit "$MID" 6 "$B" 48.0 >/dev/null
 check "alice kills" "$(val "SELECT kills FROM match_player WHERE id = $A")" "2"

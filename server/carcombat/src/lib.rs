@@ -10,6 +10,7 @@ pub mod maps;
 pub mod objects;
 pub mod rules;
 mod royale;
+mod grid;
 mod mg_history;
 
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
@@ -357,6 +358,16 @@ fn at_plus(t: Timestamp, secs: f32) -> Timestamp {
 fn secs_between(a: Timestamp, b: Timestamp) -> f32 { ((us(b) - us(a)) as f64 / 1_000_000.0) as f32 }
 fn epoch() -> Timestamp { Timestamp::from_micros_since_unix_epoch(0) }
 
+/// The rollout is part of Live, so movement works normally. Gate each
+/// combat/loot reducer against the same authoritative clock as the storm.
+fn require_armed(ctx: &ReducerContext, m: &GameMatch) -> Result<(), String> {
+    let truce = if m.mode_id == royale::ID { royale::profile(&m.map_id).truce } else { 12.0 };
+    if secs_between(m.state_changed_at, ctx.timestamp) < truce {
+        return Err("opening truce".into());
+    }
+    Ok(())
+}
+
 fn require_scheduler(ctx: &ReducerContext) -> Result<(), String> {
     if ctx.sender() != ctx.database_identity() {
         return Err("scheduled reducer: not callable by clients".into());
@@ -526,7 +537,12 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
         return Err("leave your current match first".into());
     }
     let survival = mode.id() == royale::ID;
-    let default_duration = if survival { royale::DURATION } else { rules::DEFAULT_TIME_LIMIT_S };
+    let (default_duration, max_players) = if survival {
+        let profile = royale::profile(&map_id);
+        (profile.duration, profile.seats.min(royale::starts(map).len() as u32))
+    } else {
+        (rules::DEFAULT_TIME_LIMIT_S, rules::MAX_PLAYERS)
+    };
     let m = ctx.db.game_match().insert(GameMatch {
         id: 0,
         map_id,
@@ -537,7 +553,7 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
         kill_target: if survival { 0 } else if kill_target == 0 { rules::DEFAULT_KILL_TARGET } else { kill_target.min(100) },
         time_limit_s: if time_limit_s == 0 { default_duration } else { time_limit_s.clamp(10, 3600) },
         min_players: 2,
-        max_players: if survival { royale::SEATS.min(map.spawns.len() as u32) } else { rules::MAX_PLAYERS },
+        max_players,
         created_at: ctx.timestamp,
         state_changed_at: ctx.timestamp,
         phase_ends_at: None,
@@ -685,9 +701,7 @@ pub fn set_ready(ctx: &ReducerContext, match_id: u64, ready: bool) -> Result<(),
     if all.len() as u32 >= m.min_players && all.iter().all(|p| p.ready) {
         let go = at_plus(ctx.timestamp, rules::COUNTDOWN_S);
         let m = set_state(ctx, m, MatchState::Countdown, Some(go));
-        for p in all {
-            spawn(ctx, &m, p);
-        }
+        spawn_grid(ctx, &m, all);
         schedule_match_timer(ctx, match_id, TimerKind::CountdownDone, go);
     }
     Ok(())
@@ -732,7 +746,7 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
 /// including cars that have stopped sending input or are trying to reconnect.
 fn storm_tick(ctx: &ReducerContext, m: GameMatch, due: Timestamp) {
     let elapsed = secs_between(m.state_changed_at, due).round() as u32;
-    let storm = royale::Storm::at(m.seed, map_of(&m).bounds_radius, elapsed, m.time_limit_s);
+    let storm = royale::profile(&m.map_id).storm(m.seed, map_of(&m).bounds_radius, elapsed, m.time_limit_s);
     let mut drivers: Vec<_> = players_in(ctx, m.id).into_iter().filter(|p| p.alive).collect();
     // A tie on the same storm tick eliminates the weakest first. The normal
     // kill path seals results immediately when a single car remains.
@@ -855,24 +869,32 @@ pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), S
 // Spawning
 // =============================================================================================
 
+/// Resolve the whole grid from one roster read, even in a full Wafra lobby.
+fn spawn_grid(ctx: &ReducerContext, m: &GameMatch, players: Vec<MatchPlayer>) {
+    let teams: Vec<_> = players.iter().map(|mp| mp.team).collect();
+    let starts = grid::layout(map_of(m), mode_of(m), &teams, m.seed);
+    for (mp, (start, heading)) in players.into_iter().zip(starts) {
+        place_car(ctx, mp, start, heading.yaw, rules::SPAWN_SHIELD_S);
+    }
+}
+
 fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
-    if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
-    let map = map_of(m);
-    let group = mode_of(m).spawn_group(mp.team);
-    // Small arenas can have fewer than sixteen FFA spawns. Team starts are
-    // clear of geometry too, so use the whole pool for the single rollout.
-    let cands = if m.mode_id == royale::ID {
-        map.spawns.iter().collect()
-    } else { map.spawns_in(group) };
-    let enemies: Vec<Vec3> = players_in(ctx, m.id).iter()
-        .filter(|o| o.id != mp.id && o.alive && (o.team == 0 || o.team != mp.team))
-        .filter_map(|o| ctx.db.car_state().mp_id().find(o.id).map(|c| car_pos(&c)))
-        .collect();
-    let pts: Vec<Vec3> = cands.iter().map(|s| s.pos).collect();
+    let candidates = map_of(m).spawns_in(mode_of(m).spawn_group(mp.team));
+    let others: Vec<_> = players_in(ctx, m.id).iter()
+        .filter(|o| o.id != mp.id && o.alive)
+        .filter_map(|o| ctx.db.car_state().mp_id().find(o.id).map(|c| grid::Driver {
+            pos: car_pos(&c), nose: rules::nose(c.qx, c.qy, c.qz, c.qw), team: o.team,
+        })).collect();
+    let points: Vec<_> = candidates.iter().map(|s| s.pos).collect();
     let salt = m.seed ^ (mp.id << 8) ^ mp.deaths as u64;
-    let s = cands[rules::pick_spawn(&pts, &enemies, salt)];
-    // face the arena centre
-    let yaw = (-s.pos[0]).atan2(-s.pos[2]) + std::f32::consts::PI;
+    let (index, shield) = grid::respawn(&points, mp.team, &others, salt);
+    let start = candidates[index];
+    let yaw = grid::heading(start.pos, mp.team, &others).yaw;
+    place_car(ctx, mp, start, yaw, shield);
+}
+
+fn place_car(ctx: &ReducerContext, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f32, shield: f32) {
+    if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
     let (qy, qw) = ((yaw * 0.5).sin(), (yaw * 0.5).cos());
     if let Some(c) = ctx.db.car_state().mp_id().find(mp.id) {
         ctx.db.car_state().mp_id().update(CarState {
@@ -882,7 +904,7 @@ fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
     }
     ctx.db.match_player().id().update(MatchPlayer {
         alive: true, health: rules::car_stats(&mp.car_variant).0, heat: rules::MAX_HEAT, respawn_at: None,
-        spawn_id: s.id.into(), shield_until: at_plus(ctx.timestamp, rules::SPAWN_SHIELD_S),
+        spawn_id: s.id.into(), shield_until: at_plus(ctx.timestamp, shield),
         frozen_until: epoch(), ..mp
     });
 }
@@ -911,14 +933,15 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
                         client_tick: u32) -> Result<(), String> {
     let mp = my_mp(ctx, match_id)?;
     let m = get_match(ctx, match_id)?;
-    if !matches!(m.state, MatchState::Live | MatchState::Countdown) || !mp.alive {
+    if m.state != MatchState::Live || !mp.alive {
         return Ok(()); // dropped silently: late packets around death / round end are normal
     }
     let Some(c) = ctx.db.car_state().mp_id().find(mp.id) else { return Ok(()) };
     if client_tick <= c.client_tick && c.client_tick != 0 {
         return Ok(()); // out of order
     }
-    let dt = secs_between(c.updated_at, ctx.timestamp);
+    // No accumulating movement slack or aiming on the countdown grid.
+    let dt = secs_between(c.updated_at.max(m.state_changed_at), ctx.timestamp);
     if dt < rules::MIN_UPDATE_INTERVAL_S {
         return Ok(()); // rate limit
     }
@@ -929,8 +952,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     }
     let map = map_of(&m);
     let up = upgrades(ctx, mp.id);
-    // Countdown: cars are parked on their spawns.
-    let speed_mult = if m.state == MatchState::Countdown { 0.0 } else { rules::speed_mult(up.speed) * rules::car_stats(&mp.car_variant).1 };
+    let speed_mult = rules::speed_mult(up.speed) * rules::car_stats(&mp.car_variant).1;
     let frozen = us(mp.frozen_until) > us(ctx.timestamp);
     let speed_mult = if frozen { speed_mult * 0.3 } else { speed_mult };
     let verdict = rules::validate_move(car_pos(&c), [x, y, z], [vx, vy, vz], dt, speed_mult,
@@ -938,7 +960,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     let (q0, q1, q2, q3) = (qx / ql, qy / ql, qz / ql, qw / ql);
     match verdict {
         MoveVerdict::Accept { pos, vel } => {
-            if m.state == MatchState::Live && !frozen {
+            if !frozen {
                 mg_history::record(ctx, &mp, c.spawn_seq, pos, vel, rules::nose(q0, q1, q2, q3));
             }
             ctx.db.car_state().mp_id().update(CarState {
@@ -1000,6 +1022,7 @@ pub fn fire_weapon(ctx: &ReducerContext, match_id: u64, shot_id: u32, weapon: St
     if !mp.alive {
         return Err("dead cars cannot fire".into());
     }
+    require_armed(ctx, &m)?;
     if us(mp.frozen_until) > us(ctx.timestamp) {
         return Err("frozen".into());
     }
@@ -1054,6 +1077,7 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
     if m.state != MatchState::Live {
         return Err("match is not live".into());
     }
+    require_armed(ctx, &m)?;
     let shooter = my_mp(ctx, match_id)?;
     let fire = ctx.db.fire_event().by_shooter_shot().filter((shooter.id, shot_id)).next()
         .ok_or("unknown shot")?;
@@ -1134,6 +1158,7 @@ pub fn report_ram(ctx: &ReducerContext, match_id: u64, victim_mp: u64, closing_s
     if m.state != MatchState::Live {
         return Err("match is not live".into());
     }
+    require_armed(ctx, &m)?;
     let me = my_mp(ctx, match_id)?;
     let victim = get_mp(ctx, victim_mp)?;
     if !me.alive || !victim.alive || victim.match_id != match_id || victim.id == me.id {
@@ -1147,7 +1172,11 @@ pub fn report_ram(ctx: &ReducerContext, match_id: u64, victim_mp: u64, closing_s
     }
     let a = ctx.db.car_state().mp_id().find(me.id).ok_or("no car")?;
     let b = ctx.db.car_state().mp_id().find(victim.id).ok_or("no car")?;
-    let dmg = rules::validate_ram(car_pos(&a), car_vel(&a), car_pos(&b), car_vel(&b), closing_speed)
+    let chassis = |car: &CarState, driver: &MatchPlayer| rules::Chassis {
+        pos: car_pos(car), vel: car_vel(car), nose: rules::nose(car.qx, car.qy, car.qz, car.qw),
+        max_health: rules::car_stats(&driver.car_variant).0,
+    };
+    let dmg = rules::validate_ram(chassis(&a, &me), chassis(&b, &victim), closing_speed)
         .ok_or("ram rejected")?;
     ctx.db.match_player().id().update(MatchPlayer { last_ram_at: ctx.timestamp, ..me });
     if us(victim.shield_until) <= us(ctx.timestamp) {
@@ -1233,6 +1262,7 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     if !mp.alive {
         return Err("dead cars cannot pick up".into());
     }
+    require_armed(ctx, &m)?;
     let pad = ctx.db.pickup_pad().match_id().filter(match_id).find(|p| p.pad_id == pad_id)
         .ok_or_else(|| format!("no pad {pad_id}"))?;
     if !pad.ready {
@@ -1246,10 +1276,18 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     }
     let mp = match pad.kind.as_str() {
         "heat" => MatchPlayer { heat: (mp.heat + 45.0).min(rules::MAX_HEAT), ..mp },
-        "repair" => MatchPlayer { health: (mp.health + 35.0).min(rules::car_stats(&mp.car_variant).0), ..mp },
-        "shield" => MatchPlayer { shield_until: at_plus(ctx.timestamp, 3.0), ..mp },
+        // Match local drive-over semantics. A full car leaves the pad
+        // available to the next driver. Heat also powers local boost.
+        "repair" => {
+            let cap = rules::car_stats(&mp.car_variant).0;
+            if mp.health >= cap { return Ok(()); }
+            MatchPlayer { health: (mp.health + 35.0).min(cap), ..mp }
+        }
+        "shield" => MatchPlayer { shield_until: mp.shield_until.max(at_plus(ctx.timestamp, 3.0)), ..mp },
         k => {
-            let n = (ammo_of(&mp, k) + rules::pad_ammo(k)).min(rules::ammo_cap(k));
+            let current = ammo_of(&mp, k);
+            let n = (current + rules::pad_ammo(k)).min(rules::ammo_cap(k));
+            if n <= current { return Ok(()); }
             with_ammo(mp, k, n)
         }
     };
@@ -1281,6 +1319,7 @@ pub fn collect_salvage(ctx: &ReducerContext, match_id: u64, drop_id: u64) -> Res
     if !mp.alive {
         return Err("dead cars cannot collect".into());
     }
+    require_armed(ctx, &m)?;
     let d = ctx.db.salvage_drop().id().find(drop_id).filter(|d| d.match_id == match_id).ok_or("salvage is gone")?;
     let c = ctx.db.car_state().mp_id().find(mp.id).ok_or("no car")?;
     if rules::dist(car_pos(&c), [d.x, d.y, d.z]) > rules::SALVAGE_REACH_M {
@@ -1362,6 +1401,7 @@ fn live_me(ctx: &ReducerContext, match_id: u64) -> Result<(GameMatch, MatchPlaye
     if !me.alive {
         return Err("dead cars cannot do that".into());
     }
+    require_armed(ctx, &m)?;
     Ok((m, me))
 }
 

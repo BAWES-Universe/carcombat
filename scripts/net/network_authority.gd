@@ -49,7 +49,7 @@ func submit_hit(victim, info: Dictionary) -> void:
 	if amount <= 0.0 or session.match_id == 0:
 		return
 	if str(info.get("weapon", "")) == "RAM":
-		session.report_ram(victim.net_id, (amount - 4.0) / 1.8 + 9.0)
+		session.report_ram(victim.net_id, info.closing_speed)
 		return
 	var sid := int(info.get("shot_id", 0))
 	if _shot_weapon.has(sid):

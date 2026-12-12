@@ -128,6 +128,8 @@ func _run() -> void:
 	var field: SalvageField = dm.salvage
 	dm.countdown_left = 0.01
 	await _frames(3)
+	dm.flow.tick(12.0)
+	await _frames(2)
 	var bot = dm.bots[0]
 	bot.shield = 0.0
 	bot.take_hit({"attacker": p, "amount": 150.0})

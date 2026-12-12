@@ -6,7 +6,14 @@ Choose Safat Flight School there for five hands-on drills. Keep W held for
 a level jump. Tap jump again to flip forward or steer left or right as you
 tap to dodge. Release and press W again in the air for nose-down pitch.
 Slide with Ctrl to earn Heat and spend it with Shift. Q cycles specials,
-E fires the large icon. Settings > Motion Low reduces camera movement.
+E fires the large icon. Look around with your mouse. Press V to center,
+scroll to cycle weapons or hold Alt to click upgrades. See Pickup Guide
+under Controls for all twelve symbols. Motion Low reduces camera movement.
+
+Dust Crown opens on Wafra Frontier. Press M for a map. Drive for 20 seconds
+before weapons and pickups unlock together. Find gear in the farm towns
+and outrun the storm. Pick a smaller Sprint arena for a quick match.
+Other combat openings give you 12 seconds to get into position.
 Options or Esc pauses local play. Settings switches fullscreen/windowed.
 Connect one or two DualSense pads over USB or Bluetooth. Use the left stick
 or D-pad to navigate. Cross selects and Circle goes back. Try a USB data

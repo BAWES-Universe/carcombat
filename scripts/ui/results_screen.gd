@@ -3,7 +3,8 @@ class_name ResultsScreen
 
 ## End-of-round results (#32): the top three cars on a 3D podium (CarStage, own world) over the
 ## dimmed arena, crown on the winner, and icon stats (skull = kills, wreck = deaths) for everyone.
-## Created by CombatHUD when the round ends; GameMode's ENTER-to-restart flow is unchanged.
+## Created by CombatHUD when the round ends; GameMode's ENTER-to-restart flow is unchanged,
+## and pad A (ui_accept) restarts too (#27) so a pad-only player is never stuck here.
 
 var game
 
@@ -77,6 +78,12 @@ func _build_podium() -> void:
 		var yaw := PI + (0.55 if x < 0.0 else (-0.55 if x > 0.0 else 0.35))
 		var car := _stage.add_car(variant, Vector3(x, h + 0.42, 0), yaw, paint)
 		_podium.append({"c": c, "pos": Vector3(x, h, 1.8), "top": Vector3(x, h + 2.1, 0), "rank": i, "car": car})
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if game != null and game.state == GameMode.ENDED and event.is_action_pressed("ui_accept"):
+		game.start_round()
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -153,6 +160,6 @@ func _draw_overlay() -> void:
 	var k := Rect2(vp.x - 300.0 * u, vp.y - 92.0 * u, 150.0 * u, 52.0 * u)
 	ci.draw_rect(k.grow(3.0 * u), Color(HudIcons.INK, 0.9))
 	ci.draw_rect(k, Color(HudIcons.BONE, pulse))
-	HudIcons.text(ci, _font, Vector2(k.position.x, k.position.y + 36.0 * u), "ENTER", int(24.0 * u), HudIcons.INK,
+	HudIcons.text(ci, _font, Vector2(k.position.x, k.position.y + 36.0 * u), "ENTER / A", int(24.0 * u), HudIcons.INK,
 		HORIZONTAL_ALIGNMENT_CENTER, k.size.x, 0)
 	HudIcons.draw(ci, "play", Vector2(k.end.x + 50.0 * u, k.get_center().y), 24.0 * u, HudIcons.HOT)

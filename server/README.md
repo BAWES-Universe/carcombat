@@ -103,6 +103,7 @@ All tables are `public` unless marked private. They are readable by every client
 | `kill_event` | id | match_id, killer_mp (None = arena/suicide), victim_mp, weapon, pos, at. Kill feed, kept as history |
 | `salvage_drop` | id | match_id, pos, amount. Dropped by every wreck |
 | `car_upgrade` | mp_id | match_id, armor, speed, firepower (0–3). Per match, so it resets every match |
+| `mg_pose` *(private)* | id | Accepted poses from the last 775 ms of updates under an active MG burst, indexed by shooter and sample time. Up to 26 rows per driver, cleared at respawn and match cleanup |
 | `hit_ledger` *(private)* | id | fire_id, victim_mp, dealt. Enforces the per-shot damage cap |
 
 **Schedules** (private): `match_timer` (CountdownDone / TimeLimit / ResultsDone, one-shot), `pad_timer`
@@ -137,7 +138,7 @@ Effects: heat pad +45 heat, repair +35 health, shield 3 s, and weapon pads add t
 
 ## Validation rules (anti-cheat)
 
-All the numbers are in `src/rules.rs` and covered by its unit tests.
+See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tests.
 
 - **Movement:**
   - Updates closer together than 30 ms are dropped, and stale `client_tick`s are ignored.
@@ -151,11 +152,12 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
     - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
+    - A sharp turn may also put a legitimate mid-burst hit outside the current cone. If both aim checks fail, the server retries the same 30° check once from the accepted pose closest to the estimated emission time. It matches the shooter's burst timestamp and spawn sequence, accounts for the projectile's 200 m/s speed and inherited car velocity, and allows a 75 ms timing error. It does not search for a favourable angle. The existing age, range and shared damage limits apply. Only accepted movements within a 0.95 s MG burst produce samples. This adds a private table with no changes to the Godot protocol.
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 39, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
   - A second report for the same shot can only use the rest of that cap.
-- **Not checked yet:** line of sight (there's no level geometry on the server), projectile travel time versus distance, and a client lying about its own position within the speed envelope. See the risks section.
+- **Not checked yet:** line of sight (there's no level geometry on the server), general projectile travel times beyond the MG pose estimate, and a client lying about its own position within the speed envelope. See the risks section.
 
 ## Godot client (implemented, step 3)
 
@@ -282,7 +284,7 @@ SELECT * FROM car_upgrade  WHERE match_id = M
   - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
   - The server can't check walls or line of sight.
   - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
-- **All tables are public.** Every client can read every match. Add row-level security or views once the client lands.
+- **Match visibility.** Every client can read every public match row. Add row-level security or views once the client lands.
 - **Unready disconnects.** A disconnected driver keeps the lobby seat. If that driver cannot reconnect to ready or leave, open a fresh lobby and send the new code.
 - **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
-- **Hit reports cost reducer calls.** An MG burst is one `fire_weapon` plus about one `report_hit` per victim, not per bullet. Measure energy use on Maincloud before a public beta.
+- **MG traffic.** Clients announce one burst and report each hit. During the burst, each accepted movement adds a private pose and prunes expired samples for that driver. At 15–20 Hz, 16 drivers continuously firing could add 240–320 inserts/s plus expirations. Measure Maincloud energy before a public beta. The server still depends on owner-reported orientation and timing.

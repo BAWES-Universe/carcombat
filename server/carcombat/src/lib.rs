@@ -10,6 +10,7 @@ pub mod maps;
 pub mod objects;
 pub mod rules;
 mod royale;
+mod mg_history;
 
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
 use spacetimedb::{Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
@@ -808,6 +809,7 @@ fn finish_match(ctx: &ReducerContext, m: GameMatch) {
         ctx.db.player().identity().update(Player { current_match: None, ..p });
     }
     for c in ctx.db.car_state().match_id().filter(mid).collect::<Vec<_>>() {
+        mg_history::clear(ctx, c.mp_id);
         ctx.db.car_state().mp_id().delete(c.mp_id);
     }
     for r in ctx.db.pickup_pad().match_id().filter(mid).collect::<Vec<_>>() {
@@ -854,6 +856,7 @@ pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), S
 // =============================================================================================
 
 fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
+    if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
     let map = map_of(m);
     let group = mode_of(m).spawn_group(mp.team);
     // Small arenas can have fewer than sixteen FFA spawns. Team starts are
@@ -935,6 +938,9 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     let (q0, q1, q2, q3) = (qx / ql, qy / ql, qz / ql, qw / ql);
     match verdict {
         MoveVerdict::Accept { pos, vel } => {
+            if m.state == MatchState::Live && !frozen {
+                mg_history::record(ctx, &mp, c.spawn_seq, pos, vel, rules::nose(q0, q1, q2, q3));
+            }
             ctx.db.car_state().mp_id().update(CarState {
                 x: pos[0], y: pos[1], z: pos[2], qx: q0, qy: q1, qz: q2, qw: q3,
                 vx: vel[0], vy: vel[1], vz: vel[2], client_tick, updated_at: ctx.timestamp, ..c
@@ -1078,6 +1084,14 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
         if let Some(sc) = ctx.db.car_state().mp_id().find(shooter.id) {
             res = rules::validate_mg_reaim(spec, car_pos(&sc), rules::nose(sc.qx, sc.qy, sc.qz, sc.qw),
                                            car_pos(&vc), age, damage, already, fp);
+            // A fast turn during flight can put the target outside both rays.
+            // Retry the same validation once at the estimated emission pose.
+            if res == Err(rules::HitError::OffLine) {
+                if let Some((pos, nose)) = mg_history::at_emission(ctx, shooter.id, fire.fired_at,
+                                                                  sc.spawn_seq, car_pos(&vc)) {
+                    res = rules::validate_mg_reaim(spec, pos, nose, car_pos(&vc), age, damage, already, fp);
+                }
+            }
         }
     }
     if res == Err(rules::HitError::OffLine) && spec.id == "rocket" && fire.target_mp == Some(victim.id) {

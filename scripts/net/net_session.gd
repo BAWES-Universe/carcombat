@@ -295,26 +295,61 @@ func send_car(car: RigidBody3D, tick: int) -> void:
 
 func fire(shot_id: int, weapon: String, origin: Vector3, dir: Vector3, target_mp: int) -> void:
 	var t: Option = Option.some(target_mp) if target_mp > 0 else Option.none()
-	client.reducers.fire_weapon(match_id, shot_id, weapon, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, t)
+	_track_fire(client.reducers.fire_weapon(match_id, shot_id, weapon, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, t),
+		shot_id, weapon)
 
 
-## Hit reports the server accepted / rejected (smoke test and debugging).
+## Shots whose fire_weapon call never reached the server (sent while the link was down, or
+## lost in a drop). Their hits come back "unknown shot"; that is a lost report, not a refusal.
+var _lost_shots := {}
+
+
+func _track_fire(c: SpacetimeDBReducerCall, shot_id: int, weapon: String) -> void:
+	await c.wait_for_response(5.0)
+	if c.is_ok():
+		return
+	if _link_failed(c):
+		_lost_shots[shot_id] = true
+	print("NET fire refused: ", weapon, " ", c.error_message)
+
+
+## True when the call failed in transport (not sent, timed out, or the connection dropped)
+## rather than being answered by the server.
+static func _link_failed(c: SpacetimeDBReducerCall) -> bool:
+	return c.error != OK or c.outcome == SpacetimeDBReducerCall.Outcome.TIMEOUT 		or c.outcome == SpacetimeDBReducerCall.Outcome.DISCONNECTED
+
+
+## Hit report outcomes (smoke test and debugging):
+## ok       - accepted by the server
+## rejected - the server's validation refused it (aim / range / age / cap / unknown shot ...)
+## raced    - the victim was already dead or the match already over when it landed (a kill
+##            or the final bell beat it; the server is right to drop it and nothing is wrong)
+## lost     - the report, or its shot's fire_weapon, never reached the server (link drop)
 var hits_ok := 0
 var hits_rejected := 0
+var hits_raced := 0
+var hits_lost := 0
 var last_reject := ""
 
 
 func report_hit(shot_id: int, victim_mp: int, damage: float) -> void:
-	_track_hit(client.reducers.report_hit(match_id, shot_id, victim_mp, damage))
+	_track_hit(client.reducers.report_hit(match_id, shot_id, victim_mp, damage), shot_id)
 
 
-func _track_hit(c: SpacetimeDBReducerCall) -> void:
+func _track_hit(c: SpacetimeDBReducerCall, shot_id: int) -> void:
 	await c.wait_for_response(5.0)
+	var e := c.error_message
 	if c.is_ok():
 		hits_ok += 1
+	elif _link_failed(c) or (e == "unknown shot" and _lost_shots.has(shot_id)):
+		hits_lost += 1
+		print("NET hit lost: ", e)
+	elif e == "match is not live" or e == "victim is not alive in this match":
+		hits_raced += 1
 	else:
 		hits_rejected += 1
-		last_reject = c.error_message
+		last_reject = e
+		print("NET hit rejected: ", e)
 
 
 func report_ram(victim_mp: int, closing: float) -> void:
@@ -349,7 +384,9 @@ func salvage_drops() -> Array:
 
 
 func hit_object(key: String, amount: float) -> void:
-	client.reducers.hit_object(match_id, key, amount)
+	var c: SpacetimeDBReducerCall = await client.reducers.hit_object(match_id, key, amount).wait_for_response(5.0)
+	if not c.is_ok():
+		print("NET hit_object refused: ", key, " ", c.error_message)
 
 
 func trigger_hazard(key: String, by_explosion: bool) -> void:

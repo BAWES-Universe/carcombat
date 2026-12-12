@@ -212,6 +212,25 @@ pub fn validate_hit(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3
     Ok(claimed.min(left))
 }
 
+/// Plain rockets steer weakly toward the lock the client declared at fire time
+/// (Projectile.homing_rate = 1 rad/s, lock dropped past 60 deg off the nose). A rocket that has
+/// turned at most ROCKET_HOMING_RAD_S * t lies within half that angle of its launch ray (the
+/// chord of a constant-rate turn is the extreme case), so for the declared target only, the
+/// launch-ray cone widens by that bend, capped at ROCKET_BEND_MAX_DEG.
+pub const ROCKET_HOMING_RAD_S: f32 = 1.0;
+pub const ROCKET_BEND_MAX_DEG: f32 = 45.0;
+
+/// validate_hit for a plain rocket that hit the target it was locked on at launch.
+pub fn validate_rocket_homed(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3, age_s: f32,
+                             claimed: f32, already: f32, firepower_mult: f32) -> Result<f32, HitError> {
+    let mut s = *spec;
+    if let Aim::Ray { cone_deg, min_m } = spec.aim {
+        let bend = (ROCKET_HOMING_RAD_S * age_s.max(0.0) * 0.5).to_degrees().min(ROCKET_BEND_MAX_DEG);
+        s.aim = Aim::Ray { cone_deg: cone_deg + bend, min_m };
+    }
+    validate_hit(&s, origin, dir, victim_pos, age_s, claimed, already, firepower_mult)
+}
+
 /// MG bursts share one fire event (one shot_id per ~0.9 s burst), but the car keeps turning and
 /// re-aiming while it fires, so later rounds leave the burst's first ray. Those rounds are
 /// checked instead from the shooter's latest accepted pose: the victim must sit inside the game's
@@ -531,6 +550,15 @@ mod tests {
         let r = rocket();
         assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, 40.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OffLine));
         assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [40.0, 0.0, -40.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OffLine));
+        // Homing bend (logged smoke-test rejections): a locked rocket 31.7 deg off its launch ray
+        // after 1.57 s, and 12.1 deg after 0.87 s, are honest hits on the declared target.
+        assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [45.4, 0.0, -73.5], 1.57, 10.0, 0.0, 1.0), Err(HitError::OffLine));
+        assert!(validate_rocket_homed(r, [0.0; 3], [0.0, 0.0, -1.0], [45.4, 0.0, -73.5], 1.57, 10.0, 0.0, 1.0).is_ok());
+        assert!(validate_rocket_homed(r, [0.0; 3], [0.0, 0.0, -1.0], [12.0, 0.0, -56.2], 0.87, 10.0, 0.0, 1.0).is_ok());
+        // ...but the bend is bounded by time: 45 deg off after 0.5 s (max 12 + 14.3) is still refused,
+        // and nothing gets past 12 + 45 deg however long it flew.
+        assert_eq!(validate_rocket_homed(r, [0.0; 3], [0.0, 0.0, -1.0], [50.0, 0.0, -50.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OffLine));
+        assert_eq!(validate_rocket_homed(r, [0.0; 3], [0.0, 0.0, -1.0], [60.0, 0.0, -30.0], 3.9, 10.0, 0.0, 1.0), Err(HitError::OffLine));
         assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -400.0], 0.5, 10.0, 0.0, 1.0), Err(HitError::OutOfRange));
         assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -20.0], 9.0, 10.0, 0.0, 1.0), Err(HitError::TooOld));
         assert_eq!(validate_hit(r, [0.0; 3], [0.0, 0.0, -1.0], [0.0, 0.0, -20.0], 0.5, -5.0, 0.0, 1.0), Err(HitError::BadAmount));

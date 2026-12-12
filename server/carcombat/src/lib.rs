@@ -1005,14 +1005,27 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
                                            car_pos(&vc), age, damage, already, fp);
         }
     }
+    if res == Err(rules::HitError::OffLine) && spec.id == "rocket" && fire.target_mp == Some(victim.id) {
+        // Locked rocket that homed onto its declared target (rules::validate_rocket_homed).
+        res = rules::validate_rocket_homed(spec, [fire.ox, fire.oy, fire.oz], [fire.dx, fire.dy, fire.dz],
+                                           car_pos(&vc), age, damage, already, fp);
+    }
     let dmg = res
         .map_err(|e| {
             let o = [fire.ox, fire.oy, fire.oz];
             let to = [vc.x - o[0], vc.y - o[1], vc.z - o[2]];
             let d = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
             let along = to[0] * fire.dx + to[1] * fire.dy + to[2] * fire.dz;
-            format!("hit rejected: {e:?} weapon={} d={d:.1} along={along:.1} lateral={:.1} age={:.2}",
-                    spec.id, (d * d - along * along).max(0.0).sqrt(), secs_between(fire.fired_at, ctx.timestamp))
+            // Angle from the shooter's latest pose to the victim (what the MG re-aim check sees).
+            let reaim = ctx.db.car_state().mp_id().find(shooter.id).map(|sc| {
+                let n = rules::nose(sc.qx, sc.qy, sc.qz, sc.qw);
+                let t = [vc.x - sc.x, vc.y - sc.y, vc.z - sc.z];
+                let tl = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt().max(0.001);
+                ((t[0] * n[0] + t[1] * n[1] + t[2] * n[2]) / tl).clamp(-1.0, 1.0).acos().to_degrees()
+            }).unwrap_or(-1.0);
+            format!("hit rejected: {e:?} weapon={} d={d:.1} along={along:.1} lateral={:.1} age={:.2} reaim={reaim:.1} locked={}",
+                    spec.id, (d * d - along * along).max(0.0).sqrt(), secs_between(fire.fired_at, ctx.timestamp),
+                    fire.target_mp == Some(victim.id))
         })?;
     match ledger {
         Some(l) => { ctx.db.hit_ledger().id().update(HitLedger { dealt: l.dealt + dmg, ..l }); }

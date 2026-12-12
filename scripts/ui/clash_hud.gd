@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## One shared scoreboard along the seam. Everything else is projected by seat.
 const D := preload("res://scripts/ui/race_instruments.gd")
+const LABELS := preload("res://scripts/ui/supply_labels.gd")
+const READER := preload("res://scripts/ui/supply_reader.gd")
 const RACK := preload("res://scripts/ui/weapon_rack.gd")
 var game
 var damage := [0.0, 0.0]
@@ -9,6 +11,7 @@ var _ui := Control.new()
 var _voice := AudioStreamPlayer.new()
 var _banners := [{}, {}]
 var _visible_rival := [false, false]
+var _supplies := [READER.new(), READER.new()]
 var _racks := [RACK.new(), RACK.new()]
 var _reticles: Array = [null, null]
 var _lock_voices: Array = []
@@ -47,9 +50,9 @@ func on_kill(victim, killer) -> void:
 
 func on_pickup(kind: String, who, _position: Vector3) -> void:
 	var i: int = game.seats.find(who)
-	if i >= 0:
+	if i >= 0 and not SpecialWeapons.is_weapon(kind):
 		_banners[i] = {
-			"icon": kind, "color": HudIcons.color_for(kind), "label": PickupField.KINDS[kind].label, "life": 1.15
+			"icon": kind, "color": HudIcons.color_for(kind), "label": LABELS.confirmation(kind, who), "life": 1.5
 		}
 
 
@@ -57,6 +60,7 @@ func _physics_process(delta: float) -> void:
 	if game.state == GameMode.PLAYING:
 		for i in 2:
 			_racks[i].check_range(game.seats[i], delta)
+			_supplies[i].update(game.cameras[i], game.seats[i], game.pickups, delta, true)
 			_visible_rival[i] = game.seats[i].has_line_of_sight(game.seats[1 - i])
 
 
@@ -110,6 +114,9 @@ func _draw() -> void:
 		_view(seat, Vector2(screen.x, mid.y))
 	_ui.draw_set_transform(Vector2.ZERO, 0, scale)
 	_ui.draw_rect(Rect2(0, mid.y - 2, screen.x, 4), D.INK)
+	# The rolling start owns this strip until both drivers can fire.
+	if game.state == GameMode.PLAYING and game._deployment_hud and game._deployment_hud.visible:
+		return
 	var seconds := ceili(maxf(0, game.time_left))
 	var clock := "OT" if game.overtime else "%d:%02d" % [seconds / 60, seconds % 60]
 	var count: int = game.combatants.size()
@@ -145,6 +152,8 @@ func _view(i: int, size: Vector2) -> void:
 	var accent := player.color
 	var center := size / 2
 	var y := size.y - 51
+	if game.state == GameMode.PLAYING and player.alive and player.stunned <= 0:
+		_supplies[i].draw(_ui, camera, size, player, true)
 	if damage[i] > 0:
 		_ui.draw_rect(Rect2(Vector2.ZERO, size), Color(D.ALERT, damage[i] * 2.0), false, 18)
 	D.field(_ui, Rect2(21, y - 28, 310, 56))
@@ -169,6 +178,7 @@ func _view(i: int, size: Vector2) -> void:
 		rack.draw(_ui, size, player, keys, true)
 		rack.draw_heat(_ui, Vector2(160, y - 47), car, key)
 		if rack.reserves.is_empty():
+			D.field(_ui, Rect2(size.x - 176, y - 78, 153, 32))
 			UITheme.hint_row(_ui, Vector2(size.x - 100, y - 62), [keys[4]],
 				["TARGET CAM"], D.GOLD if camera.target_cam else D.IVORY)
 	if game.state == GameMode.COUNTDOWN:

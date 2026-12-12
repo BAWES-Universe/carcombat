@@ -151,7 +151,12 @@ func _crown() -> void:
 
 func _roof(car: Node3D) -> float:
 	var top := -INF
-	for m in car.find_children("*", "MeshInstance3D", true, false):
+	# Only bodywork belongs in the roof measurement. A muzzle flare can
+	# briefly extend a metre above the roof, especially on the first kill.
+	var body := car.get_node_or_null("Visual")
+	if body == null:
+		body = car  # Primitive fallback cars have no Visual subtree.
+	for m in body.find_children("*", "MeshInstance3D", true, false):
 		if not m.is_visible_in_tree() or m.name == "BountyCrown":
 			continue
 		var bb: AABB = m.global_transform * m.get_aabb()

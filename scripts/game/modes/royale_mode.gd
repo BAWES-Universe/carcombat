@@ -4,6 +4,9 @@ extends GameMode
 const RULES := preload("res://scripts/game/storm_rules.gd")
 const FIELD_SIZE := 12
 
+const FRONTIER_SIZE := 16
+const EXTRA_DRIVERS := ["FAHAD", "MONA", "SALEH", "WAFA"]
+var _frontier := false
 var _placements := {}
 var _last_tick := 0
 
@@ -13,7 +16,10 @@ func mode_id() -> String:
 
 
 func _ready() -> void:
-	options["round_time"] = maxf(1.0, options.get("round_time", RULES.DURATION))
+	if map == null:
+		map = MapRegistry.active()
+	_frontier = map.id == "wafra"
+	options["round_time"] = maxf(1.0, options.get("round_time", RULES.duration(_frontier)))
 	super._ready()
 	setup_storm()
 	for c in combatants:
@@ -24,27 +30,32 @@ func _ready() -> void:
 
 func _build_spawn_points() -> void:
 	super._build_spawn_points()
+	var seats := FRONTIER_SIZE if _frontier else FIELD_SIZE
 	# Some arenas (e.g. Furnace) have fewer than 12 FFA slots. Supplement
 	# these with distinct team starts, never stack cars on the same spawn.
 	for s in map.spawns:
-		if _spawn_points.size() >= FIELD_SIZE:
+		if _spawn_points.size() >= seats:
 			break
 		if not _spawn_points.any(func(p): return p.distance_to(s.pos) < 6.0):
 			_spawn_points.append(s.pos)
 	options["bots"] = clampi(
-		options.get("bots", FIELD_SIZE - 1), 1, mini(FIELD_SIZE, _spawn_points.size()) - 1
+		options.get("bots", seats - 1), 1, mini(seats, _spawn_points.size()) - 1
 	)
 
 
 func _spawn_bot(def: Dictionary, i: int) -> void:
-	# The five local crews plus six championship drivers with distinct callsigns.
+	# Extra local seats reuse the chassis, with distinct callsigns in the feed.
 	if i >= BOT_DEFS.size():
 		def = def.duplicate()
-		var variant: String = CarRoster.ORDER[i - BOT_DEFS.size()]
+		var slot := i - BOT_DEFS.size()
+		var variant: String = CarRoster.ORDER[slot % CarRoster.ORDER.size()]
 		var info := CarRoster.info(variant)
+		var driver: String = info.get("driver", info.name)
+		if slot >= CarRoster.ORDER.size():
+			driver = EXTRA_DRIVERS[slot - CarRoster.ORDER.size()]
 		def.merge(
 			{
-				"name": info.get("driver", info.name),
+				"name": driver,
 				"variant": variant,
 				"color": info.accent,
 				"paint": info.accent.darkened(0.3)
@@ -75,7 +86,8 @@ func _begin_fight() -> void:
 	super._begin_fight()
 	for c in combatants:
 		c.respawn_enabled = false
-	hud.flash_message("LAST CAR STANDING", Color("ffcb55"), 1.35, "", "crown")
+	if not _rolling:
+		hud.flash_message("LAST CAR STANDING", Color("ffcb55"), 1.35, "", "crown")
 
 
 func score_for(c) -> int:
@@ -102,11 +114,11 @@ func _step_clock(delta: float) -> void:
 	var ticks := floori(round_time - maxf(0.0, time_left))
 	while _last_tick < ticks and state == PLAYING:
 		_last_tick += 1
-		_apply_exposure(_last_tick * RULES.DURATION / round_time)
+		_apply_exposure(_last_tick * RULES.duration(_frontier) / round_time)
 
 
 func _apply_exposure(age: float) -> void:
-	var radius := map.bounds_radius * RULES.fraction(age)
+	var radius := map.bounds_radius * RULES.fraction(age, _frontier)
 	var center := RULES.eye(match_seed + round_index - 1, map.bounds_radius, radius)
 	var exposed := []
 	for c in combatants:
@@ -118,7 +130,7 @@ func _apply_exposure(age: float) -> void:
 	for c in exposed:
 		if state != PLAYING:
 			break
-		c.take_hit({"weapon": "STORM", "amount": RULES.damage(age)})
+		c.take_hit({"weapon": "STORM", "amount": RULES.damage(age, _frontier)})
 
 
 func _end_round() -> void:

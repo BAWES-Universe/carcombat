@@ -14,8 +14,9 @@ const CAPTIONS := [
 	"GOLD TARGET   /   3 PTS",
 	"2 DRIVERS   /   1 V 1",
 	"2 DRIVERS   /   2 BOTS",
-	"BATTLE ROYALE   /   12"
+	"BATTLE ROYALE"
 ]
+const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const RUSH := preload("res://scripts/game/rush_records.gd")
 const D := preload("res://scripts/ui/ui_theme.gd")
 var index := 0
@@ -27,6 +28,7 @@ var _poster := preload("res://assets/maps/heatball.jpg")
 var _big := HudIcons.display_font()
 var _time := 0.0
 var _arena := 3
+var _frontier := -1
 var _rush_art: Texture2D
 var _marks := []
 var _hover := -2
@@ -49,7 +51,9 @@ func _ready() -> void:
 			_order.append(3 + i)
 			_marks.append(RUSH.medal(id, RUSH.best_time(id)))
 	for i in _maps.size():
-		if not _order.has(3 + i):
+		if _maps[i].id == BRIEF.FRONTIER:
+			_frontier = 3 + i
+		elif not _order.has(3 + i):
 			_order.append(3 + i)
 	_rush_art = _textures[_order[0] - 3]
 	var hub := 3 + MapRegistry.ids().find("safat")
@@ -57,6 +61,28 @@ func _ready() -> void:
 		_order.erase(hub)
 		_order.push_front(hub)
 	_arena = _order[0]
+
+
+func focus_arena(id: String) -> void:
+	var target := 3 + _maps.find(MapRegistry.get_def(id))
+	if target == _frontier:
+		_pick_rule(4)
+	elif target not in _order:
+		return
+	elif rule == 4:
+		_pick_rule(0)
+	index = target
+	_arena = target
+
+
+func _pick_rule(next: int) -> void:
+	# Small maps are a deliberate Sprint choice. Never carry them into royale
+	# from the title preview, a couch match, or a previous Sprint.
+	if next == 4:
+		_arena = _frontier if _frontier >= 0 else _order[0]
+	elif _arena == _frontier:
+		_arena = _order[0]
+	rule = next
 
 
 func _process(delta: float) -> void:
@@ -73,6 +99,10 @@ func _tile(i: int) -> Rect2:
 	if i >= 100:
 		return Rect2(50 + MODES.find(i - 100) * 237, 284, 229, 63)
 	var slot := _order.find(i)
+	if rule == 4 and _frontier >= 0:
+		if i == _frontier:
+			return Rect2(50, 367, 388, 252)
+		return Rect2(450 + slot % 5 * 158, 367 + (slot / 5) * 132, 146, 120)
 	return Rect2(50 + slot % 5 * 237, 367 + (slot / 5) * 132, 229, 120)
 
 
@@ -93,6 +123,8 @@ func _over(pos: Vector2) -> int:
 	for i in TYPES.size():
 		if _tile(100 + i).has_point(pos):
 			return 100 + i
+	if rule == 4 and _frontier >= 0 and _tile(_frontier).has_point(pos):
+		return _frontier
 	for i in _order:
 		if _tile(i).has_point(pos):
 			return i
@@ -108,7 +140,7 @@ func _gui_input(event: InputEvent) -> void:
 		_hover = _over(event.position)
 		if _hover >= 0 and _hover < 100:
 			index = _hover
-			if index in _order:
+			if index in _order or index == _frontier:
 				_arena = index
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var clicked := _over(event.position)
@@ -158,9 +190,12 @@ func _weather(dir: int) -> void:
 
 
 func _move(dx: int, dy: int) -> void:
+	var crown := rule == 4 and _frontier >= 0
 	if index in TOP:
 		if dy > 0:
 			index = 100 + rule
+		elif dy < 0 and crown and index < 3:
+			index = _frontier
 		elif dy < 0:
 			index = _order[_order.size() - 5 + roundi(TOP.find(index) * 4.0 / 6.0)]
 		else:
@@ -172,17 +207,24 @@ func _move(dx: int, dy: int) -> void:
 		elif dy > 0:
 			index = _arena
 		else:
-			rule = MODES[posmod(i + dx, MODES.size())]
+			_pick_rule(MODES[posmod(i + dx, MODES.size())])
 			index = 100 + rule
+	elif crown and index == _frontier:
+		if dy:
+			index = 100 + rule if dy < 0 else TOP[0]
+		else:
+			index = _order[0 if dx > 0 else 4]
 	else:
 		var slot := _order.find(index)
-		if dy < 0 and slot < 5:
+		if crown and ((dx < 0 and slot % 5 == 0) or (dx > 0 and slot % 5 == 4)):
+			index = _frontier
+		elif dy < 0 and slot < 5:
 			index = 100 + rule
 		elif dy > 0 and slot + 5 >= _order.size():
 			index = TOP[roundi((slot % 5) * 1.5)]
 		else:
 			index = _order[posmod(slot + dx + 5 * dy, _order.size())]
-	if index in _order:
+	if index in _order or index == _frontier:
 		_arena = index
 	AudioDirector.play_sfx("cycle", Vector3.ZERO, -10.0)
 
@@ -191,7 +233,7 @@ func confirm() -> void:
 	if index < 3:
 		selected.emit({"mode": "heatball", "seats": SEATS[index]})
 	elif index >= 100:
-		rule = index - 100
+		_pick_rule(index - 100)
 		index = _arena
 	elif index == 30:
 		selected.emit(PASS.stage(0))
@@ -261,34 +303,16 @@ func _draw() -> void:
 		)
 		D.type(self, r.position + Vector2(53, 29), TYPES[i], 25, col, true)
 		D.type(self, r.position + Vector2(53, 50), CAPTIONS[i], 15, col if i == rule else D.SOFT)
+	if rule == 4 and _frontier >= 0:
+		_draw_arena(_frontier)
 	for idx in _order:
-		var r := _tile(idx)
-		var sel := index == idx
-		if sel:
-			draw_rect(r.grow(3), D.GOLD)
-		_image(_textures[idx - 3], r, 1.10 if sel else 1.0)
-		D.fade(self, r, Color("06101a16"), Color("040913f4"), false)
-		var arena = _maps[idx - 3]
-		var forecast: String = AIR.CLIMATE.get(arena.id, "clear") if weather == 0 else AIR.CHOICES[weather]
-		var badge := "NEW    /    " if arena.id == "safat" else ""
-		var tag := badge + forecast.to_upper()
-		var w := _big.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 24
-		D.plate(self, Rect2(r.position + Vector2(10, 10), Vector2(w, 24)), Color("08121ee8"), 5)
-		D.type(self, r.position + Vector2(22, 28), tag, 16, D.GOLD if badge else D.IVORY, true)
-		D.type(
-			self,
-			r.position + Vector2(14, 105),
-			str(arena.display_name).to_upper(),
-			28,
-			D.GOLD if sel else D.IVORY,
-			true
-		)
+		_draw_arena(idx)
 	draw_rect(Rect2(50, 639, 1178, 1), Color(D.IVORY, 0.22))
 	D.prompt(self, Vector2(50, 678), "B" if pad else "ESC", "BACK")
 	var hint: String = [
-		"FIRST TO 10   /   CHOOSE AN ARENA",
+		"DEATHMATCH   /   FIRST TO 10   /   12 S TO SCOUT",
 		"TAKE DOWN THE LEADER FOR TRIPLE POINTS",
-		"SPLIT SCREEN   /   FIRST TO 5",
+		"COUCH DUEL   /   SPLIT SCREEN   /   FIRST TO 5",
 		"SPLIT SCREEN   /   2 BOTS JOIN THE FIGHT",
 		"ONE LIFE   /   OUTRUN THE SAND WALL   /   LAST CAR WINS"
 	][rule]
@@ -304,8 +328,47 @@ func _draw() -> void:
 		][mini(2, Input.get_connected_joypads().size())]
 	elif index in [20, 21, 22]:
 		hint = "CHASE YOUR GHOST   /   BEAT THE CLOCK"
+	elif index == _frontier:
+		hint = "20 S TO SCOUT   /   LOOT THE FARMS   /   BEAT THE STORM"
+	elif rule == 4 and index in _order:
+		hint = "%s   /   12 S TO SCOUT   /   LAST CAR WINS" % BRIEF.format_storm(_maps[index - 3].id)
+
 	draw_string(ThemeDB.fallback_font, Vector2(195, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 850, 18, D.IVORY)
 	D.prompt(self, Vector2(1067, 678), "A" if pad else "ENTER", "SELECT", D.GOLD)
+
+
+func _draw_arena(idx: int) -> void:
+	var r := _tile(idx)
+	var sel := index == idx
+	var arena: MapDef = _maps[idx - 3]
+	var forecast: String = AIR.CLIMATE.get(arena.id, "clear") if weather == 0 else AIR.CHOICES[weather]
+	if sel:
+		draw_rect(r.grow(3), D.GOLD)
+	_image(_textures[idx - 3], r, 1.07 if sel else 1.0)
+	D.fade(self, r, Color("06101a08"), Color("040913fd"), false)
+	D.fade(self, Rect2(r.position + Vector2(0, r.size.y * 0.4), r.size * Vector2(1, 0.6)), Color(D.INK, 0), Color(D.INK, 0.58), false)
+	var title := arena.display_name.to_upper()
+	var col := D.GOLD if sel else D.IVORY
+	var p := r.position
+	if idx == _frontier:
+		D.plate(self, Rect2(p + Vector2(16, 16), Vector2(166, 35)), D.GOLD, 7)
+		HudIcons.draw(self, "crown", p + Vector2(36, 33), 11, D.INK)
+		D.type(self, p + Vector2(55, 40), BRIEF.format_storm(arena.id), 19, D.INK)
+		D.type(self, p + Vector2(20, 152), "16 DRIVERS    /    " + forecast.to_upper(), 17, D.ICE)
+		D.type(self, p + Vector2(17, 199), title, 46, col, true)
+		D.type(self, p + Vector2(20, 232), BRIEF.diameter(arena) + " ACROSS    /    SOUTH KUWAIT", 17, D.IVORY)
+		return
+	var sprint := rule == 4
+	var tag := BRIEF.diameter(arena) + "   /   " + ("SPRINT" if sprint else forecast.to_upper())
+	var w := _big.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18
+	D.plate(self, Rect2(p + Vector2(8, 8), Vector2(w, 24)), Color("08121ef2"), 4)
+	D.type(self, p + Vector2(17, 26), tag, 16, D.GOLD if sprint else D.IVORY, true)
+	if sprint:
+		D.type(self, p + Vector2(10, 89), title, 19, col, true)
+		D.type(self, p + Vector2(10, 109), forecast.to_upper(), 13, D.SOFT)
+	else:
+		D.type(self, p + Vector2(12, 86), title, 27, col, true)
+		D.type(self, p + Vector2(13, 108), BRIEF.best(arena), 14, D.ICE, true)
 
 
 func _choice(r: Rect2, label: String, sel: bool, medal := -1) -> void:

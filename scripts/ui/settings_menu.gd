@@ -13,6 +13,10 @@ signal closed
 var scene_root: Node   ## main scene node, for live graphics apply (set by FrontEnd)
 
 const DESIGN := Vector2(1600, 900)
+const MOUSE_KEYS := {
+	"mg_fire": "Left", "rocket_fire": "Right", "special_fire": "Middle",
+	"special_next": "Wheel down", "special_prev": "Wheel up",
+}
 
 var _panel: Control
 var _bg: Control
@@ -26,11 +30,11 @@ var _big: Font
 var _font: Font
 var _quality_btns := {}
 var _sliders := {}
-var _vol_labels := {}
 var _key_btns := {}
-var _sens_slider: HSlider
-var _sens_label: Label
+var _steering: HSlider
+var _mouse_look: HSlider
 var _invert_box: Button
+var _invert_mouse: Button
 var _fps_box: Button
 var _screen: Button
 var _motion: Button
@@ -170,7 +174,7 @@ func _refresh_controller() -> void:
 func _build_left() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 560
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 7)
 
 	col.add_child(_heading("GRAPHICS"))
 	var qrow := HBoxContainer.new()
@@ -206,53 +210,48 @@ func _build_left() -> VBoxContainer:
 	col.add_child(_heading("AUDIO"))
 	for bus in ["Master", "Music", "SFX", "Engine"]:
 		var key: String = UserSettings.BUSES[bus][0]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 16)
-		var lab := _label(bus, 25)
-		lab.custom_minimum_size.x = 145
-		row.add_child(lab)
-		var slider := _slider()
-		slider.min_value = 0
-		slider.max_value = 100
-		slider.step = 1
-		slider.custom_minimum_size = Vector2(318, 40)
-		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		slider.value_changed.connect(_on_volume.bind(key))
-		slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
-		_sliders[key] = slider
-		row.add_child(slider)
-		var pct := _label("100%", 26)
-		pct.custom_minimum_size.x = 104
-		_vol_labels[key] = pct
-		row.add_child(pct)
-		col.add_child(row)
+		_sliders[key] = _slider_row(col, bus, 0, 100, 1, _on_volume.bind(key))
 
-	col.add_child(_heading("STEERING"))
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 16)
-	var slab := _label("Sensitivity", 26)
-	slab.custom_minimum_size.x = 145
-	srow.add_child(slab)
-	_sens_slider = _slider()
-	_sens_slider.min_value = 50
-	_sens_slider.max_value = 200
-	_sens_slider.step = 5
-	_sens_slider.custom_minimum_size = Vector2(318, 40)
-	_sens_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_sens_slider.value_changed.connect(_on_sensitivity)
-	_sens_slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
-	srow.add_child(_sens_slider)
-	_sens_label = _label("100%", 26)
-	_sens_label.custom_minimum_size.x = 104
-	srow.add_child(_sens_label)
-	col.add_child(srow)
-	_invert_box = _button("INVERT Y (AIR PITCH): OFF", 24)
-	_invert_box.toggle_mode = true
-	_invert_box.custom_minimum_size = Vector2(460, 52)
+	col.add_child(_heading("DRIVING + CAMERA"))
+	_steering = _slider_row(col, "Steering", 50, 200, 5, _on_sensitivity)
+	_mouse_look = _slider_row(col, "Mouse look", 20, 300, 5, _on_mouse_look)
+	var axes := HBoxContainer.new()
+	axes.add_theme_constant_override("separation", 14)
+	col.add_child(axes)
+	_invert_box = _button("", 22)
+	_invert_mouse = _button("", 22)
+	for button in [_invert_box, _invert_mouse]:
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(282, 46)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		axes.add_child(button)
 	_invert_box.toggled.connect(_on_invert)
-	col.add_child(_invert_box)
-	col.add_child(_note("Invert Y reverses pitch in the air."))
+	_invert_mouse.toggled.connect(_on_mouse_invert)
+	col.add_child(_note("V   Center view     •     Wheel   Cycle     •     Hold Alt   Cursor"))
 	return col
+
+
+func _slider_row(col: VBoxContainer, text: String, low: int, high: int, step: int, changed: Callable) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var label := _label(text, 25)
+	label.custom_minimum_size.x = 145
+	row.add_child(label)
+	var slider := _slider()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = step
+	slider.custom_minimum_size = Vector2(318, 40)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(changed)
+	slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
+	row.add_child(slider)
+	var pct := _label("%d%%" % low, 26)
+	pct.custom_minimum_size.x = 104
+	slider.value_changed.connect(func(value: float): pct.text = "%d%%" % int(value))
+	row.add_child(pct)
+	col.add_child(row)
+	return slider
 
 
 func _build_controls() -> VBoxContainer:
@@ -263,7 +262,7 @@ func _build_controls() -> VBoxContainer:
 	var title := _heading("CONTROLS")
 	title.custom_minimum_size.x = 418
 	legends.add_child(title)
-	for text in ["KEYBOARD", "CONTROLLER"]:
+	for text in ["KEYS + MOUSE", "CONTROLLER"]:
 		var legend := _label(text, 19)
 		legend.add_theme_color_override("font_color", UITheme.SOFT)
 		legend.custom_minimum_size.x = 188
@@ -277,7 +276,7 @@ func _build_controls() -> VBoxContainer:
 		lab.custom_minimum_size.x = 406
 		row.add_child(lab)
 		var b := _button("", 21)
-		b.custom_minimum_size = Vector2(382, 41)
+		b.custom_minimum_size = Vector2(382, 38)
 		var prompt := Control.new()
 		prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -316,12 +315,14 @@ func _on_quality(q: String) -> void:
 func _on_volume(value: float, key: String) -> void:
 	UserSettings.volumes[key] = value / 100.0
 	UserSettings.apply_audio()
-	(_vol_labels[key] as Label).text = "%d%%" % int(value)
 
 
 func _on_sensitivity(value: float) -> void:
 	UserSettings.sensitivity = value / 100.0
-	_sens_label.text = "%d%%" % int(value)
+
+
+func _on_mouse_look(value: float) -> void:
+	UserSettings.mouse_sensitivity = value / 100.0
 
 
 func _toggle_screen() -> void:
@@ -349,15 +350,29 @@ func _on_invert(on: bool) -> void:
 	_refresh_invert()
 
 
+func _on_mouse_invert(on: bool) -> void:
+	UserSettings.mouse_invert_y = on
+	UserSettings.save_settings()
+	_refresh_invert()
+
+
 func _on_rebind_pressed(action: String) -> void:
 	_capturing = action
 	_refresh_keys()
 
 
+func _binding_text(action: String) -> String:
+	var code := UserSettings.display_key(action)
+	var key := UserSettings.key_label(code)
+	if not MOUSE_KEYS.has(action):
+		return key
+	return "%s   /   %s" % [key, MOUSE_KEYS[action]] if code > 0 else MOUSE_KEYS[action]
+
+
 func _draw_binding(ci: Control, action: String) -> void:
 	if _capturing == action:
 		return
-	var key := UserSettings.key_label(UserSettings.display_key(action))
+	var key := _binding_text(action)
 	var label := UITheme.pad_label(UserSettings.pad_label(action))
 	var mid := ci.size * 0.5
 	var px := 24 if key.length() <= 8 else 19
@@ -449,10 +464,10 @@ func _refresh_all() -> void:
 	_refresh_quality()
 	for key in _sliders:
 		(_sliders[key] as HSlider).value = UserSettings.volumes[key] * 100.0
-		(_vol_labels[key] as Label).text = "%d%%" % int(round(UserSettings.volumes[key] * 100.0))
-	_sens_slider.value = UserSettings.sensitivity * 100.0
-	_sens_label.text = "%d%%" % int(round(UserSettings.sensitivity * 100.0))
-	_invert_box.button_pressed = UserSettings.invert_y
+	_steering.value = UserSettings.sensitivity * 100.0
+	_mouse_look.value = UserSettings.mouse_sensitivity * 100.0
+	_invert_box.set_pressed_no_signal(UserSettings.invert_y)
+	_invert_mouse.set_pressed_no_signal(UserSettings.mouse_invert_y)
 	_refresh_invert()
 	_refresh_fps()
 	_refresh_controller()
@@ -467,7 +482,8 @@ func _refresh_fps() -> void:
 
 
 func _refresh_invert() -> void:
-	_invert_box.text = "INVERT Y (AIR PITCH): ON" if UserSettings.invert_y else "INVERT Y (AIR PITCH): OFF"
+	_invert_box.text = "AIR Y    INVERTED" if UserSettings.invert_y else "AIR Y    NORMAL"
+	_invert_mouse.text = "MOUSE Y    INVERTED" if UserSettings.mouse_invert_y else "MOUSE Y    NORMAL"
 
 
 func _refresh_quality() -> void:
@@ -484,7 +500,7 @@ func _refresh_keys() -> void:
 		var b := _key_btns[action] as Button
 		b.text = "PRESS A BUTTON" if action == _capturing else ""
 		b.accessibility_name = "%s   %s   %s" % [UserSettings.ACTIONS[action][0],
-			UserSettings.key_label(UserSettings.display_key(action)), UITheme.pad_label(UserSettings.pad_label(action))]
+			_binding_text(action), UITheme.pad_label(UserSettings.pad_label(action))]
 		_icons[action].queue_redraw()
 
 

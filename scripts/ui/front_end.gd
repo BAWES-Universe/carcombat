@@ -5,6 +5,7 @@ class_name FrontEnd
 ## Menu camera and showroom car live in the arena and leave together before play.
 
 const D := preload("res://scripts/ui/ui_theme.gd")
+const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
@@ -283,20 +284,22 @@ func _draw_map_picker(ci: CanvasItem) -> void:
 	var md := MapRegistry.active()
 	if md == null:
 		return
-	var panel := Rect2(822, 534, 392, 84)
+	var panel := Rect2(822, 514, 392, 104)
 	D.plate(ci, panel, Color("0b111bec"))
 	if _map_thumb:
-		ci.draw_texture_rect(_map_thumb, Rect2(835, 545, 112, 62), false)
+		ci.draw_texture_rect(_map_thumb, Rect2(835, 535, 112, 62), false)
 	var ids := MapRegistry.ids()
 	var sel := ids.find(md.id)
-	D.type(ci, Vector2(965, 562), "ARENA    %02d   /   %02d" % [sel + 1, ids.size()], 13, D.GOLD)
-	D.type(ci, Vector2(966, 595), md.display_name.to_upper(), 24, D.IVORY, true)
+	var tag := "ARENA   %02d / %02d     /     %s" % [sel + 1, ids.size(), BRIEF.diameter(md)]
+	D.type(ci, Vector2(964, 541), tag, 15, D.GOLD)
+	D.type(ci, Vector2(963, 573), md.display_name.to_upper(), 27, D.IVORY, true)
+	D.type(ci, Vector2(964, 598), BRIEF.best(md), 17, D.ICE, true)
 	_map_hit.clear()
 	for dir in [-1, 1]:
-		var c := Vector2(1018 + dir * 213, 576)
+		var c := Vector2(1018 + dir * 213, 566)
 		var pts := PackedVector2Array([c + Vector2(-dir * 4, -10), c + Vector2(dir * 5, 0), c + Vector2(-dir * 4, 10)])
 		ci.draw_polyline(pts, D.GOLD, 4, true)
-		_map_hit["prev" if dir < 0 else "next"] = Rect2(c - Vector2(20, 42), Vector2(40, 84))
+		_map_hit["prev" if dir < 0 else "next"] = Rect2(c - Vector2(20, 52), Vector2(40, 104))
 	_map_hit.card = panel
 
 
@@ -311,7 +314,7 @@ func _on_play() -> void:
 		_playlist.selected.connect(_choose_match)
 		_playlist.cancelled.connect(_close_playlist)
 	if not MapRegistry.selected_id.is_empty():
-		_playlist.index = 3 + MapRegistry.ids().find(game.map.id)
+		_playlist.focus_arena(game.map.id)
 	_playlist.show()
 
 

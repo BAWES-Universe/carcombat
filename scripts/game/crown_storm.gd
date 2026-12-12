@@ -6,6 +6,10 @@ const FRONT := preload("res://scripts/shaders/shamal.gdshader")
 const OVERLAY := preload("res://scripts/ui/storm_instruments.gd")
 
 var game
+var frontier := false
+var times := RULES.TIMES
+var radii := RULES.RADII
+var duration := RULES.DURATION
 var center := Vector2.ZERO
 var radius := 0.0
 var exposed := false
@@ -25,6 +29,11 @@ var _layer: CanvasLayer
 func _init(owner_game) -> void:
 	game = owner_game
 	name = "Shamal"
+	frontier = game.map.id == "wafra"
+	if frontier:
+		times = RULES.FRONTIER_TIMES
+		radii = RULES.FRONTIER_RADII
+		duration = RULES.FRONTIER_DURATION
 	reset()
 
 
@@ -65,7 +74,7 @@ func _ready() -> void:
 func reset() -> void:
 	center = Vector2.ZERO
 	radius = game.map.bounds_radius
-	next_radius = radius * RULES.RADII[2]
+	next_radius = radius * radii[2]
 	next_center = RULES.eye(_seed(), radius, next_radius)
 	age = 0.0
 	stage = 0
@@ -91,14 +100,14 @@ func _process(delta: float) -> void:
 			reset()
 		return
 	var outer: float = game.map.bounds_radius
-	var seconds_per_unit: float = maxf(1.0, game.round_time) / RULES.DURATION
-	age = clampf(RULES.DURATION - game.time_left / seconds_per_unit, 0.0, RULES.DURATION)
-	stage = RULES.stage(age)
-	radius = outer * RULES.fraction(age)
+	var seconds_per_unit: float = maxf(1.0, game.round_time) / duration
+	age = clampf(duration - game.time_left / seconds_per_unit, 0.0, duration)
+	stage = RULES.stage(age, frontier)
+	radius = outer * RULES.fraction(age, frontier)
 	center = RULES.eye(_seed(), outer, radius)
-	closing = RULES.RADII[stage + 1] < RULES.RADII[stage]
-	remaining = (RULES.TIMES[stage + 1] - age) * seconds_per_unit
-	next_radius = RULES.RADII[stage + (1 if closing else 2)] * outer
+	closing = radii[stage + 1] < radii[stage]
+	remaining = (times[stage + 1] - age) * seconds_per_unit
+	next_radius = radii[stage + (1 if closing else 2)] * outer
 	next_center = RULES.eye(_seed(), outer, next_radius)
 	exposed = game.player.alive and distance_outside(game.player_car.global_position) > 0.0
 	if _wall:

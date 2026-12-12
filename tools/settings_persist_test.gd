@@ -33,6 +33,8 @@ func _initialize() -> void:
 			UserSettings.key_overrides["jump"] = KEY_F
 			UserSettings.sensitivity = 1.4
 			UserSettings.invert_y = true
+			UserSettings.mouse_sensitivity = 2.25
+			UserSettings.mouse_invert_y = true
 			UserSettings.save_settings()
 			print("PERSIST_SET quality=performance music=0.35 master=0.8 jump=F sensitivity=1.4 invert=true")
 		"migrate":
@@ -45,6 +47,8 @@ func _initialize() -> void:
 			old.set_value("video", "quality", "cinematic")
 			old.save(UserSettings.PATH)
 			UserSettings.load_settings()
+			_check(UserSettings.mouse_sensitivity == 1.0 and not UserSettings.mouse_invert_y,
+				"legacy files start with default mouse look")
 			_check(UserSettings.quality == "cinematic", "#55 [video] quality kept (got %s)" % UserSettings.quality)
 			_check(is_equal_approx(UserSettings.volumes["master"], 0.5), "Master=50 -> 0.5 (got %s)" % UserSettings.volumes["master"])
 			var want := 0.2 / db_to_linear(-8.0)
@@ -61,6 +65,8 @@ func _initialize() -> void:
 			print("MIGRATE_DONE fails=", _fails)
 		"reset":
 			UserSettings.reset_defaults()
+			_check(UserSettings.mouse_sensitivity == 1.0 and not UserSettings.mouse_invert_y,
+				"mouse defaults restored")
 			print("PERSIST_RESET defaults restored")
 		_:
 			UserSettings.load_settings()
@@ -83,6 +89,8 @@ func _initialize() -> void:
 			_check(jump_keys == [KEY_F], "InputMap jump is [F] after apply (got %s)" % str(jump_keys))
 			_check(is_equal_approx(UserSettings.sensitivity, 1.4), "sensitivity survived (got %s)" % UserSettings.sensitivity)
 			_check(UserSettings.invert_y, "invert_y survived")
+			_check(UserSettings.mouse_sensitivity == 2.25 and UserSettings.mouse_invert_y,
+				"mouse look survived independently from steering")
 			_check(NetSession.saved_host() == "http://persist-test.invalid:3000",
 				"[online] host preserved alongside settings (got %s)" % NetSession.saved_host())
 			print("PERSIST_DONE fails=", _fails)

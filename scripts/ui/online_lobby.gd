@@ -22,6 +22,7 @@ const ORDER := ["balanced", "speed", "armor"]
 const PORTRAIT := Vector2i(320, 200)
 
 const D := preload("res://scripts/ui/ui_theme.gd")
+const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 
 var session: NetSession
 var _big: Font
@@ -241,7 +242,7 @@ func _process(delta: float) -> void:
 			_venue = load(arena.thumbnail)
 	for r in rows:
 		# One studio for the local driver's garage. The roster is a flat
-		# manifest, so sixteen competitors never need sixteen render targets.
+		# manifest, so even a full field only needs one 3D render target.
 		if royale and r.id != session.mp_id:
 			continue
 		ids[r.id] = true
@@ -398,7 +399,7 @@ func _header(ci: Control, mode: String, ready_count: int, total: int) -> void:
 	var tally := "%s    /    %d OF %d READY" % [mode, ready_count, total]
 	ci.draw_string(_big, Vector2(762, 42), tally, HORIZONTAL_ALIGNMENT_RIGHT, 466, 19, D.IVORY)
 	var arena := MapRegistry.get_def(session.arena_id)
-	var info := arena.display_name.to_upper() + "    /    " + session.database
+	var info := "%s   /   %s   /   %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), session.database]
 	ci.draw_string(ThemeDB.fallback_font, Vector2(762, 68), info, HORIZONTAL_ALIGNMENT_RIGHT, 466, 13, D.SOFT)
 
 
@@ -421,7 +422,9 @@ func _draw() -> void:
 	if gm and gm.mode_id == "bounty":
 		mode = "BOUNTY   /   KO +3"
 	var royale: bool = gm != null and gm.mode_id == "royale"
-	_header(ci, "DUST CROWN" if royale else mode, ready_count, maxi(need, rows.size()))
+	if royale:
+		mode = "DUST CROWN" if session.arena_id == BRIEF.FRONTIER else "CROWN SPRINT"
+	_header(ci, mode, ready_count, maxi(need, rows.size()))
 	if royale:
 		_royale(ci, gm, rows, mine)
 	else:
@@ -461,7 +464,8 @@ func _royale(ci: Control, gm, rows: Array, mine) -> void:
 	D.fade(ci, Rect2(50, 192, 521, 215), Color(D.INK, 0), D.INK, false)
 	HudIcons.draw(ci, "crown", Vector2(89, 157), 21, D.GOLD)
 	D.type(ci, Vector2(128, 172), "DUST CROWN", 43, D.IVORY, true)
-	D.type(ci, Vector2(78, 204), "ONE LIFE    /    LAST CAR STANDING", 16, D.GOLD)
+	var time := BRIEF.format_storm(session.arena_id)
+	D.type(ci, Vector2(78, 204), "ONE LIFE   /   LAST CAR WINS   /   " + time, 16, D.GOLD)
 	ci.draw_set_transform(Vector2(center.x, 365), 0, Vector2(1, 0.20))
 	for i in 3:
 		ci.draw_arc(Vector2.ZERO, 155 + i * 22, 0, TAU, 64, Color(info.accent, 0.75 - 0.2 * i), 7, true)
@@ -474,38 +478,50 @@ func _royale(ci: Control, gm, rows: Array, mine) -> void:
 	D.type(ci, Vector2(78, 450), info.label, 14, info.accent)
 	_bar_row(ci, "armor", Vector2(349, 420), bars(mine.car_variant).armor if mine else 3, info.accent, 1.0)
 	_bar_row(ci, "speed", Vector2(349, 445), bars(mine.car_variant).speed if mine else 3, info.accent, 1.0)
-	# Two columns, eight seats. Keep positions stable when toggling Ready.
+	# Keep positions stable when toggling Ready in both the 16- and 32-car grids.
 	D.type(ci, Vector2(608, 135), "STARTING GRID", 23, D.IVORY, true)
 	var count := "%02d   /   %02d" % [rows.size(), gm.max_players]
 	ci.draw_string(_big, Vector2(1014, 135), count, HORIZONTAL_ALIGNMENT_RIGHT, 210, 23, D.GOLD)
 	for i in gm.max_players:
-		var rc := Rect2(607 + (i / 8) * 315, 149 + (i % 8) * 41, 306, 35)
+		var rc := grid_slot_rect(i, gm.max_players)
 		var r = rows[i] if i < rows.size() else null
 		_grid_slot(ci, rc, i, r, gm.host)
 
 
+static func grid_slot_rect(i: int, capacity: int) -> Rect2:
+	var seats := 16 if capacity > 16 else 8
+	var pitch := 20 if seats == 16 else 41
+	return Rect2(607 + (i / seats) * 315, 149 + (i % seats) * pitch, 306, 18 if seats == 16 else 35)
+
+
 func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> void:
-	var p := rc.position
+	var compact := rc.size.y < 30
+	var p := rc.position + Vector2(0, -9 if compact else 0)
 	var mine: bool = r != null and r.id == session.mp_id
 	D.plate(ci, rc, D.GOLD if mine else Color("1c3044") if r else Color(D.IVORY, 0.035), 7)
 	var muted := D.INK if mine else D.SOFT
-	D.type(ci, p + Vector2(9, 23), "%02d" % [i + 1], 15, muted, true)
+	D.type(ci, p + Vector2(9, 23), "%02d" % [i + 1], 13 if compact else 15, muted, true)
 	if r == null:
 		ci.draw_line(p + Vector2(61, 18), p + Vector2(281, 18), Color(D.IVORY, 0.06), 2)
 		return
 	var info := stats(r.car_variant)
 	if mine:
-		ci.draw_circle(p + Vector2(50, 18), 15, D.INK)
-	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 10, info.accent)
+		ci.draw_circle(p + Vector2(50, 18), 9 if compact else 15, D.INK)
+	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 6 if compact else 10, info.accent)
 	var driver: String = r.name if r.connected else "OFFLINE"
 	var color := D.INK if mine else D.IVORY if r.connected else D.SOFT
-	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 16, color)
+	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 14 if compact else 16, color)
 	if r.identity == host:
-		HudIcons.draw(ci, "crown", p + Vector2(248, 17), 9, D.INK if mine else D.GOLD)
-	if r.ready and r.connected:
-		_check(ci, p + Vector2(285, 17), 11, D.ICE)
+		HudIcons.draw(ci, "crown", p + Vector2(248, 17), 7 if compact else 9, D.INK if mine else D.GOLD)
+	if compact and r.ready and r.connected:
+		var c := p + Vector2(285, 18)
+		ci.draw_circle(c, 7, D.ICE, true, -1, true)
+		var tick := PackedVector2Array([c - Vector2(4, 0), c + Vector2(-1, 3), c + Vector2(4, -3)])
+		ci.draw_polyline(tick, D.INK, 2.0, true)
+	elif r.ready and r.connected:
+		_check(ci, p + Vector2(285, 18), 11, D.ICE)
 	else:
-		ci.draw_arc(p + Vector2(285, 17), 9, 0, TAU, 24, muted, 1.8, true)
+		ci.draw_arc(p + Vector2(285, 18), 6 if compact else 9, 0, TAU, 24, muted, 1.8, true)
 
 
 func _controls(ci: Control, rows: Array, mine, need: int) -> void:

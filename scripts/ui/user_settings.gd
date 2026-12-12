@@ -47,6 +47,7 @@ const ACTIONS := {
 	"special_fire": ["Special weapon", [KEY_E, KEY_L]],
 	"special_next": ["Next special", [KEY_Q, KEY_TAB]],
 	"special_prev": ["Previous special", []],
+	"field_map": ["Wafra map", [KEY_M]],
 }
 
 ## Air pitch shares the drive keys by default; keep it in sync when they move.
@@ -58,6 +59,8 @@ static var key_overrides := {}          ## action -> physical keycode (int)
 static var pad_overrides := {}          ## action -> joypad button index (int), #27
 static var sensitivity := 1.0           ## steer strength multiplier (LocalCarInput)
 static var invert_y := false            ## flips air pitch (LocalCarInput)
+static var mouse_sensitivity := 1.0     ## camera only, independent of steering
+static var mouse_invert_y := false
 const PROMPT_STYLES := ["auto", "playstation", "xbox"]
 static var prompt_style := "auto"
 static var rumble := 1.0
@@ -96,6 +99,8 @@ static func load_settings() -> void:
 				pad_overrides[action] = btn
 		sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.5, 2.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", false))
+		mouse_sensitivity = clampf(float(cfg.get_value("input", "mouse_sensitivity", 1.0)), 0.2, 3.0)
+		mouse_invert_y = bool(cfg.get_value("input", "mouse_invert_y", false))
 		var style := str(cfg.get_value("input", "prompt_style", "auto"))
 		prompt_style = style if style in PROMPT_STYLES else "auto"
 		pad_light = bool(cfg.get_value("input", "pad_light", true))
@@ -131,6 +136,8 @@ static func save_settings() -> void:
 			cfg.erase_section_key("controls_pad", action)
 	cfg.set_value("input", "sensitivity", sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
+	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("input", "mouse_invert_y", mouse_invert_y)
 	cfg.set_value("input", "prompt_style", prompt_style)
 	cfg.set_value("input", "rumble", rumble)
 	cfg.set_value("input", "pad_light", pad_light)
@@ -147,6 +154,8 @@ static func reset_defaults() -> void:
 	pad_overrides.clear()
 	sensitivity = 1.0
 	invert_y = false
+	mouse_sensitivity = 1.0
+	mouse_invert_y = false
 	reduced_motion = false
 	show_fps = false
 	fullscreen = OS.has_feature("windows") and not OS.is_debug_build()
@@ -283,6 +292,7 @@ const PAD_DEFAULTS := {
 	"mg_fire": JOY_BUTTON_LEFT_SHOULDER, "rocket_fire": JOY_BUTTON_Y,
 	"special_fire": JOY_BUTTON_RIGHT_SHOULDER,
 	"special_next": JOY_BUTTON_DPAD_RIGHT, "special_prev": JOY_BUTTON_DPAD_LEFT,
+	"field_map": JOY_BUTTON_BACK,
 }
 
 

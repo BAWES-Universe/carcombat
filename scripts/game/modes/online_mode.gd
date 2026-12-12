@@ -239,11 +239,20 @@ func _on_joined(_mid: int, mp: int) -> void:
 
 # --- match phase -------------------------------------------------------------------------------
 
+func ceasefire_left() -> float:
+	if state != PLAYING or not session:
+		return 0.0
+	var gm = session.game_match()
+	if gm == null or gm.state != CarcombatTypes.MatchState.Live or session.resyncing:
+		return deployment_time()
+	var age := maxf(0.0, (_now_us() - int(gm.state_changed_at)) / 1_000_000.0)
+	return maxf(0.0, deployment_time() - age)
+
+
 func _on_match_state(s: int) -> void:
-	if storm:
-		var room = session.game_match()
-		if room:
-			_sync_time(room.state_changed_at)
+	var room = session.game_match()
+	if room:
+		_sync_time(room.state_changed_at)
 	if lobby:
 		lobby.visible = s == CarcombatTypes.MatchState.Lobby
 	if upgrades_ui:
@@ -260,11 +269,12 @@ func _on_match_state(s: int) -> void:
 			kill_log.clear()
 			if state != COUNTDOWN:
 				flow.go(COUNTDOWN)
+			_update_deployment()
 			_set_frozen(true, true)
 		CarcombatTypes.MatchState.Live:
 			if state != PLAYING:
 				_begin_fight()
-				if storm and hud:
+				if storm and hud and not _rolling:
 					hud.flash_message("LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
 		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:
 			if state != ENDED:
@@ -320,6 +330,7 @@ func _process(delta: float) -> void:
 		elif state == PLAYING:
 			time_left = maxf(left, 0.0)
 	if state == PLAYING:
+		_update_deployment()
 		if storm:
 			upgrades_ui.visible = player.alive and not session.resyncing
 		if not session.resyncing:
@@ -341,13 +352,13 @@ func _sync_salvage(_delta: float) -> void:
 		seen[d.id] = true
 		var n: Node3D = _salvage_nodes.get(d.id)
 		if n == null:
-			n = _salvage_node()
+			n = SalvageField.make_drop(d.amount)
 			n.position = Vector3(d.x, d.y + 0.8, d.z)
 			main.add_child(n)
 			_salvage_nodes[d.id] = n
-		n.rotation.y = _clock * 2.5
-		n.position.y = d.y + 0.8 + 0.2 * sin(_clock * 3.0 + d.id)
-		if state == PLAYING and player.alive and not session.resyncing and _clock >= float(_claim_at.get(d.id, 0.0)) \
+		SalvageField.pose_drop(n, d.y, _clock + float(d.id) * 0.31)
+		if state == PLAYING and player.alive and not player.ceasefire and not session.resyncing \
+				and _clock >= float(_claim_at.get(d.id, 0.0)) \
 				and player.car.global_position.distance_to(Vector3(d.x, d.y, d.z)) < 4.0:
 			_claim_at[d.id] = _clock + 0.5
 			salvage_claims += 1
@@ -371,29 +382,6 @@ func _apply_speed() -> void:
 		car.set_meta("base_max_speed", car.max_speed)
 	var st: Dictionary = OnlineLobby.stats(str(player.get_meta("net_car", "balanced")))
 	car.max_speed = float(car.get_meta("base_max_speed")) * float(st.speed) * (1.0 + 0.05 * maxi(_speed_lvl, 0))
-
-
-func _salvage_node() -> Node3D:
-	var root := Node3D.new()
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.35
-	tm.outer_radius = 0.7
-	mi.mesh = tm
-	mi.rotation_degrees.x = 90.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.7, 0.35)
-	mat.metallic = 0.8
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.7, 0.2)
-	mat.emission_energy_multiplier = 1.5
-	mi.material_override = mat
-	root.add_child(mi)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.75, 0.3)
-	light.omni_range = 4.0
-	root.add_child(light)
-	return root
 
 
 var _out_t := -1.0
@@ -582,6 +570,7 @@ func _on_car_row(row) -> void:
 		if pr == null:
 			return
 		c = _remote_for(pr)
+	c.remote_velocity = Vector3(row.vx, row.vy, row.vz)
 	var buf: Array = _buffers.get(row.mp_id, [])
 	if buf.size() > 0 and row.spawn_seq != int(buf[-1].seq):
 		buf.clear()   # respawned: don't interpolate across the map

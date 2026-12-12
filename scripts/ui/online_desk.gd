@@ -6,6 +6,7 @@ signal cancelled
 signal launch(options: Dictionary)
 
 const D := preload("res://scripts/ui/ui_theme.gd")
+const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
 const RULES := NetSession.ONLINE_MODES
 const LABELS := ["FREE FOR ALL", "TEAMS", "BOUNTY", "DUST CROWN    /    BATTLE ROYALE"]
@@ -16,6 +17,8 @@ const BRIEFS := [
 const NAMES := ["VIPER", "RACER", "COMET", "ROVER", "STORM", "FALCON"]
 var arenas := OptionButton.new()
 var _rule := OptionButton.new()
+var _listing_mode := ""
+var _last_arena := ""
 var _name := LineEdit.new()
 var _server := LineEdit.new()
 var _database := LineEdit.new()
@@ -80,21 +83,16 @@ func _ready() -> void:
 		_roll()
 	_button(_main, "ROLL", Rect2(1068, 38, 132, 49), _roll)
 	_name.text_submitted.connect(func(_s): _first.grab_focus())
-	for arena in MapRegistry.maps_for_mode("deathmatch"):
-		arenas.add_item(arena.display_name.to_upper())
-		var i := arenas.item_count - 1
-		arenas.set_item_metadata(i, arena.id)
-		if arena.id == MapRegistry.active().id:
-			arenas.select(i)
-	_option(arenas, Rect2(106, 316, 464, 49))
-	arenas.item_selected.connect(_preview)
-	_preview(arenas.selected)
 	for label in LABELS:
 		_rule.add_item(label)
 	var last := RULES.find(str(cfg.get_value("online", "playlist", "royale")))
-	_rule.select(last if last >= 0 else 0)
-	_rule.item_selected.connect(func(_i): queue_redraw())
-	_option(_rule, Rect2(106, 375, 464, 49))
+	_rule.select(last if last >= 0 else RULES.find("royale"))
+	_rule.item_selected.connect(_show_arenas)
+	_option(_rule, Rect2(106, 316, 464, 49))
+	_option(arenas, Rect2(106, 375, 464, 49))
+	arenas.item_selected.connect(_preview)
+	_last_arena = MapRegistry.active().id
+	_show_arenas(_rule.selected)
 	_first = _button(_main, "HOST ROOM", Rect2(106, 448, 464, 61), _go.bind(true))
 	_button(_main, "FIND OPEN GAME", Rect2(106, 521, 464, 46), _go.bind(false, true))
 	for i in 12:
@@ -142,8 +140,34 @@ func _option(button: OptionButton, rect: Rect2) -> void:
 	button.size = rect.size
 
 
+func _show_arenas(rule_index: int) -> void:
+	_listing_mode = RULES[rule_index]
+	var crown := _listing_mode == "royale"
+	var target := BRIEF.crown_default() if crown else _last_arena
+	arenas.clear()
+	var maps := MapRegistry.maps_for_mode(_listing_mode)
+	if crown:
+		var first := MapRegistry.get_def(target)
+		maps.erase(first)
+		maps.push_front(first)
+	for arena in maps:
+		if not crown and arena.id == BRIEF.FRONTIER:
+			continue
+		var title: String = arena.display_name.to_upper()
+		if crown and arena.id != BRIEF.FRONTIER:
+			title += "   /   SPRINT"
+		arenas.add_item(title + "     /     " + BRIEF.diameter(arena))
+		var i := arenas.item_count - 1
+		arenas.set_item_metadata(i, arena.id)
+		if arena.id == target:
+			arenas.select(i)
+	_preview(arenas.selected)
+
+
 func _preview(i: int) -> void:
 	var id: String = arenas.get_item_metadata(i)
+	if _listing_mode != "royale":
+		_last_arena = id
 	var path: String = MapRegistry.get_def(id).thumbnail
 	_thumb = load(path) if ResourceLoader.exists(path) else null
 	queue_redraw()
@@ -210,6 +234,9 @@ func _go(create: bool, quick := false) -> void:
 	cfg.load(NetSession.SETTINGS)
 	cfg.set_value("online", "driver", driver)
 	if create or quick:
+		# OptionButton.select() doesn't emit item_selected on programmatic changes.
+		if _listing_mode != RULES[_rule.selected]:
+			_show_arenas(_rule.selected)
 		cfg.set_value("online", "playlist", RULES[_rule.selected])
 	cfg.save(NetSession.SETTINGS)
 	var opts: Dictionary = {
@@ -225,7 +252,8 @@ func _go(create: bool, quick := false) -> void:
 	elif not create:
 		opts.code = _code
 	get_viewport().set_input_as_handled()
-	launch.emit({"map": arenas.get_item_metadata(arenas.selected), "online": opts})
+	# For a code join this is just a hint. NetSession follows the host's map.
+	launch.emit({"map": arenas.get_selected_metadata(), "online": opts})
 
 
 func _edit_server() -> void:
@@ -301,12 +329,19 @@ func _draw() -> void:
 			Rect2(106, 191, 464, 116),
 			Rect2(0.0, _thumb.get_height() * 0.28, _thumb.get_width(), _thumb.get_height() * 0.44)
 		)
-	var crown: bool = RULES[_rule.selected] == "royale"
-	D.fade(self, Rect2(106, 212, 464, 95), Color(D.INK, 0), Color(D.INK, 0.99), false)
-	D.type(self, Vector2(119, 296), BRIEFS[_rule.selected], 15, D.IVORY)
+	var arena := MapRegistry.get_def(arenas.get_selected_metadata())
+	var crown := _listing_mode == "royale"
+	var capacity := BRIEF.capacity(arena.id, _listing_mode)
+	D.fade(self, Rect2(106, 191, 464, 116), Color(D.INK, 0.02), Color(D.INK, 0.99), false)
+	var detail := BRIEF.best(arena, true)
+	if crown:
+		var opening := 20 if arena.id == BRIEF.FRONTIER else 12
+		detail = "%s   /   %d S TO SCOUT" % [BRIEF.format_storm(arena.id), opening]
+	D.type(self, Vector2(119, 269), detail, 20, D.ICE, true)
+	D.type(self, Vector2(119, 294), BRIEFS[_rule.selected], 16, D.IVORY)
 	D.plate(self, Rect2(385, 137, 185, 38), D.GOLD if crown else D.SOFT, 7)
 	HudIcons.draw(self, "crown" if crown else "car", Vector2(409, 155), 11, D.INK)
-	D.type(self, Vector2(430, 162), "2 – 16 DRIVERS" if crown else "2 – 8 DRIVERS", 16, D.INK)
+	D.type(self, Vector2(430, 162), "2 - %d DRIVERS" % capacity, 16, D.INK)
 	draw_rect(Rect2(714, 190, 450, 64), Color("08121e"))
 	var code_text := _code if _code else "ROOM CODE"
 	draw_string(

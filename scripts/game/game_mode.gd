@@ -12,6 +12,8 @@ const CAR_SCENE := preload("res://scenes/car/car.tscn")
 const COMBATANT := preload("res://scripts/combat/combatant.gd")
 const BOT := preload("res://scripts/ai/bot_driver.gd")
 const HUD := preload("res://scripts/ui/combat_hud.gd")
+const GRID := preload("res://scripts/game/spawn_grid.gd")
+const ROLLING_START := preload("res://scripts/ui/rolling_start.gd")
 const BOUNDS := preload("res://scripts/world/arena_bounds.gd")
 const PICKUP_FIELD := preload("res://scripts/game/pickups.gd")
 
@@ -73,13 +75,15 @@ var pickups = null          ## PickupField: Heat/repair/shield crates around the
 var time_left := 0.0
 var countdown_left := 0.0
 var kill_target := 10
-var round_time := 180.0
+var round_time := 300.0
 var winner = null
 var kill_log: Array = []   ## [{killer, victim, weapon, t}]
 ## ENTER starts the round from the menu. The front end (#32) turns this off while it shows the
 ## car select, so ENTER there confirms a car instead of skipping straight to the countdown.
 var menu_enter_starts := true
 
+var _rolling := false
+var _deployment_hud: CanvasLayer
 var _clock := 0.0
 var _enter_was := false
 var _r_was := false
@@ -106,7 +110,7 @@ func _ready() -> void:
 	add_to_group("explosion_listener")
 	add_to_group("rocket_listener")
 	kill_target = options.get("kill_target", 10)
-	round_time = options.get("round_time", 180.0)
+	round_time = options.get("round_time", 300.0)
 	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
 	NetIds.clear()
 	if map == null:
@@ -161,6 +165,7 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 		vis.set_paint(def.paint)
 	var c = COMBATANT.new()
 	c.display_name = def.name
+	c.max_health *= CarRoster.health_mult(def.variant)
 	c.color = def.color
 	c.spawn_provider = _spawn_for
 	car.add_child(c)
@@ -175,6 +180,7 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 
 func _wire(c, net_id := 0) -> void:
 	combatants.append(c)
+	c.ceasefire = _rolling
 	# Stable net id: player slot 1, bots 2.. in spawn order (NetIds).
 	c.net_id = net_id if net_id else combatants.size()
 	NetIds.register(c.net_id, c)
@@ -206,25 +212,66 @@ func _is_clear(p: Vector3, ignore: RigidBody3D) -> bool:
 	return true
 
 
-## Respawn at the clear spawn point furthest from every living enemy, facing the centre.
+## Prefer a clear pad outside all live firing lanes. Walls interrupt a lane.
+## In a saturated arena keep the driver protected while they move off the pad.
 func _spawn_for(who) -> Transform3D:
-	var best := _spawn_points[MatchRng.index(_spawn_points.size())]
+	var space := main.get_world_3d().direct_space_state
+	var threats: Array[Vector3] = []
+	for c in combatants:
+		if c != who and c.alive:
+			threats.append(c.car.global_position)
+	var best := _spawn_points[0]
 	var best_score := -INF
+	var protected_start := false
 	for p in _spawn_points:
-		if not _is_clear(p, who.car):
-			continue
 		var nearest := INF
+		var exposed := false
 		for c in combatants:
 			if c == who or not c.alive:
 				continue
 			nearest = minf(nearest, p.distance_to(c.car.global_position))
-		var score := nearest + MatchRng.value() * 8.0
+			if not exposed and not COMBATANT.allied(c, who):
+				exposed = GRID.in_sights(p, c.car, space)
+		var crowded := nearest < GRID.SAFE_GAP
+		var clear := _is_clear(p, who.car)
+		var score := minf(nearest, 500.0) + MatchRng.value() * 2
+		if exposed:
+			score -= 1000
+		if crowded:
+			score -= 2000
+		if not clear:
+			score -= 4000
 		if score > best_score:
 			best_score = score
 			best = p
-	var to_c := -Vector3(best.x, 0, best.z).normalized()
-	var yaw := atan2(-to_c.x, -to_c.z)
-	return Transform3D(Basis(Vector3.UP, yaw + MatchRng.frange(-0.4, 0.4)), best)
+			protected_start = exposed or crowded or not clear
+	who.spawn_shield = 4.0 if protected_start else 1.5
+	return GRID.facing(best, threats, MatchRng.sign_coin(), space, who.car)
+
+
+func deployment_time() -> float:
+	# Scripted instant-action scenes skip both countdown and deployment.
+	if not options.has("online") and float(options.get("countdown", 3.0)) <= 0.0:
+		return 0.0
+	return 20.0 if mode_id() == "royale" and map.id == "wafra" else 12.0
+
+
+func ceasefire_left() -> float:
+	if state != PLAYING:
+		return 0.0
+	return maxf(0.0, deployment_time() - flow.time_in_state)
+
+
+func _update_deployment() -> void:
+	var locked := state == COUNTDOWN or ceasefire_left() > 0.0
+	if locked == _rolling:
+		return
+	_rolling = locked
+	for c in combatants:
+		c.ceasefire = locked
+	if locked and not _deployment_hud and DisplayServer.get_name() != "headless":
+		_deployment_hud = ROLLING_START.new(self)
+		add_child(_deployment_hud)
 
 
 func setup_storm() -> void:
@@ -240,6 +287,14 @@ func start_round() -> void:
 	winner = null
 	round_index += 1
 	if round_index > 1:
+		# Restart reuses this world. A mine must never outlive its round.
+		for shot in get_tree().get_nodes_in_group("round_ordnance"):
+			if main.is_ancestor_of(shot):
+				shot.queue_free()
+		for c in combatants:
+			var inventory := c.car.get_node_or_null("Specials") as SpecialWeapons
+			if inventory:
+				inventory.reset_for_round()
 		# Each round replays from its own derived seed, so round N is reproducible on its own.
 		MatchRng.reseed(match_seed + round_index - 1)
 	if cam and cam.has_method("end_kill_cam"):
@@ -250,18 +305,18 @@ func start_round() -> void:
 	if pickups:
 		pickups.reset()
 	time_left = round_time
-	# Spread everyone over distinct spawn points.
-	var pts := _spawn_points.duplicate()
-	MatchRng.shuffle(pts)
-	var k := 0
-	for c in combatants:
-		var p: Vector3 = pts[k % pts.size()]
-		k += 1
-		var to_c := -Vector3(p.x, 0, p.z).normalized()
-		c.reset_for_round(Transform3D(Basis(Vector3.UP, atan2(-to_c.x, -to_c.z)), p))
+	var pts := GRID.spread(_spawn_points, combatants.size())
+	var space := main.get_world_3d().direct_space_state
+	for i in combatants.size():
+		var c = combatants[i]
+		var p := pts[i % pts.size()]
+		c.reset_for_round(GRID.facing(p, pts, MatchRng.sign_coin(), space, c.car))
+	if cam and cam.has_method("snap_to_target"):
+		cam.snap_to_target()
 	countdown_left = options.get("countdown", 3.0)
 	if countdown_left > 0.0:
 		flow.go(COUNTDOWN)
+		_update_deployment()
 		_set_frozen(true, true)
 	else:
 		_begin_fight()
@@ -269,9 +324,10 @@ func start_round() -> void:
 
 func _begin_fight() -> void:
 	flow.go(PLAYING)
+	_update_deployment()
 	_set_frozen(false, true)
 	player.read_player_input = not options.get("player_autopilot", false)
-	if hud and not options.get("drills", false):
+	if hud and not _rolling and not options.get("drills", false):
 		hud.flash_message("FIGHT!", Color(1.0, 0.6, 0.15), 1.0)
 
 
@@ -310,6 +366,7 @@ func _process(delta: float) -> void:
 			_begin_fight()
 		return
 	if state == PLAYING:
+		_update_deployment()
 		if r_pressed and not options.get("player_autopilot", false):
 			start_round()
 			return

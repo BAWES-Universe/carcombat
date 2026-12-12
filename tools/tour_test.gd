@@ -40,8 +40,19 @@ func _run() -> void:
 	check(pick._over(pick.SKY.get_center()) == -3, "forecast pointer")
 	for id in [30, 100, 101, 102, 103, 104]:
 		check(pick._over(pick._tile(id).get_center()) == id, "playlist pointer %d" % id)
+	pick.focus_arena("junkyard")
 	pick.index = 104
 	pick.confirm()
+	check(pick._over(pick._tile(pick.index).get_center()) == pick.index, "flagship pointer")
+	pick.confirm()
+	check(
+		title._match_options.map == "wafra" and title._match_options.mode == "royale",
+		"Dust Crown selects Wafra even from a small arena"
+	)
+	var frontier: Dictionary = title._match_options.duplicate()
+	title._close_select()
+	pick._move(1, 0)
+	check(pick._over(pick._tile(pick.index).get_center()) == pick.index, "Sprint pointer")
 	pick._weather(1)
 	pick._weather(1)
 	pick.confirm()
@@ -85,8 +96,55 @@ func _run() -> void:
 		current_scene.game.options.points == 0 and current_scene.game.options.tour == 0, "new tournament starts fresh"
 	)
 	check(not PASS.settle(5, 0, false, PASS.stage(2, 17), false).cup, "no trophy below twenty")
+	await _check_chart(frontier)
 	current_scene.queue_free()
 	await _frames()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PASS.save_path))
 	print("TOUR_DONE fails=", failed)
 	quit(failed)
+
+
+func _check_chart(frontier: Dictionary) -> void:
+	frontier.merge({"autostart": true, "seed": 965, "career": false})
+	MatchMenu.launch(self, frontier)
+	await _frames()
+	var game = current_scene.game
+	check(game.map.id == "wafra" and game.combatants.size() == 16, "local Wafra field")
+	check(game.round_time == 420 and game.deployment_time() == 20, "long storm and scout clock")
+	game._begin_fight()
+	var chart = game.storm.find_child("FrontierChart", true, false)
+	# Headless normally skips the presentation layer. Drive its real input path.
+	if DisplayServer.get_name() == "headless":
+		chart = preload("res://scripts/ui/frontier_chart.gd").new(game.storm)
+		current_scene.add_child(chart)
+	if chart == null:
+		check(false, "Wafra chart attached")
+		return
+	await _frames()
+	check(chart._project(chart._here).is_equal_approx(chart._at), "local radar follows driver")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_M
+	key.pressed = true
+	root.push_input(key)
+	await _frames()
+	check(chart.expanded and chart._project(Vector2.ZERO) == chart._at, "M opens north-up map")
+	var inward: Vector2 = chart._here.direction_to(Vector2.ZERO)
+	check(chart._within_radar(chart._here + inward * 190), "nearby contact")
+	check(not chart._within_radar(chart._here + inward * 210), "no distant contacts")
+	var menu = current_scene.get_node("MatchMenu")
+	menu.open_pause()
+	var back := InputEventJoypadButton.new()
+	back.button_index = JOY_BUTTON_BACK
+	back.pressed = true
+	root.push_input(back)
+	check(chart.expanded and menu.visible and paused, "menu owns input during pause")
+	menu.resume()
+	back.pressed = false
+	root.push_input(back)
+	back.pressed = true
+	root.push_input(back)
+	await _frames()
+	check(not chart.expanded and not paused, "pad closes chart after resume")
+	game.storm.radius = 30
+	chart._process(0)
+	check(chart._span == 60, "final eye zoom")

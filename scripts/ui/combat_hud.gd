@@ -35,6 +35,8 @@ var _portrait_variant := ""
 var _portrait_pearl := false
 var _results = null
 var _hp_lag := 1.0
+const LABELS := preload("res://scripts/ui/supply_labels.gd")
+var _supply := preload("res://scripts/ui/supply_reader.gd").new()
 var _rack := preload("res://scripts/ui/weapon_rack.gd").new()
 var _reticle: TargetReticle
 var _lock_voice: AudioStreamPlayer
@@ -228,7 +230,7 @@ func _wire_pickups() -> void:
 func on_pickup(kind: String, by, _pos: Vector3) -> void:
 	var p = game.player if game else null
 	if by == p and p != null:
-		_pops.push_front({"kind": kind, "t": _clock})
+		_pops.push_front({"kind": kind, "t": _clock, "label": LABELS.confirmation(kind, p)})
 		if _pops.size() > 3:
 			_pops.pop_back()
 	if kind == "power" and by != null:
@@ -284,9 +286,15 @@ func _draw_overlay() -> void:
 	if p.alive and live and cam:
 		if _route_visible and not cam.is_position_behind(_route.centre()):
 			_draw_route(cam.unproject_position(_route.centre()) / scale_ui)
+		if not game.options.get("drills", false):
+			_supply.draw(_overlay, cam, vp, p)
 		_draw_world_markers(cam, p, vp, scale_ui)
 		_draw_damage_arcs(cam, c)
-		_draw_sight(c + Vector2(0, 27))
+		var sight := c + Vector2(0, 27)
+		if cam.has_method("sight_point"):
+			sight = cam.sight_point(sight * scale_ui) / scale_ui
+		if Rect2(Vector2.ZERO, vp).grow(-24.0).has_point(sight):
+			_draw_sight(sight)
 		_draw_incoming(c, p)
 	if not royale and not game.options.get("drills", false):
 		_draw_round_info(vp, p)
@@ -409,6 +417,8 @@ func _meter(at: Vector2, glyph: String, col: Color, fraction: float, lag: float,
 func _physics_process(delta: float) -> void:
 	if game != null and game.player != null:
 		_rack.check_range(game.player, delta)
+		if game.state == game.PLAYING and not game.options.get("drills", false):
+			_supply.update(get_viewport().get_camera_3d(), game.player, game.pickups, delta)
 	if _route == null or _clock < _route_check:
 		return
 	_route_check = _clock + 0.15
@@ -812,13 +822,19 @@ func _draw_incoming(center: Vector2, p) -> void:
 
 
 func _draw_pops(vp: Vector2) -> void:
+	# Weapon gains are already confirmed by the live ammo snapshot at the rack.
 	for pop in _pops:
 		var age: float = _clock - pop.t
-		if age > 0.8:
+		if age > 1.65 or SpecialWeapons.is_weapon(pop.kind):
 			continue
-		var c := Vector2(100, vp.y - 94)
 		var col := HudIcons.color_for(pop.kind)
 		var k := clampf(age / 0.25, 0, 1)
-		var a := clampf((0.8 - age) / 0.45, 0, 1)
+		var a := clampf((1.65 - age) / 0.35, 0, 1)
+		var c := Vector2(100, vp.y - 94)
 		_overlay.draw_arc(c, 43 + 54 * k, 0, TAU, 40, Color(col, a * (1 - k)), 4, true)
-		HudIcons.draw(_overlay, pop.kind, c + Vector2(0, -119 * k), 34 - 13 * k, Color(col, a))
+		var origin := c + Vector2(-72, -148 + 28 * (1 - k))
+		D.field(_overlay, Rect2(origin, Vector2(189, 54)), Color(D.INK, a * 0.95))
+		LABELS.draw(_overlay, pop.kind, origin + Vector2(31, 27), 23, a)
+		D.label(_overlay, origin + Vector2(116, 17), pop.label, 20, Color(col, a))
+		D.label(_overlay, origin + Vector2(116, 38), LABELS.TIPS.get(pop.kind, ""), 15, Color(D.IVORY, a))
+		break

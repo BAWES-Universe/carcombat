@@ -6,6 +6,7 @@ class_name LocalCarInput
 ## now the named actions mg_fire / rocket_fire (UserSettings.ensure_weapon_actions,
 ## #25) so the settings menu can rebind them.
 
+var mouse_armed := true
 var _takeoff_key: Key = KEY_NONE
 
 
@@ -49,15 +50,19 @@ func drive(car) -> Dictionary:
 	}
 
 
+func _weapon_pressed(action: StringName, button: MouseButton) -> bool:
+	return Input.is_action_pressed(action) and (mouse_armed or not Input.is_mouse_button_pressed(button))
+
+
 func weapons(_car) -> Dictionary:
 	if not InputMap.has_action("special_fire"):
 		SpecialWeapons.ensure_actions()
 	if not InputMap.has_action("mg_fire"):
 		UserSettings.ensure_weapon_actions()
 	return {
-		"mg": Input.is_action_pressed("mg_fire"),
-		"rocket": Input.is_action_pressed("rocket_fire"),
-		"special": Input.is_action_pressed("special_fire"),
+		"mg": _weapon_pressed("mg_fire", MOUSE_BUTTON_LEFT),
+		"rocket": _weapon_pressed("rocket_fire", MOUSE_BUTTON_RIGHT),
+		"special": _weapon_pressed("special_fire", MOUSE_BUTTON_MIDDLE),
 		"special_next": Input.is_action_pressed("special_next"),
 		"special_prev": Input.is_action_pressed("special_prev"),
 	}

@@ -1,10 +1,10 @@
 extends Control
-## The minimap is arena-relative, so the exposed ground and the next eye
-## stay visible even if a driver has fallen a whole district behind.
+## Sprint maps fit the entire arena. Wafra uses local radar and a field chart.
 const D := preload("res://scripts/ui/race_instruments.gd")
 const RULES := preload("res://scripts/game/storm_rules.gd")
 const SAFE := Color("88ffd6")
 const RADIUS := 75.0
+const CHART := preload("res://scripts/ui/frontier_chart.gd")
 var storm
 var game
 
@@ -14,6 +14,8 @@ func _init(front) -> void:
 	game = front.game
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	if storm.frontier:
+		add_child(CHART.new(storm))
 
 
 func _process(_delta: float) -> void:
@@ -39,7 +41,8 @@ func _draw() -> void:
 	if live and storm.exposed:
 		_warning(vp, yaw)
 	_header(vp.x * 0.5, living.size(), live)
-	_radar(Vector2(vp.x - 105, 102), subject, yaw, living)
+	if not storm.frontier:
+		_radar(Vector2(vp.x - 105, 102), subject, yaw, living)
 	if live and spectating:
 		_observe(vp * Vector2(0.5, 1), subject)
 
@@ -59,13 +62,13 @@ func _header(mid: float, count: int, live: bool) -> void:
 		D.label(self, offset, "DUST CROWN", 23, D.GOLD)
 		return
 	var phase := "CLOSING" if storm.closing else "CLOSES IN"
-	if storm.stage == 6:
+	if storm.stage == storm.times.size() - 2:
 		phase = "FINAL EYE"
 	D.label(self, offset + Vector2(-38, -4), phase, 18, tint, D.SMALL)
 	D.label(self, offset + Vector2(47, -5), "%02d" % ceili(storm.remaining), 29, D.IVORY)
 	D.label(self, offset + Vector2(74, -1), "S", 14, D.STEEL, D.SMALL)
 	var i: int = storm.stage
-	var f := clampf(inverse_lerp(RULES.TIMES[i], RULES.TIMES[i + 1], storm.age), 0.0, 1.0)
+	var f := clampf(inverse_lerp(storm.times[i], storm.times[i + 1], storm.age), 0.0, 1.0)
 	var p := offset + Vector2(-80, 15)
 	draw_line(p, p + Vector2(160, 0), Color(D.IVORY, 0.18), 4)
 	draw_line(p, p + Vector2(160 * (1.0 - f), 0), tint, 4)
@@ -101,7 +104,7 @@ func _radar(at: Vector2, subject, yaw: float, living: Array) -> void:
 	if storm.exposed:
 		draw_line(origin, center, D.IVORY, 1.7, true)
 	for enemy in living:
-		if enemy == subject:
+		if enemy == subject or enemy.car.global_position.distance_to(subject.car.global_position) > CHART.CONTACT:
 			continue
 		var p := at + RULES.flat(enemy.car.global_position).rotated(-yaw) * scale_map
 		draw_circle(p, 5, D.INK, true, -1, true)
@@ -110,7 +113,7 @@ func _radar(at: Vector2, subject, yaw: float, living: Array) -> void:
 			draw_arc(p, 7, 0, TAU, 14, D.GOLD, 1.5, true)
 	_arrow(origin, Vector2.UP, D.IVORY, 8.0)
 	if game.state == GameMode.PLAYING:
-		var text := "FINAL EYE" if storm.stage == 6 else "NEXT EYE"
+		var text := "FINAL EYE" if storm.stage == storm.times.size() - 2 else "NEXT EYE"
 		var caption := at + Vector2(0, 99)
 		D.field(self, Rect2(caption - Vector2(50, 10), Vector2(100, 22)))
 		draw_circle(caption - Vector2(31, 0), 5, SAFE, false, 1.3, true)
@@ -145,7 +148,7 @@ func _warning(vp: Vector2, yaw: float) -> void:
 	D.label(
 		self,
 		center + Vector2(61, 0),
-		"STORM  -%d / S" % RULES.damage(storm.age),
+		"STORM  -%d / S" % RULES.damage(storm.age, storm.frontier),
 		17,
 		D.IVORY,
 		D.SMALL

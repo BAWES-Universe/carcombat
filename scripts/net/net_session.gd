@@ -62,6 +62,7 @@ var rematch_after := 0
 var filter_mode := false
 var error_message := ""
 var _connect_deadline := 0
+var _identity_retried := false
 var _leaving := false
 var player_name := "DRIVER"
 ## Fresh identity per run (tests, two clients on one machine). False = keep a saved token.
@@ -148,6 +149,8 @@ func _ready() -> void:
 	# SDK starts the wall-clock limit on its identity request.
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
+	else:
+		await get_tree().process_frame
 	await get_tree().process_frame
 	if _leaving or not is_inside_tree():
 		return
@@ -161,6 +164,12 @@ func _ready() -> void:
 	if not (host.begins_with("https://") or host.begins_with("http://")) \
 			or host.contains("@") or host.contains("?") or host.contains("#") or database.is_empty():
 		_fail("Check the server address and database in Online settings.")
+		return
+	_begin_connection()
+
+
+func _begin_connection() -> void:
+	if _leaving or not is_inside_tree() or error_message != "" or _subscribed:
 		return
 	client.token_save_path = token_path(host, database)
 	var o := SpacetimeDBConnectionOptions.new()
@@ -211,7 +220,16 @@ var drops := 0               ## connection drops seen (tests read it)
 var reconnects := 0
 
 
-func _on_conn_error(_code: int, _reason: String) -> void:
+func _on_conn_error(code: int, _reason: String) -> void:
+	# On a cold start an expensive first frame can starve the HTTP request.
+	# Retry that handshake once, before we have any identity or room. Never
+	# replay a create/join reducer or interfere with the SDK's reconnect.
+	if code == HTTPRequest.RESULT_TIMEOUT and not _identity_retried and not _subscribed \
+			and _connect_deadline > 0 and not _leaving:
+		_identity_retried = true
+		_connect_deadline = 0
+		_begin_connection.call_deferred()
+		return
 	# Never display a raw network response, URL or token in an error or log.
 	if mp_id and (resyncing or not client.is_connected_db()):
 		return

@@ -22,7 +22,7 @@ const FX := preload("res://scripts/fx/combat_fx.gd")
 @export_group("Machine gun")
 @export var mg_rate := 11.0            ## rounds/s
 @export var mg_speed := 200.0          ## m/s
-@export var mg_damage := 3.5
+@export var mg_damage := 1.5          ## 67 connected shots against a balanced driver
 @export var mg_impulse := 260.0        ## N·s per round (~0.2 m/s per hit on a 1250 kg car)
 @export var mg_spread_deg := 1.1
 @export var mg_range := 140.0
@@ -37,9 +37,13 @@ const FX := preload("res://scripts/fx/combat_fx.gd")
 @export var rocket_heat_cost := 20.0
 @export var rocket_cooldown := 0.7
 
-@export_group("Ram")
-@export var ram_min_speed := 9.0       ## m/s closing speed before a collision hurts
-@export var ram_damage_per_ms := 1.8
+# Keep in sync with server/carcombat/src/rules.rs. Physics mass and the
+# suspension tune stay identical on every driver.
+const RAM_MIN_SPEED := 10.0
+const RAM_MIN_THRUST := 6.0
+const RAM_DMG_PER_MS := 0.62
+const RAM_CAP := 30.0
+const RAM_COOLDOWN_S := 1.0
 
 @export_group("Targeting")
 @export var lock_cone_deg := 26.0
@@ -69,6 +73,10 @@ var last_hit_time := -100.0
 var target = null                ## current lock (or null)
 var lock_time := 0.0             ## s the current lock has been held
 var _sight_lost_t := 0.0
+## Unlocked bots in large fields can stagger scans. Never defer a held
+## lock, a human player's controls or the line-of-sight grace timer.
+var search_stride := 1
+var _search_tick := 0
 var shots_fired := 0
 var hits_landed := 0
 ## FREEZE special (#23): seconds left frozen. No driving, no firing (SpecialWeapons drives it).
@@ -102,11 +110,17 @@ var _was_boosting := false
 var _impact_cd := 0.0
 var _dead_t := 0.0
 var _prev_vel := Vector3.ZERO
-var _ram_cd := {}
+var _ram_cd := 0.0
+## A remote body is kinematic. Its last accepted velocity comes from car_state.
+var remote_velocity := Vector3.ZERO
+## Match opening allows driving but blocks all damage and weapon use.
+var ceasefire := false
 var _smoke: CPUParticles3D
 var _fire: CPUParticles3D
 var _beacon: MeshInstance3D
 var _tag: Label3D
+var _tag_bars := -1
+var _tag_name := ""
 var _clock := 0.0
 
 
@@ -175,7 +189,10 @@ func _update_tag() -> void:
 	if _tag == null:
 		return
 	var bars := int(ceil(clampf(health / max_health, 0.0, 1.0) * 16.0))
-	_tag.text = "%s\n%s" % [display_name, "|".repeat(bars) + ".".repeat(16 - bars)]
+	if bars != _tag_bars or display_name != _tag_name:
+		_tag_bars = bars
+		_tag_name = display_name
+		_tag.text = "%s\n%s" % [display_name, "|".repeat(bars) + ".".repeat(16 - bars)]
 	var recent := _clock - last_hit_time < 0.25
 	_tag.modulate = Color(1, 1, 1) if recent else color.lightened(0.35)
 
@@ -185,10 +202,7 @@ func _physics_process(delta: float) -> void:
 	_mg_cd = maxf(_mg_cd - delta, 0.0)
 	_rocket_cd = maxf(_rocket_cd - delta, 0.0)
 	shield = maxf(shield - delta, 0.0)
-	for k in _ram_cd.keys():
-		_ram_cd[k] -= delta
-		if _ram_cd[k] <= 0.0:
-			_ram_cd.erase(k)
+	_ram_cd = maxf(_ram_cd - delta, 0.0)
 
 	if not alive:
 		_dead_t += delta
@@ -201,7 +215,7 @@ func _physics_process(delta: float) -> void:
 		var w: Dictionary = car.input_source.weapons(car) if car.input_source != null else LocalCarInput.new().weapons(car)
 		want_mg = w.get("mg", false)
 		want_rocket = w.get("rocket", false)
-	if stunned > 0.0:
+	if stunned > 0.0 or ceasefire:
 		want_mg = false
 		want_rocket = false
 
@@ -210,7 +224,12 @@ func _physics_process(delta: float) -> void:
 		AudioDirector.play_boost(car.global_position)
 	_was_boosting = car.nitro_active
 	var held = target
-	target = find_target()
+	_search_tick += 1
+	if ceasefire or car.input_source is RemoteCarInput:
+		# Network replicas use the authoritative target in fire_event.
+		target = null
+	elif held != null or search_stride == 1 or (_search_tick + net_id) % search_stride == 0:
+		target = find_target()
 	if target != null and target == held:
 		lock_time += delta
 	else:
@@ -251,19 +270,19 @@ func find_target():
 	var best_score := INF
 	var cos_cone := cos(deg_to_rad(lock_cone_deg))
 	var origin := car.global_position + Vector3.UP * 0.6
+	var flat_fwd := Vector3(fwd.x, 0, fwd.z).normalized()
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if c == self or not c.alive or Combatant.allied(c, self):
 			continue
 		var to: Vector3 = c.car.global_position + Vector3.UP * 0.4 - origin
-		var d := to.length()
-		if d > lock_range or d < 0.5:
+		var d2 := to.length_squared()
+		if d2 > lock_range * lock_range or d2 < 0.25:
 			continue
-		var flat_fwd := Vector3(fwd.x, 0, fwd.z).normalized()
 		var flat_to := Vector3(to.x, 0, to.z).normalized()
 		var dotv := flat_fwd.dot(flat_to)
 		if dotv < cos_cone:
 			continue
-		var score := d * (2.0 - dotv)
+		var score := sqrt(d2) * (2.0 - dotv)
 		if not has_line_of_sight(c):
 			if c != target:
 				continue
@@ -317,6 +336,8 @@ func _aim_dir(origin: Vector3, speed: float) -> Vector3:
 
 
 func _fire_mg() -> void:
+	if not alive or ceasefire or stunned > 0.0:
+		return
 	_mg_cd = 1.0 / mg_rate
 	_mg_side = -_mg_side
 	var origin := _muzzle_point("MG_L" if _mg_side < 0.0 else "MG_R", Vector3(0.0, 0.58, -2.4))
@@ -340,7 +361,7 @@ func _fire_mg() -> void:
 
 
 func fire_rocket() -> bool:
-	if not alive or _rocket_cd > 0.0:
+	if not alive or ceasefire or stunned > 0.0 or _rocket_cd > 0.0:
 		return false
 	if not car.spend_heat(rocket_heat_cost):
 		return false
@@ -374,7 +395,7 @@ func fire_rocket() -> bool:
 ## Every damage source ends here (#4: one shared Hit path). The match authority decides whether
 ## and when it lands (local: immediately, through apply_hit).
 func take_hit(info: Dictionary) -> void:
-	if not alive or Combatant.allied(self, info.get("attacker")):
+	if not alive or ceasefire or Combatant.allied(self, info.get("attacker")):
 		return
 	var attacker = info.get("attacker")
 	if is_instance_valid(attacker) and attacker is Combatant and attacker.upgrades.firepower and info.get("weapon") != "RAM":
@@ -446,6 +467,21 @@ func on_hit_dealt(info: Dictionary) -> void:
 	hit_dealt.emit(info)
 
 
+## Project both pre-contact velocities onto the line of impact. Only pay
+## for the part of closing speed this driver contributed. Equal head-ons
+## split the impact. A pass across someone's doors hits a weaker flank.
+## Max chassis HP is the weight class, independent of remaining health and
+## salvage. Altering actual rigid-body mass would change the driving tune.
+static func ram_damage(closing: float, thrust: float, alignment: float,
+		attacker_hp: float, victim_hp: float) -> float:
+	if closing <= RAM_MIN_SPEED or thrust < RAM_MIN_THRUST:
+		return 0.0
+	var share := minf(thrust / closing, 1.0)
+	var weight := clampf(sqrt(attacker_hp / maxf(1.0, victim_hp)), 0.8, 1.25)
+	var flank := 1.0 + 0.25 * (1.0 - absf(alignment))
+	return minf(RAM_CAP, (closing - RAM_MIN_SPEED) * RAM_DMG_PER_MS * share * weight * flank)
+
+
 func _on_body_entered(body: Node) -> void:
 	if not alive:
 		return
@@ -457,23 +493,24 @@ func _on_body_entered(body: Node) -> void:
 			AudioDirector.play_impact(car.global_position, clampf((hit_speed - 7.0) / 25.0, 0.15, 1.0))
 		return
 	var other = body.get_node_or_null("Combat")
-	if other == null or not other.alive or _ram_cd.has(other):
+	if other == null or not other.alive or _ram_cd > 0.0 or ceasefire or other.ceasefire or allied(self, other):
 		return
 	var to: Vector3 = (other.car.global_position - car.global_position)
 	to.y = 0.0
 	to = to.normalized()
-	# Closing speed is my pre-impact velocity into the other car (physics, not a stat).
-	var closing: float = (_prev_vel - other._prev_vel).dot(to)
-	var my_part := _prev_vel.dot(to)
-	if closing < ram_min_speed or my_part < ram_min_speed * 0.5:
+	var incoming: Vector3 = other.remote_velocity if other.car.freeze else other._prev_vel
+	var closing := (_prev_vel - incoming).dot(to)
+	var nose: Vector3 = -other.car.global_basis.z
+	nose.y = 0.0
+	var dmg := ram_damage(closing, _prev_vel.dot(to), nose.normalized().dot(to), max_health, other.max_health)
+	if dmg <= 0:
 		return
-	_ram_cd[other] = 0.6
-	var dmg: float = (closing - ram_min_speed) * ram_damage_per_ms + 4.0
+	_ram_cd = RAM_COOLDOWN_S
 	AudioDirector.play_impact((car.global_position + other.car.global_position) * 0.5,
-		clampf((closing - ram_min_speed) / 20.0 + 0.4, 0.4, 1.0))
+		clampf((closing - RAM_MIN_SPEED) / 20.0 + 0.4, 0.4, 1.0))
 	FX.sparks(car.get_parent(), (car.global_position + other.car.global_position) * 0.5 + Vector3.UP * 0.4, -to)
 	other.take_hit({"attacker": self, "amount": dmg, "point": other.car.global_position, "normal": -to,
-		"dir": to, "impulse": Vector3.ZERO, "weapon": "RAM"})
+		"dir": to, "impulse": Vector3.ZERO, "weapon": "RAM", "closing_speed": closing})
 
 
 func _die(killer, weapon: String) -> void:
@@ -505,6 +542,9 @@ func respawn() -> void:
 	car.global_transform = xf
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
+	_prev_vel = Vector3.ZERO
+	_ram_cd = 0.0
+	_search_tick = 0
 	car.input_enabled = true
 	health = max_health
 	alive = true
@@ -537,12 +577,23 @@ func reset_for_round(xf: Transform3D) -> void:
 	car.global_transform = xf
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO
+	_prev_vel = Vector3.ZERO
+	_ram_cd = 0.0
+	_search_tick = 0
 	car.input_enabled = true
 	car.heat = 0.0
 	health = max_health
 	alive = true
 	kills = 0
 	deaths = 0
+	_mg_cd = 0.0
+	_rocket_cd = 0.0
+	want_mg = false
+	want_rocket = false
+	target = null
+	lock_time = 0.0
+	_sight_lost_t = 0.0
+	last_hit_time = -100.0
 	shield = 0.0
 	last_attacker = null
 	_set_fire(false)

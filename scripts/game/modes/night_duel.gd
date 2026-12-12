@@ -26,6 +26,11 @@ func start_round() -> void:
 	damage.clear()
 	reply_time = 0
 	super.start_round()
+	if round_index > 1:
+		# A quick rematch reuses the car. Show a just-earned finish immediately.
+		var visual := player.car.get_node_or_null("Visual") as CarVisual
+		if visual and CarRoster.use_night(options.variant):
+			visual.set_night(true)
 	for c in combatants:
 		_equip(c)
 

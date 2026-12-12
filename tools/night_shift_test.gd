@@ -130,6 +130,7 @@ func _run() -> void:
 	game.start_round()
 	await frames()
 	live(game)
+	check(player.car.get_node("Visual").night, "new paint visible on immediate rematch")
 	check(game.damage_score(player) == 0 and not player.ceasefire, "rematch resets score and opens weapons")
 	game._end_round()
 	await frames()

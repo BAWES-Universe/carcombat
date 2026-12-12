@@ -121,7 +121,7 @@ func _update_reticle(delta: float) -> void:
 		_lock_voice.volume_db = -9.0
 		add_child(_lock_voice)
 	var event := _reticle.update(delta)
-	if event != "" and game.state == game.PLAYING:
+	if event != "" and game.state == game.PLAYING and AudioDirector.playback_enabled():
 		var s := AudioDirector.load_stream("lock_on" if event == "locked" else "lock_acquire")
 		if s != null:
 			_lock_voice.stream = s

@@ -76,6 +76,12 @@ static func get_instance() -> AudioDirector:
 	return _inst
 
 
+## HUD players share the mixer's headless policy. Without an audio test,
+## the dummy mixer can still hold a WAV when a fast simulation shuts down.
+static func playback_enabled() -> bool:
+	return DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
+
+
 static func ensure_buses() -> void:
 	for spec in [["Music", -8.0], ["SFX", 0.0], ["Engine", -3.0]]:
 		if AudioServer.get_bus_index(spec[0]) == -1:
@@ -125,7 +131,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	ensure_buses()
 	# UserSettings owns bus levels. Never override them on a map or match change.
-	_enabled = DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
+	_enabled = playback_enabled()
 	set_process(_enabled)
 	if not _enabled:
 		return

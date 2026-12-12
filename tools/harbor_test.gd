@@ -107,5 +107,15 @@ func _split() -> void:
 		"only the correct seat gets the crossing")
 	_check(run._show < 0 and not run._stars.visible, "reduced motion still delivers without fireworks")
 	UserSettings.reduced_motion = motion
+	# Exercise the actual shared result with a scratch profile.
+	var pass_book := preload("res://scripts/game/driver_pass.gd")
+	pass_book.save_path = "user://harbor-test-%d.cfg" % OS.get_process_id()
+	pass_book._record = ConfigFile.new()
+	scene.game.options.career = true
+	seats[1].kills = 2
+	scene.game._end_round()
+	var receipt: Dictionary = scene.get_node("Intermission").finish()
+	_check(receipt.get("pearl_run", false) and pass_book.value("pearl_run") == 1, "P2 can earn the profile keepsake")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(pass_book.save_path))
 	unload_current_scene()
 	await process_frame

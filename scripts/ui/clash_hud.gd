@@ -29,6 +29,8 @@ func _ready() -> void:
 
 
 func cue(id: String) -> void:
+	if not AudioDirector.playback_enabled():
+		return
 	_voice.stream = AudioDirector.load_stream("heatball_" + id)
 	_voice.play()
 
@@ -91,7 +93,7 @@ func _update_reticles(delta: float) -> void:
 		if _reticles[i] == null or _reticles[i].viewer != game.seats[i]:
 			_reticles[i] = TargetReticle.new(game.seats[i])
 		var event: String = _reticles[i].update(delta)
-		if event != "" and game.state == GameMode.PLAYING:
+		if event != "" and game.state == GameMode.PLAYING and AudioDirector.playback_enabled():
 			var s := AudioDirector.load_stream("lock_on" if event == "locked" else "lock_acquire")
 			if s != null:
 				_lock_voices[i].stream = s

@@ -1,14 +1,9 @@
 extends SceneTree
-# Gamepad support test (#27). Headless-safe:
-#   godot --headless --path . -s tools/gamepad_test.gd   (exit code = failures)
-# Every rebindable action has a pad binding (the MG/rocket gap this closes),
-# simulated pad presses match their actions, a pad override persists and
-# steals cleanly, analog axes survive rebinding, and Reset Defaults restores
-# the shipped buttons. Restores the box's own settings.cfg afterwards.
+## godot --headless --path . -s tools/gamepad_test.gd
+## Check defaults, hot remapping, swap safety, persistence and reset. Restore
+## the original settings byte for byte, even if they use a legacy format.
 
 var _fails := 0
-var _saved_pad := {}
-var _saved_keys := {}
 
 
 func _check(ok: bool, what: String) -> void:
@@ -19,84 +14,80 @@ func _check(ok: bool, what: String) -> void:
 
 func _pad_press(button: int) -> InputEventJoypadButton:
 	var ev := InputEventJoypadButton.new()
+	ev.device = 7
 	ev.button_index = button
 	ev.pressed = true
 	return ev
 
 
 func _initialize() -> void:
+	var exists := FileAccess.file_exists(UserSettings.PATH)
+	var saved := FileAccess.get_file_as_bytes(UserSettings.PATH) if exists else PackedByteArray()
 	UserSettings.load_settings()
-	_saved_pad = UserSettings.pad_overrides.duplicate()
-	_saved_keys = UserSettings.key_overrides.duplicate()
-	UserSettings.pad_overrides.clear()
+	UserSettings.reset_defaults()
 	UserSettings.apply_controls()
-
-	# The gap #27 closes: weapons had no pad binding at all.
-	_check(UserSettings.pad_label("mg_fire") == "LB", "machine gun on LB")
-	_check(UserSettings.pad_label("rocket_fire") == "Y", "rocket on Y")
-	_check(_pad_press(JOY_BUTTON_LEFT_SHOULDER).is_action_pressed("mg_fire"),
-		"LB press fires the machine gun action")
-	_check(_pad_press(JOY_BUTTON_Y).is_action_pressed("rocket_fire"),
-		"Y press fires the rocket action")
-	_check(not _pad_press(JOY_BUTTON_Y).is_action_pressed("mg_fire"),
-		"Y does not also fire the machine gun")
-
-	# Full round on a pad: every rebindable action shows a pad binding.
+	_check(UserSettings.pad_label("mg_fire") == "LB" and UserSettings.pad_label("weapon_fire") == "RB",
+		"simultaneous MG and selected triggers on shoulders")
+	_check(UserSettings.keyboard_label("mg_fire") == "LMB" and UserSettings.keyboard_label("weapon_fire") == "RMB",
+		"mouse can fire both weapons")
+	_check(_pad_press(JOY_BUTTON_RIGHT_SHOULDER).is_action_pressed("weapon_fire")
+		and not _pad_press(JOY_BUTTON_RIGHT_SHOULDER).is_action_pressed("mg_fire"), "RB fires selected only")
+	_check(_pad_press(JOY_BUTTON_LEFT_SHOULDER).is_action_pressed("mg_fire")
+		and not _pad_press(JOY_BUTTON_LEFT_SHOULDER).is_action_pressed("weapon_fire"), "LB fires MG only")
+	_check(_pad_press(JOY_BUTTON_DPAD_RIGHT).is_action_pressed("weapon_next")
+		and not _pad_press(JOY_BUTTON_DPAD_RIGHT).is_action_pressed("mg_fire")
+		and not _pad_press(JOY_BUTTON_DPAD_RIGHT).is_action_pressed("weapon_fire"), "D-right cycles without firing")
+	var assigned := {}
 	for action in UserSettings.ACTIONS:
-		_check(UserSettings.pad_label(action) != "—",
-			"%s has a pad binding (%s)" % [action, UserSettings.pad_label(action)])
-	# The upgrade bay's pad buttons (#52) must not double-bind a shipped weapon / drive button.
-	for action in UserSettings.PAD_DEFAULTS:
-		_check(not (int(UserSettings.PAD_DEFAULTS[action]) in OnlineUpgrades.PAD_BUTTONS),
-			"%s pad default stays off the upgrade buttons" % action)
-	# Results restart rides ui_accept, which must carry pad A.
-	_check(_pad_press(JOY_BUTTON_A).is_action_pressed("ui_accept"),
-		"pad A is ui_accept (menus + results restart)")
-	_check(_pad_press(JOY_BUTTON_B).is_action_pressed("ui_cancel"),
-		"pad B is ui_cancel (menu back)")
+		var code := UserSettings.pad_code(action)
+		# Shortcuts duplicate controls accessible through cycling, handbrake
+		# + steer, and automatic centering. Only P1 has a desktop pointer.
+		if action.begins_with("slot_") or action in ["weapon_last", "air_roll_left", "air_roll_right", "cam_center", "free_cursor"]:
+			_check(code == -1, "%s is an optional shortcut" % action)
+		else:
+			_check(code >= 0 and UserSettings.pad_label(action) != "—" and not assigned.has(code),
+				"%s has a distinct binding (%s)" % [action, UserSettings.pad_label(action)])
+			assigned[code] = true
+	_check(_pad_press(JOY_BUTTON_A).is_action_pressed("ui_accept"), "pad A confirms menus")
+	_check(_pad_press(JOY_BUTTON_B).is_action_pressed("ui_cancel"), "pad B cancels menus")
 
-	# Pad override: rebind rocket to D-UP, persists, applies live.
-	UserSettings.set_pad_override("rocket_fire", JOY_BUTTON_DPAD_UP)
-	UserSettings.apply_controls()
+	UserSettings.set_pad_override("weapon_fire", JOY_BUTTON_DPAD_UP)
 	UserSettings.save_settings()
-	_check(_pad_press(JOY_BUTTON_DPAD_UP).is_action_pressed("rocket_fire"),
-		"rebound rocket answers to D-UP")
-	_check(not _pad_press(JOY_BUTTON_Y).is_action_pressed("rocket_fire"),
-		"old rocket button released")
+	_check(_pad_press(JOY_BUTTON_DPAD_UP).is_action_pressed("weapon_fire"), "rebound fire answers to D-up")
+	_check(not _pad_press(JOY_BUTTON_RIGHT_SHOULDER).is_action_pressed("weapon_fire")
+		and _pad_press(JOY_BUTTON_RIGHT_SHOULDER).is_action_pressed("upgrade_1"), "old button goes to armor")
 	var cfg := ConfigFile.new()
 	_check(cfg.load(UserSettings.PATH) == OK
-		and int(cfg.get_value("controls_pad", "rocket_fire", -1)) == JOY_BUTTON_DPAD_UP,
+		and int(cfg.get_value("controls_pad", "weapon_fire", -1)) == JOY_BUTTON_DPAD_UP,
 		"pad override persisted to settings.cfg")
+	UserSettings.set_pad_override("weapon_next", JOY_BUTTON_DPAD_UP)
+	_check(UserSettings.pad_label("weapon_fire") == "D-RIGHT", "swapping an override leaves no duplicated controls")
 
-	# Steal: binding D-UP to the MG takes it off the rocket override.
-	UserSettings.set_pad_override("mg_fire", JOY_BUTTON_DPAD_UP)
-	_check(not UserSettings.pad_overrides.has("rocket_fire"),
-		"stealing a button clears the other override")
-
-	# Axis actions keep the stick when a button is added.
+	# Move a button onto a direction, leaving the opposite side and keyboard alone.
 	UserSettings.set_pad_override("steer_left", JOY_BUTTON_DPAD_LEFT)
-	UserSettings.apply_controls()
-	var has_axis := false
-	for ev in InputMap.action_get_events("steer_left"):
-		if ev is InputEventJoypadMotion:
-			has_axis = true
-	_check(has_axis, "steer keeps its analog axis after a button rebind")
-	_check(UserSettings.pad_label("steer_left") == "D-LEFT",
-		"menu shows the rebound button, not the axis")
-
-	# Reset Defaults restores shipped buttons and clears overrides.
+	var motion := InputEventJoypadMotion.new()
+	motion.device = 7
+	motion.axis = JOY_AXIS_LEFT_X
+	motion.axis_value = -0.8
+	_check(motion.is_action_pressed("weapon_prev") and not motion.is_action_pressed("steer_left")
+		and UserSettings.pad_label("weapon_prev") == "LS LEFT", "negative stick direction traded")
+	motion.axis_value = 0.6
+	_check(motion.is_action_pressed("steer_right") and not motion.is_action_pressed("weapon_prev"),
+		"positive half of the same axis unchanged")
+	_check(UserSettings.pad_label("steer_left") == "D-LEFT" and UserSettings.display_key("steer_left") == KEY_A,
+		"menu shows the rebound button and original key")
 	UserSettings.reset_defaults()
 	UserSettings.apply_controls()
 	_check(UserSettings.pad_overrides.is_empty(), "reset clears pad overrides")
-	_check(UserSettings.pad_label("mg_fire") == "LB"
-		and UserSettings.pad_label("rocket_fire") == "Y"
-		and UserSettings.pad_label("steer_left") == "L-STICK",
+	_check(UserSettings.pad_label("weapon_fire") == "RB" and UserSettings.pad_label("mg_fire") == "LB"
+		and UserSettings.pad_label("weapon_next") == "D-RIGHT"
+		and UserSettings.pad_label("steer_left") == "LS LEFT" and UserSettings.pad_label("upgrade_1") == "D-UP",
 		"reset restores shipped pad bindings")
-
-	# Leave the box's settings as found.
-	UserSettings.pad_overrides = _saved_pad
-	UserSettings.key_overrides = _saved_keys
-	UserSettings.apply_controls()
-	UserSettings.save_settings()
+	if exists:
+		var file := FileAccess.open(UserSettings.PATH, FileAccess.WRITE)
+		file.store_buffer(saved)
+		file.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(UserSettings.PATH))
 	print("GAMEPAD_DONE fails=", _fails)
 	quit(_fails)

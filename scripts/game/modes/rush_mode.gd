@@ -101,7 +101,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode if event is InputEventKey else 0
 	var pad: int = event.button_index if event is InputEventJoypadButton else -1
-	if key == KEY_R or pad == JOY_BUTTON_Y:
+	if state == ENDED and (key == KEY_R or pad == JOY_BUTTON_Y):
 		start_round()
 	elif state == ENDED and event.is_action_pressed("ui_accept"):
 		advance()

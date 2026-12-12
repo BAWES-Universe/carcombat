@@ -26,6 +26,9 @@ func _run() -> void:
 	await scene_changed
 	await _frames(3)
 	var g = current_scene.game
+	# This fixed-step FX test can finish before the real-time kickoff sound.
+	# Stop it here so the audio thread can retire playback during the test.
+	g.hud._voice.stop()
 	var car: CarController = g.seats[0].car
 	var cam = g.cameras[0]
 	var other = g.cameras[1]
@@ -62,5 +65,7 @@ func _run() -> void:
 	car.override_in.nitro = false
 	await _frames(30)
 	_check(not fx.visible, "coasting below boost speed has no FX draw")
+	unload_current_scene()
+	await process_frame
 	print("AFTERBURN_DONE failures=", failures)
 	quit(failures)

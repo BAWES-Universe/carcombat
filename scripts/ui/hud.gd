@@ -58,13 +58,26 @@ func _ready() -> void:
 	_drift.visible = false
 	root.add_child(_drift)
 
-	var hint := Label.new()
-	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hint.position = Vector2(30, -46)
-	hint.text = "W/S throttle   A/D steer   SPACE jump/flip   CTRL powerslide   SHIFT boost   LMB/J gun   RMB/K rocket   C target cam   F1 dev"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	root.add_child(hint)
+	root.draw.connect(_draw_hints.bind(root))
+
+
+func _input(event: InputEvent) -> void:
+	if visible:
+		UITheme.PADS.observe(event)
+		$Root.queue_redraw()
+
+
+## The bare driving sandbox has no weapon rack. Match modes supply their own HUD.
+func _draw_hints(root: Control) -> void:
+	var keys := []
+	for action in ["drive_forward", "drive_back", "jump", "powerslide", "boost"]:
+		keys.append(UITheme.action_label(action))
+	var labels := ["GAS", "BRAKE", "JUMP / FLIP", "DRIFT", "BOOST"]
+	if OS.is_debug_build():
+		keys.append("F1")
+		labels.append("DEV")
+	UITheme.hint_row(root, Vector2(root.size.x / 2.0, root.size.y - 40), keys, labels, UITheme.IVORY, 16)
+
 
 func _process(_delta: float) -> void:
 	if car == null:

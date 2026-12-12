@@ -9,18 +9,12 @@ Practice does not award career progress. Pause to restart or leave.
 
 ## What fires next
 
-![Keyboard and controller layouts with different selections, cooldowns and Heat states](evidence/afterburn/weapons.jpg)
+![Current keyboard and controller layouts](evidence/controls/after-couch.jpg)
 
-- The large plate is the next special. Read its silhouette, name, rounds, key and check mark together.
-  Seconds replace the check while cooling down. A close-range signature can ask you to **GET CLOSE**.
-- **Q** or D-pad right takes the first small icon in line. D-pad left goes back.
-  **E** or the right bumper fires. Each selection plays a different short tone.
-- The left stack stays put. The machine gun is unlimited. The rocket number is the number
-  affordable with the Heat you hold now. A partial bar means the launcher is recovering or
-  the next rocket still needs more Heat. A freeze or wreck locks the triggers.
-- Each Couch Clash driver has a separate rack. The game reads the assigned controls for the seat.
-  Above are simulated PlayStation prompts. In online matches the server owns the pickup inventory.
-  Driver signatures remain local-mode mechanics.
+- The [current controls](CONTROLS.md) put the selected weapon on the large plate. Read its silhouette, name, rounds, trigger and status together. Seconds replace **Ready** during recovery. A close-range signature can ask you to **Get close**.
+- Scroll or tap D-pad right / left to cycle. Q recalls the previous selection. Hold left click or L1 / LB for the machine gun and use right click or R1 / RB for the selection. Each selection plays a short tone.
+- The machine gun is unlimited. The rocket number shows the shots affordable with your Heat. Each Couch Clash driver has a separate rack. The screenshot uses simulated PlayStation inputs for P2. Online inventory belongs to the server and signatures remain local.
+- The original Afterburn clips below show the older key assignments.
 
 ## Jump straight, flip forward or slip sideways
 
@@ -36,7 +30,7 @@ Practice does not award career progress. Pause to restart or leave.
 
 An accepted ground jump latches the held drive key. The latch suppresses only that key's pitch.
 A pad's trigger and stick remain independent, and a ramp launch still allows immediate pitch.
-The second keyboard seat gets the same rule with Up and L. There is no takeoff switch.
+In split-screen, the same rule applies to P1. Throttle and pitch are independent on the controller.
 A dodge moves the car out of the path of a shot. It gives no invulnerability.
 An early dodge can still be tracked, and the edge of a blast can still connect.
 

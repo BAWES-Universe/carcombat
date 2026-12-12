@@ -211,8 +211,11 @@ func _physics_process(delta: float) -> void:
 		_prev_vel = car.linear_velocity
 		return
 
+	var pull_special := false
 	if read_player_input:
-		var w: Dictionary = car.input_source.weapons(car) if car.input_source != null else LocalCarInput.new().weapons(car)
+		var source: CarInput = car.input_source if car.input_source != null else car.active_input()
+		var w := source.weapons(car)
+		pull_special = source.is_local_human() and w.get("special", false)
 		want_mg = w.get("mg", false)
 		want_rocket = w.get("rocket", false)
 	if stunned > 0.0 or ceasefire:
@@ -239,6 +242,10 @@ func _physics_process(delta: float) -> void:
 		_fire_mg()
 	if want_rocket and _rocket_cd <= 0.0:
 		fire_rocket()
+	if pull_special and not ceasefire and stunned <= 0.0:
+		var rack := car.get_node_or_null("Specials") as SpecialWeapons
+		if rack:
+			rack.fire()
 	_prev_vel = car.linear_velocity
 	_update_damage_fx()
 	_update_tag()
@@ -528,6 +535,8 @@ func _die(killer, weapon: String) -> void:
 	car.apply_torque_impulse(Vector3(MatchRng.frange(-1, 1), MatchRng.frange(-0.5, 0.5), MatchRng.frange(-1, 1)).normalized() * 3800.0)
 	_set_fire(true)
 	_tag_visible(false)
+	if car.input_source is LocalCarInput:
+		car.input_source.loadout.reset()
 	died.emit(self, killer, weapon)
 	get_tree().call_group("explosion_listener", "on_explosion", car.global_position, 1.8, killer)
 
@@ -574,6 +583,8 @@ func unstick_reset() -> void:
 
 ## Full reset for a new round.
 func reset_for_round(xf: Transform3D) -> void:
+	if car.input_source is LocalCarInput:
+		car.input_source.loadout.reset()
 	car.global_transform = xf
 	car.linear_velocity = Vector3.ZERO
 	car.angular_velocity = Vector3.ZERO

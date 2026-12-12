@@ -133,13 +133,27 @@ func _ready() -> void:
 
 func _on_pad_change(id: int, connected: bool) -> void:
 	set_physics_process(connected or not Input.get_connected_joypads().is_empty())
-	for channel in _channels:
-		if not connected and channel.device == id:
-			channel.assign(-1)
-			if not game is OnlineMode and game.state in [GameMode.COUNTDOWN, GameMode.PLAYING]:
-				var menu := game.main.get_node_or_null("MatchMenu") as MatchMenu
-				if menu:
-					menu.open_pause("Controller disconnected. Reconnect or use the keyboard.")
+	if connected:
+		return
+	var lost := -1
+	for i in _channels.size():
+		if _channels[i].device == id:
+			_channels[i].assign(-1)
+			lost = i
+	# The pad may vanish before the first feedback tick, while unfocused,
+	# or on the results screen just before a couch rematch.
+	if SeatInput.missing_pad(game):
+		lost = 1
+	if lost < 0 or game is OnlineMode:
+		return
+	if lost == 0 and game.state not in [GameMode.COUNTDOWN, GameMode.PLAYING]:
+		return
+	var menu := game.main.get_node_or_null("MatchMenu") as MatchMenu
+	if menu:
+		if lost == 1:
+			menu.open_pause("P2 disconnected. Reconnect a controller to continue.")
+		else:
+			menu.open_pause("Controller disconnected. Reconnect or use the keyboard.")
 
 
 func _exit_tree() -> void:
@@ -183,7 +197,8 @@ func _physics_process(_delta: float) -> void:
 	var gate: int = game.index if game.mode_id() == "rush" else 0
 	for i in _channels.size():
 		var channel := _channels[i]
-		var pad: int = channel.car.input_source.device() if _channels.size() == 2 else UITheme.PADS.active_device()
+		var controls := channel.car.input_source as LocalCarInput
+		var pad := controls.prompt_device() if controls != null else -1
 		channel.assign(pad)
 		if pad < 0:
 			continue

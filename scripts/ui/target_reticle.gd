@@ -189,10 +189,17 @@ func _corners(ci: CanvasItem, c: Vector2, half: Vector2, size: float, rot: float
 			ci.draw_polyline(path, col, width, true)
 
 
-## Where a rocket fired now would meet the target: a hollow pip on a dotted leash.
+## Lead belongs to the selected missile, independent of simultaneous MG fire.
+## Keep the ordinary aim mark for the MG even if a mine or pulse is selected.
 func _draw_lead(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, t, point: Vector2, col: Color,
 		s: float) -> void:
 	var speed: float = maxf(float(viewer.rocket_speed), 1.0)
+	var controls := viewer.car.input_source as LocalCarInput
+	if controls and controls.loadout.selected != "rocket":
+		var weapon: Dictionary = SpecialWeapons.WEAPONS.get(controls.loadout.selected, {})
+		if not weapon.has("speed"):
+			return
+		speed = weapon.speed
 	var tp: Vector3 = t.car.global_position + Vector3.UP * 0.25
 	var lead: Vector3 = tp + t.car.linear_velocity * (viewer.car.global_position.distance_to(tp) / speed)
 	if cam.is_position_behind(lead):

@@ -176,10 +176,7 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
-	if (
-		(state == ENDED and event.is_action_pressed("ui_accept"))
-		or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_R)
-	):
+	if state == ENDED and event.is_action_pressed("ui_accept"):
 		start_round()
 		get_viewport().set_input_as_handled()
 

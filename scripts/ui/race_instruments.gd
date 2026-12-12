@@ -25,7 +25,8 @@ static func plate(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, slant := 
 			Vector2(r.position.x + right, r.end.y)
 		]
 	)
-	ci.draw_polygon(p, PackedColorArray([top, top, bottom, bottom]))
+	# One convex quad. Avoid triangulating a polygon per HUD plate each frame.
+	ci.draw_primitive(p, PackedColorArray([top, top, bottom, bottom]), PackedVector2Array())
 
 
 static func field(ci: CanvasItem, r: Rect2, color := PANEL, slant := 7.0) -> void:

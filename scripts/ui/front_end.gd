@@ -156,8 +156,8 @@ func _park() -> void:
 func _update_orbit(_delta: float) -> void:
 	if not is_instance_valid(_orbit) or not is_instance_valid(_showroom):
 		return
-	# Avoid rendering the world behind the full-screen playlist or garage.
-	if _select != null or (_playlist and _playlist.visible):
+	# Hide the showroom under opaque pages, including settings and the guide.
+	if _select != null or _panel or _settings or (_playlist and _playlist.visible):
 		_orbit.cull_mask = 0
 		return
 	if _orbit.cull_mask == 0:

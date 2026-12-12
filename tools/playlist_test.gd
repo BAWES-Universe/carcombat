@@ -24,6 +24,15 @@ func _key(code: Key, down := true) -> void:
 	Input.flush_buffered_events()
 
 
+func _steer(value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 8
+	event.axis = JOY_AXIS_LEFT_X
+	event.axis_value = value
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await process_frame
@@ -43,8 +52,10 @@ func _run() -> void:
 	_key(KEY_RIGHT)
 	_key(KEY_RIGHT, false)
 	_check(chooser.index == 1, "keyboard selects two-player versus")
-	_key(KEY_ENTER)
-	_key(KEY_ENTER, false)
+	chooser.confirm([])
+	await _frames(2)
+	_check(chooser.visible and chooser._pad_alert > 0, "versus waits for a P2 controller")
+	chooser.confirm([8])
 	await _frames(5)
 	var g: HeatballMode = current_scene.game
 	_check(g.seats == [0, 1] and not current_scene.has_node("TitleScreen"), "versus in a fresh scene")
@@ -58,16 +69,19 @@ func _run() -> void:
 	)
 	_check(g.state == GameMode.COUNTDOWN and g.ball.freeze and not g.cars[0].input_enabled, "kickoff locked")
 	_check(g.pickups.slots.size() == 6 and g.cars[0].get_node_or_null("Combat") == null, "boost only, no combat")
+	for id in g.seats:
+		g.cars[id].input_source._pair = SeatInput.allocate([8], [])
 	_key(KEY_W)
-	_key(KEY_LEFT)
-	_key(KEY_C)
+	_steer(-1)
+	_key(KEY_E)
 	await _frames(3)
 	var one := g.cars[0].input_source.drive(g.cars[0])
 	var two := g.cars[1].input_source.drive(g.cars[1])
 	_check(one.throttle == 1 and one.steer == 0 and two.throttle == 0 and two.steer == 1, "independent seats")
 	_check(not g.cameras[0].target_cam and g.cameras[1].target_cam, "independent camera toggles")
-	for k in [KEY_W, KEY_LEFT, KEY_C]:
-		_key(k, false)
+	_key(KEY_W, false)
+	_steer(0)
+	_key(KEY_E, false)
 	g.countdown_left = 0.01
 	await _frames(4)
 	_check(g.state == GameMode.PLAYING and not g.ball.freeze, "kickoff releases the ball")
@@ -125,7 +139,7 @@ func _run() -> void:
 		"playlists → Rust Canyon → Scrapjaw persists through map load"
 	)
 	var p = dm.player
-	var field: SalvageField = dm.salvage
+	var field = dm.salvage
 	dm.countdown_left = 0.01
 	await _frames(3)
 	dm.flow.tick(12.0)
@@ -138,8 +152,17 @@ func _run() -> void:
 	p.car.global_position = field.drops[id].pos
 	await _frames(4)
 	_check(p.salvage == 2 and field.drops.is_empty(), "drive-over collects once")
+	SpecialWeapons.of(p).give("power")
 	_key(KEY_2)
 	_key(KEY_2, false)
+	await _frames(2)
+	_check(p.salvage == 2 and p.car.input_source.loadout.selected == "power", "weapon hotkeys do not spend salvage")
+	_key(KEY_1)
+	_key(KEY_1, false)
+	_check(p.car.input_source.loadout.selected == "rocket", "slot 1 always returns to the Heat rocket")
+	_key(KEY_G)
+	_key(KEY_G, false)
+	await _frames(2)
 	_check(p.salvage == 0 and is_equal_approx(p.car.speed_scale, 1.05), "spend on speed")
 	field.apply_purchase(p, "speed")
 	_check(p.upgrades.speed == 1, "insufficient funds")
@@ -170,5 +193,7 @@ func _run() -> void:
 	_check(g.seats == [0, 2], "co-op shares a team")
 	await _frames(360)
 	_check(g.touches >= 1 and g.ball.position.length() > 3, "AI can kick a physical ball")
+	unload_current_scene()
+	await _frames(3)
 	print("PLAYLIST_DONE fails=", failures)
 	quit(failures)

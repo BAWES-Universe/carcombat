@@ -143,7 +143,7 @@ static func prompt(ci: CanvasItem, p: Vector2, key: String, label: String, color
 static func action_label(action: String, device := -1) -> String:
 	if device >= 0 or using_pad():
 		return pad_label(UserSettings.pad_label(action), device)
-	return UserSettings.key_label(UserSettings.display_key(action))
+	return UserSettings.keyboard_label(action)
 
 
 ## Keys are resolved by the caller, so a keyboard "Y" stays a Y even when

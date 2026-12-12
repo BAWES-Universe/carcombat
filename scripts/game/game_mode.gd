@@ -86,7 +86,6 @@ var _rolling := false
 var _deployment_hud: CanvasLayer
 var _clock := 0.0
 var _enter_was := false
-var _r_was := false
 var _spawn_points: Array[Vector3] = []
 ## The loaded MapDef (spawns, pads, zones, bounds). Set from MapRegistry when not given.
 var map: MapDef = null
@@ -350,11 +349,8 @@ func _process(delta: float) -> void:
 	_clock += delta
 	flow.tick(delta)
 	var enter := Input.is_physical_key_pressed(KEY_ENTER) or Input.is_physical_key_pressed(KEY_KP_ENTER)
-	var rkey := Input.is_physical_key_pressed(KEY_R)
 	var enter_pressed := enter and not _enter_was
-	var r_pressed := rkey and not _r_was
 	_enter_was = enter
-	_r_was = rkey
 
 	if state == MENU or state == ENDED:
 		if enter_pressed and (state == ENDED or menu_enter_starts):
@@ -367,9 +363,6 @@ func _process(delta: float) -> void:
 		return
 	if state == PLAYING:
 		_update_deployment()
-		if r_pressed and not options.get("player_autopilot", false):
-			start_round()
-			return
 		for c in combatants:
 			BOUNDS.clamp_body(c.car)
 		_step_clock(delta)

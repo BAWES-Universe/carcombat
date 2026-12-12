@@ -5,6 +5,29 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
+## Controls
+
+**Hold left click, L1 or LB for the machine gun. Fire the selected weapon with right click, R1 or RB.** You can do both at once. Scroll or tap left and right on the D-pad to switch weapons while firing the gun.
+
+![The updated weapon belt at Safat](docs/evidence/controls/after-duel.jpg)
+
+| Action | Keyboard and mouse | DualSense | Xbox |
+|---|---|---|---|
+| Accelerate and brake | W / S | R2 / L2 | RT / LT |
+| Steer and pitch | A / D and W / S | Left stick | Left stick |
+| Jump, boost, drift | Space, Shift, Ctrl | Cross, Circle, Square | A, B, X |
+| Machine gun | Hold left click | Hold L1 | Hold LB |
+| Fire selected | Right click | R1 | RB |
+| Next / previous | Wheel down / up | D-pad right / left | D-pad right / left |
+| Swap back | Q | Unbound | Unbound |
+| Look around | Mouse | Right stick | Right stick |
+| Track a rival or the ball | E | R3 | Press right stick |
+| Glance behind | Hold C | Hold Triangle | Hold Y |
+
+**1** Heat rocket · **2** power missile · **3** homing · **4** freeze · **5** napalm · **6** mines · **7** local signature. The numbers stay fixed as you pick up and spend ammunition.
+
+Choose **Controls** on the title screen for your live layout or **Settings** to rebind. [Read the design notes and compare recordings](docs/CONTROLS.md).
+
 ## Dust Crown
 
 ![Wafra Market, the farm belt and the water towers](docs/evidence/long-road/market.jpg)
@@ -52,7 +75,7 @@ Cyan shows the next gate. Check the elevation cue and the route on the radar.
 Each gate refills 24 Heat. Boost and powerslide work as in combat.
 The clock measures every stage separately and sums three stages for the tour.
 
-**R / Y** retries this stage, preserving earlier stages. **Enter / A** advances after a finish.
+After a finish, **R / Y** retries the stage and **Enter / A** advances. During a race, pause to restart the stage.
 Medals appear in the playlist. Personal bests of up to three minutes save locally with
 a 15 Hz replay. Your ghost can pass through you. It disappears when too close to see through.
 
@@ -72,17 +95,9 @@ The first to ten wins. At time, points lead, then fewer deaths, then the lower p
 Choose **Couch Duel** or **Couch + Bots**, then pick an arena. First to five wins.
 After two minutes the leader wins, with sudden death on a tied score.
 **Enter / A** plays another round and **Tab / Y** rotates arenas. Both carry series wins.
-The two seats use the Heatball driving layout below, with fixed keyboard bindings. Gamepad buttons follow Settings.
+Connect a controller for P2. P1 always owns keyboard and mouse. With two controllers connected at launch, P1 can use the first and P2 the second. In **Settings**, choose **Pad P2** to give the second driver their own layout. This also applies to Heatball.
 
-| Action | P1 | P2 | Gamepad |
-|---|---|---|---|
-| Primary | F or left click | U | LB / L1 |
-| Rocket | G or right click | O | Y / Triangle |
-| Special | E | Y | RB / R1 |
-| Cycle | Q | H | D-pad left or right |
-| Target camera | C | I | Right stick click |
-
-![Couch Clash in the market](docs/evidence/kuwait/clash.jpg)
+![P1 keyboard and P2 PlayStation prompts in Souq After Dark](docs/evidence/controls/after-couch.jpg)
 
 ## Heatball
 
@@ -97,17 +112,7 @@ The ball lights up in the colour of the last car to touch it.
 
 ![Two players at kickoff](docs/evidence/heatball-split.jpg)
 
-| Action | P1 | P2 | Gamepad |
-|---|---|---|---|
-| Drive and steer | WASD | Arrows | Triggers and left stick |
-| Jump, double jump or dodge | Space | L | A |
-| Boost | Shift | K | B |
-| Powerslide | Ctrl | J | X |
-| Ball / chase camera | C | I | Right stick click |
-| Air roll | Z / X | N / M | |
-
-One connected pad goes to P2 in split-screen. Two pads follow the seat order.
-A shared keyboard works too, subject to how many simultaneous keys the keyboard registers.
+Each driver can toggle ball tracking with their camera button and hold the rear view for a glance at goal. Use the split-screen setup above. Z / X roll the car in the air. On a pad, hold drift and steer to roll.
 
 A touch earns Heat. Six glowing pads offer refills and come back after five seconds.
 Try a bank shot off the angled boards or let your teammate take the kickoff and cover the goal.
@@ -119,25 +124,24 @@ Press **Enter** to rematch and keep the series score. **Esc** or **Start** opens
 
 From the title, press **H** or **Square / X** and choose **Safat Flight School**.
 Try five live drills with instant retries, from a level takeoff to dodging an incoming rocket.
-The [combat guide](docs/AFTERBURN.md) includes gameplay clips and the weapon rack.
+See the [live control guide](docs/CONTROLS.md) and the [combat effects breakdown](docs/AFTERBURN.md).
 
 - Hold **W** through a jump to keep driving level. Release and press **W** in the air for pitch.
 - Tap **Space** again with **W** held for a front flip, with a side direction for a dodge, or with no direction for a double jump.
 - Turn at speed with **Ctrl** to earn Heat. Hold **Shift** to boost. Rockets spend the same Heat.
-- The big weapon is on **E**. **Q** selects the first reserve. Look for the check mark or the cooldown in seconds.
+- In the last drill, choose Freeze with **4** or the wheel. Keep the machine gun firing and tap right click when Freeze is ready.
 - Choose **Motion Low** in Settings to turn off camera shake, speed zoom and screen streaks.
 
 ## Deathmatch
 
 Pick an arena and car. First to 10 kills wins the local round, or lead the score after five minutes. The first 12 seconds are for positioning.
-Use **WASD**, **Space**, **Ctrl** and **Shift** as above. Fire with the mouse buttons or **J/K**.
-Use **Q** or the mouse wheel to cycle specials and **E** or middle click to fire one.
+Use **WASD**, **Space**, **Ctrl** and **Shift** as above. Hold left click for the machine gun. Hold right click for repeated rockets or tap once per special. After a switch, press right click again to fire the new selection.
 Look around with the mouse. **V** centers the camera and **Alt** frees the cursor for upgrades.
 Your weapons follow the car's nose and target lock. The star marks a local driver signature.
 See **Controls → Pickup Guide** for all twelve marks.
 
-Drive over a wreck's brass salvage nut to earn two points. Spend on **1** armor,
-**2** speed or **3** firepower. Hold **Alt** to click the tiles or use D-pad up, D-pad down and left stick click.
+Drive over a wreck's brass salvage nut to earn two points. Spend on **F** armor,
+**G** speed or **H** firepower. Hold **Alt** to click the tiles or use D-pad up, D-pad down and left stick click.
 Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 
@@ -215,7 +219,11 @@ tools/accel_probe.gd           parameter sweep for whatever caps speed
 
 Earn Heat by steering or holding powerslide during a drift. Coasting out of a slide gives no extra Heat.
 
-## Historical measurements (headless, Godot 4.4)
+## Driving checks
+
+In Godot 4.6.3, the headless tests measured **158.5 km/h** at full throttle and **1.85 s** from 0 to 100 km/h. [See the controls report and test procedure](docs/CONTROLS.md#verification).
+
+### Historical measurements (headless, Godot 4.4)
 
 | Check | Value |
 |---|---|

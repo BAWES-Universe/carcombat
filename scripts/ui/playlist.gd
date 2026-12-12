@@ -32,6 +32,7 @@ var _frontier := -1
 var _rush_art: Texture2D
 var _marks := []
 var _hover := -2
+var _pad_alert := 0.0
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const AIR := preload("res://scripts/world/airborne.gd")
 const SKY := Rect2(881, 25, 346, 50)
@@ -88,6 +89,7 @@ func _pick_rule(next: int) -> void:
 func _process(delta: float) -> void:
 	if visible:
 		_time += delta
+		_pad_alert = maxf(0, _pad_alert - delta)
 		queue_redraw()
 
 
@@ -229,7 +231,18 @@ func _move(dx: int, dy: int) -> void:
 	AudioDirector.play_sfx("cycle", Vector3.ZERO, -10.0)
 
 
-func confirm() -> void:
+## Heatball duel / co-op and the two Couch Clash rules need a second device.
+## Keep browsing open when unplugged. A newly connected controller can join
+## without backing out to the title screen.
+func _split() -> bool:
+	return index in [1, 2] or (index in _order and rule in [2, 3])
+
+
+func confirm(pads: Array = Input.get_connected_joypads()) -> void:
+	if _split() and pads.is_empty():
+		_pad_alert = 0.55
+		AudioDirector.play_sfx("cycle", Vector3.ZERO, -6.0)
+		return
 	if index < 3:
 		selected.emit({"mode": "heatball", "seats": SEATS[index]})
 	elif index >= 100:
@@ -316,16 +329,18 @@ func _draw() -> void:
 		"SPLIT SCREEN   /   2 BOTS JOIN THE FIGHT",
 		"ONE LIFE   /   OUTRUN THE SAND WALL   /   LAST CAR WINS"
 	][rule]
-	if index == 30:
+	var count := mini(2, Input.get_connected_joypads().size())
+	var missing := _split() and count == 0
+	if _split() or index in [102, 103]:
+		hint = [
+			"CONNECT A CONTROLLER FOR P2",
+			"SPLIT SCREEN   /   P1 KEYBOARD + MOUSE   /   P2 CONTROLLER",
+			"SPLIT SCREEN   /   TWO CONTROLLERS"
+		][count]
+	elif index == 30:
 		hint = "PORT  /  SOUQ  /  SAFAT      /      EARN 20 POINTS TO TAKE THE CUP"
 	elif index == 0:
 		hint = "1 DRIVER   +   3 BOTS"
-	elif index < 3:
-		hint = [
-			"SPLIT SCREEN   /   WASD + ARROWS",
-			"SPLIT SCREEN   /   P1 KEYS + P2 PAD",
-			"SPLIT SCREEN   /   2 CONTROLLERS"
-		][mini(2, Input.get_connected_joypads().size())]
 	elif index in [20, 21, 22]:
 		hint = "CHASE YOUR GHOST   /   BEAT THE CLOCK"
 	elif index == _frontier:
@@ -333,8 +348,12 @@ func _draw() -> void:
 	elif rule == 4 and index in _order:
 		hint = "%s   /   12 S TO SCOUT   /   LAST CAR WINS" % BRIEF.format_storm(_maps[index - 3].id)
 
-	draw_string(ThemeDB.fallback_font, Vector2(195, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 850, 18, D.IVORY)
-	D.prompt(self, Vector2(1067, 678), "A" if pad else "ENTER", "SELECT", D.GOLD)
+	if missing:
+		D.plate(self, Rect2(396, 657, 448, 42), D.HOT if _pad_alert > 0.0 else D.GOLD, 8)
+	draw_string(ThemeDB.fallback_font, Vector2(195, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 850, 18,
+		D.INK if missing else D.IVORY)
+	if not missing:
+		D.prompt(self, Vector2(1067, 678), "A" if pad else "ENTER", "SELECT", D.GOLD)
 
 
 func _draw_arena(idx: int) -> void:

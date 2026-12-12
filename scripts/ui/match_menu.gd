@@ -2,7 +2,7 @@ extends CanvasLayer
 class_name MatchMenu
 
 ## The one in-match pause menu (#52, styled in #55; #26 features from PR #57 by Muse).
-## Esc / P / gamepad Start during the countdown, the fight or the results.
+## Esc / gamepad Start during the countdown, the fight or the results.
 ## Offline the whole tree pauses. Online a match cannot pause for one client: the menu opens
 ## over the live match, local driving and weapons are cut while it is up, RESTART is hidden,
 ## and LEAVE MATCH drops the connection. SETTINGS opens SettingsMenu on top (runs while paused).
@@ -148,7 +148,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if (
 		(visible and event.is_action_pressed("ui_cancel"))
-		or (event is InputEventKey and (event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_P))
+		or (event is InputEventKey and event.keycode == KEY_ESCAPE)
 		or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START)
 	):
 		if visible:
@@ -192,8 +192,15 @@ func _resume_hint() -> void:
 		_note.text = "%s   /   RESUME" % (UITheme.pad_label("START") if UITheme.using_pad() else "ESC")
 
 
+func _waiting_for_pad() -> bool:
+	if game and SeatInput.missing_pad(game):
+		_note.text = "Connect a controller for P2 to continue."
+		return true
+	return false
+
+
 func resume() -> void:
-	if not visible:
+	if not visible or _waiting_for_pad():
 		return
 	if _settings != null:
 		_settings.close()
@@ -224,7 +231,7 @@ func _close_settings() -> void:
 
 
 func _on_restart() -> void:
-	if _networked or game == null:
+	if _networked or game == null or _waiting_for_pad():
 		return
 	resume()
 	game.start_round()

@@ -6,7 +6,6 @@ class_name BallCamera
 var ball: HeatBall
 var controls: SeatInput
 var split := false
-var _toggle_was := false
 var _pitch := 0.0
 var _yaw := 0.0
 
@@ -22,11 +21,7 @@ func snap() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var toggle := controls.cam_button()
-	if toggle and not _toggle_was:
-		center_mouse()
-		target_cam = not target_cam
-	_toggle_was = toggle
+	_view_input(controls, delta)
 	_follow(delta)
 
 

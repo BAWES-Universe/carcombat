@@ -1,31 +1,42 @@
 extends Control
-## Live, device-aware control reference. Single-seat remaps and shared
-## keyboard bindings differ, so display them in separate columns.
+## The live control reference uses the same actions for solo and both couch seats.
 signal cancelled
 const D := preload("res://scripts/ui/ui_theme.gd")
+const SELECTOR := preload("res://scripts/input/weapon_selector.gd")
 const LABELS := preload("res://scripts/ui/supply_labels.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
-const ROWS := [
-	["Throttle", "drive_forward", "R2", "W", "UP"],
-	["Brake / reverse", "drive_back", "L2", "S", "DOWN"],
-	["Steer", "steer_left", "LEFT STICK", "A  D", "LEFT  RIGHT"],
-	["Jump / flip", "jump", "A", "SPACE", "L"],
-	["Boost", "boost", "B", "SHIFT", "K"],
-	["Powerslide", "powerslide", "X", "CTRL", "J"],
-	["Primary", "mg_fire", "LB", "F", "U"],
-	["Rocket", "rocket_fire", "Y", "G", "O"],
-	["Special", "special_fire", "RB", "E", "Y"],
-	["Cycle special", "special_next", "D-RIGHT", "Q", "H"],
-	["Target / ball cam", "", "R3", "C", "I"],
-	["Pause", "", "START", "ESC", "ESC"]
+const DRIVE := [
+	["Throttle", "drive_forward"],
+	["Brake / reverse", "drive_back"],
+	["Steer", "steer_left", "steer_right"],
+	["Jump / flip", "jump"],
+	["Boost", "boost"],
+	["Drift / air roll", "powerslide"],
+	["Pitch down / up", "air_pitch_down", "air_pitch_up"],
+	["Roll left / right", "air_roll_left", "air_roll_right"],
+	["Wafra map", "field_map"],
+	["Armor / speed / damage", "upgrade_1", "upgrade_2", "upgrade_3"],
+	["Hold for cursor", "free_cursor"],
 ]
-
+const COMBAT := [
+	["Hold machine gun", "mg_fire"],
+	["Fire selected", "weapon_fire"],
+	["Next weapon", "weapon_next"],
+	["Previous weapon", "weapon_prev"],
+	["Swap to last", "weapon_last"],
+	["Target / ball cam", "cam_target"],
+	["Hold rear view", "cam_rear"],
+	["Center view", "cam_center"],
+	["Look left / right", "cam_look_left", "cam_look_right"],
+	["Look up / down", "cam_look_up", "cam_look_down"],
+	["Pause", "pause"],
+]
 const CARDS := [
-	["mg", "Hold fire to keep shooting.", "No Heat or ammo cost."],
+	["mg", "Fire alongside any weapon.", "No Heat or ammo cost."],
 	["rocket", "Each launch costs 20 Heat.", "Save some for a getaway."],
 	["heat", "Fuels boost and rockets.", "Drifting also builds Heat."],
 	["homing", "Face a rival before firing.", "The missile follows turns."],
-	["power", "One heavy blast.", "Equips right away."],
+	["power", "One heavy blast.", "Select it after pickup."],
 	["freeze", "Stop a rival in their tracks.", "Follow up before they thaw."],
 	["napalm", "Lob a firebomb ahead.", "Flames block the road."],
 	["mines", "Drop a mine behind you.", "Lure a chaser over it."],
@@ -36,6 +47,11 @@ const CARDS := [
 ]
 var _guide := false
 var _toggle: Button
+var _pad_count := -1
+var _last_device := -1
+var _preview: Button
+var _seat := 0
+var _pad_id := -1
 
 
 func _ready() -> void:
@@ -44,6 +60,9 @@ func _ready() -> void:
 	close.pressed.connect(go_back)
 	var updates := _action("RELEASES", Vector2(1014, 626), 205)
 	updates.pressed.connect(func(): OS.shell_open(RELEASE.DOWNLOADS))
+	_preview = _action("", Vector2(695, 23), 222)
+	_preview.pressed.connect(_switch_preview)
+	_update_preview()
 	_toggle = _action("PICKUP GUIDE", Vector2(257, 626), 285)
 	_toggle.pressed.connect(_toggle_guide)
 	var school := _action("SAFAT FLIGHT SCHOOL", Vector2(560, 626), 436)
@@ -62,7 +81,38 @@ func _action(text: String, at: Vector2, w: float) -> Button:
 
 
 func _process(_delta: float) -> void:
+	# Bindings can only be edited once this page is closed.
+	var count := Input.get_connected_joypads().size()
+	var device := D.PADS.active_device()
+	if _pad_count != count or _last_device != device:
+		_pad_count = count
+		_last_device = device
+		var pads := Input.get_connected_joypads()
+		if count > 1 and device in [pads[0], pads[1]]:
+			_seat = pads.find(device)
+		_update_preview()
+
+
+func _switch_preview() -> void:
+	_seat = 1 - _seat
+	_update_preview()
+
+
+## One connected controller drives P1 solo and P2 on the couch. Let players
+## inspect either profile even before connecting the second controller.
+func _update_preview() -> void:
+	var pads := Input.get_connected_joypads()
+	var distinct := pads.size() > 1 or not UserSettings.p2_layout.is_empty()
+	if not distinct:
+		_seat = 0
+	_pad_id = -1 if pads.is_empty() else pads[mini(_seat, pads.size() - 1)]
+	_preview.visible = distinct and not _guide
+	_preview.text = "PREVIEW  P%d  PAD" % (2 - _seat)
 	queue_redraw()
+
+
+func _pad_key(action: String) -> String:
+	return D.pad_label(UserSettings.pad_label(action, _seat), _pad_id)
 
 
 func go_back() -> void:
@@ -76,11 +126,7 @@ func _toggle_guide() -> void:
 	_guide = not _guide
 	_toggle.text = "CONTROLS" if _guide else "PICKUP GUIDE"
 	_toggle.grab_focus()
-	queue_redraw()
-
-
-func _key(action: String) -> String:
-	return UserSettings.key_label(UserSettings.display_key(action))
+	_update_preview()
 
 
 func _draw() -> void:
@@ -88,45 +134,96 @@ func _draw() -> void:
 	if _guide:
 		_draw_guide()
 		return
-	var sony := D.PADS.is_playstation()
-	D.heading(self, "CONTROLS", "JUNKYARD HEAT    /    " + RELEASE.version())
-	for pair in [
-		[79, "ACTION"],
-		[345, "PLAYSTATION" if sony else "CONTROLLER"],
-		[582, "SOLO KEYS"],
-		[801, "COUCH   /   P1"],
-		[1024, "COUCH   /   P2"]
-	]:
-		D.type(self, Vector2(pair[0], 131), pair[1], 17, D.GOLD, true)
-	for i in ROWS.size():
-		var row: Array = ROWS[i]
-		var action: String = row[1]
-		var key: String = _key(action) if action else row[3]
-		var pad: String = UserSettings.pad_label(action) if action else row[2]
-		if i <= 2:
-			pad = ["RT", "LT", "LEFT STICK"][i]
-		if i == 2:
-			key += "   " + _key("steer_right")
-		if i == 11:
-			key = "ESC / P"
-		var y := 165 + i * 34
-		if i % 2 == 0:
-			D.plate(self, Rect2(61, y - 22, 1155, 34), Color("213045"), 6)
-		D.type(self, Vector2(79, y), row[0], 18, D.IVORY)
-		D.PADS.draw_key(self, Vector2(408, y - 6), D.pad_label(pad), D.IVORY, 25)
-		D.type(self, Vector2(582, y), key.to_upper(), 17, D.IVORY)
-		D.type(self, Vector2(801, y), row[3], 17, D.ICE)
-		D.type(self, Vector2(1024, y), row[4], 17, D.HOT)
+	D.heading(self, "CONTROLS", "CHANGE BINDINGS IN SETTINGS     /     " + RELEASE.version())
+	D.type(self, Vector2(349, 58), "FIRE BOTH WEAPONS AT ONCE", 20, D.GOLD, true)
+	_draw_slots()
+	_draw_bank(60, "WEAPONS  /  VIEW", COMBAT)
+	_draw_bank(649, "DRIVE  /  GEAR", DRIVE)
 	var pads := Input.get_connected_joypads()
-	var help := "Couch play    /    Use both sides of the keyboard or connect controllers."
+	var help := "P1 uses the keyboard and mouse. Connect a controller for P2."
 	if pads.size() == 1:
-		help = "Couch play    /    P1 uses the keyboard. P2 has the controller."
-	if pads.size() >= 2:
-		help = "Couch play    /    First controller is P1. Second controller is P2."
-	D.type(self, Vector2(76, 589), help, 19, D.GOLD)
-	var center := "" if UserSettings.key_overrides.values().has(KEY_V) else "       V  /  Center view"
-	D.type(self, Vector2(76, 613), "Mouse  /  Look around" + center + "       Left  /  Primary       Right  /  Rocket"
-		+ "       Middle  /  Special       Wheel  /  Cycle       Hold Alt  /  Click upgrades", 17, D.ICE)
+		help = "P1 uses the keyboard and mouse. P2 has the controller."
+	elif pads.size() >= 2:
+		help = "P1 has the first controller or keyboard and mouse. P2 has the second controller."
+	D.type(self, Vector2(72, 599), "SPLIT SCREEN", 20, D.GOLD, true)
+	D.type(self, Vector2(218, 599), help, 19, D.IVORY)
+
+
+func _draw_slots() -> void:
+	# The machine gun has a dedicated trigger beside the seven direct slots.
+	for i in SELECTOR.ORDER.size() + 1:
+		var kind: String = "mg" if i == 0 else SELECTOR.ORDER[i - 1]
+		var action: String = "mg_fire" if i == 0 else SELECTOR.SLOTS[i - 1]
+		var color := HudIcons.color_for(kind)
+		var origin := Vector2(60 + i * 146, 104)
+		D.plate(self, Rect2(origin, Vector2(138, 99)), Color("493426") if i == 0 else Color("1d3044"), 10)
+		D.fade(self, Rect2(origin + Vector2(9, 0), Vector2(119, 91)), Color(color, 0.11), Color(color, 0), false)
+		draw_rect(Rect2(origin + Vector2(10, 0), Vector2(128, 3)), color)
+		LABELS.draw(self, kind, origin + Vector2(94, 39), 30)
+		var pad := _pad_key(action)
+		var direct := pad != "—"
+		_chips(origin + Vector2(33, 24 if direct else 39), [UserSettings.keyboard_label(action)], D.GOLD, 56)
+		if direct:
+			_chips(origin + Vector2(33, 55), [pad], D.ICE, 56)
+		var title := LABELS.title(kind).get_slice("  ", 0)
+		draw_string(HudIcons.display_font(), origin + Vector2(0, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 138, 18, color.lightened(0.25))
+
+
+func _draw_bank(x: float, title: String, rows: Array) -> void:
+	D.type(self, Vector2(x + 12, 237), title, 21, D.IVORY, true)
+	var pad_title := "PLAYSTATION" if D.PADS.is_playstation(_pad_id) else "CONTROLLER"
+	if _preview.visible:
+		pad_title = "P%d  /  %s" % [_seat + 1, pad_title]
+	var keys_title := "P1  /  KEYS + MOUSE" if _preview.visible else "KEYS  /  MOUSE"
+	for pair in [[288, keys_title, D.GOLD], [471, pad_title, D.ICE]]:
+		draw_string(HudIcons.display_font(), Vector2(x + pair[0] - 90, 237), pair[1], HORIZONTAL_ALIGNMENT_CENTER, 180, 17, pair[2])
+	for i in rows.size():
+		var row: Array = rows[i]
+		var y := 262 + i * 29
+		if i % 2 == 0:
+			D.plate(self, Rect2(x, y - 14, 570, 29), Color("213045"), 5)
+		D.type(self, Vector2(x + 12, y + 6), row[0], 17, D.IVORY)
+		var keyboard := []
+		var pad := []
+		var actions := row.slice(1)
+		if (row[1] == "air_pitch_down" and UserSettings.invert_y) or (row[1] == "cam_look_up" and UserSettings.stick_invert_y):
+			actions.reverse()
+		for action in actions:
+			if action == "pause":
+				keyboard.append("ESC")
+				pad.append(D.pad_label("START", _pad_id))
+				continue
+			var key := UserSettings.keyboard_label(action)
+			if key != "—":
+				keyboard.append(key)
+			var button := _pad_key(action)
+			if button != "—":
+				pad.append(button)
+		if row[1].begins_with("cam_look_"):
+			keyboard.push_front("MOUSE")
+		_chips(Vector2(x + 288, y), keyboard, D.GOLD, 166)
+		_chips(Vector2(x + 471, y), pad, D.ICE, 184)
+
+
+## Keep long localized or remapped keys inside their own column.
+func _chips(at: Vector2, keys: Array, tint: Color, space: float) -> void:
+	if keys.is_empty():
+		draw_line(at + Vector2(-8, 0), at + Vector2(8, 0), Color(D.SOFT, 0.5), 2)
+		return
+	var h := 24.0
+	var span := 0.0
+	while h >= 12:
+		span = (keys.size() - 1) * 6.0
+		for key in keys:
+			span += D.PADS.width(key, h)
+		if span <= space or h == 12:
+			break
+		h -= 1
+	var left := at.x - span * 0.5
+	for key in keys:
+		var w := D.PADS.width(key, h)
+		D.PADS.draw_key(self, Vector2(left + w * 0.5, at.y), key, tint, h)
+		left += w + 6
 
 
 func _draw_guide() -> void:
@@ -142,6 +239,8 @@ func _draw_guide() -> void:
 		D.type(self, pos + Vector2(109, 34), LABELS.title(kind), 26, tint.lightened(0.14), true)
 		D.type(self, pos + Vector2(109, 61), card[1], 17, D.IVORY)
 		D.type(self, pos + Vector2(109, 84), card[2], 17, D.IVORY)
-	D.hint_row(self, Vector2(640, 591),
-		[D.action_label("special_next"), D.action_label("special_fire"), D.action_label("powerslide"), D.action_label("boost")],
-		["CYCLE SPECIALS", "FIRE SELECTED", "DRIFT TO CHARGE", "BOOST"], D.GOLD, 17)
+	var keys := []
+	for action in ["mg_fire", "weapon_next", "weapon_fire", "powerslide", "boost"]:
+		keys.append(_pad_key(action) if D.using_pad() else UserSettings.keyboard_label(action))
+	D.hint_row(self, Vector2(640, 591), keys,
+		["HOLD MG", "NEXT WEAPON", "FIRE SELECTED", "DRIFT TO CHARGE", "BOOST"], D.GOLD, 17)

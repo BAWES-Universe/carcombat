@@ -147,8 +147,7 @@ func _view(i: int, size: Vector2) -> void:
 	var player: Combatant = game.seats[i]
 	var car: CarController = player.car
 	var camera = game.cameras[i]
-	var controls = camera.seat_controls
-	var keys: Array = controls.legends()
+	var controls: LocalCarInput = camera.seat_controls
 	var accent := player.color
 	var center := size / 2
 	var y := size.y - 51
@@ -169,26 +168,23 @@ func _view(i: int, size: Vector2) -> void:
 	D.label(_ui, Vector2(277, y - 5), str(roundi(absf(car.speed_kmh))), 27, D.IVORY)
 	D.label(_ui, Vector2(277, y + 13), "KM/H", 12, accent, D.SMALL)
 	# Keyboard and gamepad labels are derived from each seat's live device.
-	var device: int = controls.device()
+	if controls != null and controls.prompt_device() == -2 and not game.options.get("player_autopilot", false):
+		D.field(_ui, Rect2(size.x - 312, y - 28, 289, 56))
+		D.label(_ui, Vector2(size.x - 168, y), "CONNECT P2 CONTROLLER", 24, D.GOLD)
+		return
+	var rack: RACK = _racks[i]
 	if game.state == GameMode.PLAYING:
-		var rack: RACK = _racks[i]
-		var key := ("CTRL" if i == 0 else "J") if rack.needs_heat else ("SHIFT" if i == 0 else "K")
-		if device >= 0:
-			key = UITheme.action_label("powerslide" if rack.needs_heat else "boost", device)
-		rack.draw(_ui, size, player, keys, true)
-		rack.draw_heat(_ui, Vector2(160, y - 47), car, key)
-		if rack.reserves.is_empty():
-			D.field(_ui, Rect2(size.x - 176, y - 78, 153, 32))
-			UITheme.hint_row(_ui, Vector2(size.x - 100, y - 62), [keys[4]],
-				["TARGET CAM"], D.GOLD if camera.target_cam else D.IVORY)
+		rack.draw(_ui, size, player, true)
+		rack.draw_heat(_ui, Vector2(160, y - 47), car, rack.label("powerslide" if rack.needs_heat else "boost"))
 	if game.state == GameMode.COUNTDOWN:
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
-		var drive := ["WASD", "SHIFT", "SPACE"] if i == 0 else ["ARROWS", "K", "L"]
-		if device >= 0:
-			drive = [UITheme.action_label("drive_forward", device), UITheme.action_label("boost", device), UITheme.action_label("jump", device)]
-		D.field(_ui, Rect2(center - Vector2(260, -32), Vector2(520, 68)))
-		UITheme.hint_row(_ui, center + Vector2(0, 52), drive, ["DRIVE", "BOOST", "JUMP"])
-		UITheme.hint_row(_ui, center + Vector2(0, 80), keys.slice(0, 4), ["FIRE", "ROCKET", "SPECIAL", "CYCLE"], accent)
+		D.field(_ui, Rect2(center - Vector2(280, -32), Vector2(560, 68)))
+		UITheme.hint_row(_ui, center + Vector2(0, 52),
+			[rack.label("drive_forward"), rack.label("boost"), rack.label("jump")],
+			["DRIVE", "BOOST", "JUMP"])
+		UITheme.hint_row(_ui, center + Vector2(0, 80),
+			[rack.label("mg_fire"), rack.label("weapon_fire"), rack.label("weapon_next"), rack.label("cam_target")],
+			["MG", "FIRE", "CYCLE", "TARGET CAM"], accent)
 	elif not player.alive or player.stunned > 0:
 		D.label(
 			_ui,
@@ -256,8 +252,14 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 		var xf := Transform2D.IDENTITY.scaled(size / camera.get_viewport().get_visible_rect().size)
 		var view := Rect2(Vector2(42, 71), size - Vector2(84, 159))
 		r.draw(_ui, camera, xf, view, null, 0.8)
-		var sight := size * 0.5 + Vector2(0, size.y * 0.05)
-		r.draw_sight_meter(_ui, sight)
+		var viewport := camera.get_viewport().get_visible_rect().size
+		var anchor: Vector2 = camera.sight_point(viewport * Vector2(0.5, 0.55))
+		if anchor.is_finite():
+			var sight: Vector2 = xf * anchor
+			if view.has_point(sight):
+				r.draw_sight_meter(_ui, sight)
+				_ui.draw_circle(sight, 3.0, D.INK)
+				_ui.draw_circle(sight, 1.7, D.IVORY)
 
 
 func _results(mid: Vector2) -> void:

@@ -3,7 +3,7 @@ class_name OnlineUpgrades
 
 ## Shared upgrade bay. Online the server validates spending, offline SalvageField handles it.
 ## Brass nut + salvage count, then three tiles (armor / speed / firepower) with level pips and the
-## next cost in gold. Keys 1 / 2 / 3 (or a click) call buy_upgrade; the server checks the
+## next cost in gold. Bound upgrade actions (or a click) call buy_upgrade; the server checks the
 ## salvage and applies the effect (armor / firepower in its damage maths, speed in the move cap and,
 ## here, the car's top speed). Tiles light up when affordable.
 
@@ -13,8 +13,7 @@ const LABELS := preload("res://scripts/ui/supply_labels.gd")
 const NAMES := ["ARMOR", "SPEED", "DAMAGE"]
 const GAINS := [8, 5, 6]
 const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2), "firepower": Color(1.0, 0.4, 0.15)}
-## Pad buttons for armor / speed / firepower. Must not overlap the weapon buttons (rocket is Y, #27).
-const PAD_BUTTONS := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_LEFT_STICK]
+const ACTIONS := ["upgrade_1", "upgrade_2", "upgrade_3"]
 const MAX_LEVEL := 3          ## rules::UPGRADE_MAX_LEVEL
 
 var field    ## Offline SalvageField, mutually exclusive with a network session.
@@ -78,17 +77,18 @@ func buy(stat: String) -> void:
 		_flash[stat] = _clock
 
 
-func _unhandled_input(ev: InputEvent) -> void:
-	if not visible or not ev.is_pressed() or ev.is_echo():
+func _seat() -> LocalCarInput:
+	var game = field.game if field else get_parent()
+	return game.player_car.input_source as LocalCarInput
+
+
+func _physics_process(_delta: float) -> void:
+	var seat := _seat()
+	if not seat:
 		return
-	var i := -1
-	if ev is InputEventKey:
-		i = [KEY_1, KEY_2, KEY_3].find(ev.physical_keycode)
-	elif ev is InputEventJoypadButton:
-		i = PAD_BUTTONS.find(ev.button_index)
-	if i >= 0:
-		buy(STATS[i])
-		get_viewport().set_input_as_handled()
+	for i in ACTIONS.size():
+		if seat.tapped(ACTIONS[i]) and visible:
+			buy(STATS[i])
 
 
 func _on_gui(ev: InputEvent) -> void:
@@ -125,7 +125,8 @@ func _draw() -> void:
 		return
 	var c := Vector2(vp.x * 0.5 - 24, vp.y - 49)
 	var slot := Vector2(105, 60)
-	var pad := UITheme.using_pad()
+	var seat := _seat()
+	var pad := seat != null and seat.prompt_device() >= 0
 	var mark := c - Vector2(165, 0)
 	D.field(ci, Rect2(mark - Vector2(47, 30), Vector2(94, 60)), Color(D.INK, 0.94), 8)
 	D.label(ci, mark - Vector2(0, 14), "SALVAGE", 15, D.GOLD)
@@ -135,7 +136,9 @@ func _draw() -> void:
 		var toast := c - Vector2(0, 51)
 		var alpha := clampf((2.65 - _clock + _gained_at) * 3, 0, 1)
 		D.field(ci, Rect2(toast - Vector2(196, 16), Vector2(392, 32)), Color(D.INK, 0.93 * alpha))
-		var prompt := "CHOOSE AN UPGRADE" if pad else "HOLD ALT TO CLICK UPGRADES"
+		var prompt := "CHOOSE AN UPGRADE"
+		if seat and not pad and UserSettings.display_key("free_cursor") != 0:
+			prompt = "HOLD %s TO CLICK" % seat.label("free_cursor")
 		D.label(ci, toast - Vector2(117, 0), "SALVAGE  +%d" % _gain, 19, Color(D.GOLD, alpha))
 		D.label(ci, toast + Vector2(65, 0), prompt, 16, Color(D.IVORY, alpha))
 	for i in STATS.size():
@@ -153,9 +156,14 @@ func _draw() -> void:
 			var border := Color(col, 0.82 + 0.18 * sin(_clock * 5))
 			ci.draw_line(r.position + Vector2(8, 0), r.position + Vector2(slot.x, 0), border, 2)
 		var tint := D.IVORY if affordable else D.STEEL
-		var key: String = ["D-UP", "D-DOWN", "L3"][i] if pad else str(i + 1)
-		UITheme.PADS.draw_key(ci, at + Vector2(-28, -14), key, tint, 20)
-		D.label(ci, at + Vector2(12, -14), NAMES[i], 15, tint)
+		var key: String = seat.label(ACTIONS[i]) if seat else UITheme.action_label(ACTIONS[i])
+		var w := UITheme.PADS.width(key, 20)
+		if w <= 37:
+			UITheme.PADS.draw_key(ci, at + Vector2(-28, -14), key, tint, 20)
+			D.label(ci, at + Vector2(12, -14), NAMES[i], 15, tint)
+		else:
+			UITheme.PADS.draw_key(ci, at + Vector2(0, -30), key, tint, 19)
+			D.label(ci, at + Vector2(0, -12), NAMES[i], 15, tint)
 		var gain: int = GAINS[i]
 		D.label(ci, at + Vector2(-23, 7), "+%d%%" % gain, 16, col.lightened(0.3))
 		if tier < MAX_LEVEL:

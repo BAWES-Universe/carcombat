@@ -4,10 +4,6 @@ class_name SpecialWeapons
 ## Special weapons picked up from arena pads (#23), Twisted Metal style: limited ammo on top of
 ## the free MG and Heat rockets. A car can hold several and cycle them. Lives as a child named
 ## "Specials" of the car; created on first pickup (SpecialWeapons.of). Lost on death.
-##
-## Player controls (input actions, registered at runtime if the project has none, so Muse's
-## settings/remap work can take them over): special_fire = E / L / middle mouse / pad RB,
-## special_next = Q / Tab / pad D-right, special_prev = pad D-left.
 
 signal changed
 signal fired(kind: String)
@@ -62,29 +58,7 @@ static func is_weapon(kind: String) -> bool:
 
 
 static func ensure_actions() -> void:
-	var defs := {
-		"special_fire": [KEY_E, KEY_L, MOUSE_BUTTON_MIDDLE, JOY_BUTTON_RIGHT_SHOULDER],
-		"special_next": [KEY_Q, KEY_TAB, -1, JOY_BUTTON_DPAD_RIGHT],
-		"special_prev": [-1, -1, -1, JOY_BUTTON_DPAD_LEFT],
-	}
-	for action in defs:
-		if InputMap.has_action(action):
-			continue
-		InputMap.add_action(action)
-		var d: Array = defs[action]
-		for k in [d[0], d[1]]:
-			if k >= 0:
-				var ev := InputEventKey.new()
-				ev.physical_keycode = k
-				InputMap.action_add_event(action, ev)
-		if d[2] >= 0:
-			var mb := InputEventMouseButton.new()
-			mb.button_index = d[2]
-			InputMap.action_add_event(action, mb)
-		var jb := InputEventJoypadButton.new()
-		jb.device = -1
-		jb.button_index = d[3]
-		InputMap.action_add_event(action, jb)
+	UserSettings.ensure_actions()
 
 
 func _ready() -> void:
@@ -222,8 +196,10 @@ func _physics_process(delta: float) -> void:
 			_end_freeze()
 	if combat == null or not combat.alive:
 		return
-	if combat.read_player_input:
-		var src: CarInput = car.input_source if car.input_source != null else LocalCarInput.new()
+	# Combatant samples both local triggers in one pass. Preserve
+	# the original held-frame protocol for remote and scripted input sources.
+	if combat.read_player_input and car.input_source != null and not car.input_source.is_local_human():
+		var src: CarInput = car.input_source
 		var w: Dictionary = src.weapons(car)
 		var f: bool = w.get("special", false)
 		var n: bool = w.get("special_next", false)

@@ -35,7 +35,7 @@ A finish adds 75 XP to the local profile. Wins add 75, each of the first five KO
 
 ## Six hometown drivers
 
-In local garage matches, deal 65 damage to fill the gold slot. Cycle to it with the usual special controls and fire with **E / R1** by default. An attack with no exposed target keeps the charge. Signatures cannot recharge themselves. Online retains the server's balanced, speed and armor classes.
+In local garage matches, deal 65 damage to fill the gold slot. Select **7** or cycle to the star, then fire with **right click / R1 / RB**. An attack with no exposed target keeps the charge. Signatures cannot recharge themselves. Online retains the server's balanced, speed and armor classes.
 
 | Driver | Home | Car | Signature |
 |---|---|---|---|

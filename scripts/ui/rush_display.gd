@@ -71,7 +71,7 @@ func _draw() -> void:
 		)
 	var pad := D.using_pad()
 	D.plate(ui, Rect2(1030, 638, 215, 48), PANEL)
-	D.prompt(ui, Vector2(1052, 662), "Y" if pad else "R", "RESTART", D.IVORY)
+	D.prompt(ui, Vector2(1052, 662), "START" if pad else "ESC", "PAUSE", D.IVORY)
 	if game.state == GameMode.COUNTDOWN:
 		D.plate(ui, Rect2(551, 227, 178, 123), PANEL)
 		_center(Vector2(640, 326), str(ceili(game.countdown_left)), 101, D.GOLD)

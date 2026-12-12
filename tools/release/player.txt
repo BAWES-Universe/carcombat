@@ -1,33 +1,50 @@
 JUNKYARD HEAT    /    WINDOWS x64    /    @VERSION@
 
 Open Junkyard Heat.exe. Keep the .pck file next to it.
-Play works offline. Press H or Square on the title screen for controls.
-Choose Safat Flight School there for five hands-on drills. Keep W held for
-a level jump. Tap jump again to flip forward or steer left or right as you
-tap to dodge. Release and press W again in the air for nose-down pitch.
-Slide with Ctrl to earn Heat and spend it with Shift. Q cycles specials,
-E fires the large icon. Look around with your mouse. Press V to center,
-scroll to cycle weapons or hold Alt to click upgrades. See Pickup Guide
-under Controls for all twelve symbols. Motion Low reduces camera movement.
+Play works offline. Press H, Square or Xbox X on the title screen for
+Controls. Pick Safat Flight School for five drills or Pickup Guide for
+the symbols. Use Settings to change your bindings and look sensitivity.
+
+FIRE BOTH WEAPONS AT ONCE
+Hold left click or L1 / LB for the machine gun, even with zero Heat.
+Keep firing as you scroll or tap D-pad right / left to cycle weapons.
+Right click or R1 / RB fires the selection. Hold for repeated Heat rockets
+or tap once per shot with limited ammo. Q recalls the last selection.
+1 Heat rocket    2 Power missile    3 Homing    4 Freeze
+5 Napalm         6 Mines            7 Signature (offline)
+
+DRIVE AND LOOK
+Use WASD or left stick and triggers. Jump with Space, Cross or Xbox A.
+Keep W held for a level jump. Tap jump again to flip forward. Steer left
+or right as you tap to dodge. Release and press W again to pitch.
+Drift with Ctrl, Square or Xbox X to earn Heat. Boost with Shift, Circle
+or Xbox B. Look around with the mouse or right stick. Press E or click
+the right stick to toggle target or ball cam. Hold C, Triangle or Xbox Y
+to glance back. V centers the view. Spend salvage with F / G / H or
+D-pad up / down / left stick click. Hold Alt to click upgrades.
 
 Dust Crown opens on Wafra Frontier. Press M for a map. Drive for 20 seconds
 before weapons and pickups unlock together. Find gear in the farm towns
 and outrun the storm. Pick a smaller Sprint arena for a quick match.
 Other combat openings give you 12 seconds to get into position.
-Options or Esc pauses local play. Settings switches fullscreen/windowed.
-Connect one or two DualSense pads over USB or Bluetooth. Use the left stick
-or D-pad to navigate. Cross selects and Circle goes back. Try a USB data
-cable if a controller is missing. Avoid running a controller translator
-and a direct connection at the same time.
+Esc, Options or Xbox Menu pauses local play.
+Connect one or two DualSense or Xbox pads. Navigate with the D-pad.
+Cross or Xbox A selects. Circle or Xbox B goes back. Try a USB data cable
+if a controller is missing. Avoid running a controller translator and
+a direct connection at the same time.
 
-One pad in local split-screen goes to player 2. With two pads, player 1
-gets the first one. Use Settings for graphics, button prompts and rumble.
+Split-screen needs at least one controller. One pad goes to player 2.
+With two pads connected at launch, player 1 gets the first one. Keyboard
+and mouse always belong to player 1. In Settings, choose Arsenal, Slots,
+Drive or View, then an action. Press a new input to bind. Esc, Options or
+Xbox Menu cancels. P2 uses the P1 pad layout until you change a binding
+under Pad P2. Select Use P1 Layout to link them again.
 
 Online needs a published SpacetimeDB database. Both players should use the
 same game version. One player hosts an arena in Online and shares the
-room code (C or Square copies it). The friend enters or pastes the code
-in Online and chooses Join Room. Pick your cars
-and press Ready. A room code locates a public lobby. It is not a password.
+room code (C, Square or Xbox X copies it). The friend enters or pastes
+the code in Online and chooses Join Room. Pick your cars and press Ready.
+Anyone with the room code can find the public lobby.
 Never share account or server credentials.
 
 For updates, run the newer setup over your installation. For portable

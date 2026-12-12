@@ -6,6 +6,9 @@ extends Node
 var _game: GameMode
 var _menu: MatchMenu
 var _seat: LocalCarInput
+var _second: LocalCarInput
+var _second_car: CarController
+var _driving := false
 var _dev: CanvasLayer
 var _focused := true
 var _free_cursor := false
@@ -21,6 +24,11 @@ func _init(game: GameMode, menu: MatchMenu) -> void:
 
 func _ready() -> void:
 	_dev = get_parent().get_node_or_null("DevOverlay")
+	var views = _game.get("cameras")
+	if views is Array and views.size() > 1:
+		# Co-op Heatball puts the second driver on car 3.
+		_second_car = views[1].target
+		_second = _second_car.active_input() as LocalCarInput
 	get_window().focus_exited.connect(_lost_focus)
 	get_window().focus_entered.connect(_regained_focus)
 	_menu.visibility_changed.connect(_sync)
@@ -57,10 +65,28 @@ func _process(_delta: float) -> void:
 
 
 func _sync() -> void:
-	var capture: bool = _in_match() and _focused and not _free_cursor and not _menu.visible \
-		and not get_tree().paused and not (_dev and _dev._visible)
-	if not _seat:
+	# A network pause temporarily supplies override input. Keep the human
+	# driver behind it, then follow a replacement seat after reconnection.
+	if not _seat or _game.player_car.input_source != _seat:
 		_seat = _game.player_car.active_input() as LocalCarInput
+		_game.cam.seat_controls = _seat
+		if _seat:
+			_seat.mouse_armed = false
+	var running: bool = _in_match() and _focused and not _menu.visible \
+		and not get_tree().paused and not (_dev and _dev._visible)
+	if running != _driving:
+		_driving = running
+		_game.cam.controls_enabled = running
+		if _second:
+			_game.cameras[1].controls_enabled = running
+		if not running:
+			if _seat:
+				_seat.clear_edges()
+			if _second:
+				_second.clear_edges()
+				_game.cameras[1].center_mouse()
+	_free_cursor = running and _seat != null and _seat.pressed("free_cursor")
+	var capture := running and not _free_cursor
 	if _captured != capture:
 		_captured = capture
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
@@ -73,32 +99,28 @@ func _sync() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and not event.echo:
-		if event.physical_keycode == KEY_ALT:
-			_free_cursor = event.pressed
+	if not _driving:
+		return
+	# Dispatch before GUI consumption, including short presses and wheel
+	# bursts between physics frames. Each driver filters by device.
+	if _seat:
+		_seat.observe(event, _game.player_car)
+		if event.is_action("free_cursor") and _seat.accepts(event):
 			_sync()
-		elif _captured and event.pressed and event.physical_keycode == KEY_V \
-				and not UserSettings.key_overrides.values().has(KEY_V):
-			_game.cam.center_mouse()
+		elif _captured and not _seat.mouse_armed and event is InputEventMouseButton and not event.pressed:
+			# A real trigger pull may follow the UI release in this same frame.
+			_sync()
+	if _second and (event is InputEventJoypadMotion or event is InputEventJoypadButton):
+		_second.observe(event, _second_car)
 	if not _captured:
 		return
 	if event is InputEventMouseMotion:
+		UITheme.PADS.observe(event)
 		# Unscaled, unlike relative with viewport stretch or split-screen.
 		_game.cam.mouse_look(event.screen_relative)
 	elif event is InputEventMouseButton:
 		UITheme.PADS.observe(event)
-		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			_cycle(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 	else:
 		return
 	# The centre of a captured viewport is not a pointer over the upgrade deck.
 	get_viewport().set_input_as_handled()
-
-
-func _cycle(direction: int) -> void:
-	var player = _game.player
-	if _game.state != MatchState.LIVE or not player or not player.alive or not player.read_player_input:
-		return
-	var rack := _game.player_car.get_node_or_null("Specials") as SpecialWeapons
-	if rack:
-		rack.cycle(direction)

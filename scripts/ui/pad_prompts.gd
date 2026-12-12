@@ -7,6 +7,7 @@ const PS_NAMES := {
 	"LB": "L1", "RB": "R1", "LT": "L2", "RT": "R2",
 	"START": "OPTIONS", "BACK": "CREATE",
 }
+const XBOX_NAMES := {"START": "MENU", "BACK": "VIEW", "L3": "LS", "R3": "RS"}
 const FACES := {
 	"CROSS": Color("8cd6ff"), "CIRCLE": Color("ff8c88"),
 	"SQUARE": Color("ffa6e3"), "TRIANGLE": Color("70f1cc")
@@ -42,6 +43,8 @@ static func observe(event: InputEvent) -> void:
 		_last = event.device
 	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.65:
 		_last = event.device
+	elif event is InputEventMouseMotion and event.screen_relative.length_squared() >= 4.0:
+		_last = -2
 	elif (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
 		_last = -2
 
@@ -58,7 +61,10 @@ static func active_device() -> int:
 
 
 static func using_pad() -> bool:
-	return active_device() >= 0 or UserSettings.prompt_style != "auto"
+	# A family override identifies a translated pad. Keyboard input still
+	# gets keyboard hints, including when that pad remains plugged in.
+	var id := active_device()
+	return id >= 0 or (id == -1 and UserSettings.prompt_style != "auto")
 
 
 static func is_playstation(device := -1) -> bool:
@@ -81,7 +87,7 @@ static func is_playstation(device := -1) -> bool:
 
 
 static func label(key: String, device := -1) -> String:
-	return PS_NAMES.get(key, key) if is_playstation(device) else key
+	return PS_NAMES.get(key, key) if is_playstation(device) else XBOX_NAMES.get(key, key)
 
 
 static func width(key: String, h: float) -> float:

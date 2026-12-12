@@ -13,11 +13,20 @@ signal closed
 var scene_root: Node   ## main scene node, for live graphics apply (set by FrontEnd)
 
 const DESIGN := Vector2(1600, 900)
-const MOUSE_KEYS := {
-	"mg_fire": "Left", "rocket_fire": "Right", "special_fire": "Middle",
-	"special_next": "Wheel down", "special_prev": "Wheel up",
-}
-
+var _tabs: Array[Button] = []
+var _seat := 0
+var _preview_id := -1
+var _pads: Array[Button] = []
+var _share: Button
+var _desktop: Label
+var _tab := 0
+var _modal: Control
+var _axis_held := {}
+var _warning := ""
+var _confirmation: Array = []
+var _confirmed_at := 0
+var _stick_look: HSlider
+var _invert_stick: Button
 var _panel: Control
 var _bg: Control
 var _prompts: Button
@@ -47,7 +56,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	if not UserSettings._loaded:
 		UserSettings.load_settings()
-	UserSettings.apply_controls()   # pad labels read the live InputMap (#27)
+	UserSettings.apply_controls()
 
 	var dim := ColorRect.new()
 	dim.color = UITheme.INK
@@ -70,7 +79,7 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_left", 66)
 	margin.add_theme_constant_override("margin_right", 66)
 	margin.add_theme_constant_override("margin_top", 144)
-	margin.add_theme_constant_override("margin_bottom", 45)
+	margin.add_theme_constant_override("margin_bottom", 84)
 	_panel.add_child(margin)
 
 	var cols := HBoxContainer.new()
@@ -78,6 +87,11 @@ func _ready() -> void:
 	margin.add_child(cols)
 	cols.add_child(_build_left())
 	cols.add_child(_build_controls())
+	_modal = Control.new()
+	_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal.draw.connect(_draw_capture)
+	_modal.hide()
+	_panel.add_child(_modal)
 
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -107,6 +121,11 @@ func _draw_bg(ci: Control) -> void:
 	UITheme.PADS.draw_key(ci, Vector2(90, 865), key, UITheme.IVORY, 34)
 	UITheme.type(ci, Vector2(133, 872), "BACK", 20, UITheme.IVORY)
 	UITheme.type(ci, Vector2(1345, 872), "SAVED AUTOMATICALLY", 19, UITheme.SOFT)
+	var prev := UITheme.pad_label("LB") if UITheme.using_pad() else "PGUP"
+	var next := UITheme.pad_label("RB") if UITheme.using_pad() else "PGDN"
+	UITheme.PADS.draw_key(ci, Vector2(631, 865), prev, UITheme.IVORY, 32)
+	UITheme.PADS.draw_key(ci, Vector2(711, 865), next, UITheme.IVORY, 32)
+	UITheme.type(ci, Vector2(766, 872), "CONTROL TABS", 20, UITheme.IVORY)
 
 
 # ------------------------------------------------------------------ sections
@@ -174,7 +193,7 @@ func _refresh_controller() -> void:
 func _build_left() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 560
-	col.add_theme_constant_override("separation", 7)
+	col.add_theme_constant_override("separation", 5)
 
 	col.add_child(_heading("GRAPHICS"))
 	var qrow := HBoxContainer.new()
@@ -215,19 +234,21 @@ func _build_left() -> VBoxContainer:
 	col.add_child(_heading("DRIVING + CAMERA"))
 	_steering = _slider_row(col, "Steering", 50, 200, 5, _on_sensitivity)
 	_mouse_look = _slider_row(col, "Mouse look", 20, 300, 5, _on_mouse_look)
+	_stick_look = _slider_row(col, "Stick look", 20, 300, 5, _on_stick_look)
 	var axes := HBoxContainer.new()
 	axes.add_theme_constant_override("separation", 14)
 	col.add_child(axes)
-	_invert_box = _button("", 22)
-	_invert_mouse = _button("", 22)
-	for button in [_invert_box, _invert_mouse]:
+	_invert_box = _button("", 19)
+	_invert_mouse = _button("", 19)
+	_invert_stick = _button("", 19)
+	for button in [_invert_box, _invert_mouse, _invert_stick]:
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(282, 46)
+		button.custom_minimum_size = Vector2(185, 46)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		axes.add_child(button)
 	_invert_box.toggled.connect(_on_invert)
 	_invert_mouse.toggled.connect(_on_mouse_invert)
-	col.add_child(_note("V   Center view     •     Wheel   Cycle     •     Hold Alt   Cursor"))
+	_invert_stick.toggled.connect(_on_stick_invert)
 	return col
 
 
@@ -241,7 +262,7 @@ func _slider_row(col: VBoxContainer, text: String, low: int, high: int, step: in
 	slider.min_value = low
 	slider.max_value = high
 	slider.step = step
-	slider.custom_minimum_size = Vector2(318, 40)
+	slider.custom_minimum_size = Vector2(318, 37)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value_changed.connect(changed)
 	slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
@@ -256,27 +277,47 @@ func _slider_row(col: VBoxContainer, text: String, low: int, high: int, step: in
 
 func _build_controls() -> VBoxContainer:
 	var col := VBoxContainer.new()
-	col.custom_minimum_size.x = 680
+	col.custom_minimum_size.x = 800
 	col.add_theme_constant_override("separation", 4)
+	var tabs := HBoxContainer.new()
+	col.add_child(tabs)
+	for i in UserSettings.TABS.size():
+		var tab := _button(UserSettings.TABS[i], 24)
+		tab.toggle_mode = true
+		tab.custom_minimum_size.y = 46
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_select_tab.bind(i))
+		tabs.add_child(tab)
+		_tabs.append(tab)
 	var legends := HBoxContainer.new()
-	var title := _heading("CONTROLS")
-	title.custom_minimum_size.x = 418
-	legends.add_child(title)
-	for text in ["KEYS + MOUSE", "CONTROLLER"]:
-		var legend := _label(text, 19)
-		legend.add_theme_color_override("font_color", UITheme.SOFT)
-		legend.custom_minimum_size.x = 188
-		legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		legends.add_child(legend)
+	legends.add_theme_constant_override("separation", 0)
 	col.add_child(legends)
+	var title := _label("ACTION", 19)
+	title.add_theme_color_override("font_color", UITheme.SOFT)
+	title.custom_minimum_size.x = 200
+	legends.add_child(title)
+	var link := Control.new()
+	link.custom_minimum_size.x = 200
+	legends.add_child(link)
+	_share = _button("USE P1 LAYOUT", 18)
+	_share.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_share.pressed.connect(_use_p1)
+	link.add_child(_share)
+	_desktop = _label("KEYS + MOUSE", 19)
+	_desktop.add_theme_color_override("font_color", UITheme.SOFT)
+	_desktop.custom_minimum_size.x = 200
+	_desktop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	legends.add_child(_desktop)
+	for i in 2:
+		var pad := _button("PAD P%d" % (i + 1), 19)
+		pad.toggle_mode = true
+		pad.custom_minimum_size = Vector2(100, 34)
+		pad.pressed.connect(_select_seat.bind(i))
+		_pads.append(pad)
+		legends.add_child(pad)
 	for action in UserSettings.ACTIONS:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 16)
-		var lab := _label(UserSettings.ACTIONS[action][0], 24)
-		lab.custom_minimum_size.x = 406
-		row.add_child(lab)
 		var b := _button("", 21)
-		b.custom_minimum_size = Vector2(382, 38)
+		b.custom_minimum_size = Vector2(800, 38)
 		var prompt := Control.new()
 		prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -285,22 +326,50 @@ func _build_controls() -> VBoxContainer:
 		_icons[action] = prompt
 		b.pressed.connect(_on_rebind_pressed.bind(action))
 		_key_btns[action] = b
-		row.add_child(b)
-		col.add_child(row)
+		col.add_child(b)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(gap)
 	_hint = _note("")
+	_hint.custom_minimum_size.y = 32
 	col.add_child(_hint)
 	var brow := HBoxContainer.new()
-	brow.add_theme_constant_override("separation", 20)
+	brow.add_theme_constant_override("separation", 16)
 	var reset := _button("RESET DEFAULTS", 28)
-	reset.custom_minimum_size = Vector2(392, 56)
+	reset.custom_minimum_size = Vector2(392, 52)
 	reset.pressed.connect(_on_reset)
 	brow.add_child(reset)
 	var back := _button("BACK", 28)
-	back.custom_minimum_size = Vector2(392, 56)
+	back.custom_minimum_size = Vector2(392, 52)
 	back.pressed.connect(close)
 	brow.add_child(back)
 	col.add_child(brow)
+	_select_tab(0)
 	return col
+
+
+func _select_seat(index: int) -> void:
+	_seat = index
+	_refresh_keys()
+
+
+func _use_p1() -> void:
+	UserSettings.p2_layout.clear()
+	UserSettings.apply_controls()
+	UserSettings.save_settings()
+	_refresh_keys()
+	_pads[1].grab_focus()
+
+
+func _select_tab(index: int) -> void:
+	_tab = index
+	for i in _tabs.size():
+		_tabs[i].set_pressed_no_signal(i == _tab)
+	for action in _key_btns:
+		var button: Button = _key_btns[action]
+		button.visible = UserSettings.ACTIONS[action][3] == _tab
+		button.custom_minimum_size.y = [47, 62, 38, 53][_tab]
+	_refresh_keys()
 
 
 # ------------------------------------------------------------------ handlers
@@ -323,6 +392,16 @@ func _on_sensitivity(value: float) -> void:
 
 func _on_mouse_look(value: float) -> void:
 	UserSettings.mouse_sensitivity = value / 100.0
+
+
+func _on_stick_look(value: float) -> void:
+	UserSettings.stick_sensitivity = value / 100.0
+
+
+func _on_stick_invert(on: bool) -> void:
+	UserSettings.stick_invert_y = on
+	UserSettings.save_settings()
+	_refresh_invert()
 
 
 func _toggle_screen() -> void:
@@ -358,27 +437,65 @@ func _on_mouse_invert(on: bool) -> void:
 
 func _on_rebind_pressed(action: String) -> void:
 	_capturing = action
+	_confirmation = []
+	_axis_held.clear()
+	for id in Input.get_connected_joypads():
+		for axis in range(JOY_AXIS_TRIGGER_RIGHT + 1):
+			if absf(Input.get_joy_axis(id, axis)) > 0.3:
+				_axis_held[Vector2i(id, axis)] = true
+	_capture_message("")
+	_modal.show()
+
+
+func _capture_message(message: String) -> void:
+	_warning = message
+	_modal.queue_redraw()
+
+
+func _finish_capture() -> void:
+	_modal.hide()
+	_capturing = ""
 	_refresh_keys()
 
 
-func _binding_text(action: String) -> String:
-	var code := UserSettings.display_key(action)
-	var key := UserSettings.key_label(code)
-	if not MOUSE_KEYS.has(action):
-		return key
-	return "%s   /   %s" % [key, MOUSE_KEYS[action]] if code > 0 else MOUSE_KEYS[action]
+func _draw_capture() -> void:
+	if _capturing.is_empty():
+		return
+	_modal.draw_rect(Rect2(Vector2.ZERO, DESIGN), Color(UITheme.INK, 0.86))
+	UITheme.plate(_modal, Rect2(354, 292, 892, 316), UITheme.ICE, 20)
+	UITheme.plate(_modal, Rect2(356, 294, 888, 312), Color("14283d"), 19)
+	UITheme.slashes(_modal, Vector2(415, 330), 30, 3, UITheme.HOT)
+	UITheme.type(_modal, Vector2(468, 355), "P%d   /   %s" % [_seat + 1, UserSettings.ACTIONS[_capturing][0].to_upper()],
+		36, UITheme.IVORY, true)
+	var ask := "Press a key or button, scroll, or move a stick or trigger."
+	if _seat == 1:
+		ask = "Press a pad button, move a stick or squeeze a trigger."
+	UITheme.type(_modal, Vector2(405, 412), ask, 25, UITheme.ICE)
+	var text := "Press the current binding twice to clear it." if _warning.is_empty() else _warning
+	UITheme.type(_modal, Vector2(405, 463), text, 22, UITheme.SOFT if _warning.is_empty() else UITheme.GOLD)
+	_modal.draw_line(Vector2(406, 502), Vector2(1194, 502), Color(UITheme.SOFT, 0.3))
+	UITheme.PADS.draw_key(_modal, Vector2(444, 553), "ESC", UITheme.IVORY, 34)
+	UITheme.PADS.draw_key(_modal, Vector2(551, 553), UITheme.pad_label("START"), UITheme.IVORY, 34)
+	UITheme.type(_modal, Vector2(632, 561), "CANCEL", 23, UITheme.IVORY)
 
 
 func _draw_binding(ci: Control, action: String) -> void:
-	if _capturing == action:
-		return
-	var key := _binding_text(action)
-	var label := UITheme.pad_label(UserSettings.pad_label(action))
-	var mid := ci.size * 0.5
+	var key := UserSettings.keyboard_label(action).to_upper()
+	var label := UITheme.pad_label(UserSettings.pad_label(action, _seat), _preview_id)
+	var y := ci.size.y * 0.5
+	UITheme.type(ci, Vector2(18, y + 8), UserSettings.ACTIONS[action][0], 23, UITheme.IVORY)
+	ci.draw_line(Vector2(600, y - 11), Vector2(600, y + 11), Color(UITheme.SOFT, 0.45))
 	var px := 24 if key.length() <= 8 else 19
-	ci.draw_string(_big, Vector2(8, mid.y + px * 0.35), key, HORIZONTAL_ALIGNMENT_CENTER, mid.x - 16, px, UITheme.IVORY)
-	ci.draw_line(mid - Vector2(0, 11), mid + Vector2(0, 11), Color(UITheme.SOFT, 0.45))
-	UITheme.PADS.draw_key(ci, Vector2(mid.x * 1.49, mid.y), label, UITheme.IVORY, 30)
+	var key_color := UITheme.ICE if UserSettings.key_overrides.has(action) else UITheme.IVORY
+	if _seat == 0:
+		ci.draw_string(_big, Vector2(403, y + px * 0.35), key, HORIZONTAL_ALIGNMENT_CENTER, 194, px, key_color)
+	if label == "—":
+		UITheme.type(ci, Vector2(688, y + 8), label, 23, UITheme.SOFT)
+	else:
+		var changed := UserSettings.pad_overrides.has(action) if _seat == 0 else (
+			UserSettings.pad_code(action, 1) != UserSettings.pad_code(action))
+		var tint := UITheme.ICE if changed else UITheme.IVORY
+		UITheme.PADS.draw_key(ci, Vector2(700, y), label, tint, 30 if _tab == 2 else 36)
 
 
 func _on_reset() -> void:
@@ -399,55 +516,84 @@ func _root() -> Node:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton or event is InputEventKey:
+	if event.is_pressed() and not event.is_echo():
 		UITheme.PADS.observe(event)
 		var style := UITheme.pad_label("A") if UITheme.using_pad() else "ENTER"
 		if style != _last_style:
 			_last_style = style
 			_refresh_controller()
-	if _capturing == "":
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var code: int = event.physical_keycode
-		if code != KEY_ESCAPE and code != 0:
-			UserSettings.key_overrides[_capturing] = code
-			UserSettings.apply_controls()
-			UserSettings.save_settings()
-		_capturing = ""
-		_refresh_keys()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventJoypadButton and event.pressed:
-		# Pad rebind (#27): B cancels, like Esc — it is the menu-back button.
-		if event.button_index in OnlineUpgrades.PAD_BUTTONS or event.button_index in [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_START, JOY_BUTTON_GUIDE]:
-			_hint.text = "Reserved for upgrades, camera or menu. Choose another."
+	if _capturing.is_empty():
+		var step := 0
+		if event is InputEventJoypadButton and event.pressed:
+			step = int(event.button_index == JOY_BUTTON_RIGHT_SHOULDER) - int(event.button_index == JOY_BUTTON_LEFT_SHOULDER)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			step = int(event.keycode == KEY_PAGEDOWN) - int(event.keycode == KEY_PAGEUP)
+		if step != 0:
+			_select_tab(posmod(_tab + step, _tabs.size()))
+			_tabs[_tab].grab_focus()
 			get_viewport().set_input_as_handled()
+		return
+	# Consume the entire modal event stream, including movement. This prevents
+	# wheel assignments and D-pad taps from also changing focus underneath.
+	get_viewport().set_input_as_handled()
+	if event is InputEventJoypadMotion:
+		var key := Vector2i(event.device, event.axis)
+		if absf(event.axis_value) < 0.3:
+			_axis_held.erase(key)
+		elif absf(event.axis_value) > 0.75 and not _axis_held.has(key) and event.axis <= JOY_AXIS_TRIGGER_RIGHT:
+			_axis_held[key] = true
+			_bind(true, UserSettings.AXIS + 2 * event.axis + int(event.axis_value > 0))
+	elif not event.is_pressed() or event.is_echo():
+		return
+	elif event is InputEventKey:
+		var code: int = event.physical_keycode
+		if event.keycode == KEY_ESCAPE or code == KEY_ESCAPE:
+			_finish_capture()
+		elif code in UserSettings.RESERVED_KEYS or event.keycode in UserSettings.RESERVED_KEYS:
+			_capture_message("Reserved shortcut. Choose another key.")
+		elif code != 0:
+			_bind(false, code)
+	elif event is InputEventMouseButton and UserSettings.MOUSE_NAMES.has(event.button_index):
+		_bind(false, -event.button_index)
+	elif event is InputEventJoypadButton:
+		if event.button_index == JOY_BUTTON_START:
+			_finish_capture()
+		elif event.button_index not in UserSettings.RESERVED_PAD:
+			_bind(true, event.button_index)
+
+
+func _bind(pad: bool, code: int) -> void:
+	if _seat == 1 and not pad:
+		_capture_message("Keyboard and mouse belong to P1.")
+		return
+	var old := UserSettings.pad_code(_capturing, _seat) if pad else UserSettings.display_key(_capturing)
+	var other := UserSettings.conflict(_capturing, pad, code, _seat)
+	var linked := not pad and UserSettings.PITCH_LINK.has(_capturing) and not UserSettings.key_overrides.has(_capturing)
+	var empty := -1 if pad else 0
+	if not pad and (not UserSettings.allows_key(_capturing, code)
+			or (other != "" and not UserSettings.allows_key(other, old))):
+		_capture_message("The wheel needs a tap action. Use a different key or button.")
+		return
+	# If there's no old key to trade, require an explicit second press.
+	if _confirmation != [pad, code]:
+		_confirmation = [pad, code]
+		_confirmed_at = Time.get_ticks_msec()
+		if old == code:
+			_capture_message("Press again to clear this binding.")
 			return
-		if event.button_index != JOY_BUTTON_B:
-			if not _bind_button(_capturing, event.button_index):
-				_hint.text = "Already assigned. Choose a free button."
-				get_viewport().set_input_as_handled()
-				return
-			UserSettings.apply_controls()
-			UserSettings.save_settings()
-		_capturing = ""
-		_refresh_keys()
-		get_viewport().set_input_as_handled()
-
-
-## Trade button assignments so a remap never gives one press two effects.
-## An axis with no digital binding has nothing to trade.
-func _bind_button(action: String, button: int) -> bool:
-	var bindings := UserSettings.PAD_DEFAULTS.duplicate()
-	bindings.merge(UserSettings.pad_overrides, true)
-	var old: int = bindings.get(action, -1)
-	for other in bindings:
-		if other != action and bindings[other] == button:
-			if old < 0:
-				return false
-			UserSettings.pad_overrides[other] = old
-			break
-	UserSettings.set_pad_override(action, button)
-	return true
+		if other != "" and (old == empty or linked):
+			_capture_message("Press again to take this binding from " + UserSettings.ACTIONS[other][0] + ".")
+			return
+	elif not pad and -code >= MOUSE_BUTTON_WHEEL_UP and -code <= MOUSE_BUTTON_WHEEL_RIGHT \
+			and Time.get_ticks_msec() - _confirmed_at < 300:
+		return  # a free-spinning wheel emits many notches per deliberate scroll
+	var action := _capturing
+	UserSettings.rebind(action, pad, empty if code == old else code, _seat)
+	UserSettings.apply_controls()
+	UserSettings.save_settings()
+	_finish_capture()
+	if other != "" and old != empty and not linked:
+		_hint.text = "Swapped %s and %s." % [UserSettings.ACTIONS[action][0], UserSettings.ACTIONS[other][0]]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -466,6 +612,8 @@ func _refresh_all() -> void:
 		(_sliders[key] as HSlider).value = UserSettings.volumes[key] * 100.0
 	_steering.value = UserSettings.sensitivity * 100.0
 	_mouse_look.value = UserSettings.mouse_sensitivity * 100.0
+	_stick_look.value = UserSettings.stick_sensitivity * 100.0
+	_invert_stick.set_pressed_no_signal(UserSettings.stick_invert_y)
 	_invert_box.set_pressed_no_signal(UserSettings.invert_y)
 	_invert_mouse.set_pressed_no_signal(UserSettings.mouse_invert_y)
 	_refresh_invert()
@@ -482,8 +630,9 @@ func _refresh_fps() -> void:
 
 
 func _refresh_invert() -> void:
-	_invert_box.text = "AIR Y    INVERTED" if UserSettings.invert_y else "AIR Y    NORMAL"
-	_invert_mouse.text = "MOUSE Y    INVERTED" if UserSettings.mouse_invert_y else "MOUSE Y    NORMAL"
+	_invert_box.text = "AIR Y   INVERTED" if UserSettings.invert_y else "AIR Y   NORMAL"
+	_invert_mouse.text = "MOUSE Y   INVERTED" if UserSettings.mouse_invert_y else "MOUSE Y   NORMAL"
+	_invert_stick.text = "STICK Y   INVERTED" if UserSettings.stick_invert_y else "STICK Y   NORMAL"
 
 
 func _refresh_quality() -> void:
@@ -491,16 +640,41 @@ func _refresh_quality() -> void:
 		(_quality_btns[q] as Button).button_pressed = q == UserSettings.quality
 
 
+## Use the assigned pad family in a live split match. After reconnect its SDL
+## ID and enumeration order may have changed. Outside matches, preview either
+## layout even when only one pad is attached.
+func _preview_device() -> int:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return -1
+	var mode := scene_root.get("game") as GameMode if scene_root else null
+	var views = mode.get("cameras") if mode else null
+	if views is Array and views.size() > 1:
+		var driver := views[_seat].target.input_source as LocalCarInput
+		if driver and driver.device() in pads:
+			return driver.device()
+	return pads[mini(_seat, pads.size() - 1)]
+
+
 func _refresh_keys() -> void:
-	if _capturing.is_empty():
-		_hint.text = "Select a row to rebind. Used buttons swap."
-	else:
-		_hint.text = "Press a key or button. Esc / %s cancels." % UITheme.pad_label("B")
+	_preview_id = _preview_device()
+	_hint.text = [
+		"Hold MG while firing the selected weapon. Select a row to rebind.",
+		"Select a slot to bind it directly. Cycling skips empty pickups.",
+		"Pitch follows drive keys until you bind it separately.",
+		"Mouse look is always active in a match. Bind extra keys here."
+	][_tab]
+	_share.visible = _seat == 1 and not UserSettings.p2_layout.is_empty()
+	_desktop.text = "KEYS + MOUSE" if _seat == 0 else "P2  /  PAD ONLY"
+	for i in 2:
+		_pads[i].set_pressed_no_signal(_seat == i)
+	if _seat == 1:
+		_hint.text = "P2 follows P1. Edit a row to start a separate layout." if not _share.visible \
+			else "P2 has a separate layout. Use P1 layout to share again."
 	for action in _key_btns:
 		var b := _key_btns[action] as Button
-		b.text = "PRESS A BUTTON" if action == _capturing else ""
 		b.accessibility_name = "%s   %s   %s" % [UserSettings.ACTIONS[action][0],
-			_binding_text(action), UITheme.pad_label(UserSettings.pad_label(action))]
+			UserSettings.keyboard_label(action) if _seat == 0 else "P2", UITheme.pad_label(UserSettings.pad_label(action, _seat), _preview_id)]
 		_icons[action].queue_redraw()
 
 

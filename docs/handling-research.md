@@ -75,29 +75,10 @@ were measured at 60 Hz.
 
 ## Controls (combined layout)
 
-Actions are added by `CarController.ensure_actions()` **only if the action doesn't exist yet**. If
-#27 (gamepad, Muse) or #25 (rebinding) define the same action names in `project.godot`, theirs win.
-Weapon actions are owned by combat/Muse; the suggestions below are only proposals.
-
-| Action | Keyboard | Gamepad | Rocket League default |
-|---|---|---|---|
-| `drive_forward` / `drive_back` | W / S (↑/↓) | RT / LT | RT / LT |
-| `steer_left` / `steer_right` (yaw in air) | A / D (←/→) | left stick X | left stick |
-| `air_pitch_down` / `air_pitch_up` (dodge direction) | W / S | left stick Y | left stick |
-| `jump` (double jump, dodge, turtle recovery) | **Space** (was handbrake) | A | A |
-| `boost` | Shift | B | B |
-| `powerslide` (+ free air roll in the air) | **Ctrl** | X | X |
-| `air_roll_left` / `air_roll_right` | Z / X | unbound (pros put it on LB) | unbound |
-| `cam_target` (target cam toggle, the ball-cam analogue) | C | R3 | Y |
-| `cam_look_left/right` (swivel) | — | right stick X | right stick |
-| machine gun (combat lane) | J / LMB | *proposed LB* | — |
-| rocket (combat lane) | K / RMB | *proposed Y* | — |
-| `special_fire` / cycle (existing) | E·L·MMB / Q·Tab | RB / D-pad | — |
-
-There is one behaviour change for existing players: **Space is now jump and Ctrl is powerslide**.
-The on-screen hints in `hud.gd` and `combat_hud.gd` are updated. Muse's `title_screen.gd` hint
-(on `cargame/tm-ui` / `muse/title-screen`) still says "SPACE handbrake drift" and needs the same
-one-line change.
+The [current layout](CONTROLS.md) uses one action map in solo and split-screen.
+UserSettings defines defaults and remaps. Keyboard throttle and pitch share W/S until
+a pitch binding is assigned independently. Triggers and the left stick stay separate.
+The chassis, jump timing and movement tuning are unchanged by the control pass.
 
 ## Camera
 
@@ -112,10 +93,10 @@ angle −3, stiffness 0.35–0.45, swivel 4–6) mapped to our camera:
   It swings round at `heading_rate` = 7/s, uses the velocity direction while the nose points
   straight up or down mid-aerial, and feeds velocity forward so a 220 km/h aerial doesn't leave the
   camera trailing.
-- **Target cam** (`C` / R3) keeps the nearest live enemy within 140 m in front of the camera with
+- **Target cam** (E / R3) keeps the nearest live enemy within 140 m in front of the camera with
   the car in the lower foreground, like RL's ball cam. With no enemy in range it falls back to the
   normal chase camera.
-- The right stick swivels the camera up to 144° (`swivel_speed` = 5).
+- The right stick orbits through 360° at up to 4.4 radians per second at default sensitivity. Hold C / Triangle / Y to look back.
 - The kill-cam (#22) is untouched and still takes over on death.
 
 ## For car soccer later (not implemented)

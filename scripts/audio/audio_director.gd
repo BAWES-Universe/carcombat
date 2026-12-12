@@ -378,11 +378,11 @@ static func _do(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
 
 ## Car-bound switch clicks must not trail behind a speeding driver.
 ## Use the actual seat even when two cars are on top of one another.
-static func play_selector(car: Node3D, id: String) -> void:
+static func play_selector(car: Node3D, id: String, pitch := 1.0) -> void:
 	if is_instance_valid(_inst) and _inst._enabled:
 		var motor = car.get_node_or_null("CarAudio")
 		if motor and motor.role >= 0:
-			motor.play_readout(id, -8.0)
+			motor.play_readout(id, -8.0, pitch)
 
 
 ## Networked matches call this on confirmed damage events instead of the

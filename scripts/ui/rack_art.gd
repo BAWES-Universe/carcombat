@@ -18,6 +18,28 @@ static func _facet(ci: CanvasItem, at: Vector2, s: float, path: PackedVector2Arr
 static func draw(ci: CanvasItem, kind: String, p: Vector2, r: float, tint: Color, emblem: String) -> void:
 	var s := r / 30.0
 	match kind:
+		"mg":
+			# Three staggered brass casings matching the small belt glyph.
+			for i in 3:
+				var center := p + Vector2(16 * (i - 1), abs(i - 1) * 5) * s
+				_facet(ci, center, s, [Vector2(-6,-11), Vector2(0,-28), Vector2(6,-11)], WHITE)
+				_facet(ci, center, s, [Vector2(0,-28), Vector2(6,-11), Vector2(-1,-11)], tint.darkened(0.25))
+				ci.draw_rect(Rect2(center + Vector2(-6, -9) * s, Vector2(12, 27) * s), tint)
+				ci.draw_rect(Rect2(center + Vector2(-5, -9) * s, Vector2(3, 27) * s), WHITE)
+				ci.draw_rect(Rect2(center + Vector2(2, -9) * s, Vector2(4, 27) * s), tint.darkened(0.27))
+				ci.draw_rect(Rect2(center + Vector2(-6, 20) * s, Vector2(12, 3) * s), tint)
+		"rocket":
+			# Swept fins, aperture and a trailing flame. Keep the straight
+			# gold-edged power missile silhouette distinct at small sizes.
+			_facet(ci, p, s, [Vector2(-12, -9), Vector2(13, -25), Vector2(28, -27),
+				Vector2(25, -13), Vector2(9, 12), Vector2(-15, 8), Vector2(-8, 15),
+				Vector2(-26, 1)], WHITE)
+			_facet(ci, p, s, [Vector2(-7, 7), Vector2(28, -27), Vector2(25, -13),
+				Vector2(12, 11), Vector2(2, 25), Vector2(-5, 12)], tint)
+			ci.draw_circle(p + Vector2(11, -11) * s, 6 * s, SHADOW, true, -1, true)
+			ci.draw_circle(p + Vector2(10, -12) * s, 2 * s, WHITE, true, -1, true)
+			_facet(ci, p, s, [Vector2(-26, 14), Vector2(-18, 10), Vector2(-10, 18),
+				Vector2(-15, 27), Vector2(-18, 22), Vector2(-29, 29)], tint)
 		"homing", "power":
 			if kind == "homing":
 				for j in 4:

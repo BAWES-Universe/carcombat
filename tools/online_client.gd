@@ -34,6 +34,7 @@ var _poked := false
 var _sent_at_cut := 0
 var _mp_at_cut := 0
 var _bought := false
+var _credited := false
 
 
 func _check(label: String, ok: bool) -> void:
@@ -70,6 +71,10 @@ func _process(delta: float) -> bool:
 		_game = _scene.get_node_or_null("Game")
 		if _game:
 			_game.session.fire_row.connect(func(_r): _fire_rows += 1)
+			_game.session.player_row.connect(func(row):
+				if row.match_id == _game.session.match_id and row.salvage > 0:
+					_credited = true
+			)
 		return false
 	_car = "armor" if _role == "host" else "speed"
 	var s0: NetSession = _game.session
@@ -213,9 +218,9 @@ func _process(delta: float) -> bool:
 		_check("salvage from a wreck appears in the arena", _drops_seen >= 1)
 		var sim_now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
 		if _role == "join" and _first_drop_t >= 0.0 and sim_now - _first_drop_t > 15.0:
-			# Either we collected it, or the other driver beat us to it (the drop row is gone).
-			_check("salvage got collected and credited by the server", me != null and (me.salvage > 0 or _bought \
-				or s.salvage_drops().size() < _drops_seen))
+			# Check server credit for either driver. A second wreck can replace
+			# a collected drop without changing the total visible drop count.
+			_check("salvage got collected and credited by the server", me != null and _credited)
 		var up = s.upgrades()
 		print("ONLINE_SALVAGE role=", _role, " drops_seen=", _drops_seen, " claims=", _game.salvage_claims,
 			" salvage=", me.salvage if me else -1, " bought=", _bought, " armor_lvl=", up.armor if up else -1)

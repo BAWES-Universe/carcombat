@@ -1,0 +1,89 @@
+# Control Room
+
+**Hold the machine gun. Choose your other weapon. Fire both.**
+
+| | Mouse and keyboard | DualSense | Xbox |
+|---|---|---|---|
+| Machine gun | Hold left click | Hold L1 | Hold LB |
+| Fire selected | Right click | R1 | RB |
+| Next / previous | Wheel down / up | D-pad right / left | D-pad right / left |
+| Look around | Mouse | Right stick | Right stick |
+| Track rival or ball | E | R3 | Press right stick |
+| Check behind | Hold C | Hold Triangle | Hold Y |
+
+[Full control list](WINDOWS.md) · [Before the change](evidence/controls/before-guide.jpg) · [Practice drill](evidence/controls/drill.jpg)
+
+![The controls guide with permanent MG, seven weapon shortcuts and two input families](evidence/controls/after-guide.jpg)
+
+Try **Controls → Safat Flight School**. In the last drill, choose Freeze with **4**, a wheel turn or the indicated D-pad direction. Hold the gun and launch the ice shot. Keep the gun down as you select another weapon. Both sides of the HUD show their own live button.
+
+## What changes in a fight
+
+| Run | Long Road [#69](https://github.com/BAWES-Universe/carcombat/pull/69) | Control Room |
+|---|---|---|
+| Safat, sustained fire through Freeze and Power | [Frame](evidence/controls/before-duel.jpg) · [Clip](evidence/controls/before-duel.mp4) | [Frame](evidence/controls/after-duel.jpg) · [Clip](evidence/controls/after-duel.mp4) |
+| Souq, keyboard and PlayStation pad | [Frame](evidence/controls/before-couch.jpg) · [Clip](evidence/controls/before-couch.mp4) | [Frame](evidence/controls/after-couch.jpg) · [Clip](evidence/controls/after-couch.mp4) |
+| Wafra, Xbox camera sweep and rear view | | [Frame](evidence/controls/orbit.jpg) · [Clip](evidence/controls/orbit.mp4) |
+
+![P1 has Freeze, P2 has Napalm. Both can sustain MG fire.](evidence/controls/after-couch.jpg)
+
+- The unlimited gun has its own button, even at zero Heat. Normal deployment, stun, death and mode restrictions still apply. The gun never enters the wheel.
+- You start with **1** Heat rocket selected. **2** Power, **3** Homing, **4** Freeze, **5** Napalm, **6** Mines and **7** the earned local signature keep those numbers all round. The wheel and D-pad skip empty pickups. The rocket stays selectable even while charging. **Q** switches back. You can bind last weapon and direct slots on a controller too.
+- A pickup shows the key or shortest available direction. An empty shortcut explains what's missing and keeps the existing selection. Pickups and server refills leave the trigger alone.
+- Hold for repeated rockets. Tap once for each limited shot. A switch while holding the selected trigger requires a fresh pull before spending the next round. Exhausting a pickup returns to rockets with the same protection. The MG continues throughout.
+- **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. **M / Create / View** opens the Wafra map. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu**.
+
+### Why keep two fire buttons?
+
+Long Road let players shoot a gun and launch a weapon together. A trial layout put everything on one button. It read cleanly but forced an experienced driver to interrupt the gun to launch anything else. Here's a controlled comparison with 100 starting Heat, Heat bleed disabled and the same three rocket pulls at 0.5, 1.5 and 2.5 seconds. Godot ran 180 physics ticks at 60 Hz.
+
+| Input sequence | MG rounds emitted | Rockets | Heat left |
+|---|---:|---:|---:|
+| Long Road, keep firing | 30 | 3 | 40 |
+| Trial, switch back 0.2 s after each rocket | 24 | 3 | 40 |
+| Control Room, keep firing | 30 | 3 | 40 |
+
+The trial lost six rounds, or 20% of **gun fire in this sequence**. At 1.5 base damage per hit that's up to nine raw damage. The 0.2 seconds models a driver's actions. It isn't an imposed delay or a universal DPS estimate. The two-button design preserves Long Road's gun cadence and the server's separate cooldowns. Rocket and pickup weapons now share a selector, so you must switch between those two. Their damage, costs and cooldowns are unchanged.
+
+The separate Safat recordings use different inputs for each version to do the same maneuver. Both fired 24 MG rounds over the shorter hold, launched Freeze on frame 39 and Power on frame 84, then scored one kill. This is an input and timing comparison against a staged opponent.
+
+## Camera and driving
+
+Move the mouse or right stick for a full horizontal orbit. Looking around leaves the muzzle pointed along the car. Check behind and release to recover the previous view. Stop to hold a scouting angle. Above 2 m/s the camera starts easing back after 0.85 s of mouse inactivity or 0.45 s on stick. Press **V** to center immediately.
+
+The stick has a circular 18% deadzone, fine movement near center and a 4.4 rad/s outer sweep at default sensitivity. The mouse uses unscaled screen movement. Adjust mouse and stick sensitivity and vertical inversion independently of steering and airborne pitch. Collision checks run after orbit. The chase spring stays independent of wall retraction and shake. Tracking rotates around the driver and gives the current rival a 20% distance advantage to prevent rapid swaps. **E / R3** tracks the ball in Heatball.
+
+Throttle, steering, jumps, dodge, boost, drift and assisted takeoff keep the same tuning. In split-screen, stick driving now uses the solo 20% deadzone in place of the old 15%. A held W through takeoff still gives level throttle and a forward flip. Release and press again to pitch. Binding pitch separately keeps it live.
+
+## Two seats, two layouts
+
+Keyboard and mouse always belong to P1. One pad goes to P2. With two pads each player gets one. Both Couch Clash and two-player Heatball require a second input device. A missing P2 pad pauses play until a replacement is available. Each view listens for its own driver's input and shows keyboard, PlayStation or Xbox hints. A controller translation layer may report a DualSense as an Xbox pad. **Settings → Button Prompts** has a manual override.
+
+![Xbox controller assignments](evidence/controls/bindings.jpg)
+
+Use **Settings → Arsenal / Slots / Drive / View**. Select a row, then press a key, mouse button, wheel direction or pad button, move a stick or squeeze a trigger. The 35 gameplay actions share one binding table. A held action such as steering cannot use a wheel pulse. Mouse motion is the desktop camera input. The four look directions can also use keys. Menu navigation, pause, system buttons and developer shortcuts remain reserved.
+
+[Pad P2 example with the fire buttons swapped](evidence/controls/second-pad.jpg). P2 follows P1 until the first separate edit. **Use P1 Layout** links them again. Conflicts swap assignments. Repeat the input when asked to confirm taking or clearing a binding. Existing settings keep MG overrides. An old rocket rebind takes precedence over special for the new selected trigger. Old special cycling becomes weapon cycling. Review the guide after updating, especially if you used custom controls.
+
+## Design references
+
+Specific examples informed the layout. The original releases, platforms and in-game contexts differ.
+
+| Source | What carried over |
+|---|---|
+| [Twisted Metal 2, PS1](https://psxdatacenter.com/games/U/T/SCUS-94306.html) and [Vigilante 8, PS1](https://psxdatacenter.com/games/U/V/SLUS-00510.html) control tables, [Activision's N64 manual](https://www.gamesdatabase.org/Media/SYSTEM/Nintendo_N64/Manual/formated/Vigilante_8_-_1999_-_Activision.pdf) | Dedicated MG alongside a cycled, independently fired pickup. The N64 rear check also suits a chase. Here the bumpers fire so analog triggers can keep driving. |
+| [Mad Max PC manual, pp. 4–5](https://www.feralinteractive.com/en/manuals/madmax/latest/steam/) and [Crossout guide](https://old.crossout.net/en/game/guide/) | Direct shortcuts alongside wheel cycling, a rear glance, independent mouse fire groups and a way to practice. |
+| [Rocket League PS4 controls](https://www.gamepressure.com/rocketleague/playstation-4/z07a71) and [Epic camera guide](https://www.epicgames.com/help/c-37599050/c-32343914/what-are-camera-settings-in-rocket-league-a14443106) | Leave analog driving and jump, boost and slide on familiar controls. Give view movement its own sensitivity and a ball toggle. |
+| [Fortnite Quick Weapon](https://www.fortnite.com/news/fortnitemares-2023-dawns-in-the-fortnite-battle-royale-v26-30-update) and [controller customization](https://www.epicgames.com/help/c-34254770/c-33726977/how-to-configure-a-controller-in-fortnite-a23146860) | Predictable slots and custom bindings. Cycling on the D-pad avoids a modifier over jump, boost and drift. It does mean moving a thumb off steering to cycle on a standard grip. |
+| [PUBG PC commands](https://support.pubg.com/hc/en-us/articles/360002074913-What-are-the-basic-game-commands) and [Xbox vehicle controls](https://news.xbox.com/en-us/2017/12/10/xbox-control-scheme-playerunknowns-battlegrounds/) | Wheel, direct keys and free look. Keep vehicle driving consistent when changing equipment. |
+| [GTA V vehicle input reference](https://docs.fivem.net/docs/game-references/controls/) and [Rockstar's GTA Online bike controls](https://support.rockstargames.com/articles/4DmfF7cqNcxZ20KTjZDguK/gta-online-controls-for-melee-on-motorbikes-ps4-xbox-one-pc) | Separate look and vehicle actions. Context changes can make prompts ambiguous, so display the actual trigger and ammo next to the weapon. |
+| Epic's [Rocket League PC split-screen](https://www.epicgames.com/help/c-37599050/c-42869540/how-do-i-play-rocket-league-in-split-screen-on-epic-games-store-a14250290) and [Fortnite split-screen](https://www.epicgames.com/help/c-34254770/c-33726977/how-do-i-use-split-screen-mode-in-fortnite-a10401868) | Each driver owns a device. Rocket League's Epic PC instructions require two pads. Fortnite's documented console flow uses a second controller. Junkyard Heat also supports one keyboard and mouse plus one pad on PC. |
+| Xbox accessibility guidelines [107](https://docs.xbox.com/build/game-principles/accessibility/xag-deep-dives/xag-107-input) and [117](https://docs.xbox.com/build/game-principles/accessibility/xag-deep-dives/xag-117-visual-distractions-motion) | Remap individual actions, update prompts, preserve reduced motion and separate camera preferences. |
+
+## Verification
+
+- Godot 4.6.3 Linux headless measured **158.5 km/h** at full throttle and **1.85 s** for 0–100. Run `bash tools/ci_local.sh --keep` for the project suite. The selector test checks the 30-round plus three-rocket sequence, wheel bursts, rebinding and inventory changes. The settings test uses four processes with a disposable Linux profile.
+- Run `godot --headless --path . -s tools/online_controls_test.gd` against the existing module published to a **local** SpacetimeDB on port 3000. Use real time. In two runs the observing client received four distinct server fire rows for mouse MG + rocket and pad MG + Power. The test stages travel between pickup pads and uses actual input events and confirmed inventory. No schema or reducer changes.
+- Input polling microbenchmark on a shared VM, Godot debug, two simulated drivers with throttle, steering and look held. In Long Road → branch → branch → Long Road order the median per pair was 30, 58, 82 and 40 microseconds respectively. Each median covers nine batches of 1,024 iterations after warm-up. This measures drive, weapon and view sampling only. The new path does more work for per-seat bindings and camera controls. It doesn't establish end-to-end frame rate.
+- For a recording, use a clean profile and run `godot --path . --fixed-fps 24 --write-movie /tmp/duel.avi --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/controls_clip.gd -- duel`. Replace the last argument with `couch` or `orbit`. Copy the same harness to the Long Road checkout for the comparisons. The clips use 1280×720 Godot Movie Maker, staged inventory and input events, software OpenGL and simulated pad families. [Credits](../assets/CREDITS.md).
+- Still to try on hardware: a DualSense and an Xbox pad together over USB and Bluetooth, hotplug during a match, prompts under driver translation, comfort firing both bumpers while accelerating, TV distance, high-refresh frame pacing and a real WAN match on Maincloud.

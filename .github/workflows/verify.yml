@@ -103,10 +103,15 @@ jobs:
       - name: Controllers, room selection, Dust Crown and Final Call
         run: |
           set -eo pipefail
-          for suite in controller_seats pad_prompts rooms friends_menu royale safat driver tour visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra supply; do
+          for suite in controller_seats gamepad pad_prompts weapon_selector rooms friends_menu royale safat driver tour visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra supply; do
             "Godot_v${GODOT_VERSION}_linux.x86_64" --headless --fixed-fps 60 --path . \
               -s "tools/${suite}_test.gd" 2>&1 | tee "logs.$suite.txt"
           done
+
+      - name: Saved controls, separate pads and legacy migration
+        run: |
+          set -eo pipefail
+          GODOT="Godot_v${GODOT_VERSION}_linux.x86_64" bash tools/controls_persistence.sh 2>&1 | tee logs.settings.txt
 
       - name: Driving audio, combat mix and weather
         run: |

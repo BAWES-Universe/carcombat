@@ -19,6 +19,19 @@ func _key(code: Key, down := true) -> void:
 	Input.flush_buffered_events()
 
 
+func _mouse(button: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _click(button: MouseButton) -> void:
+	_mouse(button, true)
+	_mouse(button, false)
+
+
 func _axis(axis: JoyAxis, value: float) -> void:
 	var event := InputEventJoypadMotion.new()
 	event.device = 8
@@ -138,13 +151,29 @@ func _run() -> void:
 	_key(KEY_W, false)
 	_key(KEY_SHIFT, false)
 	if not await _reach(4): return
+	var controls := trial.car.active_input() as LocalCarInput
+	_check(controls.loadout.selected == "rocket", "pickup keeps the current weapon")
+	_mouse(MOUSE_BUTTON_LEFT, true)
+	_click(MOUSE_BUTTON_WHEEL_UP)
+	await _step(4)
+	_check(trial.game.player.want_mg and trial.game.player.get_mg_cooldown() > 0,
+		"machine gun keeps firing during selection")
+	_check(controls.loadout.selected == "freeze" and SpecialWeapons.of(trial.game.player).current == "freeze",
+		"cycling wraps to freeze")
 	_key(KEY_Q)
-	await _step(4)
 	_key(KEY_Q, false)
-	_check(SpecialWeapons.of(trial.game.player).current == "freeze", "cycle selects freeze")
-	_key(KEY_E)
-	await _step(4)
-	_key(KEY_E, false)
+	_check(controls.loadout.selected == "rocket", "swap recalls the Heat rocket")
+	UserSettings.rebind("slot_4", false, KEY_T)
+	UserSettings.apply_controls()
+	_key(KEY_T)
+	_key(KEY_T, false)
+	_check(controls.label("slot_4") == "T" and controls.loadout.selected == "freeze",
+		"rebound shortcut selects the weapon shown in the lesson")
+	_click(MOUSE_BUTTON_RIGHT)
+	await _step(2)
+	_check(trial.game.player.want_mg and SpecialWeapons.of(trial.game.player).count("freeze") == 1,
+		"one Freeze bolt launches while holding machine gun")
+	_mouse(MOUSE_BUTTON_LEFT, false)
 	if not await _reach(5): return
 	trial.game.start_round()
 	await _step(6)

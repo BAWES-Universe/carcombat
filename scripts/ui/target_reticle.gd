@@ -284,7 +284,8 @@ func _draw_numbers(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2
 		var pop := 1.0 + 0.5 * clampf(1.0 - age / 0.12, 0, 1)
 		var a := clampf((0.9 - age) / 0.35, 0, 1)
 		var col: Color = D.GOLD if n.big else D.IVORY
-		D.label(ci, p + Vector2(18, 0) * scale, "%d" % roundi(n.amount), int((24 if n.big else 18) * pop * scale),
+		# Beside the car, clear of the target card above it.
+		D.label(ci, p + Vector2(46, 14) * scale, "%d" % roundi(n.amount), int((24 if n.big else 18) * pop * scale),
 			Color(col, a), null, 3)
 
 

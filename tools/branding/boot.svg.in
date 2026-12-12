@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="540" viewBox="0 0 960 540">
+  <!-- Vehicle definitions -->
+  <defs>
+    <radialGradient id="sunset" cx=".5" cy=".6" r=".52">
+      <stop stop-color="#ffefac"/><stop offset=".3" stop-color="#ff8f2a"/>
+      <stop offset=".59" stop-color="#aa3631"/><stop offset=".80" stop-color="#271f34"/><stop offset="1" stop-color="#08101b"/>
+    </radialGradient>
+    <radialGradient id="lights">
+      <stop stop-color="#fff1a7"/><stop offset=".24" stop-color="#ffbc46" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ff300d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ef4e22"/><stop offset=".4" stop-color="#ffba42"/><stop offset=".72" stop-color="#ffdb69"/>
+      <stop offset="1" stop-color="#ff5321"/>
+    </linearGradient>
+    <linearGradient id="scarlet" x2="0" y2="1">
+      <stop stop-color="#ff8331"/><stop offset=".45" stop-color="#ff5810"/><stop offset="1" stop-color="#fd3214"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#08101b"/><stop offset=".065" stop-color="#08101b" stop-opacity=".72"/>
+      <stop offset=".235" stop-color="#08101b" stop-opacity="0"/><stop offset=".765" stop-color="#08101b" stop-opacity="0"/>
+      <stop offset=".935" stop-color="#08101b" stop-opacity=".72"/><stop offset="1" stop-color="#08101b"/>
+    </linearGradient>
+    <linearGradient id="top" x2="0" y2="1">
+      <stop stop-color="#08101b"/><stop offset=".10" stop-color="#08101b" stop-opacity="0"/>
+      <stop offset=".89" stop-color="#08101b" stop-opacity="0"/><stop offset="1" stop-color="#08101b"/>
+    </linearGradient>
+    <pattern id="windows" width="19" height="13" patternUnits="userSpaceOnUse">
+      <path fill="#ff9f50" d="M0 0h2v3H0zM5 0h2v3H5zM15 6h2v3h-2z"/>
+      <path fill="#a35746" d="M10 0h2v3h-2zM0 6h2v3H0zM5 6h2v3H5z"/>
+    </pattern>
+    <pattern id="haze" width="1" height="6" patternUnits="userSpaceOnUse">
+      <rect width="1" height="1" fill="#fc902d"/>
+    </pattern>
+    <g id="headline" font-family="Black Ops One" text-anchor="middle" stroke-linejoin="round">
+      <text x="0" y="93" font-size="81">JUNKYARD</text>
+      <text x="-16" y="210" font-size="160">HEAT</text>
+      <path d="M226 104L187 204L204 212L243 112ZM256 104L217 204L234 212L273 112Z"/>
+    </g>
+    <g id="k-towers">
+      <path fill="#18203a" d="M194 352L208 107H210L222 352ZM138 353L148 159H150L160 353ZM250 353L256 194H258L264 353Z"/>
+      <path fill="#ffd888" d="M210 109L221 354H218L210 169ZM150 163L160 353H157L150 219ZM258 197L264 351H262Z"/>
+      <path fill="#cc5b33" d="M203 239H217V241H203ZM207 159H212V161H207Z"/>
+      <g id="globe">
+        <circle cx="209" cy="223" r="33" fill="#f5b64c"/>
+        <circle cx="208" cy="223" r="32" fill="#192237"/>
+        <path fill="#3e4658" d="M178 211Q208 208 238 211L236 208Q208 204 180 208ZM213 255L224 222L232 213L226 222L228 237Z"/>
+        <path fill="#f2693e" d="M176 220H240V223H176Z"/>
+        <path fill="#ffb944" d="M203 220H240V222H202ZM182 207Q208 202 236 207L234 205Q208 200 184 205Z"/>
+        <path d="M214 199L227 241M197 193L216 250M181 205L199 253M191 252L211 192M178 243L195 193M204 256L225 194M218 252L237 204" stroke="#596582" stroke-width="1.5" opacity=".54"/>
+      </g>
+      <use xlink:href="#globe" transform="translate(209 153) scale(.4) translate(-209 -223)"/>
+      <use xlink:href="#globe" transform="translate(149 250) scale(.73) translate(-209 -223)"/>
+      <circle cx="209" cy="106" r="2.2" fill="#ff5c22"/>
+    </g>
+    <g id="skyline">
+      <path fill="#b44836" d="M0 221H75V262H129V234H160V306H195V289H218V279H276V217H297V239H322V195H352V227H365V273H468V341H0Z"/>
+      <path fill="#792d35" d="M0 261H34V214H61V297H78V244H88V258H104V268H107V314H156V297H169V281H189V313H211V285H242V268H271V289H310V278H317V246H327V236H337V275H352V244H372V294H415V312H431V356H0Z"/>
+      <path fill="#37233a" d="M0 192H23V261H40V236H69V251H95V314H119V293H128V361H0ZM260 362V301H304V286H322V266H337V338H375V280H397V349H460V360Z"/>
+      <path fill="url(#windows)" d="M41 241H66V297H41ZM76 262H87V299H76ZM270 308H295V352H270ZM324 276H332V329H324ZM376 290H394V326H376Z"/>
+    </g>
+    <g id="liberation">
+      <path fill="#232035" d="M746 352L754 129H756L765 352ZM751 185H759V220H751ZM752 168H758V181H752Z"/>
+      <path fill="#14182d" d="M729 229H782L773 247H738ZM746 185H764L761 203H749ZM749 168H761V176H749Z"/>
+      <path stroke="#db6843" stroke-width="2" d="M732 234H779M734 238H777M736 242H775M749 190H762M749 196H762"/>
+      <path stroke="#ffd454" stroke-width="2" d="M731 234H749M733 238H748M735 242H746M744 185H751M748 168H753"/>
+      <circle cx="755" cy="128" r="2.5" fill="#ff6741"/>
+      <path fill="#10182a" d="M683 155Q714 187 700 341H642Q690 290 670 167ZM799 251L815 223L837 254V351H799Z"/>
+      <path fill="#404152" d="M683 155Q696 238 649 331L669 337Q710 223 683 155ZM815 224L816 332H834V252Z"/>
+      <path fill="url(#windows)" d="M685 158Q709 201 698 321H683Q703 226 685 158ZM802 261H811V319H802Z"/>
+      <path fill="#ffc254" d="M683 155Q699 195 690 228Q697 190 683 155ZM670 167L683 155L670 170L674 225Z"/>
+    </g>
+    <g id="rays">
+      <path fill="#651e32" d="M370 345L0 372V387ZM363 354L0 403V440ZM405 353L30 490H144ZM414 365L245 497H285Z"/>
+      <path fill="#ee3e18" d="M371 345L0 372V376ZM366 354L0 420V410ZM391 357L60 481H83ZM388 384L215 496H231Z"/>
+      <path fill="#ff9836" d="M304 369L98 410L137 400ZM186 420L197 418L302 376ZM346 365L121 403L297 368ZM347 352L119 373L227 359Z"/>
+      <path fill="#fff59d" d="M347 346L99 366L167 358ZM317 365L275 379L336 363Z"/>
+      <path fill="#ff801e" d="M332 348L121 299L165 305L207 318ZM299 301L312 320L309 310ZM126 260L165 295L135 272ZM324 364L197 433L216 427ZM183 371L147 388L158 385ZM305 433L290 453L314 429Z"/>
+    </g>
+    <g id="smoke">
+      <path fill="#bc452b" d="M0 339H98Q98 319 130 322Q154 282 176 319Q195 296 232 323Q261 279 293 317Q322 269 369 306V348H0Z"/>
+      <path fill="#f77124" d="M71 338Q85 312 116 334Q126 303 167 332Q179 285 208 317Q239 280 269 318Q293 286 313 314Q322 286 362 292V338Z"/>
+      <path fill="#ffbf36" d="M178 337Q207 305 242 323Q257 308 283 327Q290 295 314 309L271 276L322 296L314 270L375 301V338Z"/>
+      <path fill="#fff2a0" d="M231 332L273 321L313 328L269 298L326 315L302 290L373 319L338 331Z"/>
+    </g>
+    <g id="hothead">
+      <ellipse cx="330" cy="393" rx="137" ry="25" fill="url(#lights)"/>
+      <path fill="#fff5a5" d="M248 392L403 395L373 397Z"/>
+    </g>
+  </defs>
+  <rect width="960" height="540" fill="url(#sunset)"/>
+  <circle cx="480" cy="318" r="265" fill="url(#sun)"/>
+  <path fill="url(#haze)" opacity=".22" d="M0 192H960V336H0Z"/>
+  <path fill="#ffa751" opacity=".45" d="M52 180L303 168L171 189L205 189L82 198ZM30 217L359 202L194 218ZM896 191L670 178L778 191L705 196ZM603 228L802 235L952 228L738 224L794 219Z"/>
+  <use xlink:href="#skyline"/>
+  <use xlink:href="#skyline" transform="translate(960) scale(-1 1)"/>
+  <use xlink:href="#k-towers"/>
+  <use xlink:href="#liberation" transform="translate(6 0)"/>
+  <use xlink:href="#smoke"/>
+  <use xlink:href="#smoke" transform="translate(960) scale(-1 1)"/>
+  <path fill="#0c1121" d="M0 336H960V540H0Z"/>
+  <use xlink:href="#rays"/>
+  <use xlink:href="#rays" transform="translate(960) scale(-1 1)"/>
+  <g transform="translate(492 13) scale(.895) skewX(-9)">
+    <path fill="#101324" d="M-222 58H186V159L138 214H-202Z"/>
+    <use xlink:href="#headline" transform="translate(5 8)" fill="#131222" stroke="#131222" stroke-width="19"/>
+    <use xlink:href="#headline" fill="#171426" stroke="#171426" stroke-width="14"/>
+    <use xlink:href="#headline" transform="translate(0 5)" fill="#832922"/>
+    <text font-family="Black Ops One" text-anchor="middle" y="93" font-size="81" fill="#fff4db">JUNKYARD</text>
+    <text font-family="Black Ops One" text-anchor="middle" x="-16" y="210" font-size="160" fill="url(#scarlet)">HEAT</text>
+    <path fill="#ffcf55" d="M226 104L187 204L204 212L243 112ZM256 104L217 204L234 212L273 112Z"/>
+  </g>
+  <ellipse cx="480" cy="454" rx="242" ry="24" fill="#040812"/>
+  <use xlink:href="#car" transform="translate(294.4 111) scale(1.45)"/>
+  <use xlink:href="#hothead"/>
+  <use xlink:href="#hothead" transform="translate(960) scale(-1 1)"/>
+  <path fill="#fed87f" d="M252 274L243 254L249 262ZM172 308L161 295L169 299ZM279 342L248 341L257 339ZM211 392L201 400L204 395ZM146 436L132 457L146 441ZM167 362L112 360L131 356ZM188 368L165 373L178 368ZM235 441L228 447L235 444ZM328 297L312 257L325 276ZM359 294L356 277L360 286ZM632 292L649 255L634 278ZM711 302L722 281L713 290ZM740 312L789 285L768 300ZM827 322L832 313L824 319ZM711 348L729 342L724 347ZM779 367L820 362L788 367ZM788 386L810 394L802 388ZM711 410L721 422L720 418ZM844 437L873 469L856 446ZM652 472L666 493L662 481Z"/>
+  <rect width="960" height="540" fill="url(#edge)"/>
+  <rect width="960" height="540" fill="url(#top)"/>
+  <rect width="960" height="540" fill="none" stroke="#08101b" stroke-width="2"/>
+</svg>

@@ -16,6 +16,13 @@ var scene_root: Node   ## main scene node, for live graphics apply (set by Front
 const DESIGN := Vector2(1600, 900)
 
 var _panel: Control
+var _bg: Control
+var _prompts: Button
+var _rumble: Button
+var _lights: Button
+var _hint: Label
+var _icons := {}
+var _last_style := ""
 var _big: Font
 var _font: Font
 var _quality_btns := {}
@@ -26,6 +33,7 @@ var _sens_slider: HSlider
 var _sens_label: Label
 var _invert_box: Button
 var _fps_box: Button
+var _screen: Button
 var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
@@ -50,6 +58,8 @@ func _ready() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.draw.connect(_draw_bg.bind(bg))
 	_panel.add_child(bg)
+	_bg = bg
+	_build_controller_strip()
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -68,6 +78,7 @@ func _ready() -> void:
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 	_refresh_all()
+	Input.joy_connection_changed.connect(_devices_changed)
 	(_quality_btns[UserSettings.quality] as Button).grab_focus()
 
 
@@ -84,12 +95,72 @@ func _draw_bg(ci: Control) -> void:
 	HudIcons.draw(ci, "gear", Vector2(86, 80), 30.0, HudIcons.BONE)
 	HudIcons.text(ci, _big, Vector2(140, 102), "SETTINGS", 64, HudIcons.BONE,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
-	HudIcons.text(ci, _font, Vector2(70, DESIGN.y - 24),
-		"ESC  back        changes apply instantly and are saved",
-		22, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
+	var key := UITheme.pad_label("B") if UITheme.using_pad() else "ESC"
+	UITheme.PADS.draw_key(ci, Vector2(90, 865), key, UITheme.IVORY, 34)
+	UITheme.type(ci, Vector2(133, 872), "BACK     /     SAVED AUTOMATICALLY", 18, UITheme.SOFT)
 
 
 # ------------------------------------------------------------------ sections
+
+func _build_controller_strip() -> void:
+	_prompts = _button("", 23)
+	_rumble = _button("", 23)
+	_lights = _button("", 23)
+	_prompts.pressed.connect(_cycle_prompts)
+	_rumble.pressed.connect(_cycle_rumble)
+	_lights.pressed.connect(_toggle_lights)
+	var x := 753.0
+	for item in [[_prompts, "BUTTON PROMPTS", 320], [_rumble, "RUMBLE", 201], [_lights, "LIGHTBAR", 216]]:
+		var title := _label(item[1], 18)
+		title.position = Vector2(x, 35)
+		title.add_theme_color_override("font_color", UITheme.SOFT)
+		_panel.add_child(title)
+		var button: Button = item[0]
+		button.position = Vector2(x, 63)
+		button.size = Vector2(item[2], 54)
+		_panel.add_child(button)
+		x += item[2] + 16
+
+
+func _devices_changed(_device: int, _connected: bool) -> void:
+	_refresh_controller.call_deferred()
+
+
+func _cycle_prompts() -> void:
+	var styles := UserSettings.PROMPT_STYLES
+	UserSettings.prompt_style = styles[(styles.find(UserSettings.prompt_style) + 1) % styles.size()]
+	UserSettings.save_settings()
+	_refresh_controller()
+
+
+func _cycle_rumble() -> void:
+	var steps := [1.0, 0.65, 0.3, 0.0]
+	UserSettings.rumble = steps[(steps.find(UserSettings.rumble) + 1) % steps.size()]
+	UserSettings.save_settings()
+	for id in Input.get_connected_joypads():
+		if UserSettings.rumble > 0:
+			Input.start_joy_vibration(id, UserSettings.rumble * 0.4, UserSettings.rumble * 0.6, 0.14)
+		else:
+			Input.stop_joy_vibration(id)
+	_refresh_controller()
+
+
+func _toggle_lights() -> void:
+	UserSettings.pad_light = not UserSettings.pad_light
+	UserSettings.save_settings()
+	_refresh_controller()
+
+
+func _refresh_controller() -> void:
+	var style := UserSettings.prompt_style.to_upper()
+	if style == "AUTO" and not Input.get_connected_joypads().is_empty():
+		style += " / PS" if UITheme.PADS.is_playstation() else " / ABXY"
+	_prompts.text = style
+	_rumble.text = "%d%%" % roundi(UserSettings.rumble * 100.0) if UserSettings.rumble > 0 else "OFF"
+	_lights.text = "ON" if UserSettings.pad_light else "OFF"
+	_bg.queue_redraw()
+	_refresh_keys()
+
 
 func _build_left() -> VBoxContainer:
 	var col := VBoxContainer.new()
@@ -100,19 +171,26 @@ func _build_left() -> VBoxContainer:
 	var qrow := HBoxContainer.new()
 	qrow.add_theme_constant_override("separation", 14)
 	for q in UserSettings.QUALITIES:
-		var b := _button(q.to_upper(), 24)
+		var b := _button(q.to_upper(), 22)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(178, 52)
+		b.custom_minimum_size = Vector2(185, 48)
 		b.pressed.connect(_on_quality.bind(q))
 		_quality_btns[q] = b
 		qrow.add_child(b)
 	col.add_child(qrow)
-	col.add_child(_note("Performance: no MSAA or glow, lighter arenas.  Cinematic: Forward+ extras.\nArena detail changes apply from the next match."))
-	_fps_box = _button("FPS OVERLAY (F3): OFF", 24)
+	col.add_child(_note("Arena detail changes apply from the next match."))
+	var display := HBoxContainer.new()
+	col.add_child(display)
+	_screen = _button("", 21)
+	_screen.custom_minimum_size = Vector2(290, 46)
+	_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_screen.pressed.connect(_toggle_screen)
+	display.add_child(_screen)
+	_fps_box = _button("", 21)
 	_fps_box.toggle_mode = true
-	_fps_box.custom_minimum_size = Vector2(460, 46)
+	_fps_box.custom_minimum_size = Vector2(235, 46)
 	_fps_box.toggled.connect(_on_fps)
-	col.add_child(_fps_box)
+	display.add_child(_fps_box)
 
 	col.add_child(_heading("AUDIO"))
 	for bus in ["Master", "Music", "SFX", "Engine"]:
@@ -169,7 +247,7 @@ func _build_left() -> VBoxContainer:
 func _build_controls() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 680
-	col.add_theme_constant_override("separation", 5)
+	col.add_theme_constant_override("separation", 4)
 	col.add_child(_heading("CONTROLS"))
 	for action in UserSettings.ACTIONS:
 		var row := HBoxContainer.new()
@@ -177,13 +255,20 @@ func _build_controls() -> VBoxContainer:
 		var lab := _label(UserSettings.ACTIONS[action][0], 23)
 		lab.custom_minimum_size.x = 370
 		row.add_child(lab)
-		var b := _button("—", 24)
-		b.custom_minimum_size = Vector2(260, 42)
+		var b := _button("", 21)
+		b.custom_minimum_size = Vector2(303, 41)
+		var prompt := Control.new()
+		prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		prompt.draw.connect(_draw_binding.bind(prompt, action))
+		b.add_child(prompt)
+		_icons[action] = prompt
 		b.pressed.connect(_on_rebind_pressed.bind(action))
 		_key_btns[action] = b
 		row.add_child(b)
 		col.add_child(row)
-	col.add_child(_note("Click a binding, then press a key or pad button.\nEsc / B cancels. Mouse bindings unchanged."))
+	_hint = _note("")
+	col.add_child(_hint)
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 20)
 	var reset := _button("RESET DEFAULTS", 28)
@@ -218,6 +303,13 @@ func _on_sensitivity(value: float) -> void:
 	_sens_label.text = "%d%%" % int(value)
 
 
+func _toggle_screen() -> void:
+	UserSettings.fullscreen = not UserSettings.fullscreen
+	UserSettings.apply_window()
+	UserSettings.save_settings()
+	_refresh_fps()
+
+
 func _on_fps(on: bool) -> void:
 	UserSettings.show_fps = on
 	UserSettings.save_settings()
@@ -233,6 +325,18 @@ func _on_invert(on: bool) -> void:
 func _on_rebind_pressed(action: String) -> void:
 	_capturing = action
 	_refresh_keys()
+
+
+func _draw_binding(ci: Control, action: String) -> void:
+	if _capturing == action:
+		return
+	var key := UserSettings.key_label(UserSettings.display_key(action))
+	var label := UITheme.pad_label(UserSettings.pad_label(action))
+	var mid := ci.size * 0.5
+	var px := 22 if key.length() <= 8 else 16
+	ci.draw_string(_big, Vector2(8, mid.y + px * 0.35), key, HORIZONTAL_ALIGNMENT_CENTER, mid.x - 16, px, UITheme.IVORY)
+	ci.draw_line(mid - Vector2(0, 11), mid + Vector2(0, 11), Color(UITheme.SOFT, 0.45))
+	UITheme.PADS.draw_key(ci, Vector2(mid.x * 1.49, mid.y), label, UITheme.IVORY, 30)
 
 
 func _on_reset() -> void:
@@ -253,6 +357,12 @@ func _root() -> Node:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventKey:
+		UITheme.PADS.observe(event)
+		var style := UITheme.pad_label("A") if UITheme.using_pad() else "ENTER"
+		if style != _last_style:
+			_last_style = style
+			_refresh_controller()
 	if _capturing == "":
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -266,13 +376,36 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.pressed:
 		# Pad rebind (#27): B cancels, like Esc — it is the menu-back button.
+		if event.button_index in OnlineUpgrades.PAD_BUTTONS or event.button_index in [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_START, JOY_BUTTON_GUIDE]:
+			_hint.text = "Reserved for upgrades, camera or menu. Choose another."
+			get_viewport().set_input_as_handled()
+			return
 		if event.button_index != JOY_BUTTON_B:
-			UserSettings.set_pad_override(_capturing, event.button_index)
+			if not _bind_button(_capturing, event.button_index):
+				_hint.text = "Already assigned. Choose a free button."
+				get_viewport().set_input_as_handled()
+				return
 			UserSettings.apply_controls()
 			UserSettings.save_settings()
 		_capturing = ""
 		_refresh_keys()
 		get_viewport().set_input_as_handled()
+
+
+## Trade button assignments so a remap never gives one press two effects.
+## An axis with no digital binding has nothing to trade.
+func _bind_button(action: String, button: int) -> bool:
+	var bindings := UserSettings.PAD_DEFAULTS.duplicate()
+	bindings.merge(UserSettings.pad_overrides, true)
+	var old: int = bindings.get(action, -1)
+	for other in bindings:
+		if other != action and bindings[other] == button:
+			if old < 0:
+				return false
+			UserSettings.pad_overrides[other] = old
+			break
+	UserSettings.set_pad_override(action, button)
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -295,12 +428,13 @@ func _refresh_all() -> void:
 	_invert_box.button_pressed = UserSettings.invert_y
 	_refresh_invert()
 	_refresh_fps()
-	_refresh_keys()
+	_refresh_controller()
 
 
 func _refresh_fps() -> void:
 	_fps_box.set_pressed_no_signal(UserSettings.show_fps)
-	_fps_box.text = "FPS OVERLAY (F3): ON" if UserSettings.show_fps else "FPS OVERLAY (F3): OFF"
+	_screen.text = "FULLSCREEN" if UserSettings.fullscreen else "WINDOWED"
+	_fps_box.text = "FPS (F3)   ON" if UserSettings.show_fps else "FPS (F3)   OFF"
 
 
 func _refresh_invert() -> void:
@@ -313,11 +447,16 @@ func _refresh_quality() -> void:
 
 
 func _refresh_keys() -> void:
+	if _capturing.is_empty():
+		_hint.text = "Select a row to rebind. Used buttons swap."
+	else:
+		_hint.text = "Press a key or button. Esc / %s cancels." % UITheme.pad_label("B")
 	for action in _key_btns:
 		var b := _key_btns[action] as Button
-		b.text = "press a key / pad…" if action == _capturing \
-			else "%s  ·  %s" % [UserSettings.key_label(UserSettings.display_key(action)),
-				UserSettings.pad_label(action)]
+		b.text = "PRESS A BUTTON" if action == _capturing else ""
+		b.accessibility_name = "%s   %s   %s" % [UserSettings.ACTIONS[action][0],
+			UserSettings.key_label(UserSettings.display_key(action)), UITheme.pad_label(UserSettings.pad_label(action))]
+		_icons[action].queue_redraw()
 
 
 # ------------------------------------------------------------------ styling
@@ -366,8 +505,8 @@ func _button(text: String, size: int) -> Button:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(HudIcons.HOT, 0.9) if state in ["pressed", "focus"] \
 			else Color(0.1, 0.07, 0.05, 0.9)
-		sb.border_color = Color(HudIcons.BONE, 0.35)
-		sb.set_border_width_all(2)
+		sb.border_color = UITheme.GOLD if state == "focus" else Color(HudIcons.BONE, 0.35)
+		sb.set_border_width_all(3 if state == "focus" else 2)
 		sb.set_corner_radius_all(4)
 		b.add_theme_stylebox_override(state, sb)
 	b.mouse_entered.connect(b.grab_focus)

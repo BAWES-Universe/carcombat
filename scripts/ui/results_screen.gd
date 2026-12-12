@@ -190,13 +190,10 @@ func _draw_overlay() -> void:
 		_draw_plate(i + 3, Vector2(x, vp.y - 127 + (i / cols) * 60), width)
 	var y := vp.y - 35
 	ci.draw_line(Vector2(48, y - 25), Vector2(vp.x - 48, y - 25), Color(D.STEEL, 0.28))
-	D.field(ci, Rect2(46, y - 14, 66, 28), D.STEEL)
-	D.label(ci, Vector2(79, y), "ESC", 14, D.INK, D.SMALL)
-	D.label(ci, Vector2(151, y), "MENU", 16, D.IVORY, D.SMALL)
+	var pad := UITheme.using_pad()
+	UITheme.prompt(ci, Vector2(48, y), "START" if pad else "ESC", "MENU")
 	if not game is OnlineMode:
-		D.field(ci, Rect2(vp.x - 234, y - 14, 79, 28), D.GOLD.lerp(D.IVORY, 0.3 + 0.3 * sin(_clock * 4)))
-		D.label(ci, Vector2(vp.x - 195, y), "ENTER / A", 12, D.INK, D.SMALL)
-		D.label(ci, Vector2(vp.x - 99, y), "REMATCH", 16, D.IVORY, D.SMALL)
+		UITheme.prompt(ci, Vector2(vp.x - 243, y), "A" if pad else "ENTER", "REMATCH", D.GOLD)
 
 
 ## Pad A rematches (#27, from PR #59 by Muse) so a pad-only player is never stuck on the podium.

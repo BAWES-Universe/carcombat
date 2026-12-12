@@ -258,10 +258,14 @@ static func ensure_actions() -> void:
 				InputMap.action_add_event(action, ev)
 			elif d[0] == "joy_btn":
 				var jb := InputEventJoypadButton.new()
+				# InputMap serves solo. The active controller may have any
+				# SDL device ID, especially after disconnecting and returning.
+				jb.device = -1
 				jb.button_index = d[1]
 				InputMap.action_add_event(action, jb)
 			else:
 				var ja := InputEventJoypadMotion.new()
+				ja.device = -1
 				ja.axis = d[1]
 				ja.axis_value = d[2]
 				InputMap.action_add_event(action, ja)

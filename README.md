@@ -1,6 +1,8 @@
 # Junkyard Heat
 
-Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. Open `project.godot` and press **F5**.
+Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Install or build for Windows, set up DualSense and play with friends](docs/WINDOWS.md).
+
+For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
 ![Driving through a knockout in the Junkyard](docs/evidence/visuals/Knockout.jpg)
@@ -58,13 +60,13 @@ The first to ten wins. At time, points lead, then fewer deaths, then the lower p
 Choose **Couch Duel** or **Couch + Bots**, then pick an arena. First to five wins.
 After two minutes the leader wins, with sudden death on a tied score.
 **Enter / A** plays another round and **Tab / Y** rotates arenas. Both carry series wins.
-The two seats use the Heatball driving layout below, with fixed combat bindings.
+The two seats use the Heatball driving layout below, with fixed keyboard bindings. Gamepad buttons follow Settings.
 
 | Action | P1 | P2 | Gamepad |
 |---|---|---|---|
-| Primary | F or left click | U | RB |
-| Rocket | G or right click | O | LB |
-| Special | E | Y | Y |
+| Primary | F or left click | U | LB / L1 |
+| Rocket | G or right click | O | Y / Triangle |
+| Special | E | Y | RB / R1 |
 | Cycle | Q | H | D-pad left or right |
 | Target camera | C | I | Right stick click |
 
@@ -108,13 +110,15 @@ Use **WASD**, **Space**, **Ctrl** and **Shift** as above. Fire with the mouse bu
 Use **Q** to cycle specials and **E** to fire one.
 
 Drive over a wreck's spinning gold salvage to earn two points. Spend on **1** armor,
-**2** speed or **3** firepower. Click the tiles or use D-pad up, D-pad down and Y.
+**2** speed or **3** firepower. Click the tiles or use D-pad up, D-pad down and left stick click.
 Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 
-For [online play](server/README.md), choose the same server, database and arena on both clients.
-**FFA** hosts a free-for-all, **Teams** hosts team deathmatch and **Join** finds the newest open
-lobby on that arena. Select a car and ready up. Leaving the menu open keeps the online simulation running.
+For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Online → Host Room** and
+shares the code with **C** or **Square**. Friends paste it in **Online** and select **Join Room**.
+The arena and mode follow the host. Choose cars and ready up with **Enter** or **Cross**.
+**Find Open Game** searches public lobbies on the selected arena.
+An online match keeps running when you open the menu.
 Heatball, Couch Clash and 965 Rush run locally. Deploy the updated server module for the new maps, pads and Bounty.
 
 ## Development

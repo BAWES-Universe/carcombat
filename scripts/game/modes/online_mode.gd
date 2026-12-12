@@ -9,7 +9,9 @@ class_name OnlineMode
 ## - Shots: the local player's go out through NetworkAuthority (fire_weapon / report_hit);
 ##   other players' fire_event rows spawn cosmetic projectiles that never deal damage here.
 ## - Health, kills, deaths, ammo, shield, pads and the match phase come from the server rows.
-## Options: online = {host, create, name, one_time_token}. Bots are always 0 online.
+## Options: online = {host, database, create, name, one_time_token, [code]}.
+## A friend code selects exactly one lobby. The authoritative mode and arena
+## come from game_match. No player needs the host's local map selection.
 
 const SEND_HZ := 20.0
 ## Team deathmatch: team 1 / 2 colours (UI) and body paint.
@@ -41,7 +43,7 @@ var sent := 0                ## car updates sent
 
 
 func mode_id() -> String:
-	return "bounty" if bounty != null else "deathmatch"
+	return session.mode_id if session and session.match_id else "deathmatch"
 
 
 func score_for(c) -> int:
@@ -59,7 +61,13 @@ func _ready() -> void:
 	var o: Dictionary = options.get("online", {})
 	session = NetSession.new()
 	session.host = str(o.get("host", NetSession.saved_host()))
-	session.database = str(o.get("database", NetSession.saved_database()))
+	session.database = str(o.get("database", NetSession.DEFAULT_DB if o.has("host") else NetSession.saved_database()))
+	session.arena_id = map.id
+	if o.has("code"):
+		session.requested_id = NetSession.parse_code(str(o.code))
+		if session.requested_id == 0:
+			session.requested_id = -1
+	session.arena_required.connect(_switch_arena, CONNECT_DEFERRED)
 	session.create = bool(o.get("create", true))
 	session.mode_id = str(o.get("mode", "deathmatch"))
 	session.player_name = str(o.get("name", player.display_name))
@@ -81,6 +89,7 @@ func _ready() -> void:
 	add_child(session)
 	_hook_map_objects()
 	lobby = OnlineLobby.new(session)
+	lobby.exit_requested.connect(_leave_lobby)
 	add_child(lobby)
 	upgrades_ui = OnlineUpgrades.new(session)
 	upgrades_ui.visible = false
@@ -94,14 +103,38 @@ func _exit_tree() -> void:
 	MatchAuthority.install(null)
 
 
+func _switch_arena(next_map: String) -> void:
+	if not is_inside_tree() or lobby.exiting:
+		return
+	var next := options.duplicate(true)
+	next.map = next_map
+	MatchMenu.launch(get_tree(), next)
+
+
+func _leave_lobby(retry: bool) -> void:
+	await session.leave(true)
+	if not is_inside_tree():
+		return
+	if retry:
+		MatchMenu.launch(get_tree(), options.duplicate(true))
+	else:
+		get_tree().change_scene_to_file("res://main.tscn")
+
+
 func _on_failed(reason: String) -> void:
-	push_warning("online: " + reason)
-	lobby_status = "NO OPEN MATCH" if reason == "no open match to join" else "CONNECTION FAILED"
+	lobby_status = reason
 	print("NET failed: ", reason)
+	# The menu state has no pause menu. Keep a real, navigable error panel
+	# until the player chooses Retry or Back, even when the connection fails early.
+	if state != MENU:
+		flow.go(MENU)
+		_set_frozen(true, true)
 	if lobby:
-		lobby.visible = false
+		lobby.show()
+	if upgrades_ui:
+		upgrades_ui.hide()
 	if hud:
-		hud.flash_message("OFFLINE", Color(1, 0.3, 0.2), 4.0, reason)
+		hud.hide()
 
 
 # --- map objects: destructible landmarks + hazard zones (server: map_object) -------------------
@@ -210,6 +243,8 @@ func _on_kill_scored(_victim, _killer, _weapon: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if session.error_message != "":
+		return
 	_clock += delta
 	flow.tick(delta)
 	var gm = session.game_match() if session else null
@@ -320,7 +355,7 @@ func _check_arena_death(delta: float) -> void:
 
 ## Own car state at SEND_HZ on the fixed physics clock (holds the rate when rendering is slow).
 func _physics_process(delta: float) -> void:
-	if session and session.match_id != 0 and (state == COUNTDOWN or state == PLAYING) and player.alive:
+	if session and session.match_id != 0 and session.error_message == "" and (state == COUNTDOWN or state == PLAYING) and player.alive:
 		_send_acc += delta
 		if _send_acc >= 1.0 / SEND_HZ - 0.0001:
 			_send_acc = 0.0

@@ -39,7 +39,7 @@ func _ready() -> void:
 		_wire(person)
 		seats.append(person)
 		car.get_node("Visual").set_paint(person.color.darkened(0.15))
-		car.input_source = SEAT.new(i, true)
+		car.input_source = SEAT.new(i, true, options.get("devices", []))
 		if options.get("player_autopilot", false):
 			car.add_child(BOT.new())
 	player = seats[0]
@@ -213,5 +213,6 @@ func _replay(id: String) -> void:
 		return
 	_leaving = true
 	var opts := options.duplicate()
+	opts["devices"] = [seats[0].car.input_source.device(), seats[1].car.input_source.device()]
 	opts.merge({"mode": mode_id(), "map": id, "series": series, "seed": match_seed + 1}, true)
 	MatchMenu.launch(get_tree(), opts)

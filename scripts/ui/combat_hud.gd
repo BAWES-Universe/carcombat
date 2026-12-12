@@ -245,9 +245,12 @@ func _draw_overlay() -> void:
 			_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color("060812ac"))
 			var online := game is OnlineMode
 			var title: String = game.lobby_status if online else "JUNKYARD HEAT"
-			var hint: String = game.map.display_name.to_upper() + "   /   ESC   MENU" if online else "ENTER   PLAY"
+			var hint: String = game.map.display_name.to_upper() + "   /   MENU" if online else "PLAY"
+			var key := "ESC" if online else "ENTER"
+			if UITheme.using_pad():
+				key = UITheme.pad_label("START" if online else "A")
 			D.label(_overlay, c, title, 44, D.IVORY)
-			D.label(_overlay, c + Vector2(0, 50), hint, 20, D.GOLD, D.SMALL)
+			UITheme.hint_row(_overlay, c + Vector2(0, 50), [key], [hint], D.GOLD, 20)
 		return
 	var cam := _overlay.get_viewport().get_camera_3d()
 	var live: bool = game.state == game.PLAYING
@@ -377,14 +380,15 @@ func _draw_carousel(vp: Vector2, p) -> void:
 	var c := vp - Vector2(86, 93)
 	var armed := SpecialWeapons.WEAPONS.has(cur)
 	var accent := HudIcons.color_for(cur) if armed else D.STEEL
-	var device := not Input.get_connected_joypads().is_empty()
 	# Always-on sidearms. Each lamp represents one available rocket.
-	D.field(ci, Rect2(c - Vector2(206, 5), Vector2(182, 78)), Color(D.INK, 0.85), 14)
+	D.field(ci, Rect2(c - Vector2(256, 5), Vector2(232, 78)), Color(D.INK, 0.85), 14)
 	var gun := c + Vector2(-176, 14)
 	HudIcons.draw(ci, "mg", gun, 12, D.IVORY)
 	for offset in [21, 31]:
 		ci.draw_arc(gun + Vector2(offset, 0), 5, 0, TAU, 16, D.IVORY, 2, true)
 	var missile := gun + Vector2(-5, 37)
+	UITheme.PADS.draw_key(ci, gun - Vector2(46, 0), UITheme.action_label("mg_fire"), D.IVORY, 21)
+	UITheme.PADS.draw_key(ci, missile - Vector2(41, 0), UITheme.action_label("rocket_fire"), D.IVORY, 21)
 	var cost := maxf(1, p.rocket_heat_cost)
 	var count := clampi(floori(p.car.heat_max / cost), 1, 10)
 	var have := clampf(p.car.heat / cost, 0, count)
@@ -399,10 +403,10 @@ func _draw_carousel(vp: Vector2, p) -> void:
 		var pos := c - Vector2(85 + 43 * i, 33)
 		_slot(pos, 19, kind, sp.count(kind), false)
 	if held.size() > 1:
-		D.label(ci, c - Vector2(85, 65), "D-PAD" if device else "Q", 13, D.IVORY, D.SMALL, 3)
+		UITheme.PADS.draw_key(ci, c - Vector2(85, 67), UITheme.action_label("special_next"), D.IVORY, 22)
 	if armed:
 		_slot(c, 53, cur, sp.count(cur), true)
-		D.label(ci, c - Vector2(0, 69), "RB" if device else "E", 15, D.IVORY, D.SMALL, 3)
+		UITheme.PADS.draw_key(ci, c - Vector2(0, 70), UITheme.action_label("special_fire"), D.GOLD, 24)
 	else:
 		ci.draw_circle(c, 51, Color(D.INK, 0.85), true, -1, true)
 		for i in 12:
@@ -681,6 +685,13 @@ func _draw_countdown(center: Vector2) -> void:
 	D.field(_overlay, Rect2(c + Vector2(-56, 78), Vector2(112, 33)))
 	HudIcons.draw(_overlay, "skull", c + Vector2(-26, 94), 11, D.IVORY)
 	D.label(_overlay, c + Vector2(13, 94), "× %d" % _kill_target(), 21, col)
+	if UITheme.using_pad():
+		var row := center + Vector2(0, 187)
+		D.field(_overlay, Rect2(row - Vector2(265, 23), Vector2(530, 46)))
+		UITheme.hint_row(_overlay, row, [
+			UITheme.action_label("drive_forward"), UITheme.action_label("drive_back"),
+			UITheme.action_label("jump"), UITheme.action_label("boost"), UITheme.action_label("powerslide")
+		], ["DRIVE", "BRAKE", "JUMP", "BOOST", "SLIDE"], D.IVORY)
 
 
 func _draw_message(center: Vector2) -> void:

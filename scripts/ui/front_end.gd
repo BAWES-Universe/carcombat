@@ -7,10 +7,8 @@ class_name FrontEnd
 const D := preload("res://scripts/ui/ui_theme.gd")
 var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
-const QUALITY := ["performance", "balanced", "cinematic"]
-var _quality: OptionButton
-var _original_quality: String
-
+const HELP_RECT := Rect2(835, 658, 215, 47)
+const RELEASE := preload("res://scripts/release_info.gd")
 var _ui: Control
 var _fx: Control
 var _buttons: Array = []         ## [{btn, icon}]
@@ -21,8 +19,9 @@ var _playlist: Playlist
 var _match_options := {}
 var _settings: SettingsMenu
 var _clock2 := 0.0
-var _panel: CenterContainer
-var _dim: ColorRect
+var _panel: Control
+var _arenas: OptionButton
+var _return_focus: Button
 var _big: Font
 var _map_thumb: Texture2D
 var _map_hit := {}               ## "prev"/"next"/"card" -> Rect2 (screen) for mouse picks
@@ -94,7 +93,6 @@ func _make_btn(text: String, icon: String, parent: Control) -> Button:
 func _layout() -> void:
 	var col: VBoxContainer = _ui.get_node("Buttons")
 	col.position = Vector2(78, 315)
-	col.add_theme_constant_override("separation", 8)
 	for e in _buttons:
 		var b: Button = e.btn
 		b.custom_minimum_size = Vector2(320, 60)
@@ -175,8 +173,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _panel:
 		if event.is_action_pressed("ui_cancel"):
-			_close_panel()
+			_panel.go_back()
 			get_viewport().set_input_as_handled()
+		return
+	if (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H) \
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X) \
+			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+				and HELP_RECT.has_point(event.position)):
+		get_viewport().set_input_as_handled()
+		_on_controls()
 		return
 	# Map picker: left / right (or click the arrows / card) cycles the arena; the menu reloads
 	# with the new map orbiting behind it.
@@ -232,12 +237,16 @@ func _draw_fx() -> void:
 	_draw_map_picker(ci)
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.prompt(ci, Vector2(65, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
 	D.prompt(ci, Vector2(265, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
-	HudIcons.draw(ci, "car", Vector2(882, 680), 13, D.ICE)
-	HudIcons.draw(ci, "car", Vector2(913, 680), 13, D.HOT)
-	D.type(ci, Vector2(944, 686), "HEATBALL   /   SPLIT SCREEN", 15, D.IVORY)
+	var n := mini(2, Input.get_connected_joypads().size())
+	var connection: String = ["KEYBOARD", "1 CONTROLLER", "2 CONTROLLERS"][n]
+	D.type(ci, Vector2(590, 687), connection, 16, D.ICE, true)
+	var hover := HELP_RECT.has_point(_fx.get_local_mouse_position())
+	D.plate(ci, HELP_RECT, D.GOLD if hover else Color("213045"), 7)
+	D.prompt(ci, Vector2(865, 681), "X" if pad else "H", "CONTROLS", D.INK if hover else D.IVORY)
+	D.type(ci, Vector2(1154, 687), "v" + RELEASE.version(), 15, D.GOLD)
 
 
 ## Select the previous / next map and reload the menu scene on it. Returns the new map id.
@@ -364,71 +373,32 @@ func _close_settings() -> void:
 	(_buttons[2].btn as Button).grab_focus()   # SETTINGS
 
 
-func _open_panel(title: String) -> VBoxContainer:
+func _open_desk(desk: Control, focus: Button) -> void:
+	_return_focus = focus
 	_ui.hide()
-	_dim = ColorRect.new()
-	_dim.name = "Dim"
-	_dim.color = Color("060b16a9")
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_dim)
-	_panel = CenterContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_panel)
-	var plate := PanelContainer.new()
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("101a27f9")
-	bg.border_color = HudIcons.HOT
-	bg.border_width_top = 5
-	bg.set_content_margin_all(32)
-	plate.add_theme_stylebox_override("panel",bg)
-	_panel.add_child(plate)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	plate.add_child(box)
-	var header := Label.new()
-	header.text = title
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	header.add_theme_font_override("font",_big)
-	header.add_theme_font_size_override("font_size",34)
-	box.add_child(header)
-	return box
+	_panel = desk
+	desk.connect("cancelled", _close_panel)
+	add_child(desk)
 
 
-func _caption(box: VBoxContainer, label: String) -> void:
-	var text := Label.new()
-	text.text = label
-	text.add_theme_color_override("font_color", D.GOLD)
-	text.add_theme_font_size_override("font_size",15)
-	box.add_child(text)
+func _on_controls() -> void:
+	var current := get_viewport().gui_get_focus_owner() as Button
+	_open_desk(preload("res://scripts/ui/pit_guide.gd").new(), current if current else _play_button)
 
 
-func _panel_button(parent: Control, label: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = label
-	b.custom_minimum_size.y = 46
-	D.style_button(b)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.pressed.connect(action)
-	parent.add_child(b)
-	return b
+func _on_online() -> void:
+	var desk := preload("res://scripts/ui/online_desk.gd").new()
+	desk.launch.connect(func(opts): MatchMenu.launch(get_tree(), opts))
+	_open_desk(desk, _buttons[1].btn)
+	_arenas = desk.arenas
 
 
 func _close_panel() -> void:
-	if is_instance_valid(_quality):
-		var q: String = QUALITY[_quality.selected]
-		if q != _original_quality:
-			var cfg := ConfigFile.new()
-			cfg.load(NetSession.SETTINGS)
-			cfg.set_value("video", "quality", q)
-			cfg.save(NetSession.SETTINGS)
-			if game.main == get_tree().current_scene:
-				get_tree().reload_current_scene.call_deferred()
-		_quality = null
-	_dim.queue_free()
+	_panel.hide()
 	_panel.queue_free()
 	_panel = null
 	_ui.show()
-	_play_button.grab_focus()
+	_return_focus.grab_focus()
 
 
 func _hide_title() -> void:
@@ -446,56 +416,3 @@ func _hide_title() -> void:
 	if game != null:
 		game.menu_enter_starts = true
 	super._hide_title()
-
-
-# --- Online (multiplayer plan step 3) ------------------------------------------------------------
-# A small panel: server host and database name (saved to user://settings.cfg, defaults local / carcombat) and
-# CREATE / JOIN. Either reloads the arena as an OnlineMode match on that host.
-
-var _host_edit: LineEdit
-var _db_edit: LineEdit
-var _arenas: OptionButton
-
-
-func _on_online() -> void:
-	var box := _open_panel("ONLINE COMBAT")
-	_caption(box,"SERVER")
-	_host_edit = LineEdit.new()
-	_host_edit.custom_minimum_size = Vector2(490,40)
-	_host_edit.text = NetSession.saved_host()
-	_host_edit.placeholder_text = NetSession.DEFAULT_HOST
-	box.add_child(_host_edit)
-	_caption(box,"DATABASE")
-	_db_edit = LineEdit.new()
-	_db_edit.text = NetSession.saved_database()
-	_db_edit.placeholder_text = NetSession.DEFAULT_DB
-	box.add_child(_db_edit)
-	_caption(box,"ARENA   /   MATCH THE HOST")
-	_arenas = OptionButton.new()
-	for arena in MapRegistry.maps_for_mode("deathmatch"):
-		_arenas.add_item(arena.display_name.to_upper())
-		var i := _arenas.item_count-1
-		_arenas.set_item_metadata(i,arena.id)
-		if arena.id == game.map.id:
-			_arenas.select(i)
-	box.add_child(_arenas)
-	var row := HBoxContainer.new()
-	box.add_child(row)
-	_panel_button(row,"FFA",_go_online.bind(true)).grab_focus()
-	_panel_button(row,"TEAMS",_go_online.bind(true, "team_deathmatch"))
-	_panel_button(row,"BOUNTY",_go_online.bind(true, "bounty"))
-	_panel_button(row,"JOIN",_go_online.bind(false))
-	_panel_button(row,"BACK",_close_panel)
-
-
-func _go_online(create: bool, mode := "deathmatch") -> void:
-	var h := _host_edit.text.strip_edges()
-	if h == "":
-		h = NetSession.DEFAULT_HOST
-	NetSession.save_host(h)
-	var db := _db_edit.text.strip_edges()
-	if db == "":
-		db = NetSession.DEFAULT_DB
-	NetSession.save_database(db)
-	MatchMenu.launch(get_tree(),{"map":_arenas.get_item_metadata(_arenas.selected),
-		"online":{"host":h, "database":db, "create":create, "mode":mode, "one_time_token":false}})

@@ -74,3 +74,12 @@ Every file below is produced by a script in this repo — rerun the script to re
   game content were added.
 - The three new map thumbnails and images in `docs/evidence/kuwait/` are
   captures of these game scenes. See `tools/art_pass.gd` and `tools/kuwait_clip.gd`.
+
+## Windows artwork and controller prompts
+
+The Junkyard Heat car emblem, boot screen, installer artwork and procedural
+controller marks are original project artwork. The contributors release these
+new graphics under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The wordmark uses the existing Black Ops One typeface under the SIL Open Font
+License. See `tools/branding` for the sources and `fonts/BLACK_OPS_ONE_OFL.txt`
+for the font license.

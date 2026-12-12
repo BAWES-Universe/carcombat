@@ -69,7 +69,7 @@ func _draw() -> void:
 			D.HOT if game.player_car.heat > i * 100.0 / 12.0 else Color("474e5a"),
 			3
 		)
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.plate(ui, Rect2(1030, 638, 215, 48), PANEL)
 	D.prompt(ui, Vector2(1052, 662), "Y" if pad else "R", "RESTART", D.IVORY)
 	if game.state == GameMode.COUNTDOWN:
@@ -151,7 +151,7 @@ func _finish() -> void:
 		D.type(ui, Vector2(399, y), MapRegistry.get_def(row.id).display_name.to_upper(), 20, D.IVORY, true)
 		D.type(ui, Vector2(756, y), BOOK.stamp(row.time), 21, D.ICE, true)
 	_center(Vector2(640, 518), "TOTAL    " + BOOK.stamp(sum), 24, D.IVORY)
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.prompt(ui, Vector2(346, 590), "Y" if pad else "R", "RETRY")
 	D.prompt(ui, Vector2(554, 590), "A" if pad else "ENTER", "NEW TOUR" if done else "NEXT STAGE", D.GOLD)
 	D.prompt(ui, Vector2(804, 590), "START" if pad else "ESC", "MENU")

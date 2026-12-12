@@ -77,6 +77,7 @@ static func ensure_actions() -> void:
 			mb.button_index = d[2]
 			InputMap.action_add_event(action, mb)
 		var jb := InputEventJoypadButton.new()
+		jb.device = -1
 		jb.button_index = d[3]
 		InputMap.action_add_event(action, jb)
 

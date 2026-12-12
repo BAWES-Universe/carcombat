@@ -51,9 +51,10 @@ func _ready() -> void:
 	add_child(hud)
 	hud.car = car
 
-	var dev := DEV_OVERLAY.new()
-	dev.name = "DevOverlay"
-	add_child(dev)
+	if OS.is_debug_build():
+		var dev := DEV_OVERLAY.new()
+		dev.name = "DevOverlay"
+		add_child(dev)
 
 	var fps := FPS_OVERLAY.new()
 	fps.name = "FpsOverlay"
@@ -71,6 +72,7 @@ func _ready() -> void:
 		game.options = opts
 		game.map = map_def
 		add_child(game)
+		add_child(preload("res://scripts/input/drive_feedback.gd").new(game))
 		if opts.has("variant"):
 			CarRoster.apply(car, game.player, opts.variant)
 		var menu := MatchMenu.new()

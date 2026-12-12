@@ -92,7 +92,7 @@ func _build_views() -> void:
 		camera.target = cars[seats[i]]
 		camera.ball = ball
 		camera.target_cam = true
-		camera.controls = SeatInput.new(i, split)
+		camera.controls = camera.target.input_source if camera.target.input_source is SeatInput else SeatInput.new(i, split)
 		camera.split = split
 		if split:
 			var panel := SubViewportContainer.new()

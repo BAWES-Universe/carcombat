@@ -129,25 +129,18 @@ func _view(i: int, size: Vector2) -> void:
 	_slot(Vector2(size.x - 258, y), "mg", -1, keys[0])
 	_slot(Vector2(size.x - 163, y), "rocket", floori(car.heat / player.rocket_heat_cost), keys[1])
 	_slot(Vector2(size.x - 68, y), kind, rounds, keys[2])
-	var caption := "%s  TARGET CAM" % keys[4]
-	if not kind.is_empty() and special.ammo.size() > 1:
-		caption = "%s  CYCLE" % keys[3]
-	D.label(_ui, Vector2(size.x - 90, y - 42), caption, 14, D.GOLD if camera.target_cam else D.IVORY, D.SMALL, 3)
+	var cycle: bool = not kind.is_empty() and special.ammo.size() > 1
+	UITheme.hint_row(_ui, Vector2(size.x - 90, y - 49), [keys[3] if cycle else keys[4]],
+		["CYCLE" if cycle else "TARGET CAM"], D.GOLD if camera.target_cam else D.IVORY)
 	if game.state == GameMode.COUNTDOWN:
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
-		var hint := "WASD   /   SHIFT   BOOST   /   SPACE   JUMP" if i == 0 else "ARROWS   /   K   BOOST   /   L   JUMP"
-		if controls.device() >= 0:
-			hint = "RT   DRIVE   /   B   BOOST   /   A   JUMP"
-		D.field(_ui, Rect2(center - Vector2(255, -39), Vector2(510, 56)))
-		D.label(_ui, center + Vector2(0, 56), hint, 16, D.IVORY, D.SMALL)
-		D.label(
-			_ui,
-			center + Vector2(0, 79),
-			"%s   FIRE    /    %s   ROCKET    /    %s   SPECIAL    /    %s   CYCLE" % keys.slice(0, 4),
-			15,
-			accent,
-			D.SMALL
-		)
+		var drive := ["WASD", "SHIFT", "SPACE"] if i == 0 else ["ARROWS", "K", "L"]
+		var device: int = controls.device()
+		if device >= 0:
+			drive = [UITheme.action_label("drive_forward", device), UITheme.action_label("boost", device), UITheme.action_label("jump", device)]
+		D.field(_ui, Rect2(center - Vector2(260, -32), Vector2(520, 68)))
+		UITheme.hint_row(_ui, center + Vector2(0, 52), drive, ["DRIVE", "BOOST", "JUMP"])
+		UITheme.hint_row(_ui, center + Vector2(0, 80), keys.slice(0, 4), ["FIRE", "ROCKET", "SPECIAL", "CYCLE"], accent)
 	elif not player.alive or player.stunned > 0:
 		D.label(
 			_ui,
@@ -197,8 +190,7 @@ func _slot(p: Vector2, kind: String, ammo: int, key: String) -> void:
 			corners[j] = p + corners[j] * 14
 		_ui.draw_polyline(corners, D.STEEL, 2, true)
 		D.label(_ui, p, "+", 17, D.STEEL, D.SMALL)
-	D.plate(_ui, Rect2(p - Vector2(12, 31), Vector2(24, 15)), col, col, 3)
-	D.label(_ui, p - Vector2(0, 24), key, 13, D.INK, D.SMALL)
+	UITheme.PADS.draw_key(_ui, p - Vector2(0, 24), key, col, 19)
 
 
 func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
@@ -257,11 +249,7 @@ func _results(mid: Vector2) -> void:
 				26,
 				D.IVORY
 			)
-	D.label(
-		_ui,
-		mid + Vector2(0, 249),
-		"ENTER / A     REMATCH        TAB / Y     NEXT ARENA        ESC     MENU",
-		18,
-		D.GOLD,
-		D.SMALL
-	)
+	var keys := ["ENTER", "TAB", "ESC"]
+	if UITheme.using_pad():
+		keys = [UITheme.pad_label("A"), UITheme.pad_label("Y"), UITheme.pad_label("START")]
+	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["REMATCH", "NEXT ARENA", "MENU"], D.GOLD, 17)

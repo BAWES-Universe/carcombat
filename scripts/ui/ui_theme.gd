@@ -120,11 +120,49 @@ static func backdrop(ci: Control) -> void:
 	fade(ci, Rect2(0, 300, 1280, 420), Color(INK, 0), Color("080d16"), false)
 
 
-static func prompt(ci: CanvasItem, p: Vector2, key: String, label: String, color := IVORY) -> void:
-	var w := ThemeDB.fallback_font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 20
-	plate(ci, Rect2(p.x, p.y - 14, w, 28), color, 5)
-	type(ci, p + Vector2(10, 5), key, 13, INK)
+const PADS := preload("res://scripts/ui/pad_prompts.gd")
+
+
+static func using_pad() -> bool:
+	return PADS.using_pad()
+
+
+static func pad_label(key: String, device := -1) -> String:
+	return PADS.label(key, device)
+
+
+static func prompt(ci: CanvasItem, p: Vector2, key: String, label: String, color := IVORY, device := -1) -> void:
+	var shown := pad_label(key, device)
+	var w := PADS.width(shown, 28)
+	PADS.draw_key(ci, p + Vector2(w * 0.5, 0), shown, color)
 	type(ci, p + Vector2(w + 11, 5), label, 15, color)
+
+
+## Resolve bindings before drawing. Split seats pass a concrete device so one
+## player using a different controller cannot change the other player's hints.
+static func action_label(action: String, device := -1) -> String:
+	if device >= 0 or using_pad():
+		return pad_label(UserSettings.pad_label(action), device)
+	return UserSettings.key_label(UserSettings.display_key(action))
+
+
+## Keys are resolved by the caller, so a keyboard "Y" stays a Y even when
+## another split-screen player is using a PlayStation controller.
+static func hint_row(ci: CanvasItem, center: Vector2, keys: Array, titles: Array, color := IVORY, px := 14) -> void:
+	var h := roundf(px * 1.5)
+	var widths := []
+	var total := -18.0
+	for i in keys.size():
+		var text_size := ThemeDB.fallback_font.get_string_size(titles[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var span := PADS.width(keys[i], h) + 7 + text_size.x + 18
+		widths.append(span)
+		total += span
+	var p := center - Vector2(total * 0.5, 0)
+	for i in keys.size():
+		var w := PADS.width(keys[i], h)
+		PADS.draw_key(ci, p + Vector2(w * 0.5, 0), keys[i], color, h)
+		type(ci, p + Vector2(w + 7, px * 0.35), titles[i], px, color)
+		p.x += widths[i]
 
 
 static func style_button(button: Button) -> void:

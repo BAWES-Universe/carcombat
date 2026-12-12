@@ -1,37 +1,81 @@
 # Junkyard Heat
 
-Car combat in a Kuwait desert junkyard. Godot 4.6, built agent-first: every scene, script and
-tuning constant lives in text so the agent can edit, run, see and verify without a person in the
-editor.
+Arcade car combat and 2v2 car soccer in Godot 4.6.3. Open `project.godot` and press **F5**.
+Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
-Status: **M1 (combat)** — arcade raycast suspension, drift-charged Heat meter with nitro on Shift,
-chase camera, junkyard arena closed by a boundary wall, machine gun + rockets as physics impulses,
-health, death and respawn, 4 enemy bots, deathmatch rounds (first to 10 kills or 3:00) with
-start/results screens and a combat HUD (damage direction, kill feed, scoreboard).
-(This branch is the gameplay lane; hero car, audio and arena art live on `feat/art-audio`.)
+![Local playlist screen](docs/evidence/playlists.jpg)
 
-## Run it
+## Heatball
 
-Windows editor (your side):
+Drive the ball into the other team's net at Furnace Bay. First to five goals wins.
+After three minutes, the team ahead wins and a tie goes to golden goal.
+Look for the arrow under your score and the matching paint on your teammate.
+The ball lights up in the colour of the last car to touch it.
 
-1. Open `D:\Godot\carcombat` with Godot 4.6.x stable (4.6.3 in CI; download from godotengine.org). Opening in 4.6 upgrades the project once; do not open it in 4.4 again.
-2. F5 to play, then ENTER to start the round. Controls: **W/S** throttle/brake-reverse, **A/D**
-   steer, **SPACE** handbrake, **LMB/J** machine gun, **RMB/K** rocket (costs Heat), **SHIFT** nitro
-   (burns Heat), **R** restart round.
+- **Solo** puts you on cyan with one bot against two.
+- **Versus** gives each driver a bot teammate and their own half of the screen.
+- **Co-op** puts both local drivers on cyan against two bots.
+
+![Two players at kickoff](docs/evidence/heatball-split.jpg)
+
+| Action | P1 | P2 | Gamepad |
+|---|---|---|---|
+| Drive and steer | WASD | Arrows | Triggers and left stick |
+| Jump, double jump or dodge | Space | L | A |
+| Boost | Shift | K | B |
+| Powerslide | Ctrl | J | X |
+| Ball / chase camera | C | I | Right stick click |
+| Air roll | Z / X | N / M | |
+
+One connected pad goes to P2 in split-screen. Two pads follow the seat order.
+A shared keyboard works too, subject to how many simultaneous keys the keyboard registers.
+
+A touch earns Heat. Six glowing pads offer refills and come back after five seconds.
+Try a bank shot off the angled boards or let your teammate take the kickoff and cover the goal.
+A pass to a teammate who scores within six seconds earns an assist if the other side never touches the ball.
+The results show goals, assists, touches and each driver's fastest ball hit in km/h.
+Press **Enter** to rematch and keep the series score. **Esc** or **Start** opens the match menu.
+
+## Deathmatch
+
+Pick an arena and car. First to 10 kills wins the local round, or lead the score after three minutes.
+Use **WASD**, **Space**, **Ctrl** and **Shift** as above. Fire with the mouse buttons or **J/K**.
+Use **Q** to cycle specials and **E** to fire one.
+
+Drive over a wreck's spinning gold salvage to earn two points. Spend on **1** armor,
+**2** speed or **3** firepower. Click the tiles or use D-pad up, D-pad down and Y.
+Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
+Offline bots collect and spend salvage too.
+
+For [online play](server/README.md), choose the same server, database and arena on both clients.
+**Create** hosts a free-for-all, **Teams** hosts team deathmatch and **Join** finds the newest open
+lobby on that arena. Select a car and ready up. Leaving the menu open keeps the online simulation running.
+Heatball runs locally. Online deathmatch on Furnace Bay requires the updated server map data.
+
+## Development
 
 Headless (agent side, no GPU needed):
 
 ```bash
 G=/workspace/tools/godot4.6/Godot_v4.6.3-stable_linux.x86_64
-cd /mnt/d/Godot/carcombat
+bash tools/ci_local.sh --keep                                    # all local checks and captures
 $G --headless --path . --import                                  # build gate
 $G --headless --path . -s tools/logic_test.gd                    # feel assertions, exit code = failures
 $G --headless --path . -s tools/devtools_test.gd                 # dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd                   # combat assertions
+$G --headless --fixed-fps 60 --path . -s tools/playlist_test.gd  # playlists, split-screen, goals, upgrades
 $G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (45 s, 5 cars)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd   # shot.png
 $G --headless --path . -s tools/accel_probe.gd                   # what caps top speed (param sweep)
+```
+
+To render the gameplay clip, run Godot with a display and Movie Maker enabled.
+The camera opens on the pitch, follows the bots through a kickoff, then cuts to split-screen.
+The second driver starts late for the final kickoff.
+
+```bash
+$G --path . --rendering-method gl_compatibility --fixed-fps 24 --write-movie /tmp/Furnace.avi -s tools/heatball_clip.gd
 ```
 
 ## Layout
@@ -42,7 +86,10 @@ scenes/car/car.tscn            RigidBody3D + scripts/vehicle/car.gd
 scripts/vehicle/car.gd         arcade car; handling tunables come from config/car_tuning.tres
 scripts/combat/                weapons, health, damage, respawn
 scripts/ai/bot_driver.gd       enemy bots
-scripts/game/game_mode.gd      deathmatch round loop
+scripts/game/game_mode.gd      mode registry and shared round loop
+scripts/game/modes/            deathmatch, online and Heatball rules
+scripts/heatball/              ball, seat inputs, bots, cameras, boost pads and broadcast HUD
+scripts/game/salvage.gd        local wreck drops and upgrades
 scripts/ui/combat_hud.gd       combat HUD and screens
 scripts/camera/chase_camera.gd spring chase cam, speed FOV, shake hook for M1 kills
 scripts/ui/hud.gd              speed, heat bar, drift flag, control hint
@@ -54,13 +101,11 @@ tools/brawl_test.gd            bot free-for-all soak
 tools/accel_probe.gd           parameter sweep for whatever caps speed
 ```
 
-## Design rule enforced in code
+## Driving Heat
 
-Heat is only earned while the player is doing something (`handbrake or |steer| > 0.15`) and only
-when the car is sliding. Passive speed earns nothing, and coasting out of a slide pays nothing —
-otherwise the meter rewards the player for letting the car spin unattended.
+Earn Heat by steering or holding powerslide during a drift. Coasting out of a slide gives no extra Heat.
 
-## Measured (headless, Godot 4.4)
+## Historical measurements (headless, Godot 4.4)
 
 | Check | Value |
 |---|---|
@@ -71,7 +116,7 @@ otherwise the meter rewards the player for letting the car spin unattended.
 | All feel assertions | 12/12 pass, exit 0 (logic_test) |
 | Combat assertions | 17/17 pass, exit 0 (combat_test) |
 
-## Known gaps (deliberate, per plan)
+## Playtesting notes
 
 - `feat/integration` merges gameplay + art/audio: bots drive hero-car variants (VIPER toxic,
   RAZOR police, SCORCH raider, DUNE desert, JACKAL scrap) painted in their name colour; guns fire

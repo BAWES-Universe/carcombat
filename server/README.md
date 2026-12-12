@@ -5,15 +5,15 @@ This is the online multiplayer back end for the game, built as a Rust SpacetimeD
 - **Each client owns its own car's movement.** The server only sanity-checks it.
 - **The server decides the match:** hits, damage, kills, score, pickups, salvage, respawns and the clock.
 
-Godot doesn't import this folder (`.gdignore`), and the game doesn't depend on it yet. The Godot client
-integration comes after the Godot 4.6 upgrade, using the GDScript SDK `plaught-armor/Godot-SpacetimeDB-SDK`.
+Godot skips this folder (`.gdignore`). The online client uses the GDScript SDK
+`plaught-armor/Godot-SpacetimeDB-SDK`. Local playlists, including Heatball, run without a server.
 
 | | |
 |---|---|
 | SpacetimeDB | **2.18.0** (CLI + `spacetimedb` crate `2.18.*`). The SDK needs 2.10.2 or later |
 | Language | Rust (edition 2024), built to `wasm32-unknown-unknown` |
 | Modes | `deathmatch` (full), `team_deathmatch` (full). Other modes plug in through `rules::ModeRules` |
-| Maps | `junkyard`, `canyon` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
+| Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
 
 ## Run it locally
 
@@ -137,7 +137,7 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
 | Connection, create/join, reducer calls | `scripts/net/net_session.gd` |
 | Server-authoritative hits/pickups/score | `scripts/net/network_authority.gd` |
 | Online deathmatch (send, snap, interpolate, rows) | `scripts/game/modes/online_mode.gd` |
-| Front end | title menu ONLINE: host field (saved to `user://settings.cfg`, default `http://127.0.0.1:3000`), CREATE / JOIN |
+| Front end | title menu ONLINE: host field (saved to `user://settings.cfg`, default `http://127.0.0.1:3000`), CREATE / TEAMS / JOIN. Join matches the selected arena to the newest open lobby. |
 
 Two-client smoke test against a local server (not in CI yet, it needs `spacetime start`):
 
@@ -145,6 +145,16 @@ Two-client smoke test against a local server (not in CI yet, it needs `spacetime
 spacetime start &                                   # :3000
 (cd server/carcombat && spacetime publish carcombat -s local --yes)
 bash tools/online_smoke.sh 25                       # host + join, both headless, exit = failures
+MODE=team_deathmatch bash tools/online_smoke.sh 45  # two teams
+```
+
+To check speed upgrades on Furnace Bay, start the following clients in separate terminals with
+a local `carcombat` database. Both should report the same server-issued purchase. Append
+`--teams` after the argument separator on both commands to exercise team spawns.
+
+```bash
+godot --headless --path . -s tools/online_salvage_test.gd --
+godot --headless --path . -s tools/online_salvage_test.gd -- --join
 ```
 
 **Regenerate bindings** after any schema change (server running with the new module published):

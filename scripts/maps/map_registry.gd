@@ -24,6 +24,7 @@ const MAPS := [
 	"res://scripts/maps/flare_field_map.gd",
 	"res://scripts/maps/corniche_map.gd",
 	"res://scripts/maps/desal_map.gd",
+	"res://scripts/maps/furnace_map.gd",
 ]
 
 static var current: MapDef = null
@@ -103,7 +104,8 @@ static func load_map(map_id: String, parent: Node3D) -> Node3D:
 	world.set_meta("map_id", def.id)
 	parent.add_child(world)
 	def.build(world)
-	ArenaBounds.build(world)
+	if not def.env.get("enclosed", false):
+		ArenaBounds.build(world)
 	_markers(def, world)
 	print("MAP_LOADED id=", def.id, " spawns=", def.spawns.size(), " pads=", def.pads.size(),
 		" waypoints=", def.waypoints.size(), " zones=", def.zones.size())
@@ -143,7 +145,11 @@ static func build_environment(def: MapDef, parent: Node3D) -> WorldEnvironment:
 	var e: Dictionary = def.env
 	var sky := Sky.new()
 	var hdri_path: String = e.get("hdri", "res://assets/hdri/sunset_puresky_2k.hdr")
-	if not hdri_path.is_empty() and ResourceLoader.exists(hdri_path):
+	if e.has("sky_shader"):
+		var mat := ShaderMaterial.new()
+		mat.shader = e.sky_shader
+		sky.sky_material = mat
+	elif not hdri_path.is_empty() and ResourceLoader.exists(hdri_path):
 		var pano := PanoramaSkyMaterial.new()
 		pano.panorama = load(hdri_path)
 		pano.energy_multiplier = e.get("sky_energy", 1.0)

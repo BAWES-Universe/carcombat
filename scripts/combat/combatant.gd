@@ -51,6 +51,8 @@ var color := Color(1, 0.5, 0.1)
 var is_player := false
 
 var health := 100.0
+var salvage := 0
+var upgrades := {"armor": 0, "speed": 0, "firepower": 0}
 var alive := true
 var kills := 0
 var deaths := 0
@@ -330,8 +332,18 @@ func fire_rocket() -> bool:
 ## and when it lands (local: immediately, through apply_hit).
 func take_hit(info: Dictionary) -> void:
 	if not alive or Combatant.allied(self, info.get("attacker")):
-		return   # no friendly fire (the server refuses it too)
+		return
+	var attacker = info.get("attacker")
+	if is_instance_valid(attacker) and attacker is Combatant and attacker.upgrades.firepower and info.get("weapon") != "RAM":
+		# Some splash attacks reuse the hit dictionary across targets.
+		info = info.duplicate()
+		info["amount"] = float(info.get("amount", 0)) * (1.0 + 0.06 * attacker.upgrades.firepower)
 	MatchAuthority.current().submit_hit(self, info)
+
+
+func set_upgrades(armor: int, speed: int, firepower: int) -> void:
+	upgrades = {"armor": armor, "speed": speed, "firepower": firepower}
+	car.speed_scale = 1.0 + 0.05 * speed
 
 
 ## Apply a hit the authority accepted: impulse, damage, signals, death.
@@ -347,7 +359,8 @@ func apply_hit(info: Dictionary) -> void:
 		else:
 			var at: Vector3 = info.get("point", car.global_position)
 			car.apply_impulse(imp, at - car.global_position)
-	var amount: float = info.get("amount", 0.0)
+	# Online the server applies armor and sends authoritative health.
+	var amount: float = float(info.get("amount", 0.0)) * (1.0 - 0.08 * upgrades.armor)
 	var attacker = info.get("attacker")
 	if attacker == self:
 		attacker = null

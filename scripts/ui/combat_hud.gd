@@ -210,6 +210,11 @@ func _draw_overlay() -> void:
 	var cam := _overlay.get_viewport().get_camera_3d()
 
 	if game.state == game.MENU:
+		if game is OnlineMode:
+			_overlay.draw_rect(Rect2(Vector2.ZERO,vp),Color("060812ac"))
+			_txt(Vector2(0,center.y),game.lobby_status,58*u,HudIcons.BONE,HORIZONTAL_ALIGNMENT_CENTER,vp.x,_big)
+			_txt(Vector2(0,center.y+60*u),game.map.display_name.to_upper()+"     /     ESC   MENU",28*u,ORANGE,HORIZONTAL_ALIGNMENT_CENTER,vp.x,_big)
+			return
 		if game.main == null or game.main.get_node_or_null("TitleScreen") == null:
 			_draw_menu_fallback(vp)
 		return
@@ -574,6 +579,8 @@ func _draw_world_markers(cam: Camera3D, p) -> void:
 		if d > 120.0 or e == t:
 			continue
 		var sp := cam.unproject_position(wp)
+		if not Rect2(Vector2.ZERO, _overlay.size).grow(64).has_point(sp):
+			continue
 		var w := clampf(1400.0 / maxf(d, 1.0), 26.0, 64.0) * u
 		var hf: float = clampf(e.health / e.max_health, 0.0, 1.0)
 		_overlay.draw_rect(Rect2(sp.x - w * 0.5 - 2.0, sp.y - 2.0, w + 4.0, 9.0 * u + 4.0), Color(INK, 0.8))

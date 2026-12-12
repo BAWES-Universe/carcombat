@@ -5,7 +5,11 @@ class_name ResultsScreen
 ## leaving the server can't erase their result while the podium is on screen.
 const D := preload("res://scripts/ui/race_instruments.gd")
 const PASS := preload("res://scripts/game/driver_pass.gd")
+const ALBUM := preload("res://scripts/ui/night_album.gd")
+const NIGHT := preload("res://scripts/game/night_shift.gd")
+var _art: Texture2D
 var _receipt: Dictionary = {}
+var _cup_rect := Rect2()
 var _page := 0
 var _page_timer := 0.0
 var _rematch_rect := Rect2()
@@ -74,6 +78,15 @@ func _build_podium() -> void:
 	var round_log = game.main.get_node_or_null("Intermission") if game.main else null
 	if round_log:
 		_receipt = round_log.finish().duplicate()
+	if _receipt.get("duel", false):
+		_map_name = "NIGHT SHIFT    /    " + _map_name
+		if game.winner == null:
+			_headline = "DEAD HEAT"
+	if not _receipt.get("chapter", "").is_empty():
+		_art = load("res://assets/night/%s.webp" % _receipt.variant)
+		game.reading_chapter = true
+		_stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		AudioDirector.play_ending()
 	_bounty = game.mode_id() == "bounty"
 	if game.mode_id() == "royale":
 		_map_name = "DUST CROWN    /    " + _map_name
@@ -106,7 +119,11 @@ func _build_podium() -> void:
 		if i >= SLOTS.size():
 			continue
 		var x: float = SLOTS[i].x
+		if _receipt.get("duel", false):
+			x = -2.35 if i == 0 else 2.35
 		var h: float = SLOTS[i].y
+		if _headline == "DEAD HEAT":
+			h = 1.65
 		var accent: Color = MEDALS[i]
 		var steel := Color("212b37")
 		_stage.add_block(Vector3(x, h * 0.5 - 1, 0), Vector3(4.15, h + 1.8, 4.15), D.INK)
@@ -128,11 +145,33 @@ func _build_podium() -> void:
 		var car := _stage.add_car(variant, Vector3(x, h + 0.44, 0), yaw, paint)
 		if vis is CarVisual and vis.pearl and car is CarVisual:
 			car.set_pearl(true)
+		if vis is CarVisual and vis.night and car is CarVisual:
+			car.set_night(true)
 		_podium.append({"pos": Vector3(x, h, 2.1), "top": Vector3(x, h + 2.1, 0), "car": car})
+
+
+func _close_story() -> void:
+	if not _art:
+		return
+	_art = null
+	game.reading_chapter = false
+	AudioDirector.stop_ending()
+	_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_clock = 0
+
+
+func _exit_tree() -> void:
+	if _art:
+		AudioDirector.stop_ending()
+		if is_instance_valid(game):
+			game.reading_chapter = false
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _art:
+		_overlay.queue_redraw()
+		return
 	_page_timer += delta
 	if _page_timer > 3.5:
 		_page_timer = 0
@@ -198,6 +237,14 @@ func _draw_overlay() -> void:
 	var vp := ci.size / scale_ui
 	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
 	var mid := vp.x * 0.5
+	if _art:
+		ci.draw_rect(Rect2(Vector2.ZERO, vp), D.INK)
+		ci.draw_set_transform(Vector2((mid - 640) * scale_ui, 0), 0, Vector2.ONE * scale_ui)
+		var reward := "NIGHT PAINT UNLOCKED    /    GARAGE" if _receipt.wrap else "STORY SAVED    /    NIGHT SHIFT"
+		if not _receipt.saved:
+			reward = "PROFILE COULD NOT BE SAVED"
+		ALBUM.read(ci, _art, _receipt.variant, _receipt.chapter, _clock, reward)
+		return
 	var entrance := pow(1 - minf(1, _clock * 2.7), 3)
 	for i in 56:
 		var seed_x := fmod(i * 253.71, vp.x)
@@ -216,7 +263,7 @@ func _draw_overlay() -> void:
 		var item: Dictionary = _podium[i]
 		var p := _proj(item.pos, vp)
 		p.y += 60 + entrance * 75
-		if not i:
+		if not i and _headline != "DEAD HEAT":
 			var crown := _proj(item.top, vp) + Vector2(0, -13 + sin(_clock * 3) * 4)
 			HudIcons.draw(ci, "crown", crown, 27, D.GOLD)
 		_draw_plate(i, p, 242)
@@ -239,7 +286,23 @@ func _draw_overlay() -> void:
 		var tour: int = _receipt.tour
 		var pos := Vector2(mid, vp.y - 80)
 		ci.draw_rect(Rect2(44, pos.y - 18, vp.x - 88, 36), Color("172635"))
-		if tour >= 0:
+		if _receipt.duel:
+			var result := "REMATCH FOR NIGHT PAINT" if not PASS.has_wrap(_receipt.variant) else "RIVAL DUEL"
+			if game.winner == game.player:
+				result = "CLEAN WIN" if _receipt.clean else "DUEL WON"
+				result += "    /    " + NIGHT.time_label(_receipt.ms)
+			elif game.winner == null:
+				result = "DRAW    /    NO WINNER"
+			var scores := "DAMAGE     %d   –   %d" % [game.damage_score(game.player), game.damage_score(game.bots[0])]
+			D.label(ci, pos - Vector2(372, 0), result, 21, D.GOLD)
+			D.label(ci, pos, scores, 21, D.IVORY)
+			var pb := PASS.record(_receipt.variant, "fastest")
+			var record := ("NEW BEST    " if _receipt.personal_best else "BEST    ") + NIGHT.time_label(pb)
+			D.label(ci, pos + Vector2(362, 0), record if pb else "FIRST TO TWO", 21, D.CYAN)
+			_cup_rect = Rect2(193, y - 22, 174, 44)
+			UITheme.prompt(ci, Vector2(200, y), "X" if UITheme.using_pad() else "C", "FINAL CALL", D.GOLD)
+			_cup_rect = Rect2(_cup_rect.position * scale_ui, _cup_rect.size * scale_ui)
+		elif tour >= 0:
 			var left := "FINAL CALL    /    %d OF 3" % [tour + 1]
 			var right := (
 				"NEXT    /    " + str(PASS.CUP[tour + 1].place)
@@ -274,6 +337,8 @@ func _draw_overlay() -> void:
 		var gained := "+%d XP" % _receipt.gain
 		if _receipt.saved and current / PASS.TIER >= level:
 			gained = "PEARL UNLOCKED" if level == 1 else "RANK UP"
+		if _receipt.get("pearl_run", false):
+			gained = "PEARL RUN   +100 XP"
 		if not _receipt.saved:
 			gained = "PRACTICE"
 		D.label(ci, Vector2(mid - 218, y), gained, 20, D.GOLD)
@@ -296,6 +361,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game == null or game.state != GameMode.ENDED or not event.is_pressed() or event.is_echo():
 		return
 	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if _art:
+		if event.is_action_pressed("ui_accept") or click:
+			get_viewport().set_input_as_handled()
+			game._enter_was = true
+			_close_story()
+		return
+	if _receipt.get("duel", false) and (
+		(event is InputEventKey and event.keycode == KEY_C)
+		or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X)
+		or (click and _cup_rect.has_point(event.position))
+	):
+		get_viewport().set_input_as_handled()
+		MatchMenu.launch.call_deferred(get_tree(), PASS.checkpoint(_receipt.variant))
+		return
 	if (
 		_pages() > 1
 		and (
@@ -321,12 +400,14 @@ func _draw_plate(i: int, p: Vector2, width: float) -> void:
 	var ci := _overlay
 	var row: Dictionary = _rows[i]
 	var medal: Color = MEDALS[i] if i < 3 else D.STEEL
+	if _headline == "DEAD HEAT":
+		medal = D.STEEL
 	var height := 70 if i < 3 else 52
 	var box := Rect2(p - Vector2(width, height) * 0.5, Vector2(width, height))
 	D.field(ci, box, Color("172535") if not row.local else Color("193642"), 11)
 	var tab := Rect2(box.position, Vector2(54, height))
 	D.plate(ci, tab, medal, medal.darkened(0.3), 11)
-	D.label(ci, tab.get_center(), str(i + 1), 34 if i < 3 else 26, D.INK)
+	D.label(ci, tab.get_center(), "=" if _headline == "DEAD HEAT" else str(i + 1), 34 if i < 3 else 26, D.INK)
 	var label := str(row.driver).left(12)
 	var px := mini(22 if i < 3 else 16, int((width - 65) / maxf(1, label.length() * 0.82)))
 	D.label(ci, p + Vector2(21, -height * 0.2), label, px, row.color.lightened(0.48))

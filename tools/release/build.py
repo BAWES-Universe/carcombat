@@ -81,6 +81,13 @@ def stage(project, template, database):
     for name in ("addons/SpacetimeDB", "assets", "config", "scenes", "scripts", "spacetime_bindings"):
         shutil.copytree(ROOT / name, project / name, ignore=shutil.ignore_patterns(
             "*.import", ".godot", ".git", "codegen_debug", "*.log", "*.cfg", "*.env", "*.key", "*.pem"))
+    # The six wrap textures load by driver ID at runtime. The editor cannot
+    # infer their 3D usage during a clean export. Keep their checked-in mip
+    # settings while still excluding local import files from all other assets.
+    for texture in (project / "assets/livery").glob("*.png"):
+        preset = (ROOT / texture.relative_to(project)).with_suffix(".png.import")
+        if preset.is_file():
+            shutil.copy2(preset, texture.with_suffix(".png.import"))
     for name in ("project.godot", "main.gd", "main.gd.uid", "main.tscn"):
         shutil.copy2(ROOT / name, project / name)
     preset = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")

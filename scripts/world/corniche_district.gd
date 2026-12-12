@@ -40,6 +40,11 @@ func build(parent: Node3D, seed_value: int) -> void:
 	_flock(parent)
 	_waterfront(parent)
 	finish(parent, false)
+	preload("res://scripts/world/corniche_harbor.gd").new().build(parent)
+	var run := preload("res://scripts/world/corniche_run.gd").new()
+	run.name = "PearlRun"
+	parent.add_child(run)
+	_pearl_boat(run)
 
 
 func _highrise(p: Vector3, yaw: Basis, w: float, h: float, index: int) -> void:
@@ -270,8 +275,8 @@ func _flock(parent: Node3D) -> void:
 
 func _waterfront(parent: Node3D) -> void:
 	# Sail silhouettes and cargo anchorage beyond the low seawall.
-	for j in 10:
-		var p := Vector3(-167 + 34 * j, 0.25, rng.randf_range(126, 178))
+	for j in 4:
+		var p := Vector3([-149, -101, 80, 139][j], 0.25, rng.randf_range(137, 169))
 		var s := rng.randf_range(0.46, 0.81)
 		box(p, Vector3(12, 1.5, 3) * s, INK)
 		pipe(p, p + Vector3.UP * 13 * s, 0.1, SAND)
@@ -284,6 +289,49 @@ func _waterfront(parent: Node3D) -> void:
 		for x in range(-5, 4):
 			var h := rng.randf_range(3, 7)
 			box(p + Vector3(x * 6.2, 3 + h * 0.5, 0), Vector3(6, h, 10), [STEEL, RUST, MARINE][posmod(x, 3)])
+
+
+func _pearl_boat(parent: Node3D) -> void:
+	# A festival boom on the water, separate from the combat cover on the quay.
+	var boat := Node3D.new()
+	boat.name = "Boom"
+	boat.position = Vector3(29, 2.35, 119)
+	boat.scale = Vector3.ONE * 1.53
+	boat.rotation.y = -0.22
+	parent.add_child(boat)
+	pipe(Vector3(2, 0, 0), Vector3(3.5, 14.7, 0), 0.16, SAND)
+	strut(Vector3(2.29, 12.6, 0), Vector3(-7, 3.9, 0), 0.16, SAND)
+	box(Vector3(0, 0.2, 0), Vector3(18, 2.6, 4.4), INK)
+	box(Vector3(-4.5, 2.2, 0), Vector3(4, 2, 3.5), RUST)
+	box(Vector3(-4.5, 3.17, 0), Vector3(4.5, 0.32, 4), WHITE)
+	for j in 4:
+		box(Vector3(-6 + j, 2.54, -1.8), Vector3(0.7, 0.67, 0.13), LIGHT, Basis.IDENTITY, true)
+	for j in 25:
+		var t := j / 24.0
+		var v := Vector3(3.5 - 13.4 * t, 13.1 - 10.1 * t - 1.3 * sin(PI * t), -1.2 * t)
+		box(v, Vector3.ONE * 0.18, WHITE if j % 3 else LIGHT, Basis.IDENTITY, true)
+	# National colours. Fold a black trapezoid into the hoist itself.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for band in 3:
+		var left := 0.0 if band == 0 else 1.08
+		var bottom := 0.0 if band == 2 else 1.08
+		for hoist in [false, true]:
+			var a := 0.0 if hoist else left
+			var b := 0.0 if hoist else bottom
+			var c := left if hoist else 4.32
+			var d := bottom if hoist else 4.32
+			var color := INK if hoist else Color(["00843d", "ffffff", "ce1126"][band])
+			for uv in [Vector2(a, 0), Vector2(b, 1), Vector2(c, 0), Vector2(c, 0), Vector2(b, 1), Vector2(d, 1)]:
+				st.set_color(Color(color, uv.x / 4.32))
+				st.set_normal(Vector3.FORWARD)
+				st.add_vertex(Vector3(3.5 - uv.x, 14.7 - (band + uv.y) * 0.72, -0.3 * sin(uv.x)))
+	st.set_material(_mats.leaves)
+	var flag := MeshInstance3D.new()
+	flag.mesh = st.commit()
+	flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	boat.add_child(flag)
+	dhow(boat)
 
 
 func _sail(parent: Node3D, p: Vector3, s: float, direction: int) -> void:

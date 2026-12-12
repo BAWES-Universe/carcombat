@@ -36,6 +36,7 @@ var _server_pose := Transform3D.IDENTITY
 var _pad_ready := {}
 var _was_alive := {}
 var lobby: OnlineLobby
+var series_board
 var upgrades_ui: OnlineUpgrades
 var lobby_status := "CONNECTING"
 var _placements := {}   ## server score = -place in Dust Crown
@@ -73,6 +74,8 @@ func _ready() -> void:
 	session.database = str(o.get("database", NetSession.DEFAULT_DB if o.has("host") else NetSession.saved_database()))
 	session.arena_id = map.id
 	session.filter_mode = bool(o.get("filter_mode", false))
+	if o.has("series"):
+		session.series = o.series
 	if o.has("rematch_after"):
 		session.rematch_after = o.rematch_after
 		session.rematch_host = o.rematch_host
@@ -107,6 +110,8 @@ func _ready() -> void:
 	lobby = OnlineLobby.new(session)
 	lobby.exit_requested.connect(_leave_lobby)
 	add_child(lobby)
+	series_board = preload("res://scripts/ui/online_series_board.gd").new(self)
+	add_child(series_board)
 	upgrades_ui = OnlineUpgrades.new(session)
 	upgrades_ui.visible = false
 	add_child(upgrades_ui)
@@ -124,6 +129,8 @@ func _switch_arena(next_map: String) -> void:
 		return
 	var next := options.duplicate(true)
 	next.map = next_map
+	if session.rematch_after > 0:
+		next.online.code = NetSession.room_code(session.requested_id)
 	MatchMenu.launch(get_tree(), next)
 
 
@@ -292,7 +299,7 @@ func _on_match_state(s: int) -> void:
 func start_round() -> void:
 	if state != ENDED or _replaying:
 		return
-	var next := session.rematch_options()
+	var next := session.rematch_options(series_board.next_arena)
 	if next.is_empty():
 		return
 	_replaying = true

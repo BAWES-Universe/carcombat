@@ -5,6 +5,16 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
+## Night Shift · 0.11.0
+
+Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her father's garage. Pick her or five other Kuwaiti drivers, win a home duel for a custom finish, then race Final Call for their ending. The cup saves between stages.
+
+[![Ghalia and the first piston](docs/evidence/night/ghalia.jpg)](docs/NIGHT-SHIFT.md)
+
+- **With a friend on the couch**, press **F / R1 / RB** in Night Shift. Each driver picks a signature and locks in. The first player picks the home arena with their driver.
+- **With friends online**, press **Tab / Triangle / Y** at the podium for Diwaniya. The host can change arenas between rounds. First to three wins takes the set.
+- **On the coast**, find the shell under the souq and take the seafront jump. [Watch the Pearl Run](docs/evidence/night/pearl-run.mp4) or [open the full guide](docs/NIGHT-SHIFT.md).
+
 ## Controls
 
 **Hold left click, L1 or LB for the machine gun. Fire the selected weapon with right click, R1 or RB.** You can do both at once. Scroll or tap left and right on the D-pad to switch weapons while firing the gun.

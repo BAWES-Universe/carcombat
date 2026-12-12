@@ -527,6 +527,11 @@ func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> voi
 func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	_tiles.clear()
 	D.type(ci, Vector2(50, 512), "CHOOSE YOUR CAR", 16, D.SOFT)
+	var night := session.series
+	var series_hint := "DIWANIYA    /    FIRST TO 3 WINS"
+	if night.rounds:
+		series_hint = "DIWANIYA    /    ROUND %02d    /    %d WINS" % [night.rounds + 1, night.wins_for(session.identity)]
+	D.type(ci, Vector2(316, 512), series_hint, 16, D.GOLD, true)
 	var hint := "READY UP TO START"
 	if session.resyncing:
 		hint = "RECONNECTING"

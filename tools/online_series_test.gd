@@ -1,0 +1,92 @@
+extends SceneTree
+## godot --headless --path . -s tools/online_series_test.gd
+const SERIES := preload("res://scripts/net/online_series.gd")
+var failures := 0
+
+
+func _check(ok: bool, description: String) -> void:
+	print("PASS " if ok else "FAIL ", description)
+	if not ok:
+		failures += 1
+
+
+func _room(mid: int, winner := 0, team := 0) -> CarcombatGameMatch:
+	var room := CarcombatGameMatch.new()
+	room.id = mid
+	room.host = PackedByteArray([1])
+	room.mode_id = "royale"
+	room.map_id = "wafra"
+	room.winner_mp = Option.some(winner) if winner else Option.none()
+	room.winner_team = Option.some(team) if team else Option.none()
+	room.state = CarcombatTypes.MatchState.Results
+	return room
+
+
+func _seat(room: int, seat: int, driver: int, kills := 1) -> CarcombatMatchPlayer:
+	var p := CarcombatMatchPlayer.new()
+	p.match_id = room
+	p.identity = PackedByteArray([driver])
+	p.id = seat
+	p.name = "RACER"
+	p.kills = kills
+	p.team = driver % 2 + 1
+	p.car_variant = "balanced"
+	return p
+
+
+func _initialize() -> void:
+	var card := SERIES.new()
+	var one := _room(11, 102)
+	var seats := [_seat(11, 101, 1), _seat(11, 102, 2, 4)]
+	var mine: PackedByteArray = seats[0].identity
+	var rival: PackedByteArray = seats[1].identity
+	one.state = CarcombatTypes.MatchState.Live
+	card.record(one, seats)
+	one.state = CarcombatTypes.MatchState.Results
+	card.record(one, [seats[0], _seat(42, 102, 2)])
+	_check(card.rounds == 0, "no points from a live or incomplete match")
+	card.record(one, seats)
+	one.state = CarcombatTypes.MatchState.Finished
+	card.record(one, seats)
+	_check(card.rounds == 1 and card.wins_for(rival) == 1 and card.wins_for(mine) == 0,
+		"same names don't merge, replayed Results / Finished doesn't double count")
+	_check(card.continues(mine, rival) and not card.continues(mine, PackedByteArray([3]))
+		and not card.continues(rival, mine), "same host and signed-in driver to continue a card")
+	var renamed := _seat(12, 105, 2, 2)
+	renamed.name = "NEW NAME"
+	card.record(_room(12), [renamed, _seat(12, 106, 1)])
+	var rows := card.standings(mine)
+	_check(rows[0].name == "NEW NAME" and rows[0].wins == 1 and rows[0].played == 2 and rows[0].kos == 6,
+		"rename, changed roster order and draw preserve identity and KO total")
+	_check(rows[1].mine and not rows[0].won, "draw has no false winner")
+	var foreign := _room(13, 110)
+	foreign.host = PackedByteArray([3])
+	card.record(foreign, [_seat(13, 110, 1), _seat(13, 111, 2)])
+	_check(card.rounds == 2, "another host cannot inherit a scorecard")
+	card.record(_room(14, 115), [_seat(14, 115, 2), _seat(14, 116, 1)])
+	card.record(_room(15, 119), [_seat(15, 119, 2), _seat(15, 120, 1)])
+	_check(card.complete and card.wins_for(rival) == 3, "third win closes the set")
+	_check(card.history.size() == 3 and card.history[0].draw and card.history[2].result == "RACER",
+		"recent finishes keep the last three server results")
+	var team := SERIES.new()
+	var match_team := _room(16, 0, 2)
+	match_team.mode_id = "team_deathmatch"
+	team.record(match_team, [_seat(16, 122, 1), _seat(16, 123, 2), _seat(16, 124, 3)])
+	_check(team.wins_for(mine) == 1 and team.wins_for(PackedByteArray([3])) == 1 and team.wins_for(rival) == 0,
+		"credit the actual winning drivers in team matches")
+	var full := SERIES.new()
+	var fleet := []
+	for i in 32:
+		fleet.append(_seat(17, i + 151, i + 1))
+	full.record(_room(17, 151), fleet)
+	_check(full.venues("royale") == [MapRegistry.get_def("wafra")], "protect the full Wafra field")
+	_check(card.venues("royale").has(MapRegistry.get_def("corniche")), "small parties can rotate")
+	var guest := NetSession.new()
+	guest.rematch_after = 11
+	guest.rematch_host = one.host
+	guest.mode_id = "royale"
+	_check(guest._follows_host(_room(18)) and not guest._follows_host(one) and not guest._follows_host(match_team)
+		and not guest._follows_host(foreign), "rematch needs the same host and mode in a newer room")
+	guest.free()
+	print("ONLINE_SERIES_DONE failures=", failures)
+	quit(failures)

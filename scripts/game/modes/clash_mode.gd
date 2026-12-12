@@ -38,7 +38,19 @@ func _ready() -> void:
 		car.add_child(person)
 		_wire(person)
 		seats.append(person)
-		car.get_node("Visual").set_paint(person.color.darkened(0.15))
+		var visual := car.get_node("Visual") as CarVisual
+		if options.has("rivals"):
+			# Equal chassis for both seats. Keep the P1/P2 identity even in mirror matches.
+			var id: String = options.rivals[i]
+			car.set_meta("visual_variant", id)
+			visual.apply_variant(id)
+			if options.rivals[1-i] == id:
+				visual.set_paint(person.color.darkened(0.15))
+			else:
+				CarRoster.paint_driver(visual, id)
+			CarRoster.equip_signature(person, id)
+		else:
+			visual.set_paint(person.color.darkened(0.15))
 		car.input_source = SEAT.new(i, true, options.get("devices", []))
 		if options.get("player_autopilot", false):
 			car.add_child(BOT.new())

@@ -42,6 +42,12 @@ var _heavy := 0
 var _dice := RandomNumberGenerator.new()
 var _music: AudioStreamPlayer
 var _score: AudioStreamSynchronized
+var _opening := 0.0
+var _entry_fade := 0.0
+var _stakes := 0.0
+var _deploying := false
+var _ending: AudioStreamPlayer
+var _ending_duck := 0.0
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
@@ -68,6 +74,12 @@ static func get_instance() -> AudioDirector:
 	_inst.name = "AudioDirector"
 	tree.root.add_child.call_deferred(_inst)
 	return _inst
+
+
+## HUD players share the mixer's headless policy. Without an audio test,
+## the dummy mixer can still hold a WAV when a fast simulation shuts down.
+static func playback_enabled() -> bool:
+	return DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
 
 
 static func ensure_buses() -> void:
@@ -119,7 +131,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	ensure_buses()
 	# UserSettings owns bus levels. Never override them on a map or match change.
-	_enabled = DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
+	_enabled = playback_enabled()
 	set_process(_enabled)
 	if not _enabled:
 		return
@@ -162,6 +174,7 @@ func _ready() -> void:
 		_streams["rack_" + kind] = load_stream("rack_" + kind)
 	for variant in CarRoster.ORDER:
 		_streams["sig_" + variant] = load_stream("sig_" + variant)
+		_streams["cabin_" + variant] = load_stream("cabin_" + variant)
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
@@ -173,16 +186,43 @@ func _ready() -> void:
 		_pool.append(p)
 	_score = AudioStreamSynchronized.new()
 	_score.stream_count = 2
-	_score.set_sync_stream(0, load_stream("music_loop", true))
-	_score.set_sync_stream(1, load_stream("music_pursuit", true))
+	# Select the pair before start_music. MapRegistry.current still points at
+	# the previous scene here. Only two music streams play during a match.
+	var options = get_parent().get("game_options")
+	var title := get_parent() == get_tree().current_scene and options == null
+	var opts: Dictionary = options if options is Dictionary else {}
+	var boom := title or night_score(opts)
+	if boom and opts.get("tour") is int:
+		_opening = 15.0 * clampi(opts.tour + 1, 1, 3)
+	_score.set_sync_stream(0, load_stream("boom_lights" if boom else "music_loop", true))
+	_score.set_sync_stream(1, load_stream("boom_pulse" if boom else "music_pursuit", true))
 	_score.set_sync_stream_volume(1, -72)
 	_music = _channel(_score, "Music")
+	_ending = _channel(load_stream("boom_home"), "Music")
+	_ending.volume_db = 0.0
 	_music.volume_db = 1.0
 	_wind = _channel(load_stream("wind_loop", true))
 	_rain = _channel(load_stream("rain_roof", true))
 	_ambience = _channel()
 	_ui = _channel()
 	get_viewport().gui_focus_changed.connect(_focus)
+
+
+static func night_score(opts: Dictionary) -> bool:
+	return opts.has("rivals") or opts.get("night_duel", false) or opts.get("tour") is int \
+		or opts.get("title_screen", false) or opts.get("map") in ["corniche", "wafra", "shuwaikh", "souq"]
+
+
+## The story page owns the cadence. Switching pages or exiting the scene
+## cannot leave an orphan player. The main score keeps time underneath.
+static func play_ending() -> void:
+	if is_instance_valid(_inst) and _inst._ending and _inst._ending.stream:
+		_inst._ending.play()
+
+
+static func stop_ending() -> void:
+	if is_instance_valid(_inst) and _inst._ending:
+		_inst._ending.stop()
 
 
 func _channel(stream: AudioStream = null, bus := "SFX") -> AudioStreamPlayer:
@@ -239,6 +279,21 @@ func _allocate() -> void:
 		if player:
 			_locals.append(player)
 
+	# Read only local stakes at the same 8 Hz as voice allocation. Both
+	# seats share the soundtrack. The more vulnerable driver sets the pace.
+	_stakes = 0.0
+	_deploying = false
+	if _game and _game.state == MatchState.LIVE:
+		if _game.time_left > 0 and _game.time_left < 20.0:
+			_stakes = .31 * (1.0 - _game.time_left / 20.0)
+		for local in _locals:
+			if not is_instance_valid(local):
+				continue
+			var combat := local.get_node_or_null("Combat") as Combatant
+			if combat and combat.alive:
+				_deploying = _deploying or combat.ceasefire
+				if combat.health <= .25 * combat.max_health:
+					_stakes = maxf(_stakes, .33)
 	var traffic := []
 	var parked: bool = _game and _game.state == MatchState.LOBBY
 	for car in get_tree().get_nodes_in_group("car"):
@@ -316,13 +371,23 @@ func _process(delta: float) -> void:
 	# Duck just the score on nearby large transients, never the settings buses.
 	var goal := 0.0
 	if playing:
-		goal = clampf(.31 + speed / 360.0 + _pressure + (.32 if closing else 0.0), 0, 1)
+		if _deploying:
+			# Leave the hand drums exposed during the rolling start. The
+			# electronic rhythm drops in when the weapons go live.
+			goal = minf(.18, speed / 820.0)
+		else:
+			goal = clampf(.31 + speed / 360.0 + _stakes + _pressure + (.32 if closing else 0.0), 0, 1)
 	elif _game and _game.state == MatchState.COUNTDOWN:
 		goal = .62
 	_intensity = lerpf(_intensity, goal, 1.0 - exp(-(3.2 if goal > _intensity else 1.4) * delta))
 	_pressure = move_toward(_pressure, 0.0, delta * .24)
 	_duck = move_toward(_duck, 0.0, delta * 8.4)
-	_music.volume_db = 1.0 - _duck - _intensity * 1.8
+	# Let the ending cadence take the foreground and return smoothly to
+	# the same passage on an early exit. Never rewrite Music's user gain.
+	_ending_duck = move_toward(_ending_duck, 26.0 if _ending.playing else 0.0,
+		delta * (260.0 if _ending.playing else 26.0))
+	_entry_fade = move_toward(_entry_fade, 0.0, delta * 480.0)
+	_music.volume_db = 1.0 - _duck - _intensity * 1.8 - _ending_duck - _entry_fade
 	_score.set_sync_stream_volume(1, linear_to_db(maxf(.00025, _intensity)))
 
 
@@ -445,7 +510,12 @@ static func start_music() -> void:
 	if not d._enabled:
 		return
 	if d._music.stream and not d._music.playing:
-		d._music.play()
+		# Later phrases start on a sustained chord, away from a zero
+		# crossing. Fade in for 75 ms to avoid a click on a tournament cut.
+		if d._opening > 0:
+			d._entry_fade = 36.0
+			d._music.volume_db = -d._entry_fade
+		d._music.play(d._opening)
 	if d._wind.stream and not d._wind.playing:
 		d._wind.play()
 
@@ -454,3 +524,4 @@ static func stop_music() -> void:
 	var d := get_instance()
 	if d and d._music:
 		d._music.stop()
+		d._ending.stop()

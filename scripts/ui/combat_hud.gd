@@ -33,6 +33,10 @@ var _health_prev := -1.0
 var _stage: CarStage
 var _portrait_variant := ""
 var _portrait_pearl := false
+var _portrait_night := false
+var _speaker := ""
+var _face: Texture2D
+const NIGHT := preload("res://scripts/game/night_shift.gd")
 var _results = null
 var _hp_lag := 1.0
 const LABELS := preload("res://scripts/ui/supply_labels.gd")
@@ -54,6 +58,12 @@ var _route_start := -1.0
 
 
 func _ready() -> void:
+	if game and game.options.get("night_duel", false):
+		_speaker = NIGHT.CASES[game.options.variant].rival
+	elif game and game.options.get("tour") is int:
+		_speaker = game.options.get("variant", "hero")
+	if not _speaker.is_empty():
+		_face = load("res://assets/drivers/%s.png" % _speaker)
 	if game and game.map and ROUTES.has(game.map.id):
 		_route = game.main.get_node_or_null("%s/%s" % [game.map.world_node_name, ROUTES[game.map.id]])
 	layer = 5
@@ -111,7 +121,7 @@ func _update_reticle(delta: float) -> void:
 		_lock_voice.volume_db = -9.0
 		add_child(_lock_voice)
 	var event := _reticle.update(delta)
-	if event != "" and game.state == game.PLAYING:
+	if event != "" and game.state == game.PLAYING and AudioDirector.playback_enabled():
 		var s := AudioDirector.load_stream("lock_on" if event == "locked" else "lock_acquire")
 		if s != null:
 			_lock_voice.stream = s
@@ -140,14 +150,18 @@ func _update_portrait() -> void:
 	if vis != null and vis.get("variant") != null:
 		v = vis.variant
 	var pearl: bool = vis is CarVisual and vis.pearl
-	if v == _portrait_variant and pearl == _portrait_pearl:
+	var night: bool = vis is CarVisual and vis.night
+	if v == _portrait_variant and pearl == _portrait_pearl and night == _portrait_night:
 		return
 	_portrait_variant = v
 	_portrait_pearl = pearl
+	_portrait_night = night
 	_stage.clear_cars()
 	var preview = _stage.add_car(v, Vector3.ZERO, 0.0)
 	if pearl and preview is CarVisual:
 		preview.set_pearl(true)
+	if night and preview is CarVisual:
+		preview.set_night(true)
 	_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -311,8 +325,58 @@ func _draw_overlay() -> void:
 				_draw_radar(vp, p)
 			_draw_pops(vp)
 		_draw_message(c)
+		if _face:
+			_draw_radio(vp)
 		if p.stunned > 0.0:
 			HudIcons.draw(_overlay, "freeze", c + Vector2(0, 102), 28 + 4 * sin(_clock * 10), D.CYAN)
+
+
+func _draw_radio(vp: Vector2) -> void:
+	var duel: bool = game.options.get("night_duel", false)
+	var profile := CarRoster.info(_speaker)
+	var color: Color = profile.accent
+	var line := ""
+	if game.flow.time_in_state < 5.0:
+		if duel:
+			line = game.job.quip
+		else:
+			line = NIGHT.CASES[_speaker].radio[game.options.tour]
+	elif duel and game.reply_time > 0:
+		line = game.job.reply
+	if not line.is_empty():
+		var box := Rect2(32, 163, 364, 98)
+		D.field(_overlay, box, Color(D.INK, 0.93))
+		_overlay.draw_texture_rect(_face, Rect2(34, 174, 87, 87), false)
+		UITheme.type(_overlay, Vector2(125, 193), profile.driver + "    /    " + profile.district, 21, color, true)
+		_overlay.draw_multiline_string(ThemeDB.fallback_font, Vector2(125, 220), line,
+			HORIZONTAL_ALIGNMENT_LEFT, 232, 17, 2, D.IVORY)
+	if duel and game.flow.time_in_state >= 5 and game.ceasefire_left() > 1:
+		# The gift is in the rack, but the first pull still belongs to rockets.
+		var gift: String = game.job.gift
+		var label: String = SpecialWeapons.WEAPONS[gift].name
+		var input = game.player_car.input_source
+		var slot: String = _rack.slot_label(gift)
+		if not input is LocalCarInput or input.prompt_device() >= 0 or slot in ["", "—"]:
+			slot = _rack.label("weapon_next")
+		var key := _rack.label("weapon_fire")
+		D.field(_overlay, Rect2(32, 163, 380, 82), Color(D.INK, 0.93))
+		if _rack.selected == gift:
+			UITheme.hint_row(_overlay, Vector2(222, 187), [key], ["FIRE " + label], D.GOLD, 17)
+		else:
+			UITheme.hint_row(_overlay, Vector2(222, 187), [slot, key], [label, "FIRE"], D.GOLD, 17)
+		UITheme.hint_row(_overlay, Vector2(222, 220), [_rack.label("mg_fire")], ["HOLD MG WHILE FIRING"], D.IVORY, 15)
+	if duel:
+		var rival = game.bots[0]
+		# Same order as the KO strip. Keep the tiebreak visible on both sides.
+		for i in 2:
+			var driver = rival if i else game.player
+			var mid := Vector2(vp.x * 0.5 + (1 if i else -1) * 231, 40)
+			var tint := color if i else D.HOT
+			D.field(_overlay, Rect2(mid - Vector2(83, 19), Vector2(166, 38)), Color(D.INK, 0.90))
+			D.label(_overlay, mid - Vector2(0, 6), "%s   /   %d DMG" % [driver.display_name, game.damage_score(driver)], 16, D.IVORY)
+			var hp := clampf(driver.health / driver.max_health, 0, 1)
+			_overlay.draw_rect(Rect2(mid + Vector2(-68, 7), Vector2(136, 5)), Color(tint, 0.23))
+			_overlay.draw_rect(Rect2(mid + Vector2(-68, 7), Vector2(136 * hp, 5)), tint)
 
 
 func _draw_edges(vp: Vector2, p) -> void:
@@ -680,6 +744,12 @@ func _draw_countdown(center: Vector2) -> void:
 		D.field(_overlay, Rect2(center+Vector2(-345,54),Vector2(690,78)),Color(D.INK,0.92),12)
 		D.label(_overlay,center+Vector2(0,77),"FINAL CALL    /    %d OF 3    /    %s" % [i+1,stop.event],24,D.GOLD)
 		D.label(_overlay,center+Vector2(0,106),stop.brief,19,D.IVORY,ThemeDB.fallback_font)
+	elif game.options.get("night_duel", false):
+		var gift: String = SpecialWeapons.WEAPONS[game.job.gift].name
+		var bout := "%s   VS   %s      /      +1 %s PER LIFE" % [game.player.display_name, game.bots[0].display_name, gift]
+		D.field(_overlay, Rect2(center + Vector2(-345, 54), Vector2(690, 78)), Color(D.INK, 0.92), 12)
+		D.label(_overlay, center + Vector2(0, 77), bout, 24, D.GOLD)
+		D.label(_overlay, center + Vector2(0, 106), "First to two KOs. Damage breaks ties at the buzzer.", 19, D.IVORY, ThemeDB.fallback_font)
 	var row := center + Vector2(0, 185)
 	D.field(_overlay, Rect2(row - Vector2(342, 25), Vector2(684, 86)))
 	UITheme.hint_row(_overlay, row, [

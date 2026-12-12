@@ -37,6 +37,7 @@ var _boosting := false
 var _spool := 0.0
 var _release_cd := 0.0
 var _readout: AudioStreamPlayer
+var _strike: AudioStreamPlayer
 var _hit: AudioStreamPlayer
 var _hit_delay := 0.0
 var _last_heat := 0.0
@@ -95,6 +96,8 @@ func set_listener(director, seat: int) -> void:
 	if _readout:
 		_readout.stop()
 		_hit.stop()
+	if _strike:
+		_strike.stop()
 	if _pass_by:
 		_pass_by.stop()
 	for p in _layers:
@@ -146,6 +149,27 @@ func play_readout(id: String, volume_db: float, pitch := 1.0) -> void:
 	_readout.volume_db = volume_db
 	_readout.pitch_scale = pitch
 	_readout.play()
+	_director.sound_played.emit(id, car.global_position)
+
+
+## The spatial signature stays audible to rivals. Give the firing driver
+## a matching pair of low knocks through the cabin, even at high speed.
+## One lazily allocated voice per seat, independent of confirmation tones.
+func play_signature(variant: String) -> void:
+	if role < 0 or not _readout or not is_instance_valid(_director):
+		return
+	var id := "cabin_" + variant
+	var stream: AudioStream = _director._streams.get(id)
+	if not stream:
+		return
+	if not _strike:
+		_strike = AudioStreamPlayer.new()
+		_strike.volume_db = -6
+		add_child(_strike)
+	_strike.bus = _readout.bus
+	_strike.stream = stream
+	_strike.play()
+	_director._duck = maxf(_director._duck, 4.2)
 	_director.sound_played.emit(id, car.global_position)
 
 

@@ -107,7 +107,7 @@ func _draw() -> void:
 	var balance := salvage()
 	var c := Vector2(vp.x * 0.5, vp.y - 41)
 	var slot := Vector2(73, 52)
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := UITheme.using_pad()
 	var mark := c - Vector2(117, 0)
 	D.field(ci, Rect2(mark - Vector2(42, 26), Vector2(84, 52)), Color(D.INK, 0.90), 10)
 	HudIcons.draw_emblem(ci, "gear", mark - Vector2(15, 0), 16, D.GOLD if balance > 0 else D.STEEL)
@@ -128,8 +128,11 @@ func _draw() -> void:
 			var border := Color(col, 0.82 + 0.18 * sin(_clock * 5))
 			ci.draw_line(r.position + Vector2(10, 0), r.position + Vector2(slot.x, 0), border, 2)
 		# Input, icon and next cost. Keep level pips separate from the price.
-		var key: String = str(i + 1) if not pad else ["UP", "DN", "L3"][i]
-		D.label(ci, at + Vector2(-20, -5), key, 11, D.IVORY if affordable else D.STEEL, D.SMALL)
+		var tint := D.IVORY if affordable else D.STEEL
+		if pad and i < 2:
+			UITheme.PADS.draw_key(ci, at + Vector2(-22, -5), ["D-UP", "D-DOWN"][i], tint, 18)
+		else:
+			D.label(ci, at + Vector2(-21, -5), "L3" if pad else str(i + 1), 11, tint, D.SMALL)
 		HudIcons.draw(ci, ICONS[stat], at + Vector2(0, -5), 11, col if affordable or tier else Color(col, 0.55))
 		var price := str(cost(tier)) if tier < MAX_LEVEL else "×"
 		D.label(ci, at + Vector2(20, -5), price, 15, D.GOLD if affordable else D.STEEL)

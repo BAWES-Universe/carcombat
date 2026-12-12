@@ -61,6 +61,11 @@ run "clash_test"    logs.clash.txt    "$GODOT" --headless --fixed-fps 60 --path 
 run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path . -s tools/rush_test.gd
 run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
+# Desktop controls and room selection are testable without SDL hardware or a server.
+for suite in controller_seats pad_prompts rooms friends_menu; do
+	run "${suite}_test" "logs.$suite.txt" "$GODOT" --headless --fixed-fps 60 --path . -s "tools/${suite}_test.gd"
+done
+
 # 5. flaky soak — reported only, matching CI
 echo "=== brawl_test (informational) ==="
 "$GODOT" --headless --path . -s tools/brawl_test.gd >logs.brawl.txt 2>&1

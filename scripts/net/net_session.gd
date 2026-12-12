@@ -5,8 +5,9 @@ class_name NetSession
 ## Connects, subscribes, creates or joins a match, readies up and exposes the match rows.
 ## Gameplay never talks to the SDK directly: OnlineMode and NetworkAuthority go through here.
 ##
-## Host comes from user://settings.cfg [online] host (default local). Maincloud would be
-## https://maincloud.spacetimedb.com with database "junkyard-heat" once it is published.
+## The shipped front end uses the release endpoint. Tests can still open a local
+## client with no configuration. A room code identifies a public lobby, not a secret.
+signal arena_required(map_id: String)
 
 signal joined(match_id: int, mp_id: int)
 signal failed(reason: String)
@@ -23,6 +24,9 @@ signal reconnected                                ## back, subscriptions re-appl
 
 const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
+const RELEASE := preload("res://scripts/release_info.gd")
+const ONLINE_MODES := ["deathmatch", "team_deathmatch", "bounty"]
+const CONNECT_TIMEOUT_MS := 16000
 const SETTINGS := "user://settings.cfg"
 
 ## Subscriptions (server/README.md "Client contract"): never every table.
@@ -30,7 +34,6 @@ const LOBBY_QUERIES := [
 	"SELECT * FROM player WHERE identity = :sender",
 	"SELECT * FROM unlock WHERE owner = :sender",
 	"SELECT * FROM match_player WHERE identity = :sender",
-	"SELECT * FROM game_match",
 ]
 const MATCH_QUERIES := [
 	"SELECT * FROM match_player WHERE match_id = %d",
@@ -47,6 +50,12 @@ const MATCH_QUERIES := [
 var host := DEFAULT_HOST
 var database := DEFAULT_DB
 var create := true
+var arena_id := ""
+## 0 = legacy arena matchmaking, positive = a specific lobby, -1 = invalid code.
+var requested_id := 0
+var error_message := ""
+var _connect_deadline := 0
+var _leaving := false
 var player_name := "DRIVER"
 ## Fresh identity per run (tests, two clients on one machine). False = keep a saved token.
 var one_time_token := true
@@ -63,11 +72,35 @@ var match_sub: SpacetimeDBSubscription
 var mode_id := "deathmatch"   ## for create: "deathmatch", "team_deathmatch" or "bounty"
 
 
+## Exactly one printable representation per ID. Reject non-ASCII digits, signs,
+## partial input and overflow before interpolating the resulting integer into SQL.
+static func room_code(id: int) -> String:
+	return "%06d" % id if id > 0 else ""
+
+
+static func parse_code(text: String) -> int:
+	var code := text.strip_edges()
+	if code.length() < 6 or code.length() > 18:
+		return 0
+	for i in code.length():
+		var c := code.unicode_at(i)
+		if c < 48 or c > 57:
+			return 0
+	var id := code.to_int()
+	return id if room_code(id) == code else 0
+
+
+static func token_path(endpoint: String, db: String) -> String:
+	# The SDK keys credentials by generated module, which is identical on every
+	# deployment. Isolate the store so switching hosts cannot forward a token.
+	return "user://online/%s.dat" % (endpoint.rstrip("/") + "/" + db.to_lower()).sha256_text()
+
+
 static func saved_host() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
-		return str(cfg.get_value("online", "host", DEFAULT_HOST))
-	return DEFAULT_HOST
+		return str(cfg.get_value("online", "host", RELEASE.HOST))
+	return RELEASE.HOST
 
 
 static func save_host(h: String) -> void:
@@ -80,8 +113,8 @@ static func save_host(h: String) -> void:
 static func saved_database() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
-		return str(cfg.get_value("online", "database", DEFAULT_DB))
-	return DEFAULT_DB
+		return str(cfg.get_value("online", "database", RELEASE.DATABASE))
+	return RELEASE.DATABASE
 
 
 static func save_database(d: String) -> void:
@@ -100,21 +133,68 @@ func _ready() -> void:
 	client.disconnected.connect(func(): print("NET disconnected"))
 	client.reconnecting.connect(_on_reconnecting)
 	client.reconnected.connect(_on_reconnected)
-	client.reconnect_failed.connect(func(): failed.emit("connection lost"))
+	client.reconnect_failed.connect(func(): _fail("Connection lost. Check your network and try again."))
 	client.row_inserted.connect(_on_row.bind(true))
 	client.row_updated.connect(func(t, _old, row): _on_row(t, row, false))
 	client.row_deleted.connect(_on_deleted)
+	# Let the first frame finish preparing the arena and lobby before the
+	# SDK starts the wall-clock limit on its identity request.
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
 	await get_tree().process_frame
+	if _leaving or not is_inside_tree():
+		return
+	if requested_id < 0 or (create and requested_id != 0):
+		_fail("Invalid room code. Enter all digits, including the leading zeros.")
+		return
+	if arena_id == "":
+		arena_id = MapRegistry.active().id
+	host = host.strip_edges().rstrip("/")
+	database = database.strip_edges().to_lower()
+	if not (host.begins_with("https://") or host.begins_with("http://")) \
+			or host.contains("@") or host.contains("?") or host.contains("#") or database.is_empty():
+		_fail("Check the server address and database in Online settings.")
+		return
+	client.token_save_path = token_path(host, database)
 	var o := SpacetimeDBConnectionOptions.new()
-	o.one_time_token = one_time_token
+	o.one_time_token = one_time_token or _expired_token()
 	o.save_token = not one_time_token
 	o.threading = false
 	# Reconnect (step 7): the SDK retries with backoff, reuses this session's token (same
 	# identity, so the server keeps our seat, car and score) and re-sends our subscriptions.
 	o.auto_reconnect = true
 	o.max_reconnect_attempts = 20
-	print("NET connecting ", host, " db=", database)
+	_connect_deadline = Time.get_ticks_msec() + CONNECT_TIMEOUT_MS
+	print("NET connecting")
 	client.connect_db(host, database, o)
+
+
+func _expired_token() -> bool:
+	if not FileAccess.file_exists(client.token_save_path):
+		return false
+	var contents := FileAccess.get_file_as_string(client.token_save_path)
+	var token := SpacetimeDBClient.token_store_read(contents, client.module_name)
+	# The local server issues non-expiring guest tokens. The SDK's refresh
+	# heuristic also flags *missing* exp, which would erase that identity
+	# every time a driver returns to their lobby.
+	var claims := SpacetimeDBClient.token_claims(token)
+	if not claims.has("exp"):
+		return claims.is_empty()
+	return SpacetimeDBClient.token_needs_refresh(token, Time.get_unix_time_from_system())
+
+
+func _process(_delta: float) -> void:
+	if _connect_deadline > 0 and Time.get_ticks_msec() >= _connect_deadline:
+		_fail("Connection timed out. Check your internet connection and server.")
+
+
+func _fail(reason: String) -> void:
+	if _leaving or error_message != "":
+		return
+	_connect_deadline = 0
+	error_message = reason
+	failed.emit(reason)
+	client.disconnect_db.call_deferred()
 
 
 ## True from a drop until the SDK has re-applied our subscriptions. While it is set the cache is
@@ -124,14 +204,17 @@ var drops := 0               ## connection drops seen (tests read it)
 var reconnects := 0
 
 
-func _on_conn_error(code: int, reason: String) -> void:
-	if mp_id and (resyncing or client.is_connected_db() == false):
-		print("NET connection error while reconnecting %d %s" % [code, reason])
+func _on_conn_error(_code: int, _reason: String) -> void:
+	# Never display a raw network response, URL or token in an error or log.
+	if mp_id and (resyncing or not client.is_connected_db()):
 		return
-	failed.emit("connection error %d %s" % [code, reason])
+	_fail("Cannot reach the game server. Check your network and game version.")
 
 
 func _on_reconnecting(attempt: int, max_attempts: int) -> void:
+	if not mp_id:
+		_fail("Connection interrupted. Try the room again.")
+		return
 	print("NET reconnecting %d/%d" % [attempt, max_attempts])
 	if not resyncing:
 		resyncing = true
@@ -143,7 +226,10 @@ func _on_reconnected() -> void:
 	resyncing = false
 	reconnects += 1
 	var gm = game_match()
-	if gm and gm.state != match_state:
+	if not gm or not player(mp_id) or _current_match() != match_id:
+		_fail("Your session ended. Ask your friend for a new code.")
+		return
+	if gm.state != match_state:
 		match_state = gm.state
 		match_state_changed.emit(match_state)
 	print("NET reconnected match=", match_id, " mp=", mp_id)
@@ -157,65 +243,87 @@ func _on_reconnected() -> void:
 
 
 func _on_connected(id: PackedByteArray, _token: String) -> void:
+	if _leaving or error_message != "":
+		return
+	_connect_deadline = 0
 	identity = id
 	print("NET connected")
 	if _subscribed:
-		return   # an automatic reconnect: the SDK re-subscribes, _on_reconnected resyncs
-	# Before a seat: only our own profile/seat rows plus the match list (to find a lobby).
-	var sub := client.subscribe(PackedStringArray(LOBBY_QUERIES))
-	if sub.error != OK:
-		failed.emit("subscribe failed")
-		return
-	await sub.applied
+		return   # the SDK re-subscribes automatically
 	_subscribed = true
-	client.reducers.set_name(player_name)
-	if _my_seat() != null:
-		pass   # restarted with a saved identity while seated: take the seat back
+	var qs := PackedStringArray(LOBBY_QUERIES)
+	if requested_id:
+		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
 	elif create:
-		var c := client.reducers.create_match(MapRegistry.active().id, mode_id, 0, 0)
-		await c.wait_for_response(5.0)
-		if not c.is_ok():
-			failed.emit("create_match: %s" % c.error_message)
-			return
+		qs.append("SELECT * FROM game_match WHERE host = :sender")
 	else:
-		var best = null
-		var waited := 0.0
-		while best == null and waited <= join_wait_s:   # a host may still be creating its match
-			for m in client.db.game_match.iter():
-				# Only lobbies on the arena this client loaded, in an online playlist the host can run.
-				if m.map_id != MapRegistry.active().id or m.mode_id not in ["deathmatch", "team_deathmatch", "bounty"]:
-					continue
-				if m.state == CarcombatTypes.MatchState.Lobby and (best == null or m.id > best.id):
-					best = m
-			if best == null:
-				await get_tree().create_timer(0.5).timeout
-				waited += 0.5
-		if best == null:
-			failed.emit("no open match to join")
-			return
-		var j := client.reducers.join_match(best.id)
-		await j.wait_for_response(5.0)
-		if not j.is_ok():
-			failed.emit("join_match: %s" % j.error_message)
-			return
-	var me = _my_seat()
-	if me == null:
-		failed.emit("no seat after join")
+		qs.append("SELECT * FROM game_match")
+	var sub := client.subscribe(qs)
+	if sub.error != OK or (await sub.wait_for_applied(10)) != OK:
+		_fail("Lobby data unavailable. Check the database and game version.")
 		return
-	match_id = me.match_id
+
+	var target: CarcombatGameMatch
+	if not create:
+		if requested_id:
+			target = client.db.game_match.first_by_id(requested_id)
+		else:
+			target = await _latest_lobby()
+		if target == null:
+			_fail("Room not found. Check the code with your friend." if requested_id else "No open match on this arena.")
+			return
+		var reason := lobby_error(target)
+		if reason != "":
+			_fail(reason)
+			return
+		if target.map_id != arena_id:
+			# Never join a match in the wrong physics world. Reload first and
+			# recheck the exact ID on the new connection before taking a seat.
+			arena_required.emit(target.map_id)
+			return
+		mode_id = target.mode_id
+
+	var existing := _current_match()
+	if existing and (create or existing != target.id):
+		# A previous process may have closed without delivering leave_match.
+		# This explicit host/join request supersedes its seat. A bad code above
+		# never disturbs that seat, and automatic reconnect never runs this path.
+		var release := client.reducers.leave_match()
+		await release.wait_for_response(8.0)
+		if not release.is_ok():
+			_fail("Could not leave the previous room. Try again.")
+			return
+	client.reducers.set_name(player_name)
+	var call := client.reducers.create_match(arena_id, mode_id, 0, 0) if create else client.reducers.join_match(target.id)
+	await call.wait_for_response(10.0)
+	if not call.is_ok():
+		if "full" in call.error_message:
+			_fail("This room is full. Ask your friend to start a new room.")
+		elif "over" in call.error_message or "unknown match" in call.error_message:
+			_fail("This room has closed. Ask for a new code.")
+		else:
+			_fail("Cannot enter this room. Check the game version and try again.")
+		return
+	var seated := _current_match()
+	var me = _my_seat(seated)
+	if me == null or (not create and seated != target.id):
+		_fail("No seat confirmed. Check your connection and try again.")
+		return
+	match_id = seated
 	mp_id = me.id
-	# Seated: subscribe to this match's rows only (server/README.md "Subscribe to").
-	var qs := PackedStringArray()
+	var match_qs := PackedStringArray()
 	for q in MATCH_QUERIES:
-		qs.append(q % match_id)
-	match_sub = client.subscribe(qs)
-	if match_sub.error != OK:
-		failed.emit("match subscribe failed")
+		match_qs.append(q % match_id)
+	match_sub = client.subscribe(match_qs)
+	if match_sub.error != OK or (await match_sub.wait_for_applied(10)) != OK:
+		_fail("Match data unavailable. Check the game version.")
 		return
-	await match_sub.applied
-	var gm = client.db.game_match.first_by_id(match_id)
-	if gm:
-		match_state = gm.state
+	var gm = game_match()
+	if gm == null or gm.map_id != arena_id:
+		_fail("The arena could not be loaded. Check your game version.")
+		return
+	mode_id = gm.mode_id
+	match_state = gm.state
 	print("NET joined match=", match_id, " mp=", mp_id)
 	joined.emit(match_id, mp_id)
 	for row in client.db.match_player.find_by_match_id(match_id):
@@ -224,22 +332,54 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():
 		object_row.emit(row)
+	if match_state != CarcombatTypes.MatchState.Lobby:
+		match_state_changed.emit(match_state)
 
 
-func _my_seat():
+static func lobby_error(room: CarcombatGameMatch) -> String:
+	if room.state != CarcombatTypes.MatchState.Lobby:
+		return "Room already started or closed. Ask your friend for a new code."
+	var def = MapRegistry.get_def(room.map_id)
+	if not def or room.mode_id not in ONLINE_MODES or not def.supports(room.mode_id):
+		return "Unsupported arena or playlist. Update to the same version as your friend."
+	return ""
+
+
+## Retain the old direct-join API for tools. Code-based joining never falls back here.
+func _latest_lobby() -> CarcombatGameMatch:
+	var waited := 0.0
+	while waited <= join_wait_s and not _leaving and error_message == "":
+		var best: CarcombatGameMatch
+		for m in client.db.game_match.iter():
+			if m.map_id == arena_id and lobby_error(m) == "" and (best == null or m.id > best.id):
+				best = m
+		if best:
+			return best
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+	return null
+
+
+func _current_match() -> int:
+	# Old match_player rows can survive for the scoreboard. Only the profile
+	# identifies the active seat for a returning driver.
+	for profile in client.db.player.iter():
+		if profile.identity == identity and profile.current_match.is_some():
+			return int(profile.current_match.unwrap())
+	return 0
+
+
+func _my_seat(mid: int):
 	for row in client.db.match_player.iter():
-		if row.identity == identity and _is_open(row.match_id):
+		if row.identity == identity and row.match_id == mid:
 			return row
 	return null
 
 
-func _is_open(mid: int) -> bool:
-	var m = client.db.game_match.first_by_id(mid)
-	return m != null and m.state != CarcombatTypes.MatchState.Finished
-
-
 func _on_row(table: StringName, row, _inserted: bool) -> void:
-	if match_id == 0 or row.get("match_id") != match_id and table != &"game_match":
+	if _leaving or error_message != "" or match_id == 0:
+		return
+	if table != &"game_match" and row.get("match_id") != match_id:
 		return
 	match table:
 		&"game_match":
@@ -285,7 +425,7 @@ func car_state(id: int):
 # --- reducer calls (fire and forget; the server's rows are the answer) ---
 
 func send_car(car: RigidBody3D, tick: int) -> void:
-	if resyncing:
+	if resyncing or not client.is_connected_db():
 		return
 	var p := car.global_position
 	var q := car.global_transform.basis.get_rotation_quaternion()
@@ -405,8 +545,14 @@ func claim_pickup(pad_id: String) -> void:
 	client.reducers.claim_pickup(match_id, pad_id)
 
 
-func leave() -> void:
-	if client and client.is_connected_db():
-		if match_id:
-			client.reducers.leave_match()
-		client.disconnect_db()
+## Lobby exits have time for the server to release the seat before closing.
+## _exit_tree still performs a best-effort leave on a direct quit or match exit.
+func leave(wait_for_seat := false) -> void:
+	if _leaving or not client:
+		return
+	_leaving = true
+	if match_id and client.is_connected_db():
+		var request := client.reducers.leave_match()
+		if wait_for_seat:
+			await request.wait_for_response(2.0)
+	client.disconnect_db()

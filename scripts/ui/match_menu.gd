@@ -12,6 +12,7 @@ var _buttons := {}
 var _settings: SettingsMenu
 var _networked := false
 var _note: Label
+var _stick_latch := {}
 var _had_override := false   ## the car's use_override before an online pause cut its input
 
 
@@ -76,13 +77,37 @@ func is_open() -> bool:
 	return visible
 
 
+## An analog nudge sends many events while the stick passes its deadzone.
+## Latch each menu axis until release. Sliders need the continuous input.
+func _repeat(event: InputEventJoypadMotion) -> bool:
+	if event.axis != JOY_AXIS_LEFT_X and event.axis != JOY_AXIS_LEFT_Y:
+		return false
+	var key := Vector2i(event.device, event.axis)
+	if absf(event.axis_value) < 0.3:
+		_stick_latch.erase(key)
+		return false
+	if absf(event.axis_value) < 0.56:
+		return true
+	var direction := signf(event.axis_value)
+	if _stick_latch.get(key) == direction:
+		return true
+	_stick_latch[key] = direction
+	return false
+
+
 func _input(event: InputEvent) -> void:
+	UITheme.PADS.observe(event)
+	if event is InputEventJoypadMotion and (visible or game.state == GameMode.MENU):
+		if not get_viewport().gui_get_focus_owner() is Slider and _repeat(event):
+			get_viewport().set_input_as_handled()
+		return
 	if _settings != null:
 		return   # Esc / B belong to the settings menu while it is up
 	if not event.is_pressed() or event.is_echo() or game.main.has_node("TitleScreen"):
 		return
 	if (
-		(event is InputEventKey and (event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_P))
+		(visible and event.is_action_pressed("ui_cancel"))
+		or (event is InputEventKey and (event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_P))
 		or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START)
 	):
 		if visible:
@@ -93,7 +118,7 @@ func _input(event: InputEvent) -> void:
 
 
 ## Opens during a round (countdown, fight or results). Returns whether it opened.
-func open_pause() -> bool:
+func open_pause(note := "") -> bool:
 	if visible or game == null or game.state == GameMode.MENU:
 		return false
 	_networked = game is OnlineMode or MatchAuthority.current().is_networked()
@@ -111,10 +136,19 @@ func open_pause() -> bool:
 			car.use_override = true
 	else:
 		get_tree().paused = true
-	_note.text = "Match keeps running. Your car coasts." if _networked else "ESC / P / START to resume"
+	_resume_hint()
+	if not note.is_empty():
+		_note.text = note
 	show()
 	_first.grab_focus()
 	return true
+
+
+func _resume_hint() -> void:
+	if _networked:
+		_note.text = "Match keeps running. Your car coasts."
+	else:
+		_note.text = "%s   /   RESUME" % (UITheme.pad_label("START") if UITheme.using_pad() else "ESC")
 
 
 func resume() -> void:
@@ -144,6 +178,7 @@ func _on_settings() -> void:
 func _close_settings() -> void:
 	_settings = null
 	if visible:
+		_resume_hint()
 		(_buttons["settings"] as Button).grab_focus()
 
 

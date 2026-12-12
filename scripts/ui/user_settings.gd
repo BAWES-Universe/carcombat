@@ -58,7 +58,12 @@ static var key_overrides := {}          ## action -> physical keycode (int)
 static var pad_overrides := {}          ## action -> joypad button index (int), #27
 static var sensitivity := 1.0           ## steer strength multiplier (LocalCarInput)
 static var invert_y := false            ## flips air pitch (LocalCarInput)
+const PROMPT_STYLES := ["auto", "playstation", "xbox"]
+static var prompt_style := "auto"
+static var rumble := 1.0
+static var pad_light := true
 static var show_fps := false            ## FPS overlay (#28), F3 / settings switch
+static var fullscreen := OS.has_feature("windows") and not OS.is_debug_build()
 static var _loaded := false
 
 
@@ -90,6 +95,11 @@ static func load_settings() -> void:
 				pad_overrides[action] = btn
 		sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.5, 2.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", false))
+		var style := str(cfg.get_value("input", "prompt_style", "auto"))
+		prompt_style = style if style in PROMPT_STYLES else "auto"
+		pad_light = bool(cfg.get_value("input", "pad_light", true))
+		rumble = clampf(float(cfg.get_value("input", "rumble", 1.0)), 0.0, 1.0)
+		fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 	_loaded = true
 
@@ -119,7 +129,11 @@ static func save_settings() -> void:
 			cfg.erase_section_key("controls_pad", action)
 	cfg.set_value("input", "sensitivity", sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
+	cfg.set_value("input", "prompt_style", prompt_style)
+	cfg.set_value("input", "rumble", rumble)
+	cfg.set_value("input", "pad_light", pad_light)
 	cfg.set_value("graphics", "show_fps", show_fps)
+	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.save(PATH)
 
 
@@ -131,6 +145,10 @@ static func reset_defaults() -> void:
 	sensitivity = 1.0
 	invert_y = false
 	show_fps = false
+	fullscreen = OS.has_feature("windows") and not OS.is_debug_build()
+	prompt_style = "auto"
+	rumble = 1.0
+	pad_light = true
 	save_settings()
 
 
@@ -142,6 +160,15 @@ static func apply_all(root: Node) -> void:
 	apply_audio()
 	apply_controls()
 	apply_graphics(root)
+	apply_window()
+
+
+static func apply_window() -> void:
+	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
+		return
+	var current := DisplayServer.window_get_mode()
+	if fullscreen != (current in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 static func apply_audio() -> void:
@@ -180,6 +207,7 @@ static func ensure_weapon_actions() -> void:
 		mb.button_index = defs[action][1]
 		InputMap.action_add_event(action, mb)
 		var jb := InputEventJoypadButton.new()
+		jb.device = -1
 		jb.button_index = defs[action][2]
 		InputMap.action_add_event(action, jb)
 
@@ -224,6 +252,7 @@ static func _set_action_keys(action: String, keycodes: Array) -> void:
 ## and ui_cancel ship keyboard-only (Enter/Space, Escape) — so a pad could
 ## move menu focus yet never confirm or go back (#27). Add A / B once;
 ## every menu (front end, car select, settings, pause, results) inherits it.
+## Wildcard device -1 also accepts replacement controllers after a reconnect.
 static func ensure_ui_pad_actions() -> void:
 	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
 		var action: String = pair[0]
@@ -235,6 +264,7 @@ static func ensure_ui_pad_actions() -> void:
 				present = true
 		if not present:
 			var jb := InputEventJoypadButton.new()
+			jb.device = -1
 			jb.button_index = pair[1]
 			InputMap.action_add_event(action, jb)
 
@@ -264,6 +294,7 @@ static func _set_action_pad(action: String, button: int) -> void:
 	if button < 0:
 		return
 	var jb := InputEventJoypadButton.new()
+	jb.device = -1
 	jb.button_index = button
 	InputMap.action_add_event(action, jb)
 
@@ -320,6 +351,8 @@ static func display_key(action: String) -> int:
 static func key_label(code: int) -> String:
 	if code <= 0:
 		return "—"
+	if DisplayServer.get_name() == "headless":
+		return OS.get_keycode_string(code)
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code))
 
 

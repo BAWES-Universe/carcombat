@@ -1,0 +1,104 @@
+name: Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      database:
+        description: Public Maincloud database name for this test build (optional)
+        required: false
+        type: string
+  push:
+    tags: ['v*.*.*']
+  pull_request:
+    branches: [feat/integration]
+    paths:
+      - .github/workflows/windows.yml
+      - tools/release/**
+      - assets/branding/**
+      - export_presets.cfg
+      - project.godot
+      - Build Windows.cmd
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: .release-cache
+          key: godot-win-${{ hashFiles('tools/release/build.py') }}
+      - name: Test packaging
+        run: |
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/release/test_package.py
+      - name: Export, check the Windows binary and boot the shipped pack
+        env:
+          DATABASE: ${{ inputs.database }}
+        run: |
+          $options = @()
+          if ($env:GITHUB_REF_TYPE -eq "tag") { $options += @("--tag", $env:GITHUB_REF_NAME) }
+          if ($env:DATABASE) { $options += @("--database", $env:DATABASE) }
+          python -B tools/release/build.py @options
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: export-diagnostics
+          path: build/*.log
+
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the matching module without publishing
+        working-directory: server/carcombat
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --locked
+          cargo build --locked --release --target wasm32-unknown-unknown
+      - run: python3 -B tools/release/server_bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maincloud
+          path: build/dist/*-Maincloud.zip
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [windows, server]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Prepare a draft for maintainer review
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          sha256sum *-Maincloud.zip >> SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --title "Junkyard Heat $GITHUB_REF_NAME" --generate-notes \
+            --notes "Windows x64 players can run Setup or extract the win64 ZIP. The Maincloud kit is only for the server owner." \
+            ./*-Setup.exe ./*-win64.zip ./*-Maincloud.zip SHA256SUMS.txt

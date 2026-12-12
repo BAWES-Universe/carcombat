@@ -3,11 +3,18 @@ extends SeatInput
 ## Reuse the sport's driving and pad allocation. J/K/L belong to P2's handbrake,
 ## boost and jump, so neither car may poll the merged single-player actions.
 const KEYS := [["F", "G", "E", "Q", "C"], ["U", "O", "Y", "H", "I"]]
-const PAD := ["RB", "LB", "Y", "D-PAD", "R3"]
+const PAD_ACTIONS := ["mg_fire", "rocket_fire", "special_fire", "special_next"]
 
 
 func legends() -> Array:
-	return PAD if device() >= 0 else KEYS[seat]
+	var id := device()
+	if id < 0:
+		return KEYS[seat]
+	var keys := []
+	for action in PAD_ACTIONS:
+		keys.append(UITheme.pad_label(UserSettings.pad_label(action), id))
+	keys.append("R3")
+	return keys
 
 
 func weapons(_car) -> Dictionary:
@@ -21,16 +28,16 @@ func weapons(_car) -> Dictionary:
 		gun = gun or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		rocket = rocket or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if id >= 0:
-		gun = gun or Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER)
-		rocket = rocket or Input.is_joy_button_pressed(id, JOY_BUTTON_LEFT_SHOULDER)
-		special = special or Input.is_joy_button_pressed(id, JOY_BUTTON_Y)
-		cycle = cycle or Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)
+		gun = gun or _pressed(id, "mg_fire")
+		rocket = rocket or _pressed(id, "rocket_fire")
+		special = special or _pressed(id, "special_fire")
+		cycle = cycle or _pressed(id, "special_next")
 	return {
 		"mg": gun,
 		"rocket": rocket,
 		"special": special,
 		"special_next": cycle,
-		"special_prev": id >= 0 and Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT)
+		"special_prev": id >= 0 and _pressed(id, "special_prev")
 	}
 
 

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fire" x2="0" y2="1">
+      <stop stop-color="#ff3c12"/><stop offset=".55" stop-color="#ff8314"/><stop offset="1" stop-color="#ff320d"/>
+    </linearGradient>
+    <linearGradient id="core" x2="0" y2="1">
+      <stop stop-color="#ffe445"/><stop offset="1" stop-color="#fff6b9"/>
+    </linearGradient>
+    <linearGradient id="paint" x2="0.2" y2="1">
+      <stop stop-color="#ff8947"/><stop offset=".35" stop-color="#ff4520"/><stop offset="1" stop-color="#b6101d"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".55" y2="1">
+      <stop stop-color="#6491ad"/><stop offset="1" stop-color="#213247"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#dde6ec"/><stop offset=".5" stop-color="#69809c"/><stop offset="1" stop-color="#344459"/>
+    </linearGradient>
+    <g id="flame">
+      <path d="M38 183Q15 160 18 126L29 131Q6 101 21 65Q28 87 51 93Q34 52 85 23Q67 58 88 71Q85 25 156 3Q132 37 146 55Q152 26 198 18Q173 50 194 77L213 54Q210 89 228 103L240 77Q249 120 230 137L243 132Q245 184 180 208L60 207Z"
+        fill="url(#fire)" stroke="#170e19" stroke-width="5" stroke-linejoin="round"/>
+      <path fill="#ffbd24" d="M35 122Q30 113 30 98Q39 111 64 104Q51 88 70 63Q75 82 102 83Q90 52 132 25Q117 59 146 72L174 40Q161 69 180 96L203 84Q207 112 226 118L205 171H58Z"/>
+      <path fill="url(#core)" d="M52 135L41 118L76 122Q69 104 81 87L100 102Q104 82 121 70L121 88L157 76L164 109L187 96L182 124L211 122L194 170H71Z"/>
+      <path fill="#fff8c0" d="M72 135Q76 113 96 111L104 119L119 94L162 103L178 134Z"/>
+      <path fill="#ffdc54" d="M16 42L27 53L25 64L15 56ZM53 39L59 16L68 27ZM202 44L217 17L218 35ZM235 66L243 44L248 59Z"/>
+    </g>
+    <!-- One side of the little red crossover. The windshield and roof lights
+         have their own lines so each silhouette still reads at small sizes. -->
+    <g id="left">
+      <path fill="#0b101b" d="M129 101L76 103L66 109L46 149L25 147L17 151L20 165L32 171L7 179L4 223L14 231V245L19 251L53 249L59 240L91 241L99 246H129Z"/>
+      <path fill="#273045" d="M19 231L50 235L48 241H19Z"/>
+      <path fill="#af2231" d="M24 154L40 155L42 162H25Z"/>
+      <path fill="#ec3a23" d="M40 168L72 112L81 107H129V150Z"/>
+      <path fill="#ffca74" d="M47 159L75 112L82 109H103L87 112L77 115Z"/>
+      <path fill="#0c1726" d="M47 165L77 115H129V159Z"/>
+      <path fill="url(#glass)" d="M57 157L80 119H129V149Z"/>
+      <path fill="#97bfcd" d="M63 147L80 119H95L84 128Z"/>
+      <path fill="#0c1726" d="M70 132L123 135V141L68 136ZM61 144L121 147V153L59 148Z"/>
+      <path fill="#e03220" d="M75 100L81 88H129V107H75Z"/>
+      <path fill="#080e19" d="M70 108L74 89L80 84H129V109Z"/>
+      <path fill="url(#steel)" d="M79 92L82 89H129V93Z"/>
+      <path fill="#ffce4c" d="M79 95H96V104H77ZM102 95H121V104H102Z"/>
+      <path fill="#fffde9" d="M81 95H96V101H80ZM102 95H121V101H102Z"/>
+      <path fill="url(#paint)" d="M10 182L19 172L64 155L93 151L129 150V198L72 205L14 202Z"/>
+      <path fill="#ffaf4b" d="M15 181L21 174L56 160L85 155L52 167Z"/>
+      <path fill="#fffde8" d="M20 176L49 164L62 162L23 177Z"/>
+      <path fill="#9d101f" d="M45 180L76 156L130 150L80 158L63 182Z"/>
+      <path fill="#fff5df" d="M82 191L108 152H124L122 191Z"/>
+      <path fill="#0c141f" d="M10 184L45 183L129 192V234L58 230L10 215Z"/>
+      <path fill="#ff6430" d="M10 180L41 176L128 185V191L40 182L10 183Z"/>
+      <path fill="#e32516" d="M9 190L30 199L58 202L65 225L18 215L10 211Z"/>
+      <path fill="#ffd85e" d="M13 186L52 190L54 206L16 201Z"/>
+      <path fill="#fffee9" d="M11 185L52 189L51 200L15 195Z"/>
+      <path fill="#ed4224" d="M18 208L53 214L57 222L17 214Z"/>
+      <path fill="url(#steel)" d="M11 213L62 223L72 236L15 226Z"/>
+      <path fill="#172439" d="M12 218L65 229L65 232L15 223Z"/>
+      <path fill="#c63b20" d="M54 185L129 191V195L58 190L72 228L64 227Z"/>
+      <path fill="#314158" d="M63 194L129 198V202L65 199ZM67 204L129 208V211L69 208ZM71 214L129 216V220L73 218Z"/>
+      <path fill="url(#steel)" d="M77 221L129 224V239L91 237Z"/>
+      <path fill="#192130" d="M85 226L129 229V234L96 233Z"/>
+      <path fill="#fff6de" d="M76 222L116 223L80 224Z"/>
+    </g>
+    <g id="car">
+      <use xlink:href="#left"/>
+      <use xlink:href="#left" transform="translate(256) scale(-1 1)"/>
+      <path fill="#0a101e" d="M92 166V137L98 131H158L164 137V166L155 172H101Z"/>
+      <path fill="url(#steel)" d="M96 141L101 135H155L160 141L155 164H101Z"/>
+      <path fill="#0b1523" d="M101 142H155L151 156H105Z"/>
+      <path fill="#f2320d" d="M113 143L115 155H118L117 143ZM139 143L138 155H141L143 143Z"/>
+      <path fill="#ffb428" d="M100 169H156L148 172H108Z"/>
+      <path fill="#141f2e" d="M120 176H136L137 188H119Z"/>
+      <path fill="#ffc73d" d="M123 203L119 215H124L128 203ZM131 203L127 215H132L136 203Z"/>
+    </g>
+    <g id="small">
+      <path fill="#0a101c" d="M3 232V173L46 148L78 91H178L210 148L253 173V232H230V249H198V232H59V249H27V232Z"/>
+      <path fill="#70a2ba" d="M67 147L88 108H168L189 147Z"/>
+      <path fill="#ff4722" d="M10 189V175L64 146H192L246 175V189L170 182H86Z"/>
+      <path fill="#fff9dd" d="M88 180L110 144H146L168 180Z"/>
+      <path fill="white" d="M10 188L76 195L82 218L17 210ZM246 188L180 195L174 218L239 210Z"/>
+      <path fill="#ff6627" d="M99 202H157L153 211H103Z"/>
+    </g>
+  </defs>
+  <use xlink:href="#flame"/>
+  <use xlink:href="#car"/>
+</svg>

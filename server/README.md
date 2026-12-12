@@ -34,13 +34,16 @@ Put `--` before the arguments when they include negative numbers (`spacetime cal
 
 ### Publish to Maincloud later
 
+The [Windows owner kit](../docs/WINDOWS.md#database-owner-only) includes a prebuilt module and
+a confirmation prompt. For a source deployment from `server/carcombat`, review the target first.
+
 ```bash
 spacetime login                                   # spacetimedb.com account (GitHub sign-in)
-spacetime publish junkyard-heat -s maincloud --yes
+spacetime publish junkyard-heat -s https://maincloud.spacetimedb.com --delete-data=never --no-config
 ```
 
 The client connects to `https://maincloud.spacetimedb.com`, database `junkyard-heat`. Schema changes that
-break existing data need `--delete-data` or a migration. Additive columns with `#[default]` are safe.
+break existing data need a reviewed migration. Additive columns with `#[default]` are safe.
 For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
 `spacetime server add`. See "Open decisions" below.
 
@@ -137,13 +140,14 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
 | Connection, create/join, reducer calls | `scripts/net/net_session.gd` |
 | Server-authoritative hits/pickups/score | `scripts/net/network_authority.gd` |
 | Online deathmatch (send, snap, interpolate, rows) | `scripts/game/modes/online_mode.gd` |
-| Front end | title menu ONLINE: host field (saved to `user://settings.cfg`, default `http://127.0.0.1:3000`), CREATE / TEAMS / JOIN. Join matches the selected arena to the newest open lobby. |
+| Front end | Online defaults to Maincloud. Host Room creates an open lobby. Join Room loads the exact match by numeric ID and follows its map and mode. Find Open Game looks for the newest lobby on the selected arena. For local development choose Server → Local → Save. |
 
 Two-client smoke test against a local server (not in CI yet, it needs `spacetime start`):
 
 ```bash
 spacetime start &                                   # :3000
 (cd server/carcombat && spacetime publish carcombat -s local --yes)
+godot --headless --path . -s tools/friend_smoke.gd  # exact code, wrong code, arena switch and reconnect
 bash tools/online_smoke.sh 25                       # host + join, both headless, exit = failures
 MODE=team_deathmatch bash tools/online_smoke.sh 45  # two teams
 MODE=bounty MAP=shuwaikh bash tools/online_smoke.sh 105

@@ -110,7 +110,10 @@ func _results(c: Vector2) -> void:
 				var n: int = [st.goals, st.assists, st.touches, st.fastest][i]
 				_text(line + Vector2(-47 + 73 * i, 0), str(n), 27)
 	_text(c + Vector2(0, 197), "SERIES     %d   -   %d" % game.series, 27, GOLD)
-	_text(c + Vector2(0, 269), "ENTER   REMATCH       /       ESC   MENU", 16, D.IVORY, D.SMALL)
+	var buttons := ["ENTER", "ESC"]
+	if UITheme.using_pad():
+		buttons = [UITheme.pad_label("A"), UITheme.pad_label("START")]
+	UITheme.hint_row(_ui, c + Vector2(0, 269), buttons, ["REMATCH", "MENU"], D.IVORY, 17)
 
 
 func _view(seat: int, size: Vector2) -> void:
@@ -168,14 +171,14 @@ func _view(seat: int, size: Vector2) -> void:
 		D.field(_ui, Rect2(c - Vector2(145, -11), Vector2(290, 40)), INK)
 		D.label(_ui, c + Vector2(0, 31), "%s    %d KM/H" % [game.scorer, game.speed], 19, D.IVORY)
 	elif game.state == GameMode.COUNTDOWN:
-		var hint := (
-			"SPACE  JUMP    /    SHIFT  BOOST    /    CTRL  SLIDE"
-			if seat == 0
-			else "L  JUMP    /    K  BOOST    /    J  SLIDE"
-		)
+		var buttons := ["SPACE", "SHIFT", "CTRL"] if seat == 0 else ["L", "K", "J"]
 		if pad:
-			hint = "A  JUMP    /    B  BOOST    /    X  SLIDE"
-		_text(Vector2(c.x, size.y - 31), hint, 14, D.IVORY, D.SMALL)
+			var device: int = cam.controls.device()
+			buttons = [UITheme.action_label("jump", device), UITheme.action_label("boost", device),
+				UITheme.action_label("powerslide", device)]
+		var row := Vector2(c.x, size.y - 31)
+		D.field(_ui, Rect2(row - Vector2(204, 19), Vector2(408, 38)), INK)
+		UITheme.hint_row(_ui, row, buttons, ["JUMP", "BOOST", "SLIDE"])
 		if game.overtime:
 			_text(c + Vector2(0, 24), "GOLDEN GOAL", 26, GOLD)
 

@@ -1,0 +1,41 @@
+JUNKYARD HEAT    /    MAINCLOUD    /    @VERSION@
+
+For the database owner only. Players just need the Windows game.
+
+1. Extract All into a fresh folder. Keep the launcher beside carcombat.wasm.
+   This server module matches game release @VERSION@.
+
+2. Install the SpacetimeDB CLI from https://spacetimedb.com/install
+   (tested command syntax with version 2.18.0). Open a new PowerShell
+   window. Run this command and sign in through the browser with the
+   account that owns or will create the database.
+
+       spacetime login
+
+   Keep your login private. Nobody joining a match needs it.
+
+3. Double-click Publish Maincloud.cmd. Check the account and destination.
+   Press Y to publish junkyard-heat to https://maincloud.spacetimedb.com.
+   Read any CLI prompts. Cancel if asked to delete data, break existing
+   clients or perform a migration you have not reviewed. The launcher
+   sets --delete-data=never and leaves CLI confirmations enabled.
+
+4. Once published, start the Windows game and choose Online, then Host Room.
+   Share the code from the lobby. Your friend opens Online and enters the
+   code or pastes your invitation. Choose cars and both select Ready.
+   Room codes point to public lobbies. Anyone with the code can join.
+
+If the name is already taken, use a unique name you control. Open PowerShell
+in this folder, substitute your own lowercase name for my-junkyard-heat
+and run the following as one command.
+
+    spacetime publish my-junkyard-heat --server https://maincloud.spacetimedb.com --bin-path .\carcombat.wasm --delete-data=never --no-config
+
+In the game open Online, select Server, choose Maincloud, enter that
+database name and Save. Host a room and use Copy Code. Your friend can
+paste the full database/code invitation in Online.
+
+For updates, let current matches finish and back up important data first.
+Extract the new server ZIP into a fresh folder and publish to the same
+database. If an update requires a data reset, stop and plan a migration.
+Ask players to use the matching Windows release before starting a new room.

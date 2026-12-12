@@ -100,6 +100,14 @@ jobs:
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/net_test.gd 2>&1 | tee logs.net.txt
 
+      - name: Controllers and public room selection
+        run: |
+          set -eo pipefail
+          for suite in controller_seats pad_prompts rooms friends_menu; do
+            "Godot_v${GODOT_VERSION}_linux.x86_64" --headless --fixed-fps 60 --path . \
+              -s "tools/${suite}_test.gd" 2>&1 | tee "logs.$suite.txt"
+          done
+
       - name: Brawl soak (brawl_test) — informational, known flaky
         # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this
         # gate fails ~1 run in 4 for reasons that are not the change under test. It is reported, not

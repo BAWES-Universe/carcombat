@@ -228,7 +228,7 @@ func _draw() -> void:
 		D.type(self, pos + Vector2(1, 2), name_text, 25, D.INK, true)
 		D.type(self, pos, name_text, 25, D.GOLD if sel else D.IVORY, true)
 	draw_rect(Rect2(50, 642, 1178, 1), Color(D.IVORY, 0.22))
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.prompt(self, Vector2(50, 678), "B" if pad else "ESC", "BACK")
 	var hint: String = [
 		"CHOOSE AN ARENA   /   FIRST TO 10",
@@ -239,7 +239,12 @@ func _draw() -> void:
 	if index == 0:
 		hint = "1 DRIVER   +   3 BOTS"
 	elif index < 3:
-		hint = "SPLIT SCREEN   /   WASD   +   ARROWS OR PAD"
+		if Input.get_connected_joypads().size() >= 2:
+			hint = "SPLIT SCREEN   /   P1  +  P2    GAMEPADS"
+		elif Input.get_connected_joypads().size() == 1:
+			hint = "SPLIT SCREEN   /   P1  WASD    +    P2  GAMEPAD"
+		else:
+			hint = "SPLIT SCREEN   /   WASD   +   ARROWS OR PAD"
 	elif index in [20, 21, 22]:
 		hint = "CHASE YOUR GHOST   /   BEAT THE CLOCK"
 	draw_string(ThemeDB.fallback_font, Vector2(195, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 830, 15, D.IVORY)

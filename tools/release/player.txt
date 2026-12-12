@@ -1,0 +1,24 @@
+JUNKYARD HEAT    /    WINDOWS x64    /    @VERSION@
+
+Open Junkyard Heat.exe. Keep the .pck file next to it.
+Play works offline. Press H or Square on the title screen for controls.
+Options or Esc pauses local play. Settings switches fullscreen/windowed.
+Connect one or two DualSense pads over USB or Bluetooth. Use the left stick
+or D-pad to navigate. Cross selects and Circle goes back. Try a USB data
+cable if a controller is missing. Avoid running a controller translator
+and a direct connection at the same time.
+
+One pad in local split-screen goes to player 2. With two pads, player 1
+gets the first one. Use Settings for graphics, button prompts and rumble.
+
+Online needs a published SpacetimeDB database. Both players should use the
+same game version. One player hosts an arena in Online and shares the
+room code (C or Square copies it). The friend enters or pastes the code
+in Online and chooses Join Room. Pick your cars
+and press Ready. A room code locates a public lobby. It is not a password.
+Never share account or server credentials.
+
+For updates, run the newer setup over your installation. For portable
+builds, extract to a fresh folder. Both editions use the same settings
+and personal bests in %APPDATA%\Godot\app_userdata\Junkyard Heat.
+https://github.com/BAWES-Universe/carcombat/releases/latest

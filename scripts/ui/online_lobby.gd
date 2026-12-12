@@ -7,6 +7,8 @@ class_name OnlineLobby
 ## bars (click or A / D), and a big check button (click or ENTER) for READY.
 ## The server owns the stats (rules::car_stats) and starts the countdown when everyone is ready.
 
+signal exit_requested(retry: bool)
+
 ## Mirror of server rules::car_stats + the look/emblem used for each choice.
 const CARS := {
 	"balanced": {"label": "BALANCED", "look": "hero",   "emblem": "flame",  "health": 100.0, "speed": 1.00,
@@ -30,6 +32,13 @@ var _tiles: Array = []   ## Rect2 per car tile (for clicks)
 var _ready_rect := Rect2()
 var _clock := 0.0
 var _next_portrait := 0.0
+var exiting := false
+var _copied_until := 0.0
+var _arena_view: Viewport
+var _back_rect := Rect2(353, 656, 186, 52)
+const COPY_RECT := Rect2(337, 17, 418, 56)
+const RETRY_RECT := Rect2(646, 412, 218, 58)
+const BACK_RECT := Rect2(417, 412, 218, 58)
 
 
 static func stats(variant: String) -> Dictionary:
@@ -49,6 +58,12 @@ func _init(s: NetSession) -> void:
 
 
 func _ready() -> void:
+	# The opaque lobby covers the whole arena. Only the separate car
+	# portrait viewports need to render 3D until the countdown starts.
+	if not get_viewport().disable_3d:
+		_arena_view = get_viewport()
+		_arena_view.disable_3d = visible
+		visibility_changed.connect(func(): _arena_view.disable_3d = visible)
 	_big = HudIcons.display_font()
 	var bg := ColorRect.new()
 	bg.color = Color(0.035, 0.028, 0.022)   # solid: nothing of the title screen shows through
@@ -61,6 +76,11 @@ func _ready() -> void:
 	_overlay.draw.connect(_draw)
 	_overlay.gui_input.connect(_on_gui)
 	add_child(_overlay)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_arena_view):
+		_arena_view.disable_3d = false
 
 
 ## Choose a car (the server clears ready on a change, like a real lobby).
@@ -86,8 +106,43 @@ func _rows() -> Array:
 	return rows
 
 
+## A custom Maincloud publication can still be joined by pasting a
+## single invite. Do not copy private hosts or any credentials.
+static func invite(endpoint: String, database: String, match_id: int) -> String:
+	var code := NetSession.room_code(match_id)
+	if endpoint.rstrip("/") == "https://maincloud.spacetimedb.com" and database != "junkyard-heat":
+		return database + "/" + code
+	return code
+
+
+func _copy_code() -> void:
+	if not session.match_id or not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		return
+	DisplayServer.clipboard_set(invite(session.host, session.database, session.match_id))
+	_copied_until = _clock + 2.0
+
+
+func _exit(retry := false) -> void:
+	if exiting:
+		return
+	exiting = true
+	exit_requested.emit(retry)
+
+
 func _on_gui(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if _back_rect.has_point(ev.position):
+			_exit()
+			return
+		if session.error_message != "":
+			if RETRY_RECT.has_point(ev.position):
+				_exit(true)
+			return
+		if not session.match_id or exiting:
+			return
+		if COPY_RECT.has_point(ev.position) or Rect2(580, 656, 212, 52).has_point(ev.position):
+			_copy_code()
+			return
 		for i in _tiles.size():
 			if _tiles[i].has_point(ev.position):
 				pick(ORDER[i])
@@ -99,8 +154,23 @@ func _on_gui(ev: InputEvent) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if not visible or not ev.is_pressed() or ev.is_echo():
 		return
+	if ev.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_exit()
+		return
+	if exiting:
+		return
+	if session.error_message != "":
+		if ev.is_action_pressed("ui_accept"):
+			get_viewport().set_input_as_handled()
+			_exit(true)
+		return
 	var m = me()
 	if m == null:
+		return
+	if (ev is InputEventKey and ev.keycode == KEY_C) or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_X):
+		get_viewport().set_input_as_handled()
+		_copy_code()
 		return
 	var i := ORDER.find(m.car_variant)
 	if ev.is_action_pressed("ui_left") or (ev is InputEventKey and ev.keycode == KEY_A):
@@ -123,6 +193,9 @@ func _process(delta: float) -> void:
 			_shown.clear()
 		return
 	_clock += delta
+	if session.error_message != "" or exiting:
+		_overlay.queue_redraw()
+		return
 	var rows := _rows()
 	var ids := {}
 	for r in rows:
@@ -226,8 +299,65 @@ func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 		_waiting(ci, center, 16 if compact else 26)
 
 
+func _connection_panel(ci: Control) -> void:
+	var has_error := session.error_message != "" and not exiting
+	var title := "OPENING ROOM" if session.create else "FINDING ROOM"
+	if session.requested_id > 0:
+		title = "JOINING " + NetSession.room_code(session.requested_id)
+	if has_error:
+		title = "ROOM UNAVAILABLE"
+	elif exiting:
+		title = "LEAVING"
+	var detail := "Connecting to the game server"
+	if exiting:
+		detail = "Closing the connection"
+	elif has_error:
+		detail = session.error_message
+	var pad := D.using_pad()
+	D.plate(ci, Rect2(190, 183, 900, 345), Color("0b121d"))
+	D.slashes(ci, Vector2(244, 215), 22, 3, D.HOT)
+	D.type(ci, Vector2(281, 234), "ONLINE   /   JUNKYARD HEAT", 16, D.ICE)
+	ci.draw_string(_big, Vector2(206, 311), title, HORIZONTAL_ALIGNMENT_CENTER, 868, 39, D.GOLD)
+	ci.draw_string(ThemeDB.fallback_font, Vector2(224, 364), detail, HORIZONTAL_ALIGNMENT_CENTER, 832, 16, D.IVORY)
+	if exiting:
+		return
+	_back_rect = BACK_RECT
+	D.plate(ci, _back_rect, Color("273d50"))
+	D.prompt(ci, Vector2(465, 441), "B" if pad else "ESC", "BACK")
+	if has_error:
+		D.plate(ci, RETRY_RECT, Color("603721"))
+		D.prompt(ci, Vector2(686, 441), "A" if pad else "ENTER", "RETRY", D.GOLD)
+	else:
+		_waiting(ci, RETRY_RECT.get_center(), 19)
+
+
+func _header(ci: Control, mode: String, ready_count: int, total: int) -> void:
+	D.heading(ci, "LOBBY", "")
+	var code := NetSession.room_code(session.match_id)
+	var copied := _copied_until > _clock
+	var col := D.ICE if copied else D.GOLD
+	D.plate(ci, COPY_RECT, col)
+	D.plate(ci, COPY_RECT.grow(-2), Color("122333"))
+	D.type(ci, Vector2(356, 50), "CODE", 14, D.IVORY)
+	var size := 31
+	while _big.get_string_size(code, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > 232 and size > 13:
+		size -= 1
+	ci.draw_string(_big, Vector2(407, 45 + size * 0.35), code, HORIZONTAL_ALIGNMENT_CENTER, 232, size, col)
+	D.type(ci, Vector2(652, 50), "COPIED" if copied else "COPY", 14, col)
+	var tally := "%s    /    %d OF %d READY" % [mode, ready_count, total]
+	ci.draw_string(_big, Vector2(762, 42), tally, HORIZONTAL_ALIGNMENT_RIGHT, 466, 19, D.IVORY)
+	var arena := MapRegistry.get_def(session.arena_id)
+	var info := arena.display_name.to_upper() + "    /    " + session.database
+	ci.draw_string(ThemeDB.fallback_font, Vector2(762, 68), info, HORIZONTAL_ALIGNMENT_RIGHT, 466, 13, D.SOFT)
+
+
 func _draw() -> void:
 	var ci := _overlay
+	D.backdrop(ci)
+	if session.error_message != "" or not session.match_id or session.match_state < 0 or exiting:
+		_connection_panel(ci)
+		return
+	_back_rect = Rect2(353, 656, 186, 52)
 	var rows := _rows()
 	var gm = session.game_match()
 	var need: int = gm.min_players if gm else 2
@@ -236,13 +366,10 @@ func _draw() -> void:
 	for r in rows:
 		if r.ready:
 			ready_count += 1
-	D.backdrop(ci)
 	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
 	if gm and gm.mode_id == "bounty":
-		mode = "BOUNTY    /    %d PTS" % gm.kill_target
-		HudIcons.draw(ci, "crown", Vector2(468, 56), 15, D.GOLD)
-		D.type(ci, Vector2(494, 62), "KO   +3", 18, D.GOLD)
-	D.heading(ci, "LOBBY", "%s    /    %02d  OF  %02d   READY" % [mode, ready_count, maxi(need, rows.size())])
+		mode = "BOUNTY   /   KO +3"
+	_header(ci, mode, ready_count, maxi(need, rows.size()))
 
 	# Keep the portrait aspect fixed and switch to two rows for a full server.
 	var n := maxi(rows.size(), need)
@@ -263,6 +390,14 @@ func _draw() -> void:
 
 	_tiles.clear()
 	D.type(ci, Vector2(50, 512), "CHOOSE YOUR CAR", 16, D.SOFT)
+	var hint := "READY UP TO START"
+	if session.resyncing:
+		hint = "RECONNECTING"
+	elif rows.size() < need:
+		hint = "SHARE THE CODE WITH A FRIEND"
+	elif mine and mine.ready:
+		hint = "WAITING FOR THE OTHER DRIVERS"
+	ci.draw_string(ThemeDB.fallback_font, Vector2(543, 512), hint, HORIZONTAL_ALIGNMENT_RIGHT, 685, 15, D.ICE)
 	for i in ORDER.size():
 		var v: String = ORDER[i]
 		var info := stats(v)
@@ -284,6 +419,8 @@ func _draw() -> void:
 	_check(ci, Vector2(1002, 586), 25, D.IVORY)
 	D.type(ci, Vector2(1046, 599), "UNREADY" if on else "READY", 33, D.INK, true)
 	ci.draw_rect(Rect2(50, 648, 1178, 1), Color(D.IVORY, 0.24))
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.prompt(ci, Vector2(50, 682), "D-PAD" if pad else "A / D", "CHANGE CAR")
+	D.prompt(ci, Vector2(365, 682), "B" if pad else "ESC", "LEAVE")
+	D.prompt(ci, Vector2(595, 682), "X" if pad else "C", "COPY CODE", D.ICE)
 	D.prompt(ci, Vector2(980, 682), "A" if pad else "ENTER", "TOGGLE READY", D.GOLD)

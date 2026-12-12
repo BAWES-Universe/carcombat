@@ -85,6 +85,13 @@ func _show_car() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	if not _dragging:
+		# Right stick spins the same showcase as a pointer drag.
+		for id in Input.get_connected_joypads():
+			var axis := Input.get_joy_axis(id, JOY_AXIS_RIGHT_X)
+			if absf(axis) > 0.22:
+				_yaw += axis * delta * 2.6
+				_coast = 3.5
+				break
 		_coast = maxf(0, _coast - delta)
 		if _coast <= 0:
 			_yaw += delta * 0.29
@@ -200,6 +207,8 @@ func _draw_overlay() -> void:
 	ci.draw_rect(Rect2(50, 647, 1178, 1), Color(D.IVORY, 0.25))
 	_hits.back = Rect2(48, 650, 190, 65)
 	_hits.confirm = Rect2(952, 650, 280, 65)
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := D.using_pad()
 	D.prompt(ci, Vector2(55, 681), "B" if pad else "ESC", "BACK")
+	if pad:
+		D.prompt(ci, Vector2(497, 681), "R-STICK", "ROTATE")
 	D.prompt(ci, Vector2(968, 681), "A" if pad else "ENTER", "START MATCH", D.GOLD)

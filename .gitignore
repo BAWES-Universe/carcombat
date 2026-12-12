@@ -10,3 +10,9 @@ pickup_shot.png
 *.tmp
 logs.*.txt
 kill_cam.png
+
+# Windows distribution and local downloads
+/.release-cache/
+
+# Local release tooling
+__pycache__/

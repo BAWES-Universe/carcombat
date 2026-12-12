@@ -35,6 +35,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	if not UserSettings._loaded:
 		UserSettings.load_settings()
+	UserSettings.apply_controls()   # pad labels read the live InputMap (#27)
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.012, 0.008, 0.78)
@@ -182,7 +183,7 @@ func _build_controls() -> VBoxContainer:
 		_key_btns[action] = b
 		row.add_child(b)
 		col.add_child(row)
-	col.add_child(_note("Click a binding, then press a key. Esc cancels.\nGamepad and mouse bindings are unchanged."))
+	col.add_child(_note("Click a binding, then press a key or pad button.\nEsc / B cancels. Mouse bindings unchanged."))
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 20)
 	var reset := _button("RESET DEFAULTS", 28)
@@ -263,6 +264,15 @@ func _input(event: InputEvent) -> void:
 		_capturing = ""
 		_refresh_keys()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed:
+		# Pad rebind (#27): B cancels, like Esc — it is the menu-back button.
+		if event.button_index != JOY_BUTTON_B:
+			UserSettings.set_pad_override(_capturing, event.button_index)
+			UserSettings.apply_controls()
+			UserSettings.save_settings()
+		_capturing = ""
+		_refresh_keys()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -305,8 +315,9 @@ func _refresh_quality() -> void:
 func _refresh_keys() -> void:
 	for action in _key_btns:
 		var b := _key_btns[action] as Button
-		b.text = "press a key…" if action == _capturing \
-			else UserSettings.key_label(UserSettings.display_key(action))
+		b.text = "press a key / pad…" if action == _capturing \
+			else "%s  ·  %s" % [UserSettings.key_label(UserSettings.display_key(action)),
+				UserSettings.pad_label(action)]
 
 
 # ------------------------------------------------------------------ styling

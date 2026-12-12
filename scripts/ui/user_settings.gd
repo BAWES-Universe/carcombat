@@ -10,8 +10,9 @@ class_name UserSettings
 ##
 ## Applied on boot from main.gd (UserSettings.apply_all) and live from the
 ## settings menu. Key overrides replace only the keyboard events of an action;
-## gamepad and mouse events from CarController.ensure_actions() /
-## SpecialWeapons.ensure_actions() are left alone.
+## pad overrides (#27) replace only its joypad-button events (analog axes and
+## mouse events from CarController.ensure_actions() /
+## SpecialWeapons.ensure_actions() are left alone).
 
 const PATH := "user://settings.cfg"
 
@@ -54,6 +55,7 @@ const _PITCH_SYNC := {"drive_forward": "air_pitch_down", "drive_back": "air_pitc
 static var quality := DEFAULT_QUALITY
 static var volumes := {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 static var key_overrides := {}          ## action -> physical keycode (int)
+static var pad_overrides := {}          ## action -> joypad button index (int), #27
 static var sensitivity := 1.0           ## steer strength multiplier (LocalCarInput)
 static var invert_y := false            ## flips air pitch (LocalCarInput)
 static var show_fps := false            ## FPS overlay (#28), F3 / settings switch
@@ -81,6 +83,11 @@ static func load_settings() -> void:
 			var code := int(cfg.get_value("controls", action, 0))
 			if code > 0:
 				key_overrides[action] = code
+		pad_overrides.clear()
+		for action in ACTIONS:
+			var btn := int(cfg.get_value("controls_pad", action, -1))
+			if btn >= 0:
+				pad_overrides[action] = btn
 		sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.5, 2.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", false))
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
@@ -106,6 +113,10 @@ static func save_settings() -> void:
 			cfg.set_value("controls", action, int(key_overrides[action]))
 		elif cfg.has_section_key("controls", action):
 			cfg.erase_section_key("controls", action)
+		if pad_overrides.has(action):
+			cfg.set_value("controls_pad", action, int(pad_overrides[action]))
+		elif cfg.has_section_key("controls_pad", action):
+			cfg.erase_section_key("controls_pad", action)
 	cfg.set_value("input", "sensitivity", sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
 	cfg.set_value("graphics", "show_fps", show_fps)
@@ -116,6 +127,7 @@ static func reset_defaults() -> void:
 	quality = DEFAULT_QUALITY
 	volumes = {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 	key_overrides.clear()
+	pad_overrides.clear()
 	sensitivity = 1.0
 	invert_y = false
 	show_fps = false
@@ -147,10 +159,16 @@ static func apply_audio() -> void:
 
 
 ## mg_fire / rocket_fire did not exist as actions before #25 (hardcoded J/K +
-## mouse in LocalCarInput). Register them with the same defaults; if the
-## settings menu or project.godot ever defines them first, that wins.
+## mouse in LocalCarInput). Register them with the same defaults, plus the
+## gamepad buttons they never had (#27): MG on LB (hold it while RT drives —
+## opposite hands), rocket on Y (tap; A/B/X are jump/boost/powerslide and RB
+## is the special). If the settings menu or project.godot defines them first,
+## that wins.
 static func ensure_weapon_actions() -> void:
-	var defs := {"mg_fire": [KEY_J, MOUSE_BUTTON_LEFT], "rocket_fire": [KEY_K, MOUSE_BUTTON_RIGHT]}
+	var defs := {
+		"mg_fire": [KEY_J, MOUSE_BUTTON_LEFT, JOY_BUTTON_LEFT_SHOULDER],
+		"rocket_fire": [KEY_K, MOUSE_BUTTON_RIGHT, JOY_BUTTON_Y],
+	}
 	for action in defs:
 		if InputMap.has_action(action):
 			continue
@@ -161,9 +179,13 @@ static func ensure_weapon_actions() -> void:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = defs[action][1]
 		InputMap.action_add_event(action, mb)
+		var jb := InputEventJoypadButton.new()
+		jb.button_index = defs[action][2]
+		InputMap.action_add_event(action, jb)
 
 
 static func apply_controls() -> void:
+	ensure_ui_pad_actions()
 	CarController.ensure_actions()
 	SpecialWeapons.ensure_actions()
 	ensure_weapon_actions()
@@ -172,6 +194,12 @@ static func apply_controls() -> void:
 			_set_action_keys(action, [int(key_overrides[action])])
 		else:
 			_set_action_keys(action, ACTIONS[action][1])
+		if pad_overrides.has(action):
+			_set_action_pad(action, int(pad_overrides[action]))
+		elif PAD_DEFAULTS.has(action):
+			_set_action_pad(action, int(PAD_DEFAULTS[action]))
+		else:
+			_set_action_pad(action, -1)   # axis-only action: drop stray buttons
 	# Air pitch follows the drive keys (its defaults are W/S, same as driving).
 	for drive_action in _PITCH_SYNC:
 		var keys: Array = [int(key_overrides[drive_action])] if key_overrides.has(drive_action) \
@@ -190,6 +218,95 @@ static func _set_action_keys(action: String, keycodes: Array) -> void:
 		var ev := InputEventKey.new()
 		ev.physical_keycode = code
 		InputMap.action_add_event(action, ev)
+
+
+## Godot's built-in ui_up/down/left/right carry D-pad + stick, but ui_accept
+## and ui_cancel ship keyboard-only (Enter/Space, Escape) — so a pad could
+## move menu focus yet never confirm or go back (#27). Add A / B once;
+## every menu (front end, car select, settings, pause, results) inherits it.
+static func ensure_ui_pad_actions() -> void:
+	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var action: String = pair[0]
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var present := false
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventJoypadButton and ev.button_index == pair[1]:
+				present = true
+		if not present:
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = pair[1]
+			InputMap.action_add_event(action, jb)
+
+
+## Shipped pad buttons for the rebindable actions, mirroring
+## CarController.ensure_actions() / SpecialWeapons.ensure_actions() /
+## ensure_weapon_actions(). apply_controls restores these when no override
+## is set, so Reset Defaults really resets the pad too. Actions absent here
+## are analog (stick/triggers) with no shipped button.
+const PAD_DEFAULTS := {
+	"jump": JOY_BUTTON_A, "boost": JOY_BUTTON_B, "powerslide": JOY_BUTTON_X,
+	"mg_fire": JOY_BUTTON_LEFT_SHOULDER, "rocket_fire": JOY_BUTTON_Y,
+	"special_fire": JOY_BUTTON_RIGHT_SHOULDER,
+	"special_next": JOY_BUTTON_DPAD_RIGHT, "special_prev": JOY_BUTTON_DPAD_LEFT,
+}
+
+
+## Replace only the joypad-button events of an action; analog axes (stick
+## steer, triggers) and mouse events stay, so rebinding a button onto an
+## axis action adds a digital alternative instead of killing the stick.
+static func _set_action_pad(action: String, button: int) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton:
+			InputMap.action_erase_event(action, ev)
+	if button < 0:
+		return
+	var jb := InputEventJoypadButton.new()
+	jb.button_index = button
+	InputMap.action_add_event(action, jb)
+
+
+## Bind a pad button to an action (#27). A button already overridden onto
+## another action is stolen from it, so one press never fires two actions
+## through overrides. (A shipped default on the same button still applies —
+## reset defaults or rebind that action too.)
+static func set_pad_override(action: String, button: int) -> void:
+	for other in pad_overrides.keys():
+		if other != action and int(pad_overrides[other]) == button:
+			pad_overrides.erase(other)
+	pad_overrides[action] = button
+
+
+const PAD_BUTTON_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_BACK: "BACK", JOY_BUTTON_START: "START",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	JOY_BUTTON_DPAD_UP: "D-UP", JOY_BUTTON_DPAD_DOWN: "D-DOWN",
+	JOY_BUTTON_DPAD_LEFT: "D-LEFT", JOY_BUTTON_DPAD_RIGHT: "D-RIGHT",
+}
+const PAD_AXIS_NAMES := {
+	JOY_AXIS_LEFT_X: "L-STICK", JOY_AXIS_LEFT_Y: "L-STICK",
+	JOY_AXIS_RIGHT_X: "R-STICK", JOY_AXIS_RIGHT_Y: "R-STICK",
+	JOY_AXIS_TRIGGER_LEFT: "LT", JOY_AXIS_TRIGGER_RIGHT: "RT",
+}
+
+
+## The pad binding shown in the menu for an action, read from the live
+## InputMap so it always matches what the pad actually does: button first,
+## else the analog axis, else "—".
+static func pad_label(action: String) -> String:
+	if not InputMap.has_action(action):
+		return "—"
+	var axis := ""
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton:
+			return PAD_BUTTON_NAMES.get(ev.button_index, "PAD %d" % ev.button_index)
+		if ev is InputEventJoypadMotion and axis == "":
+			axis = PAD_AXIS_NAMES.get(ev.axis, "AXIS %d" % ev.axis)
+	return axis if axis != "" else "—"
 
 
 ## The key shown in the menu for an action: the override, else the first default.

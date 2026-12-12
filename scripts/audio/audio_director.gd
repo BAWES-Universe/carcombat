@@ -89,6 +89,12 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	ensure_buses()
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		for bus in ["Master","Music","Engine","SFX"]:
+			if cfg.has_section_key("audio", bus):
+				var value := clampf(float(cfg.get_value("audio", bus)), 0, 100)
+				AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), linear_to_db(value / 100.0))
 	for id in ["mg_shot", "rocket_launch", "explosion", "explosion_small", "impact_metal",
 			"bullet_hit", "boost"]:
 		_streams[id] = load_stream(id)

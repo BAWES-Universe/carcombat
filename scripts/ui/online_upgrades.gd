@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name OnlineUpgrades
 
-## Online in-match upgrade bay (Vigilante 8 salvage): a compact strip at the bottom centre.
+## Shared upgrade bay. Online the server validates spending, offline SalvageField handles it.
 ## Gear icon + salvage count, then three tiles (armor / speed / firepower) with level pips and the
 ## next cost as gear pips. Keys 1 / 2 / 3 (or a click) call buy_upgrade; the server checks the
 ## salvage and applies the effect (armor / firepower in its damage maths, speed in the move cap and,
@@ -12,6 +12,7 @@ const ICONS := {"armor": "armor", "speed": "speed", "firepower": "mg"}
 const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2), "firepower": Color(1.0, 0.4, 0.15)}
 const MAX_LEVEL := 3          ## rules::UPGRADE_MAX_LEVEL
 
+var field    ## Offline SalvageField, mutually exclusive with a network session.
 var session: NetSession
 var _overlay: Control
 var _tiles: Array = []
@@ -39,31 +40,44 @@ func _ready() -> void:
 
 
 func salvage() -> int:
+	if field:
+		return field.game.player.salvage
 	var me = session.player(session.mp_id) if session.mp_id else null
 	return int(me.salvage) if me else 0
 
 
 func level(stat: String) -> int:
+	if field:
+		return field.game.player.upgrades[stat]
 	var up = session.upgrades()
 	return int(up.get(stat)) if up else 0
 
 
 func can_buy(stat: String) -> bool:
+	if field:
+		return field.can_buy(field.game.player, stat)
 	var l := level(stat)
 	return l < MAX_LEVEL and salvage() >= cost(l)
 
 
 func buy(stat: String) -> void:
-	if session.match_id and can_buy(stat):
-		session.buy_upgrade(stat)
+	if (field or session.match_id) and can_buy(stat):
+		if field:
+			MatchAuthority.current().buy_upgrade(field, field.game.player, stat)
+		else:
+			session.buy_upgrade(stat)
 		bought += 1
 		_flash[stat] = _clock
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not visible or not (ev is InputEventKey) or not ev.pressed or ev.echo:
+	if not visible or not ev.is_pressed() or ev.is_echo():
 		return
-	var i: int = [KEY_1, KEY_2, KEY_3].find(ev.physical_keycode)
+	var i := -1
+	if ev is InputEventKey:
+		i = [KEY_1, KEY_2, KEY_3].find(ev.physical_keycode)
+	elif ev is InputEventJoypadButton:
+		i = [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_Y].find(ev.button_index)
 	if i >= 0:
 		buy(STATS[i])
 		get_viewport().set_input_as_handled()
@@ -86,7 +100,8 @@ func _draw() -> void:
 	var ci := _overlay
 	var vp := ci.size
 	var u := clampf(vp.y / 720.0, 0.5, 3.0)
-	_draw_teams(ci, vp, u)
+	if session:
+		_draw_teams(ci, vp, u)
 	var sv := salvage()
 	var tw := 74.0 * u
 	var th := 64.0 * u
@@ -120,7 +135,8 @@ func _draw() -> void:
 			for k in c:
 				var gp := t.position + Vector2(tw * 0.5 + (k - (c - 1) * 0.5) * 7.0 * u, 58.0 * u)
 				ci.draw_circle(gp, 2.5 * u, Color(1.0, 0.85, 0.4) if k < sv else Color(1, 1, 1, 0.2))
-		HudIcons.text(ci, ThemeDB.fallback_font, t.position + Vector2(4.0 * u, 12.0 * u), str(i + 1), int(11.0 * u),
+		var key: String = str(i + 1) if Input.get_connected_joypads().is_empty() else ["UP", "DN", "Y"][i]
+		HudIcons.text(ci, ThemeDB.fallback_font, t.position + Vector2(4.0 * u, 12.0 * u), key, int(11.0 * u),
 			Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
 
 

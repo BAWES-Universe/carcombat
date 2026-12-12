@@ -64,6 +64,7 @@ var input_source: CarInput = null
 var _override_source: CarInput = null
 
 var heat := 0.0
+var speed_scale := 1.0  ## In-match salvage, separate from saved tuning and roster.
 var speed_kmh := 0.0
 var drifting := false
 var slip := 0.0
@@ -217,7 +218,7 @@ func _physics_process(delta: float) -> void:
 		dbg_force += -v.normalized() * drag_coeff * v.length_squared()
 		apply_central_force(-v.normalized() * drag_coeff * v.length_squared())
 
-	supersonic = v.length() > max_speed * nitro_speed_mult * 0.95
+	supersonic = v.length() > max_speed * speed_scale * nitro_speed_mult * 0.95
 	_update_heat(delta)
 	_update_recovery(delta)
 	_update_wheel_visuals()
@@ -347,7 +348,7 @@ func _apply_nitro(fwd: Vector3, v_fwd: float) -> void:
 ## RL caps total car speed at 2300 uu/s rather than fading the boost, so boosting at the cap still
 ## steers the velocity (that's what makes aerials climb). Clamped at the start of each tick.
 func _clamp_speed() -> void:
-	var cap := max_speed * nitro_speed_mult
+	var cap := max_speed * speed_scale * nitro_speed_mult
 	var sp := linear_velocity.length()
 	if sp > cap:
 		linear_velocity *= cap / sp
@@ -554,7 +555,7 @@ func _apply_suspension(up: Vector3) -> void:
 ## RL throttle curve: full push from rest, tapering to 10% just under the cap, zero at the cap.
 func _apply_drive(fwd: Vector3, v_fwd: float) -> void:
 	if throttle > 0.01:
-		var r := maxf(v_fwd, 0.0) / max_speed
+		var r := maxf(v_fwd, 0.0) / (max_speed * speed_scale)
 		var headroom := 0.0 if r >= 1.0 else clampf(1.0 - 0.9 * r, 0.0, 1.0)
 		last_engine_force = accel_force * throttle * headroom
 		dbg_force += fwd * last_engine_force

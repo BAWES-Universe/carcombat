@@ -71,7 +71,12 @@ func _ready() -> void:
 		game.cam = cam
 		game.options = opts
 		game.map = map_def
+		# Only player-launched games update the local profile. Simulation probes
+		# and replays never touch a driver's save.
+		if get_tree().current_scene == self and not opts.has("career"):
+			opts.career = not opts.has("online") or not opts.online.get("one_time_token", true)
 		add_child(game)
+		add_child(preload("res://scripts/game/intermission.gd").new(game))
 		add_child(preload("res://scripts/input/drive_feedback.gd").new(game))
 		if opts.has("variant"):
 			CarRoster.apply(car, game.player, opts.variant)

@@ -18,9 +18,9 @@ const PAINT_SHADER := preload("res://scripts/shaders/car_paint.gdshader")
 
 const VARIANTS := {
 	"hero":   {"paint": Color(0.62, 0.12, 0.04), "stripe": 0.32, "stripe_color": Color(0.95, 0.90, 0.80), "wear": 0.35, "trim": Color(0.06, 0.06, 0.065)},
-	"raider": {"paint": Color(0.10, 0.11, 0.12), "stripe": 0.32, "stripe_color": Color(0.85, 0.55, 0.05), "wear": 0.45, "trim": Color(0.04, 0.04, 0.04)},
-	"scrap":  {"paint": Color(0.30, 0.34, 0.20), "stripe": 0.0,  "stripe_color": Color.WHITE,              "wear": 0.80, "trim": Color(0.10, 0.09, 0.08)},
-	"desert": {"paint": Color(0.70, 0.56, 0.34), "stripe": 0.0,  "stripe_color": Color.WHITE,              "wear": 0.40, "trim": Color(0.16, 0.13, 0.10)},
+	"raider": {"paint": Color("251c33"), "stripe": 0.32, "stripe_color": Color(0.85, 0.55, 0.05), "wear": 0.45, "trim": Color(0.04, 0.04, 0.04)},
+	"scrap":  {"paint": Color("506948"), "stripe": 0.0,  "stripe_color": Color.WHITE,              "wear": 0.80, "trim": Color(0.10, 0.09, 0.08)},
+	"desert": {"paint": Color("d9b583"), "stripe": 0.24, "stripe_color": Color("b03613"),              "wear": 0.40, "trim": Color(0.16, 0.13, 0.10)},
 	"police": {"paint": Color(0.06, 0.12, 0.30), "stripe": 0.32, "stripe_color": Color(0.92, 0.92, 0.95), "wear": 0.25, "trim": Color(0.05, 0.05, 0.06)},
 	"toxic":  {"paint": Color(0.45, 0.62, 0.05), "stripe": 0.32, "stripe_color": Color(0.05, 0.05, 0.05), "wear": 0.55, "trim": Color(0.05, 0.05, 0.05)},
 }
@@ -32,6 +32,8 @@ const MOUNT_Y := -0.08
 var car                      ## the CarController this skins (set by car.gd)
 var variant := "hero"
 var body: Node3D
+var _loaded_style := ""
+var pearl := false
 var wheels: Array[Node3D] = []    ## steer pivots
 var _spinners: Array[Node3D] = []
 var _spin := 0.0
@@ -71,16 +73,6 @@ func _build() -> void:
 		_flake_noise.noise = fn
 	_paint_mat.set_shader_parameter("noise_tex", _flake_noise)
 
-	body = (load(BODY_PATH) as PackedScene).instantiate()
-	body.name = "Body"
-	add_child(body)
-	_reskin(body)
-	for n in _all(body):
-		if n is Marker3D or (n is Node3D and not (n is MeshInstance3D) and n.name.begins_with("Muzzle_")):
-			_markers[String(n.name).trim_prefix("Muzzle_")] = n
-		elif n is Node3D and n.name.begins_with("Exhaust_"):
-			_markers[String(n.name)] = n
-
 	var wheel_scene: PackedScene = load(WHEEL_PATH)
 	for i in WHEEL_XZ.size():
 		var pivot := Node3D.new()
@@ -97,6 +89,29 @@ func _build() -> void:
 		_reskin(w)
 		wheels.append(pivot)
 		_spinners.append(spinner)
+
+
+## Swap only the body. Wheel pivots and suspension keep their current pose.
+func _load_skin() -> void:
+	if _loaded_style == variant:
+		return
+	var path := "res://assets/models/car_hero/car_%s_body.glb" % variant
+	if not ResourceLoader.exists(path):
+		path = BODY_PATH
+	_loaded_style = variant
+	if body:
+		body.hide()
+		body.queue_free()
+		_markers.clear()
+	body = (load(path) as PackedScene).instantiate()
+	body.name = "Body"
+	add_child(body)
+	_reskin(body)
+	for n in _all(body):
+		if n is Marker3D or (n is Node3D and not (n is MeshInstance3D) and n.name.begins_with("Muzzle_")):
+			_markers[String(n.name).trim_prefix("Muzzle_")] = n
+		elif n is Node3D and n.name.begins_with("Exhaust_"):
+			_markers[String(n.name)] = n
 
 
 func _all(n: Node) -> Array:
@@ -128,6 +143,12 @@ func _material_for(mname: String) -> Material:
 		return _mat_cache[mname]
 	var m := StandardMaterial3D.new()
 	match mname:
+		"Livery":
+			m.roughness = 0.33
+			m.metallic = 0.45
+		"Beacon":
+			m.emission_enabled = true
+			m.emission_energy_multiplier = 3.2
 		"Trim":
 			m.albedo_color = Color(0.06, 0.06, 0.065); m.roughness = 0.75; m.metallic = 0.2
 		"Chrome":
@@ -164,16 +185,41 @@ func _material_for(mname: String) -> Material:
 ## Switch the whole look. Unknown names fall back to "hero".
 func apply_variant(name: String) -> void:
 	variant = name if VARIANTS.has(name) else "hero"
+	_load_skin()
 	var v: Dictionary = VARIANTS[variant]
+	pearl = false
+	_paint_mat.set_shader_parameter("pearl", false)
+	_material_for("Livery").albedo_color = {
+		"raider": Color("f7ae19"), "desert": Color("ff511c"), "police": Color("efefeb"),
+		"scrap": Color("ff971d"), "toxic": Color("a1da22")
+	}.get(variant, Color.WHITE)
+	var beacon: StandardMaterial3D = _material_for("Beacon")
+	beacon.emission = {"police": Color("148dff"), "toxic": Color("a1ff00")}.get(variant, Color("ff7b02"))
+	beacon.albedo_color = beacon.emission
 	set_paint(v["paint"])
 	_paint_mat.set_shader_parameter("stripe_width", v["stripe"])
 	_paint_mat.set_shader_parameter("stripe_color", v["stripe_color"])
 	_paint_mat.set_shader_parameter("wear", v["wear"])
-	var number: int = {"hero": 27, "raider": 13, "scrap": 64, "desert": 81, "police": 5, "toxic": 39}[variant]
+	var number: int = CarRoster.info(variant).number
 	_paint_mat.set_shader_parameter("race_number", number)
 	var trim: StandardMaterial3D = _material_for("Trim")
 	if trim:
 		trim.albedo_color = v["trim"]
+
+
+## Cosmetic reward. The garage calls this for previews, and CarRoster for
+## local player cars. No paint override on remote or team-coloured cars.
+func set_pearl(enabled: bool) -> void:
+	if not enabled:
+		apply_variant(variant)
+		return
+	pearl = true
+	set_paint(Color("e8e6d6"))
+	_paint_mat.set_shader_parameter("pearl", true)
+	_paint_mat.set_shader_parameter("stripe_width", 0.26)
+	_paint_mat.set_shader_parameter("stripe_color", Color("16757d"))
+	_paint_mat.set_shader_parameter("wear", 0.04)
+	_material_for("Livery").albedo_color = Color("e9bb64")
 
 
 func set_paint(c: Color) -> void:

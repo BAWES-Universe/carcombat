@@ -1,12 +1,12 @@
 extends RefCounted
 class_name UITheme
 
-## Game-wide UI look: Kenney Future (CC0) everywhere plus dark, orange-edged panels and bars.
+## Game-wide UI look: Safat (CC0) everywhere plus dark, orange-edged panels and bars.
 ## Applied once to the root Window from main.gd, so every HUD (hud.gd, combat_hud.gd, menus)
 ## inherits it without touching their logic. Per-label colour/size overrides still win.
 
-const FONT := "res://assets/fonts/kenney_future.ttf"
-const FONT_NARROW := "res://assets/fonts/kenney_future_narrow.ttf"
+const FONT := "res://assets/fonts/SafatText.ttf"
+const FONT_NARROW := "res://assets/fonts/SafatDisplay.ttf"
 
 
 static func build() -> Theme:

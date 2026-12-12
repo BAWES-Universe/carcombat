@@ -14,6 +14,7 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float tex_scale = 0.9;
 
 uniform int race_number = 27;
+uniform bool pearl = false;
 
 // Seven cut bars, printed in object space. Coordinates are in metres.
 float stroke_box(vec2 p, vec2 extent, float aa) {
@@ -90,6 +91,12 @@ void fragment() {
 	float dust = (1.0-smoothstep(-0.3,0.15,obj_pos.y)) * dirt * (0.6 + 0.4 * fine);
 	vec3 dust_col = vec3(0.62, 0.50, 0.36);
 
+	// The Pearl finish shifts from alabaster to lagoon and violet at grazing angles.
+	if (pearl) {
+		float side = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+		base *= mix(vec3(1.0), mix(vec3(0.36, 0.92, 0.96), vec3(0.68, 0.48, 1.0),
+			smoothstep(0.68, 0.96, side)), smoothstep(0.05, 0.85, side));
+	}
 	vec3 col = mix(base, rust, rust_mask);
 	col = mix(col, dust_col, dust);
 	ALBEDO = col;

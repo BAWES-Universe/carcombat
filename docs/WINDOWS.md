@@ -35,16 +35,18 @@ The top row uses the PlayStation prompt override. The lower row shows the instal
 ## Host and join
 
 1. The owner must publish the matching database once. Send your friend the same Setup file or a download link to it. The server ZIP stays with the owner.
-2. On the host PC, open **Online**. Keep the generated driver name, use **Roll**, or type one. Choose an arena and **Free For All**, **Teams** or **Bounty**. Select **Host Room**.
+2. On the host PC, open **Online**. Keep the generated driver name, use **Roll**, or type one. Choose an arena and **Dust Crown** (2–16), **Free For All**, **Teams** or **Bounty**. Select **Host Room**.
 3. While the lobby is open, click the room code or press **Square** or **C** to copy it. Send the whole invitation including any leading zeros to your friend. Codes identify public rooms. Anyone can find a public lobby.
 4. Your friend opens **Online**, enters the digits using the controller keypad or keyboard, or uses **Paste** or **Ctrl+V** for the full invitation. Select **Join Room**. The host's arena and rules load automatically. If you used a custom database, paste the entire `database/000123` invitation.
 5. Choose cars using left/right. Both players select **Ready** with Cross or Enter. Wait for the countdown. Online is one driver per PC. Heatball, Couch Clash and 965 Rush are local playlists.
 
-**Find Open Game** searches the selected arena without a code. A wrong code never sends you to a different room. If a match already started, ask for a fresh lobby. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.
+6. After the match, choose **Rematch**. The host opens a new lobby. Guests have a 45-second search window for the same host. Wait for everyone before readying up. A new code also works.
+
+**Find Open Game** searches the selected arena and mode without a code. A wrong code never sends you to a different room. If a match already started, ask for a fresh lobby. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.
 
 ![Installed Windows game from the title screen to a two-driver match](evidence/windows/room.jpg)
 
-These are screenshots from the installed game under Wine. The Online screen shows its shipped defaults. The lobby and match used a temporary local SpacetimeDB server with a second game client.
+These are screenshots from the installed game under Wine. These earlier captures predate the Dust Crown playlist and updated lobby. The lobby and match used a temporary local SpacetimeDB server with a second game client.
 
 ## Database owner only
 

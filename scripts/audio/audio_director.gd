@@ -1,8 +1,8 @@
 extends Node
 class_name AudioDirector
 
-## One place for every one-shot sound and the music bed. Gameplay code calls the static helpers;
-## no autoload needed (the instance is created by main.gd, or lazily on first use):
+## One place for every one-shot sound and the music bed. Gameplay code calls
+## the static helpers. Main creates the instance, with a lazy fallback for tools.
 ##
 ##     AudioDirector.play_mg(muzzle.global_position)
 ##     AudioDirector.play_rocket(pos)
@@ -12,8 +12,7 @@ class_name AudioDirector
 ##     AudioDirector.play_boost(pos)
 ##     AudioDirector.start_music() / stop_music()
 ##
-## Buses (created at runtime so there is no shared .tres to merge): Master <- Music, SFX, Engine.
-## Master has a limiter so a 6-car pile-up of explosions cannot clip.
+## Master limits transients after the Music, SFX and Engine buses.
 
 signal sound_played(id: String, pos: Vector3)
 
@@ -24,9 +23,27 @@ static var _inst: AudioDirector
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer3D] = []
+const THREATS := 3
+const HEAVY := ["explosion", "explosion_small", "impact_metal", "rocket_launch", "power_launch"]
 var _next := 0
+var _heavy := 0
+var _dice := RandomNumberGenerator.new()
 var _music: AudioStreamPlayer
+var _score: AudioStreamSynchronized
 var _wind: AudioStreamPlayer
+var _rain: AudioStreamPlayer
+var _ambience: AudioStreamPlayer
+var _ui: AudioStreamPlayer
+var _rain_amount := 0.0
+var _gust := 0.0
+var _intensity := 0.0
+var _pressure := 0.0
+var _duck := 0.0
+var _warning := false
+var _refresh := 0.0
+var _locals: Array = []
+var _game
+var _enabled := false
 
 
 static func get_instance() -> AudioDirector:
@@ -56,7 +73,7 @@ static func ensure_buses() -> void:
 			has_limiter = true
 	if not has_limiter:
 		var lim := AudioEffectHardLimiter.new()
-		lim.ceiling_db = -0.5
+		lim.ceiling_db = -1.0
 		AudioServer.add_bus_effect(master, lim)
 
 
@@ -67,11 +84,11 @@ static func load_stream(id: String, loop := false) -> AudioStream:
 			var s: AudioStream = load(p)
 			if loop:
 				# .import files are not committed, so loop flags are set here instead.
-				if s is AudioStreamWAV:
+				if s is AudioStreamWAV and s.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 					s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 					s.loop_begin = 0
-					s.loop_end = int(s.get_length() * s.mix_rate)
-				elif s is AudioStreamOggVorbis:
+					s.loop_end = roundi(s.get_length() * s.mix_rate)
+				elif s is AudioStreamOggVorbis and not s.loop:
 					s.loop = true
 			return s
 	return null
@@ -89,56 +106,234 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	ensure_buses()
-	var cfg := ConfigFile.new()
-	if cfg.load("user://settings.cfg") == OK:
-		for bus in ["Master","Music","Engine","SFX"]:
-			if cfg.has_section_key("audio", bus):
-				var value := clampf(float(cfg.get_value("audio", bus)), 0, 100)
-				AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), linear_to_db(value / 100.0))
-	for id in ["mg_shot", "rocket_launch", "explosion", "explosion_small", "impact_metal",
-			"bullet_hit", "boost"]:
+	# UserSettings owns bus levels. Never override them on a map or match change.
+	_enabled = DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
+	set_process(_enabled)
+	if not _enabled:
+		return
+	for id in [
+		"mg_shot",
+		"rocket_launch",
+		"explosion",
+		"explosion_small",
+		"impact_metal",
+		"bullet_hit",
+		"boost",
+		"pickup",
+		"pickup_power",
+		"cycle",
+		"power_launch",
+		"napalm_launch",
+		"napalm",
+		"mine_drop",
+		"freeze_fire",
+		"freeze_hit",
+		"thunder",
+		"warning",
+		"landing",
+		"gear"
+	]:
 		_streams[id] = load_stream(id)
-	# Pickups + special weapons (#23); optional, so a missing file only mutes that cue.
-	for id in ["pickup", "pickup_power", "cycle", "power_launch", "napalm_launch", "napalm",
-			"mine_drop", "freeze_fire", "freeze_hit"]:
-		var s := load_stream(id)
-		if s != null:
-			_streams[id] = s
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
-		p.unit_size = 14.0
-		p.max_distance = 220.0
-		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-		p.panning_strength = 0.8
+		p.unit_size = 9.0
+		p.max_distance = 155.0
+		p.max_db = 0.0
+		p.panning_strength = 0.85
 		add_child(p)
 		_pool.append(p)
-	_music = AudioStreamPlayer.new()
-	_music.bus = "Music"
-	_music.stream = load_stream("music_loop", true)
-	add_child(_music)
-	_wind = AudioStreamPlayer.new()
-	_wind.bus = "SFX"
-	_wind.volume_db = -20.0
-	_wind.stream = load_stream("wind_loop", true)
-	add_child(_wind)
+	_score = AudioStreamSynchronized.new()
+	_score.stream_count = 2
+	_score.set_sync_stream(0, load_stream("music_loop", true))
+	_score.set_sync_stream(1, load_stream("music_pursuit", true))
+	_score.set_sync_stream_volume(1, -72)
+	_music = _channel(_score, "Music")
+	_music.volume_db = 1.0
+	_wind = _channel(load_stream("wind_loop", true))
+	_rain = _channel(load_stream("rain_roof", true))
+	_ambience = _channel()
+	_ui = _channel()
+	get_viewport().gui_focus_changed.connect(_focus)
+
+
+func _channel(stream: AudioStream = null, bus := "SFX") -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = bus
+	p.volume_db = -60.0
+	p.stream = stream
+	add_child(p)
+	return p
+
+
+func _focus(control: Control) -> void:
+	if control is BaseButton and not _ui.playing and control.is_visible_in_tree():
+		_ui.stream = _streams.cycle
+		_ui.pitch_scale = 1.4
+		_ui.volume_db = -17
+		_ui.play()
+
+
+## Weather controller feeds normalized intensity. No timers or lightning prediction here.
+static func set_weather(rain: float, gust := 0.0) -> void:
+	if is_instance_valid(_inst):
+		_inst._rain_amount = clampf(rain, 0.0, 1.0)
+		_inst._gust = clampf(gust, 0.0, 1.0)
+
+
+static func thunder() -> void:
+	if is_instance_valid(_inst) and _inst._ambience:
+		_inst._ambience.stream = _inst._streams.thunder
+		_inst._ambience.volume_db = -9.0
+		_inst._ambience.play()
+
+
+## Only give full engines to the local cars. A 16-driver heat gets at most
+## three extra pass-by voices, with some hysteresis to avoid seat chattering.
+func _allocate() -> void:
+	_game = get_parent().get_node_or_null("Game")
+	_locals.clear()
+	if _game is HeatballMode:
+		for index in _game.seats:
+			_locals.append(_game.cars[index])
+	elif _game and _game.mode_id() == "clash":
+		for seat in _game.seats:
+			_locals.append(seat.car)
+	elif _game:
+		# After elimination, follow the living car selected by the spectator camera.
+		var storm = _game.get("storm")
+		if storm and is_instance_valid(storm.watching):
+			_locals.append(storm.watching.car)
+		else:
+			_locals.append(_game.player_car)
+	else:
+		var player := get_parent().get_node_or_null("Car")
+		if player:
+			_locals.append(player)
+
+	var traffic := []
+	var parked: bool = _game and _game.state == MatchState.LOBBY
+	for car in get_tree().get_nodes_in_group("car"):
+		var motor = car.get_node_or_null("CarAudio")
+		if not motor or car.get_parent() != get_parent():
+			continue
+		var index := _locals.find(car)
+		if index >= 0:
+			motor.set_listener(self, index + 1 if _locals.size() == 2 else 0)
+		elif parked:
+			motor.set_listener(self, -2)
+		else:
+			var dist := _distance(car.global_position)
+			traffic.append([dist - (3.0 if motor.role == -1 else 0.0), motor])
+	traffic.sort_custom(func(a, b): return a[0] < b[0])
+	for i in traffic.size():
+		traffic[i][1].set_listener(self, -1 if i < THREATS and traffic[i][0] < 47 else -2)
+
+
+func _distance(pos: Vector3) -> float:
+	var distance := INF
+	for seat in _locals:
+		if is_instance_valid(seat):
+			distance = minf(distance, seat.global_position.distance_to(pos))
+	return distance
+
+
+## One listener viewport in split play. Reproject sounds nearer P2 through
+## P2's chase view into the listener's frame so both seats hear nearby action.
+func listener_position(pos: Vector3) -> Vector3:
+	if _locals.size() != 2 or not is_instance_valid(_game):
+		return pos
+	var first: Camera3D = _game.cameras[0]
+	var second: Camera3D = _game.cameras[1]
+	if pos.distance_squared_to(first.global_position) <= pos.distance_squared_to(second.global_position):
+		return pos
+	return first.to_global(second.to_local(pos))
+
+
+func _process(delta: float) -> void:
+	_refresh -= delta
+	if _refresh <= 0.0:
+		_refresh = 0.12
+		_allocate()
+	var playing: bool = _game and _game.state == MatchState.LIVE
+	var speed := 0.0
+	var cover := 0.0
+	for local in _locals:
+		if is_instance_valid(local):
+			speed = maxf(speed, local.speed_kmh)
+			var engine = local.get_node_or_null("CarAudio")
+			if engine:
+				cover += engine.cover / _locals.size()
+	var storm = _game.get("storm") if playing else null
+	var closing: bool = storm != null and storm.closing
+	var exposed: bool = storm != null and storm.exposed
+	if closing and not _warning:
+		_ui.stream = _streams.warning
+		_ui.volume_db = -8
+		_ui.pitch_scale = 1.0
+		_ui.play()
+	_warning = closing
+	var wind := maxf(_gust, 1.0 if exposed else (0.55 if closing else 0.0))
+	var volume := (0.046 + 0.29 * wind + 0.28 * clampf(speed / 215.0, 0, 1)) * (1.0 - cover * .62)
+	var k := 1.0 - exp(-4.5 * delta)
+	_wind.volume_linear = lerpf(_wind.volume_linear, volume, k)
+	_wind.pitch_scale = 0.76 + clampf(speed / 260.0, 0, 0.72)
+	_rain.volume_linear = lerpf(_rain.volume_linear, _rain_amount * 0.29 * (1.0 - cover * .72), k)
+	if _rain_amount > 0.0 and not _rain.playing:
+		_rain.play()
+	elif _rain_amount == 0.0 and _rain.volume_linear < .002 and _rain.playing:
+		_rain.stop()
+
+	# Vertical score. The quiet and pursuit stems share a sample clock.
+	# Duck just the score on nearby large transients, never the settings buses.
+	var goal := 0.0
+	if playing:
+		goal = clampf(.31 + speed / 360.0 + _pressure + (.32 if closing else 0.0), 0, 1)
+	elif _game and _game.state == MatchState.COUNTDOWN:
+		goal = .62
+	_intensity = lerpf(_intensity, goal, 1.0 - exp(-(3.2 if goal > _intensity else 1.4) * delta))
+	_pressure = move_toward(_pressure, 0.0, delta * .24)
+	_duck = move_toward(_duck, 0.0, delta * 8.4)
+	_music.volume_db = 1.0 - _duck - _intensity * 1.8
+	_score.set_sync_stream_volume(1, linear_to_db(maxf(.00025, _intensity)))
 
 
 func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	var s: AudioStream = _streams.get(id)
 	if s == null or _pool.is_empty():
 		return
-	var p: AudioStreamPlayer3D = _pool[_next]
-	_next = (_next + 1) % _pool.size()
+	# Menu clicks use zero as their sentinel. Don't attenuate a UI confirmation
+	# because the preview camera happens to be parked far from the map origin.
+	if id == "cycle" and pos == Vector3.ZERO:
+		_ui.stream = s
+		_ui.pitch_scale = pitch
+		_ui.volume_db = volume_db - 7
+		_ui.play()
+		sound_played.emit(id, pos)
+		return
+	var dist := _distance(pos)
+	if id in HEAVY and dist < 41.0:
+		_pressure = .53
+		_duck = maxf(_duck, (4.7 if id == "explosion" else 2.1) * (1.0 - dist / 41.0))
+	var p: AudioStreamPlayer3D
+	# Preserve close transients when many rivals fire in the same frame.
+	if dist < 30.0 and id in HEAVY:
+		p = _pool[_heavy]
+		_heavy = (_heavy + 1) % 6
+	else:
+		p = _pool[6 + _next]
+		_next = (_next + 1) % (VOICES - 6)
 	p.stream = s
-	p.global_position = pos
-	p.volume_db = volume_db
-	p.pitch_scale = pitch * randf_range(0.94, 1.06)
+	p.global_position = listener_position(pos)
+	p.volume_db = volume_db - 5.0
+	p.pitch_scale = pitch * _dice.randf_range(0.94, 1.06)
 	p.play()
 	sound_played.emit(id, pos)
 
 
 static func _do(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
+	if not is_instance_valid(_inst) and DisplayServer.get_name() == "headless":
+		return
 	var d := get_instance()
 	if d and d.is_inside_tree():
 		d.play(id, pos, vol, pitch)
@@ -147,8 +342,10 @@ static func _do(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
 static func play_mg(pos: Vector3) -> void:
 	_do("mg_shot", pos, -4.0)
 
+
 static func play_rocket(pos: Vector3) -> void:
 	_do("rocket_launch", pos, 0.0)
+
 
 static func play_explosion(pos: Vector3, big := true) -> void:
 	_do("explosion" if big else "explosion_small", pos, 4.0 if big else 0.0)
@@ -158,18 +355,23 @@ static func play_explosion(pos: Vector3, big := true) -> void:
 		var d := cam.global_position.distance_to(pos)
 		cam.add_shake(clampf((1.0 if big else 0.4) * (1.0 - d / 60.0), 0.0, 1.0))
 
+
 static func play_impact(pos: Vector3, strength := 0.6) -> void:
 	_do("impact_metal", pos, linear_to_db(clampf(strength, 0.05, 1.0)) + 2.0, lerpf(1.15, 0.85, strength))
 
+
 static func play_bullet_hit(pos: Vector3) -> void:
 	_do("bullet_hit", pos, -6.0)
+
 
 ## Any loaded cue by id (pickups, special weapons, ...).
 static func play_sfx(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
 	_do(id, pos, vol, pitch)
 
+
 static func play_boost(pos: Vector3) -> void:
 	_do("boost", pos, 0.0)
+
 
 static func start_music() -> void:
 	var d := get_instance()
@@ -178,14 +380,15 @@ static func start_music() -> void:
 	if not d.is_node_ready():
 		d.ready.connect(start_music, CONNECT_ONE_SHOT)
 		return
-	if DisplayServer.get_name() == "headless":
+	if not d._enabled:
 		return
 	if d._music.stream and not d._music.playing:
 		d._music.play()
 	if d._wind.stream and not d._wind.playing:
 		d._wind.play()
 
+
 static func stop_music() -> void:
 	var d := get_instance()
-	if d and d.is_node_ready():
+	if d and d._music:
 		d._music.stop()

@@ -100,13 +100,19 @@ jobs:
           set -o pipefail
           Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -s tools/net_test.gd 2>&1 | tee logs.net.txt
 
-      - name: Controllers and public room selection
+      - name: Controllers, room selection, Dust Crown and Final Call
         run: |
           set -eo pipefail
-          for suite in controller_seats pad_prompts rooms friends_menu; do
+          for suite in controller_seats pad_prompts rooms friends_menu royale safat driver tour visual; do
             "Godot_v${GODOT_VERSION}_linux.x86_64" --headless --fixed-fps 60 --path . \
               -s "tools/${suite}_test.gd" 2>&1 | tee "logs.$suite.txt"
           done
+
+      - name: Driving audio, combat mix and weather
+        run: |
+          set -eo pipefail
+          "Godot_v${GODOT_VERSION}_linux.x86_64" --headless --fixed-fps 60 --path . \
+            -s tools/audio_test.gd -- --audio-test 2>&1 | tee logs.audio.txt
 
       - name: Brawl soak (brawl_test) — informational, known flaky
         # Measured kill counts across identical commits: 2, 12, 4, 6 against a >=3 threshold, so this

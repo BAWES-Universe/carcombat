@@ -28,6 +28,7 @@ const MAPS := [
 	"res://scripts/maps/shuwaikh_map.gd",
 	"res://scripts/maps/souq_map.gd",
 	"res://scripts/maps/mutla_map.gd",
+	"res://scripts/maps/safat_map.gd",
 ]
 
 static var current: MapDef = null
@@ -40,7 +41,7 @@ static func list() -> Array:
 		for path in MAPS:
 			var d: MapDef = load(path).new()
 			if d.supports("deathmatch"):
-				d.modes.append_array(PackedStringArray(["bounty", "clash"]))
+				d.modes.append_array(PackedStringArray(["bounty", "clash", "royale"]))
 			if d.id in preload("res://scripts/game/rush_records.gd").COURSES:
 				d.modes.append("rush")
 			_defs.append(d)
@@ -111,9 +112,11 @@ static func load_map(map_id: String, parent: Node3D) -> Node3D:
 	world.set_meta("map_id", def.id)
 	parent.add_child(world)
 	def.build(world)
-	if parent.has_node("Sun") and def.id != "corniche":
+	if parent.has_node("Sun"):
 		var air := preload("res://scripts/world/airborne.gd").new()
-		air.setup(def.id, parent.get_node("Sun"))
+		var opts = parent.get("game_options")
+		var weather: String = opts.get("weather", "auto") if opts is Dictionary else "auto"
+		air.setup(def.id, parent.get_node("Sun"), weather, def.bounds_radius, world)
 		world.add_child(air)
 	if not def.env.get("enclosed", false):
 		ArenaBounds.build(world)

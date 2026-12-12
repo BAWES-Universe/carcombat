@@ -27,13 +27,13 @@ project owner.
 
 | Asset | Type | Used for |
 |---|---|---|
-| `Kenney Future.ttf`, `Kenney Future Narrow.ttf` (Kenney Fonts) | Font | HUD / UI theme, arena sign |
+| `Kenney Future.ttf`, `Kenney Future Narrow.ttf` (Kenney Fonts) | Font | Legacy HUD and arena signage |
 
-## Google Fonts (SIL Open Font License 1.1 — licence text in `assets/fonts/BLACK_OPS_ONE_OFL.txt`)
+## Google Fonts (SIL Open Font License 1.1 — licences in `assets/fonts/`)
 
 | Asset | Type | Used for |
 |---|---|---|
-| `Black Ops One` (Copyright 2022 The Black-Ops Project Authors) | Font | Display font: logo, car names, big numbers (#32 UI) |
+| `Black Ops One` (Copyright 2022 The Black-Ops Project Authors) | Font | Wordmark and branding. See `BLACK_OPS_ONE_OFL.txt`. |
 
 UI icons (weapons, pickups, emblems, stat glyphs) are drawn procedurally in `scripts/ui/hud_icons.gd`; no icon files are imported.
 
@@ -44,7 +44,12 @@ Every file below is produced by a script in this repo — rerun the script to re
 | Asset | Generator | Notes |
 |---|---|---|
 | `assets/models/car_hero/car_hero_body.glb`, `car_hero_wheel.glb` | `tools/blender/build_hero_car.py` (Blender 4.2, headless) | Hero combat car, ~7.6k + 4×888 tris; materials re-skinned at runtime by `scripts/vehicle/car_visual.gd` |
-| `assets/audio/*.wav`, `assets/audio/music_loop.ogg` | `tools/audio/gen_audio.py` (numpy + scipy, ffmpeg for OGG) | Engine loops, tyres, weapons, impacts, explosions, boost, wind, music — pure synthesis, no samples |
+| `assets/audio/*.wav`, `assets/audio/music_{loop,pursuit}.ogg` | [Audio notes](../tools/audio/README.md), `tools/audio/{gen_audio,dust_crown_score}.py` | Original CC0 synthesis including engine, tyres, combat, rain, thunder and the two layers of *After the Ferry*. No recordings. |
+| `assets/models/car_hero/car_{raider,scrap,desert,police,toxic}_body.glb` | `tools/blender/{build_hero_car,crown_bodykits}.py` with Blender 4.3 | Five original CC0 body kits on the same chassis. |
+| `assets/fonts/Safat{Text,Display}.ttf` | `python3 tools/branding/safat_type.py` with Shapely 2 and fontTools | Original CC0 typefaces drawn from scratch on a 12-unit grid. No source fonts. |
+| `assets/drivers/*.png` | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
+| Safat Airfield and its thumbnail | `scripts/world/safat_{airfield,freighter}.gd`, `scripts/shaders/safat_runway.gdshader`, `tools/map_shots.gd` | Fictional airport, marks and freighter built in Godot using original geometry and project materials. |
+| Weather, sand wall, puddles and shield | `scripts/shaders/` | Original procedural effects using generated noise and existing concrete. |
 | `assets/audio/heatball_{tick,kickoff,goal}.wav` | `python3 tools/audio/gen_heatball.py` | Original CC0 synthesis from oscillators and seeded noise. No recorded samples. |
 | Furnace Bay, pitch, water, sky, ball and salvage nut | `scripts/world/furnace_bay.gd`, `scripts/shaders/{pitch,harbour,bay_sky}.gdshader`, `scripts/heatball/ball.gd`, `scripts/game/salvage.gd` | Original procedural geometry, lighting and materials. Pitch uses the existing concrete textures above. |
 | `assets/maps/heatball.jpg`, `assets/maps/furnace_thumb.jpg` | `tools/heatball_shots.gd --fixed-fps 10 -- --poster` and `tools/map_shots.gd -- --map=furnace --thumb` | Godot renders using the project's cars, arena, fonts and materials. The screenshots in `docs/evidence/` use the same assets. |

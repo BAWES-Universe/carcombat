@@ -17,6 +17,7 @@ var aim_skill := 1.0        ## lower = more MG spread
 var reaction := 0.25        ## s from lock to trigger
 var rocket_chance := 0.9    ## per-second chance to fire a rocket when a good shot exists
 
+var storm   ## Only assigned in offline Dust Crown.
 var goal_target = null
 var seek = null              ## Vector3 to drive to instead (online salvage, tests); null = normal
 var state := "hunt"
@@ -147,6 +148,13 @@ func _physics_process(delta: float) -> void:
 		if high != null:
 			goal = high
 
+	if storm != null:
+		var safe: Vector3 = storm.safe_goal(pos, goal, car.linear_velocity, aggression)
+		if safe != goal:
+			goal = safe
+			state = "escape"
+			_perch = {}
+
 	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
 	goal = MapRegistry.active().route(pos, goal)
 
@@ -236,6 +244,8 @@ func _physics_process(delta: float) -> void:
 	var nitro: bool = state != "perch" and goal_target != null and ang_err < 0.18 and dist > 30.0 and \
 		car.heat > combat.rocket_heat_cost + 25.0 and not handbrake
 
+	if state == "escape":
+		nitro = ang_err < 0.24 and pos.distance_to(goal) > 24.0 and not handbrake and not avoid.hit
 	car.override_in = {"throttle": throttle, "steer": steer, "handbrake": handbrake, "nitro": nitro}
 	_weapons(delta, dist)
 
@@ -284,6 +294,12 @@ func _weapons(delta: float, dist: float) -> void:
 		return
 	_lock_t += delta
 	var can_fire := _lock_t >= reaction
+	# Opening laps are for gearing up. Return fire immediately if ambushed,
+	# shoot in short bursts and save heat for escape until the eye tightens.
+	if storm != null and storm.age < 65.0:
+		var opening: bool = combat.last_attacker == null and storm.age < 12.0 / aggression
+		var burst := 0.45 + 0.4 * aggression
+		can_fire = can_fire and not opening and fmod(_clock + _weave_phase, 2.5) < burst
 	var to: Vector3 = lock.car.global_position - car.global_position
 	var fwd := -car.global_transform.basis.z
 	var a := Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))
@@ -303,7 +319,14 @@ func _want_loot(dist_to_target: float) -> Dictionary:
 	if field == null or not is_instance_valid(field):
 		return {}
 	if field.has_method("best_for"):
-		return field.best_for(combat, dist_to_target)
+		var distance := dist_to_target
+		if storm != null and (storm.age < 12.0 / aggression or combat.health < 40.0):
+			# Commit to an initial supply run, or a repair even during close combat.
+			distance = 100.0
+		var loot: Dictionary = field.best_for(combat, distance)
+		if storm != null:
+			return storm.loot_for(combat, loot, dist_to_target, aggression)
+		return loot
 	var poor: bool = car.heat < combat.rocket_heat_cost + 5.0
 	var hurt: bool = combat.health < 55.0
 	if not poor and not hurt:
@@ -328,8 +351,10 @@ func _specials(delta: float) -> void:
 		return
 	var fwd := -car.global_transform.basis.z
 	var pick := ""
+	if sp.count("special") > 0 and sp.signature_in_range():
+		pick = "special"
 	# Mines: someone on our tail.
-	if sp.count("mines") > 0:
+	if pick == "" and sp.count("mines") > 0:
 		for c in get_tree().get_nodes_in_group("combatant"):
 			if c == combat or not c.alive or Combatant.allied(c, combat):
 				continue
@@ -444,7 +469,7 @@ func _pick_target() -> void:
 		var d := pos.distance_to(c.car.global_position)
 		if c == goal_target:
 			d *= 0.7   # stickiness
-		if c.is_player:
+		if c.is_player and storm == null:
 			d *= 0.85  # slight bias: the player is the show
 		if d < best_d:
 			best_d = d

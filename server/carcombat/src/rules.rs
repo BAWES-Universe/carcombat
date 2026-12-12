@@ -327,7 +327,7 @@ pub fn unlocks_up_to(level: u32) -> impl Iterator<Item = &'static str> {
 
 // ---------------------------------------------------------------- modes
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Standing { pub mp_id: u64, pub team: u8, pub kills: u32, pub deaths: u32, pub score: i32 }
+pub struct Standing { pub mp_id: u64, pub team: u8, pub kills: u32, pub deaths: u32, pub score: i32, pub health: f32 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Outcome { Player(u64), Team(u8), Draw }
@@ -440,6 +440,7 @@ static TEAM_DEATHMATCH: TeamDeathmatch = TeamDeathmatch;
 
 pub fn mode(id: &str) -> Option<&'static dyn ModeRules> {
     match id {
+        crate::royale::ID => Some(&crate::royale::DustCrown),
         "deathmatch" => Some(&DEATHMATCH),
         "bounty" => Some(&BOUNTY),
         "team_deathmatch" => Some(&TEAM_DEATHMATCH),
@@ -613,17 +614,17 @@ mod tests {
         let dm = mode("deathmatch").unwrap();
         assert_eq!(dm.on_kill(Some(0), 0), (1, 0));
         assert_eq!(dm.on_kill(None, 0), (0, -1));
-        let s = [Standing { mp_id: 1, team: 0, kills: 2, deaths: 0, score: 2 },
-                 Standing { mp_id: 2, team: 0, kills: 3, deaths: 1, score: 3 }];
+        let s = [Standing { mp_id: 1, team: 0, kills: 2, deaths: 0, score: 2, health: MAX_HEALTH },
+                 Standing { mp_id: 2, team: 0, kills: 3, deaths: 1, score: 3, health: MAX_HEALTH }];
         assert_eq!(dm.check_win(&s, 3), Some(Outcome::Player(2)));
         assert_eq!(dm.check_win(&s, 5), None);
         assert_eq!(dm.time_up(&s), Outcome::Player(2));
-        let tie = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 1, score: 1 },
-                   Standing { mp_id: 2, team: 0, kills: 1, deaths: 1, score: 1 }];
+        let tie = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 1, score: 1, health: MAX_HEALTH },
+                   Standing { mp_id: 2, team: 0, kills: 1, deaths: 1, score: 1, health: MAX_HEALTH }];
         assert_eq!(dm.time_up(&tie), Outcome::Draw);
         // fewer deaths breaks a score tie
-        let tb = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 2, score: 1 },
-                  Standing { mp_id: 2, team: 0, kills: 1, deaths: 0, score: 1 }];
+        let tb = [Standing { mp_id: 1, team: 0, kills: 1, deaths: 2, score: 1, health: MAX_HEALTH },
+                  Standing { mp_id: 2, team: 0, kills: 1, deaths: 0, score: 1, health: MAX_HEALTH }];
         assert_eq!(dm.time_up(&tb), Outcome::Player(2));
     }
 
@@ -633,9 +634,9 @@ mod tests {
         assert!(!tdm.friendly_fire());
         assert_eq!(tdm.on_kill(Some(1), 2), (1, 0));
         assert_eq!(tdm.on_kill(Some(1), 1), (0, -1));
-        let s = [Standing { mp_id: 1, team: 1, kills: 3, deaths: 0, score: 3 },
-                 Standing { mp_id: 2, team: 1, kills: 2, deaths: 0, score: 2 },
-                 Standing { mp_id: 3, team: 2, kills: 4, deaths: 0, score: 4 }];
+        let s = [Standing { mp_id: 1, team: 1, kills: 3, deaths: 0, score: 3, health: MAX_HEALTH },
+                 Standing { mp_id: 2, team: 1, kills: 2, deaths: 0, score: 2, health: MAX_HEALTH },
+                 Standing { mp_id: 3, team: 2, kills: 4, deaths: 0, score: 4, health: MAX_HEALTH }];
         assert_eq!(tdm.check_win(&s, 5), Some(Outcome::Team(1)));
         assert_eq!(tdm.time_up(&s), Outcome::Team(1));
         assert_eq!(pick_team(2, &[2, 1]), 2);
@@ -662,8 +663,8 @@ mod tests {
     #[test]
     fn bounty_orders_by_points_then_deaths_then_id() {
         let mut s = [
-            Standing { mp_id: 2, team: 0, kills: 4, deaths: 2, score: 10 },
-            Standing { mp_id: 1, team: 0, kills: 8, deaths: 1, score: 8 },
+            Standing { mp_id: 2, team: 0, kills: 4, deaths: 2, score: 10, health: MAX_HEALTH },
+            Standing { mp_id: 1, team: 0, kills: 8, deaths: 1, score: 8, health: MAX_HEALTH },
         ];
         assert_eq!(Bounty.check_win(&s, 9), Some(Outcome::Player(2)));
         assert_eq!(Bounty.time_up(&s), Outcome::Player(2));

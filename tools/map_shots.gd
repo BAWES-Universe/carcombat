@@ -6,6 +6,8 @@ extends SceneTree
 # Writes <out>/<id>_overview.png, <out>/<id>_hero.png; --thumb also writes assets/maps/<id>_thumb.jpg.
 
 const VIEWS := {
+	"safat": {"overview": [Vector3(109, 193, 187), Vector3(0, 0, -4)],
+		"hero": [Vector3(128, 20, 108), Vector3(36, 12, -31)]},
 	"furnace": {"overview": [Vector3(84, 87, 82), Vector3.ZERO],
 		"hero": [Vector3(22, 9, -6), Vector3(-6, 5, -52)]},
 	"junkyard": {"overview": [Vector3(0.0, 105.0, 118.0), Vector3(0.0, 0.0, -10.0)],

@@ -7,6 +7,8 @@ class_name FrontEnd
 const D := preload("res://scripts/ui/ui_theme.gd")
 var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
+const PASS := preload("res://scripts/game/driver_pass.gd")
+const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const HELP_RECT := Rect2(835, 658, 215, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
 var _ui: Control
@@ -132,7 +134,8 @@ func _park() -> void:
 		"furnace": Vector3(-16, 0, -10),
 		"souq": Vector3(0,0,29),
 		"shuwaikh": Vector3(-18,0,-41),
-		"mutla": Vector3(-5,0,51)
+		"mutla": Vector3(-5,0,51),
+		"safat": Vector3(0,0,22)
 	}
 	var map_id := game.map.id if game.map else MapRegistry.active().id
 	_showroom.position = spots.get(map_id, Vector3.ZERO)
@@ -218,8 +221,8 @@ func _draw_fx() -> void:
 	ci.draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(-0.16, 1), Vector2(96, 78)))
 	for i in [9, 4, 0]:
 		var base := Color("0a0c12") if i == 9 else Color("78311e")
-		D.type(ci, Vector2(0, 68 + i), "JUNKYARD", 80, D.IVORY if i == 0 else base, true)
-		D.type(ci, Vector2(-2, 188 + i), "HEAT", 161, D.HOT if i == 0 else base, true)
+		ci.draw_string(LOGO, Vector2(0,68+i), "JUNKYARD", HORIZONTAL_ALIGNMENT_LEFT,-1,80,D.IVORY if i==0 else base)
+		ci.draw_string(LOGO, Vector2(-2,188+i),"HEAT",HORIZONTAL_ALIGNMENT_LEFT,-1,161,D.HOT if i==0 else base)
 	D.slashes(ci, Vector2(474, 89), 100, 2, D.GOLD)
 	ci.draw_set_transform(Vector2.ZERO)
 	for e in _buttons:
@@ -235,6 +238,7 @@ func _draw_fx() -> void:
 			D.fade(ci, r, Color("233142a0"), clear)
 		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
 	_draw_map_picker(ci)
+	_driver_card(ci)
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
 	var pad := D.using_pad()
@@ -247,6 +251,20 @@ func _draw_fx() -> void:
 	D.plate(ci, HELP_RECT, D.GOLD if hover else Color("213045"), 7)
 	D.prompt(ci, Vector2(865, 681), "X" if pad else "H", "CONTROLS", D.INK if hover else D.IVORY)
 	D.type(ci, Vector2(1154, 687), "v" + RELEASE.version(), 15, D.GOLD)
+
+
+func _driver_card(ci: Control) -> void:
+	var xp := PASS.value("xp") % PASS.TIER
+	var box := Rect2(848, 43, 353, 88)
+	D.plate(ci, box, Color("07121ef1"), 14)
+	D.plate(ci, Rect2(838, 43, 60, 88), D.GOLD, 12)
+	ci.draw_string(_big, Vector2(838, 105), "%02d" % PASS.rank(), HORIZONTAL_ALIGNMENT_CENTER, 60, 36, D.INK)
+	D.type(ci, Vector2(854, 69), "REP", 16, D.INK, true)
+	D.type(ci, Vector2(916, 74), PASS.title(), 25, D.IVORY, true)
+	D.type(ci, Vector2(1096, 73), "%d / %d XP" % [xp, PASS.TIER], 16, D.GOLD)
+	ci.draw_rect(Rect2(917, 84, 262, 4), Color("405061"))
+	ci.draw_rect(Rect2(917, 84, 262.0*xp/PASS.TIER, 4), D.GOLD)
+	D.type(ci, Vector2(916, 115), "NEXT    /    "+PASS.goal(), 17, D.ICE)
 
 
 ## Select the previous / next map and reload the menu scene on it. Returns the new map id.
@@ -343,7 +361,7 @@ func _close_select() -> void:
 
 
 func _on_car_chosen(v: String) -> void:
-	if not _match_options.is_empty() and (_match_options.map != game.map.id or _match_options.mode != "deathmatch"):
+	if not _match_options.is_empty() and (_match_options.map != game.map.id or _match_options.mode != "deathmatch" or _match_options.has("tour") or _match_options.get("weather","auto")!="auto"):
 		_match_options.merge({"variant":v,"autostart":true})
 		MatchMenu.launch(get_tree(),_match_options)
 		return

@@ -16,14 +16,18 @@ const PROJECTILE := preload("res://scripts/combat/projectile.gd")
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
 const FX := preload("res://scripts/fx/combat_fx.gd")
 
+const SIGNATURE := preload("res://scripts/combat/driver_signature.gd")
+var signature: SIGNATURE
+
 const WEAPONS := {
+	"special": {"name": "SIGNATURE", "ammo": 1, "color": Color("ffcf56"), "cd": 0.8},
 	"homing": {"name": "HOMING", "ammo": 4, "color": Color(0.35, 0.65, 1.0), "cd": 0.45},
 	"napalm": {"name": "NAPALM", "ammo": 3, "color": Color(1.0, 0.38, 0.08), "cd": 0.9},
 	"power": {"name": "POWER MISSILE", "ammo": 1, "color": Color(1.0, 0.86, 0.15), "cd": 1.0},
 	"mines": {"name": "MINES", "ammo": 3, "color": Color(0.95, 0.22, 0.28), "cd": 0.55},
 	"freeze": {"name": "FREEZE", "ammo": 2, "color": Color(0.55, 0.95, 1.0), "cd": 1.0},
 }
-const ORDER := ["power", "homing", "freeze", "napalm", "mines"]
+const ORDER := ["power", "homing", "freeze", "napalm", "mines", "special"]
 const AMMO_CAP_MULT := 2      ## grabbing more of the same tops up to 2x a pad's ammo
 
 var combat
@@ -53,7 +57,7 @@ static func of(p_combat) -> SpecialWeapons:
 
 
 static func is_weapon(kind: String) -> bool:
-	return WEAPONS.has(kind)
+	return kind != "special" and WEAPONS.has(kind)
 
 
 static func ensure_actions() -> void:
@@ -93,6 +97,36 @@ func _ready() -> void:
 		combat.died.connect(_on_died)
 
 
+func equip_signature(variant: String) -> void:
+	if signature and signature.variant == variant:
+		return
+	ammo.erase("special")
+	if current == "special":
+		current = held_list().front() if has_any() else ""
+	signature = SIGNATURE.new(variant)
+	if not combat.hit_dealt.is_connected(_on_damage):
+		combat.hit_dealt.connect(_on_damage)
+
+
+func _on_damage(info: Dictionary) -> void:
+	if combat.alive and not MatchAuthority.current().is_networked() and signature.add_hit(info):
+		ammo["special"] = 1
+		if current.is_empty():
+			current = "special"
+		changed.emit()
+		if combat.is_player:
+			AudioDirector.play_sfx("cycle", car.global_position, 0.0)
+
+
+func draw_signature(ci: CanvasItem, center: Vector2) -> void:
+	if signature:
+		signature.draw(ci, center, current == "special")
+
+
+func signature_in_range() -> bool:
+	return signature != null and signature.can_use(combat)
+
+
 func _on_died(_victim, _killer, _weapon) -> void:
 	clear()
 	_end_freeze()
@@ -101,6 +135,8 @@ func _on_died(_victim, _killer, _weapon) -> void:
 ## Remove every special (death, new round).
 func clear() -> void:
 	ammo.clear()
+	if signature:
+		signature.charge = 0.0
 	current = ""
 	changed.emit()
 
@@ -115,7 +151,7 @@ func count(kind: String) -> int:
 
 ## Add a pad's ammo. Returns rounds actually added (0 = already full: the pad stays armed).
 func give(kind: String, amount: int = -1) -> int:
-	if not WEAPONS.has(kind):
+	if kind == "special" or not WEAPONS.has(kind):
 		return 0
 	var base: int = WEAPONS[kind].ammo
 	if amount < 0:
@@ -201,6 +237,8 @@ func fire() -> bool:
 	var kind := current
 	var ok := false
 	match kind:
+		"special":
+			ok = signature != null and signature.activate(combat)
 		"homing":
 			ok = _fire_missile(46.0, 12.0, 14.0, 5.5, 7000.0, 3.4, 4.0, 1.0, 0.9, "HOMING")
 		"power":
@@ -310,6 +348,10 @@ func _drop_mine() -> bool:
 	q.exclude = [car.get_rid()]
 	var h := car.get_world_3d().direct_space_state.intersect_ray(q)
 	var p: Vector3 = (h.position as Vector3) if not h.is_empty() else Vector3(back.x, 0.0, back.z)
+	# Online the mine's ground contact is its reported origin. Don't spend
+	# ammo or spawn a ghost while clearing a roof (rules::MUZZLE_SLACK_M).
+	if MatchAuthority.current().is_networked() and (h.is_empty() or car.global_position.distance_to(p) > 8.0):
+		return false
 	var o := ORD.spawn(ORD.MINE, combat, p, Vector3.ZERO)
 	car.get_parent().add_child(o)
 	AudioDirector.play_sfx("mine_drop", p, -2.0)

@@ -3,6 +3,7 @@
 # CLI against a throwaway local standalone server.
 #
 #   server/smoke_test.sh               # starts its own in-memory server on 127.0.0.1:3077
+#   server/smoke_test.sh --royale      # separate 16-driver Dust Crown suite on :3097
 #   STDB_URL=http://127.0.0.1:3000 server/smoke_test.sh   # use a server that is already running
 #
 # Two fake players (alice, bob) each get their own identity (own CLI config). Covers: join, ready,
@@ -14,6 +15,7 @@ cd "$(dirname "$0")/carcombat"
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 
 PORT=3077
+if [ "${1:-}" = --royale ]; then PORT=3097; fi
 URL="${STDB_URL:-http://127.0.0.1:$PORT}"
 DB="carcombat-smoke-$$"
 WORK="$(mktemp -d)"
@@ -65,6 +67,13 @@ mkid owner; mkid alice; mkid bob
 spacetime build >/dev/null 2>&1
 spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --yes >/dev/null
 ok "published $DB to $URL"
+
+if [ "${1:-}" = --royale ]; then
+  # Reuse the private server, isolated CLI identities and cleanup trap above.
+  source ../tools/royale_smoke.sh
+  echo "ROYALE_SMOKE_DONE fails=$FAILS"
+  exit "$FAILS"
+fi
 
 say "players and lobby"
 as alice set_name '"Alice"' >/dev/null

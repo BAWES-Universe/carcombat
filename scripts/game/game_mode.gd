@@ -23,6 +23,7 @@ const ENDED := MatchState.RESULTS
 
 ## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
 const MODES := {
+	"royale": "res://scripts/game/modes/royale_mode.gd",
 	"rush": "res://scripts/game/modes/rush_mode.gd",
 	"bounty": "res://scripts/game/modes/bounty_mode.gd",
 	"clash": "res://scripts/game/modes/clash_mode.gd",
@@ -67,6 +68,7 @@ var combatants: Array = []
 var bots: Array = []
 var hud
 var salvage: SalvageField
+var storm   ## Shared game/online presentation. Only Dust Crown creates one.
 var pickups = null          ## PickupField: Heat/repair/shield crates around the arena (#9)
 var time_left := 0.0
 var countdown_left := 0.0
@@ -171,10 +173,10 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 	bots.append(c)
 
 
-func _wire(c) -> void:
+func _wire(c, net_id := 0) -> void:
 	combatants.append(c)
 	# Stable net id: player slot 1, bots 2.. in spawn order (NetIds).
-	c.net_id = combatants.size()
+	c.net_id = net_id if net_id else combatants.size()
 	NetIds.register(c.net_id, c)
 	c.died.connect(_on_died)
 	c.respawned.connect(_on_respawned)
@@ -225,7 +227,16 @@ func _spawn_for(who) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw + MatchRng.frange(-0.4, 0.4)), best)
 
 
+func setup_storm() -> void:
+	if storm == null:
+		storm = preload("res://scripts/game/crown_storm.gd").new(self)
+		add_child(storm)
+
+
 func start_round() -> void:
+	if state == ENDED and options.get("tour") is int:
+		main.get_node("Intermission").advance()
+		return
 	winner = null
 	round_index += 1
 	if round_index > 1:
@@ -302,11 +313,15 @@ func _process(delta: float) -> void:
 		if r_pressed and not options.get("player_autopilot", false):
 			start_round()
 			return
-		time_left -= delta
 		for c in combatants:
 			BOUNDS.clamp_body(c.car)
-		if time_left <= 0.0:
+		_step_clock(delta)
+		if time_left <= 0.0 and state == PLAYING:
 			_end_round()
+
+
+func _step_clock(delta: float) -> void:
+	time_left -= delta
 
 
 func _end_round() -> void:

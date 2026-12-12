@@ -7,7 +7,12 @@ signal launch(options: Dictionary)
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
-const RULES := ["deathmatch", "team_deathmatch", "bounty"]
+const RULES := NetSession.ONLINE_MODES
+const LABELS := ["FREE FOR ALL", "TEAMS", "BOUNTY", "DUST CROWN    /    BATTLE ROYALE"]
+const BRIEFS := [
+	"EVERY DRIVER FOR THEMSELVES", "TWO TEAMS   /   ONE SCORE",
+	"HUNT THE LEADER   /   TRIPLE POINTS", "ONE LIFE   /   OUTRUN THE STORM"
+]
 const NAMES := ["VIPER", "RACER", "COMET", "ROVER", "STORM", "FALCON"]
 var arenas := OptionButton.new()
 var _rule := OptionButton.new()
@@ -84,8 +89,11 @@ func _ready() -> void:
 	_option(arenas, Rect2(106, 316, 464, 49))
 	arenas.item_selected.connect(_preview)
 	_preview(arenas.selected)
-	for label in ["FREE FOR ALL", "TEAMS", "BOUNTY"]:
+	for label in LABELS:
 		_rule.add_item(label)
+	var last := RULES.find(str(cfg.get_value("online", "playlist", "royale")))
+	_rule.select(last if last >= 0 else 0)
+	_rule.item_selected.connect(func(_i): queue_redraw())
 	_option(_rule, Rect2(106, 375, 464, 49))
 	_first = _button(_main, "HOST ROOM", Rect2(106, 448, 464, 61), _go.bind(true))
 	_button(_main, "FIND OPEN GAME", Rect2(106, 521, 464, 46), _go.bind(false, true))
@@ -136,7 +144,8 @@ func _option(button: OptionButton, rect: Rect2) -> void:
 
 func _preview(i: int) -> void:
 	var id: String = arenas.get_item_metadata(i)
-	_thumb = load(MapRegistry.get_def(id).thumbnail)
+	var path: String = MapRegistry.get_def(id).thumbnail
+	_thumb = load(path) if ResourceLoader.exists(path) else null
 	queue_redraw()
 
 
@@ -200,6 +209,8 @@ func _go(create: bool, quick := false) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(NetSession.SETTINGS)
 	cfg.set_value("online", "driver", driver)
+	if create or quick:
+		cfg.set_value("online", "playlist", RULES[_rule.selected])
 	cfg.save(NetSession.SETTINGS)
 	var opts: Dictionary = {
 		"host": _host,
@@ -209,7 +220,9 @@ func _go(create: bool, quick := false) -> void:
 		"mode": RULES[_rule.selected],
 		"one_time_token": false
 	}
-	if not create and not quick:
+	if quick:
+		opts.filter_mode = true
+	elif not create:
 		opts.code = _code
 	get_viewport().set_input_as_handled()
 	launch.emit({"map": arenas.get_item_metadata(arenas.selected), "online": opts})
@@ -288,6 +301,12 @@ func _draw() -> void:
 			Rect2(106, 191, 464, 116),
 			Rect2(0.0, _thumb.get_height() * 0.28, _thumb.get_width(), _thumb.get_height() * 0.44)
 		)
+	var crown: bool = RULES[_rule.selected] == "royale"
+	D.fade(self, Rect2(106, 212, 464, 95), Color(D.INK, 0), Color(D.INK, 0.99), false)
+	D.type(self, Vector2(119, 296), BRIEFS[_rule.selected], 15, D.IVORY)
+	D.plate(self, Rect2(385, 137, 185, 38), D.GOLD if crown else D.SOFT, 7)
+	HudIcons.draw(self, "crown" if crown else "car", Vector2(409, 155), 11, D.INK)
+	D.type(self, Vector2(430, 162), "2 – 16 DRIVERS" if crown else "2 – 8 DRIVERS", 16, D.INK)
 	draw_rect(Rect2(714, 190, 450, 64), Color("08121e"))
 	var code_text := _code if _code else "ROOM CODE"
 	draw_string(

@@ -12,8 +12,8 @@ Godot skips this folder (`.gdignore`). The online client uses the GDScript SDK
 |---|---|
 | SpacetimeDB | **2.18.0** (CLI + `spacetimedb` crate `2.18.*`). The SDK needs 2.10.2 or later |
 | Language | Rust (edition 2024), built to `wasm32-unknown-unknown` |
-| Modes | `deathmatch` (full), `team_deathmatch` (full), `bounty` (one point per KO or three for the marked living leader). Other modes plug in through `rules::ModeRules` |
-| Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
+| Modes | `deathmatch` (full), `team_deathmatch` (full), `bounty` (one point per KO or three for the marked living leader), `royale` (Dust Crown, 2–16 drivers). Other modes plug in through `rules::ModeRules` |
+| Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace`, `shuwaikh`, `souq`, `mutla`, `safat` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
 
 ## Run it locally
 
@@ -27,7 +27,9 @@ spacetime publish carcombat -s local --yes   # build + publish
 spacetime call -s local -- carcombat create_match '"junkyard"' '"deathmatch"' 10 300
 spacetime sql carcombat "SELECT * FROM game_match" -s local
 spacetime logs carcombat -s local -f
-server/smoke_test.sh                          # full end-to-end run on its own in-memory server (:3077)
+cd ../..                                      # repo root
+bash server/smoke_test.sh                     # legacy smoke on its own in-memory server (:3077)
+bash server/smoke_test.sh --royale            # separate 16-driver Dust Crown suite (:3097)
 ```
 
 Put `--` before the arguments when they include negative numbers (`spacetime call -s local -- db reducer -3 ...`).
@@ -46,6 +48,30 @@ The client connects to `https://maincloud.spacetimedb.com`, database `junkyard-h
 break existing data need a reviewed migration. Additive columns with `#[default]` are safe.
 For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
 `spacetime server add`. See "Open decisions" below.
+
+## Dust Crown online
+
+Choose **Online**, select Dust Crown and an arena, then share the lobby code before everyone
+readies up. The server accepts 2–16 drivers and uses the full set of clear starting positions.
+The roster locks at countdown. If a player explicitly leaves during countdown and only one
+driver remains, the server returns to the lobby and clears Ready. A dropped connection
+keeps the seat for reconnect. During play the parked car can still take hits and storm damage.
+Leaving a live match deliberately counts as a forfeit. A wreck cannot rejoin for a second life.
+
+The server checks accepted car positions once per second. The eye drifts toward a cardinal
+point chosen by the match seed. Its path and shrinking radius follow
+[`royale.rs`](carcombat/src/royale.rs) and [the Godot storm curve](../scripts/game/storm_rules.gd).
+The default 150-second timer includes a 20-second opening and two pauses in the closure.
+Damage outside the eye rises from 5 HP per second to 10 at 65 seconds and 20 at 105 seconds.
+Armor upgrades, shield pads and jumping do not prevent exposure. A custom time limit scales
+the closure and phase changes. Damage ticks still occur every second.
+
+One life per driver. The last survivor wins immediately. If several cars survive at time,
+higher health wins, then more KOs, then lower seat ID. The same order breaks simultaneous
+storm eliminations. During play `match_player.score` is zero until elimination, then stores
+negative place. Survivors receive their final places at Results. The winner has score `-1`.
+Use `kills` for KOs and `winner_mp` for the official result. The server uses the existing
+match timer and event tables. No public schema or binding changes are needed.
 
 ### Regenerate map data
 
@@ -77,6 +103,7 @@ All tables are `public` unless marked private. They are readable by every client
 | `kill_event` | id | match_id, killer_mp (None = arena/suicide), victim_mp, weapon, pos, at. Kill feed, kept as history |
 | `salvage_drop` | id | match_id, pos, amount. Dropped by every wreck |
 | `car_upgrade` | mp_id | match_id, armor, speed, firepower (0–3). Per match, so it resets every match |
+| `mg_pose` *(private)* | id | Accepted poses from the last 775 ms of updates under an active MG burst, indexed by shooter and sample time. Up to 26 rows per driver, cleared at respawn and match cleanup |
 | `hit_ledger` *(private)* | id | fire_id, victim_mp, dealt. Enforces the per-shot damage cap |
 
 **Schedules** (private): `match_timer` (CountdownDone / TimeLimit / ResultsDone, one-shot), `pad_timer`
@@ -91,10 +118,10 @@ refuse to run unless the caller is the database itself.
 | *(disconnect)* | | marks offline / seat disconnected. Keeps the seat, car and score so the player can reconnect |
 | `set_name` | name | trimmed, at most 20 chars, not empty |
 | `equip_cosmetic` | item_id | must be in your `unlock` rows |
-| `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 means the default (10 kills / 300 s). Creates the pads and seats the host |
-| `join_match` | match_id | not over, not full (8), you're not in another match. Team auto-balanced. Joining a Live match spawns you straight away |
+| `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 uses the default (10 kills / 300 s, or 150 s with no kill target in Dust Crown). Creates the pads and seats the host |
+| `join_match` | match_id | Free seat in an open match, with no other active match. Up to 8 players with team auto-balance and drop-in spawning, or 16 in Dust Crown with seats locked at countdown |
 | `leave_match` | | lobby/countdown: seat removed. Live: seat kept for the scoreboard, car removed. If everyone has left, the match closes |
-| `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (cosmetic/label for now, see risks) |
+| `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (server health and speed limits) |
 | `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
 | `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
 | `fire_weapon` | match_id, shot_id, weapon, ox,oy,oz, dx,dy,dz, target_mp? | Live, alive, not frozen, unique shot_id, muzzle within 8 m of your car, cooldown, ammo (specials) / heat 20 (rocket) |
@@ -111,7 +138,7 @@ Effects: heat pad +45 heat, repair +35 health, shield 3 s, and weapon pads add t
 
 ## Validation rules (anti-cheat)
 
-All the numbers are in `src/rules.rs` and covered by its unit tests.
+See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tests.
 
 - **Movement:**
   - Updates closer together than 30 ms are dropped, and stale `client_tick`s are ignored.
@@ -125,11 +152,12 @@ All the numbers are in `src/rules.rs` and covered by its unit tests.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
     - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
+    - A sharp turn may also put a legitimate mid-burst hit outside the current cone. If both aim checks fail, the server retries the same 30° check once from the accepted pose closest to the estimated emission time. It matches the shooter's burst timestamp and spawn sequence, accounts for the projectile's 200 m/s speed and inherited car velocity, and allows a 75 ms timing error. It does not search for a favourable angle. The existing age, range and shared damage limits apply. Only accepted movements within a 0.95 s MG burst produce samples. This adds a private table with no changes to the Godot protocol.
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 39, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
   - A second report for the same shot can only use the rest of that cap.
-- **Not checked yet:** line of sight (there's no level geometry on the server), projectile travel time versus distance, and a client lying about its own position within the speed envelope. See the risks section.
+- **Not checked yet:** line of sight (there's no level geometry on the server), general projectile travel times beyond the MG pose estimate, and a client lying about its own position within the speed envelope. See the risks section.
 
 ## Godot client (implemented, step 3)
 
@@ -222,7 +250,7 @@ SELECT * FROM car_upgrade  WHERE match_id = M
    - **Only the shooter** calls `report_hit(shot_id, victim_mp, damage)` when its local projectile, splash or burn touches an enemy, with the splash falloff already applied.
 4. **Health, kills and score come only from `match_player`.** Show hit markers from `damage_event` and the kill feed and kill-cam from `kill_event`. Use `game_match.phase_ends_at` for the countdown or match timer, and `state` for the HUD/results screen (`winner_mp` / `winner_team`).
 5. **Pickups:** a pad is shown armed when `pickup_pad.ready`. Its countdown is `respawn_at`. Driving over an armed pad calls `claim_pickup(pad_id)`. Apply the effect only when your `match_player` row changes; don't predict it. This maps directly onto `PickupField.set_pad_ready(id, ready, seconds_left)`.
-6. **Death and respawn:** when `alive` goes false, run the wreck and kill-cam. The server respawns you after 2 s (watch `spawn_seq`). You have a 1.5 s spawn shield (`shield_until`).
+6. **Death and respawn:** when `alive` goes false, run the wreck and kill-cam. The server respawns you after 2 s (watch `spawn_seq`) except in Dust Crown, where you spectate until Results. You have a 1.5 s spawn shield (`shield_until`).
 7. **Ram:** the faster car (or both) calls `report_ram` on a hard contact. Kill floor or arena deaths call `report_self_destruct`.
 8. **Salvage:** show `salvage_drop` rows and call `collect_salvage` on contact. Spend it with `buy_upgrade` in the HUD's upgrade wheel.
 
@@ -235,7 +263,7 @@ SELECT * FROM car_upgrade  WHERE match_id = M
 
 ## Tests
 
-- `cargo test`: 16 unit tests covering movement accept, clamp and reject, speed upgrades, hit range, line, age and cap, splash, guided weapons, mines, firepower, cooldowns, rams, DM and TDM scoring and wins, team balance, XP levels and unlocks, and spawn choice.
+- `cargo test` covers Dust Crown storm geometry, timing, scoring, map spawn spacing, movement accept, clamp and reject, speed upgrades, hit range, line, age and cap, splash, guided weapons, mines, firepower, cooldowns, rams, DM and TDM scoring and wins, team balance, XP levels and unlocks, and spawn choice.
 - `server/smoke_test.sh`: 50 end-to-end checks against a real local server, using only the `spacetime` CLI and two identities:
   - Players: lobby, ready, countdown, then live.
   - Movement: driving at about 15 Hz, and a teleport being rejected.
@@ -243,7 +271,11 @@ SELECT * FROM car_upgrade  WHERE match_id = M
   - Combat: cooldown and ammo rejections, a forged hit rejected, the per-shot cap, a kill with score, kill feed and salvage drop, a salvage upgrade, and a respawn.
   - Match end: the kill target ends the match, XP is granted (600 / 100), then results close to finished and transient rows are cleaned up.
   - It runs in about 35 s.
-- CI: `.github/workflows/server.yml` runs both on changes under `server/`.
+- `bash server/smoke_test.sh --royale` uses 16 parked CLI identities and a reserve. It checks
+  the roster limit, distinct starts, lockout, one life, forfeits, storm damage without pose
+  updates, all 16 placements, a cancelled countdown, last survivor and timeout ordering.
+  This exercises server rules. Test bandwidth and rendering with real clients separately.
+- CI configuration for the server lives in `.github/workflows/server.yml`.
 
 ## Risks and open decisions
 
@@ -252,8 +284,7 @@ SELECT * FROM car_upgrade  WHERE match_id = M
   - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
   - The server can't check walls or line of sight.
   - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
-- **All tables are public.** Every client can read every match. Add row-level security or views once the client lands.
-- **Car variants** (`balanced/speed/armor`) are recorded but don't yet change server caps. Decide whether the car-select stats should be enforced server-side, which is needed if they affect speed or armour online.
+- **Match visibility.** Every client can read every public match row. Add row-level security or views once the client lands.
+- **Unready disconnects.** A disconnected driver keeps the lobby seat. If that driver cannot reconnect to ready or leave, open a fresh lobby and send the new code.
 - **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
-- **Modes:** only DM and TDM are wired in. King of the Crown, battle royale, CTF, juggernaut and car soccer need their own `ModeRules` plus zone, ball and storm tables (see the plan, §6).
-- **Hit reports cost reducer calls.** An MG burst is one `fire_weapon` plus about one `report_hit` per victim, not per bullet. Measure energy use on Maincloud before a public beta.
+- **MG traffic.** Clients announce one burst and report each hit. During the burst, each accepted movement adds a private pose and prunes expired samples for that driver. At 15–20 Hz, 16 drivers continuously firing could add 240–320 inserts/s plus expirations. Measure Maincloud energy before a public beta. The server still depends on owner-reported orientation and timing.

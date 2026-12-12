@@ -32,11 +32,18 @@ func _ready() -> void:
 	_panel = Control.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_panel.position = Vector2(MARGIN, MARGIN)
 	_panel.size = PANEL
+	_place()
+	get_viewport().size_changed.connect(_place)
 	_panel.draw.connect(_draw_panel)
 	add_child(_panel)
 	_panel.visible = UserSettings.show_fps
+
+
+## Top right, under the #55 minimap: the top-left corner is the HUD's kill feed.
+func _place() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	_panel.position = Vector2(vp.x - PANEL.x - MARGIN - 70.0, vp.y * 0.22)   # the stats line runs ~70 px past PANEL
 
 
 func _unhandled_input(event: InputEvent) -> void:

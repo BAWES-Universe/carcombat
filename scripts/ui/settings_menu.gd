@@ -55,7 +55,7 @@ func _ready() -> void:
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 60)
 	margin.add_theme_constant_override("margin_right", 60)
-	margin.add_theme_constant_override("margin_top", 135)
+	margin.add_theme_constant_override("margin_top", 128)
 	margin.add_theme_constant_override("margin_bottom", 45)
 	_panel.add_child(margin)
 
@@ -94,15 +94,15 @@ func _draw_bg(ci: Control) -> void:
 func _build_left() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 560
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 6)
 
 	col.add_child(_heading("GRAPHICS"))
 	var qrow := HBoxContainer.new()
 	qrow.add_theme_constant_override("separation", 14)
 	for q in UserSettings.QUALITIES:
-		var b := _button(q.to_upper(), 30)
+		var b := _button(q.to_upper(), 24)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(170, 56)
+		b.custom_minimum_size = Vector2(178, 52)
 		b.pressed.connect(_on_quality.bind(q))
 		_quality_btns[q] = b
 		qrow.add_child(b)
@@ -344,8 +344,11 @@ func _label(text: String, size: int) -> Label:
 
 
 func _note(text: String) -> Label:
-	var lab := _label(text, 21)
+	var lab := _label(text, 19)
 	lab.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	# Wrap inside the column so a long hint can't push the panel past its 1600 px design width.
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.custom_minimum_size.x = 400
 	return lab
 
 

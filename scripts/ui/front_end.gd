@@ -9,7 +9,7 @@ var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
-const HELP_RECT := Rect2(835, 658, 215, 47)
+const HELP_RECT := Rect2(804, 658, 310, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
 var _ui: Control
 var _fx: Control
@@ -249,7 +249,7 @@ func _draw_fx() -> void:
 	D.type(ci, Vector2(590, 687), connection, 16, D.ICE, true)
 	var hover := HELP_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, HELP_RECT, D.GOLD if hover else Color("213045"), 7)
-	D.prompt(ci, Vector2(865, 681), "X" if pad else "H", "CONTROLS", D.INK if hover else D.IVORY)
+	D.prompt(ci, Vector2(825, 681), "X" if pad else "H", "CONTROLS  /  FLIGHT SCHOOL", D.INK if hover else D.IVORY)
 	D.type(ci, Vector2(1154, 687), "v" + RELEASE.version(), 15, D.GOLD)
 
 

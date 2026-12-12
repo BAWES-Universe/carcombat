@@ -226,6 +226,14 @@ func _physics_process(delta: float) -> void:
 
 
 ## 0..1 how settled the current lock is (1 = rockets home at the full rate).
+func get_mg_cooldown() -> float:
+	return _mg_cd
+
+
+func get_rocket_cooldown() -> float:
+	return _rocket_cd
+
+
 func lock_strength() -> float:
 	return clampf(lock_time / maxf(lock_ready_s, 0.001), 0.0, 1.0) if target != null else 0.0
 
@@ -355,7 +363,7 @@ func fire_rocket() -> bool:
 	car.get_parent().add_child(p)
 	# Recoil: a rocket is a force on the shooter too.
 	car.apply_central_impulse(car.global_transform.basis.z * rocket_recoil)
-	FX.muzzle_flash(car, local)
+	FX.muzzle_flash(car, local, p.glow_color, 1.5)
 	FX.burst(car.get_parent(), origin, {"amount": 8, "lifetime": 0.6, "size": 1.0, "additive": false,
 		"vel_min": 1.0, "vel_max": 3.0, "radius": 0.2})
 	AudioDirector.play_rocket(origin)

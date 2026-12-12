@@ -2,6 +2,11 @@ JUNKYARD HEAT    /    WINDOWS x64    /    @VERSION@
 
 Open Junkyard Heat.exe. Keep the .pck file next to it.
 Play works offline. Press H or Square on the title screen for controls.
+Choose Safat Flight School there for five hands-on drills. Keep W held for
+a level jump. Tap jump again to flip forward or steer left or right as you
+tap to dodge. Release and press W again in the air for nose-down pitch.
+Slide with Ctrl to earn Heat and spend it with Shift. Q cycles specials,
+E fires the large icon. Settings > Motion Low reduces camera movement.
 Options or Esc pauses local play. Settings switches fullscreen/windowed.
 Connect one or two DualSense pads over USB or Bluetooth. Use the left stick
 or D-pad to navigate. Cross selects and Circle goes back. Try a USB data

@@ -26,7 +26,7 @@ var _sub := ""
 var _msg_icon := ""
 var _rockets: Array = []
 var _clock := 0.0
-var _pops: Array = []        ## [{kind, t, at_cluster}] pickup icon pops
+var _pops: Array = []        ## [{kind, t}] pickup icon pops
 var _pickups_wired = null
 var _hurt_t := -10.0
 var _health_prev := -1.0
@@ -35,6 +35,7 @@ var _portrait_variant := ""
 var _portrait_pearl := false
 var _results = null
 var _hp_lag := 1.0
+var _rack := preload("res://scripts/ui/weapon_rack.gd").new()
 var _reticle: TargetReticle
 var _lock_voice: AudioStreamPlayer
 var _last_ko := -10.0
@@ -53,7 +54,6 @@ var _route_start := -1.0
 func _ready() -> void:
 	if game and game.map and ROUTES.has(game.map.id):
 		_route = game.main.get_node_or_null("%s/%s" % [game.map.world_node_name, ROUTES[game.map.id]])
-	set_physics_process(_route != null)
 	layer = 5
 	_big = HudIcons.display_font()
 	_root = Control.new()
@@ -97,6 +97,7 @@ func _process(delta: float) -> void:
 		if pct >= _hp_lag or _clock - _hurt_t > 0.23:
 			_hp_lag = maxf(pct, _hp_lag - delta * 0.65)
 		_update_reticle(delta)
+		_rack.update(game.player, delta)
 
 
 func _update_reticle(delta: float) -> void:
@@ -227,7 +228,7 @@ func _wire_pickups() -> void:
 func on_pickup(kind: String, by, _pos: Vector3) -> void:
 	var p = game.player if game else null
 	if by == p and p != null:
-		_pops.push_front({"kind": kind, "t": _clock, "at_cluster": not SpecialWeapons.is_weapon(kind)})
+		_pops.push_front({"kind": kind, "t": _clock})
 		if _pops.size() > 3:
 			_pops.pop_back()
 	if kind == "power" and by != null:
@@ -287,7 +288,7 @@ func _draw_overlay() -> void:
 		_draw_damage_arcs(cam, c)
 		_draw_sight(c + Vector2(0, 27))
 		_draw_incoming(c, p)
-	if not royale:
+	if not royale and not game.options.get("drills", false):
 		_draw_round_info(vp, p)
 	_draw_feed()
 	if not live:
@@ -296,7 +297,11 @@ func _draw_overlay() -> void:
 	else:
 		if p.alive:
 			_draw_cluster(vp, p)
-			_draw_carousel(vp, p)
+			if not game.options.get("drills", false) or p.read_player_input:
+				_rack.draw(_overlay, vp, p, [
+					UITheme.action_label("mg_fire"), UITheme.action_label("rocket_fire"),
+					UITheme.action_label("special_fire"), UITheme.action_label("special_next")
+				], false, not UITheme.using_pad())
 			if not royale:
 				_draw_radar(vp, p)
 			_draw_pops(vp)
@@ -350,6 +355,8 @@ func _draw_cluster(vp: Vector2, p) -> void:
 	D.field(ci, Rect2(c + Vector2(28, -30), Vector2(231, 71)), Color(D.INK, 0.85), 15)
 	_meter(c + Vector2(87, -16), "armor", armor, pct, _hp_lag, ceili(maxf(0, p.health)), 10)
 	_meter(c + Vector2(83, 13), "heat", heat_color, heat, heat, roundi(car.heat), 5)
+	_rack.draw_heat(ci, c + Vector2(165, 58), car,
+		UITheme.action_label("powerslide" if _rack.needs_heat else "boost"))
 	# One texture rendered on variant change, then reused until another car is selected.
 	var tint := Color(1.5, 0.68, 0.57) if _clock - _hurt_t < 0.14 else Color.WHITE
 	ci.draw_texture_rect(_stage.get_texture(), Rect2(c + Vector2(114, -121), Vector2(118, 118)), false, tint)
@@ -397,70 +404,12 @@ func _meter(at: Vector2, glyph: String, col: Color, fraction: float, lag: float,
 	D.label(_overlay, at + Vector2(141, 0), str(value), 17, D.IVORY)
 
 
-# ---------------------------------------------------------------- inventory
-
-func _draw_carousel(vp: Vector2, p) -> void:
-	var ci := _overlay
-	var sp = p.car.get_node_or_null("Specials")
-	var held: Array = sp.held_list() if sp else []
-	var cur: String = sp.current if sp else ""
-	var c := vp - Vector2(86, 93)
-	var armed := cur == "special" or SpecialWeapons.WEAPONS.has(cur)
-	var accent := HudIcons.color_for(cur) if armed else D.STEEL
-	# Always-on sidearms. Each lamp represents one available rocket.
-	D.field(ci, Rect2(c - Vector2(256, 5), Vector2(232, 78)), Color(D.INK, 0.85), 14)
-	var gun := c + Vector2(-176, 14)
-	HudIcons.draw(ci, "mg", gun, 12, D.IVORY)
-	for offset in [21, 31]:
-		ci.draw_arc(gun + Vector2(offset, 0), 5, 0, TAU, 16, D.IVORY, 2, true)
-	var missile := gun + Vector2(-5, 37)
-	UITheme.PADS.draw_key(ci, gun - Vector2(46, 0), UITheme.action_label("mg_fire"), D.IVORY, 21)
-	UITheme.PADS.draw_key(ci, missile - Vector2(41, 0), UITheme.action_label("rocket_fire"), D.IVORY, 21)
-	var cost := maxf(1, p.rocket_heat_cost)
-	var count := clampi(floori(p.car.heat_max / cost), 1, 10)
-	var have := clampf(p.car.heat / cost, 0, count)
-	HudIcons.draw(ci, "rocket", missile, 11, D.HOT if have >= 1 else D.STEEL)
-	for i in count:
-		var cell := Rect2(missile + Vector2(15 + 105.0 * i / count, -6), Vector2(105.0 / count - 3, 12))
-		var fill := D.HOT if i < floori(have) else Color(D.STEEL, 0.24)
-		D.plate(ci, cell, fill.lightened(0.17), fill, 3)
-	# Show each distinct reserve once, even with exactly two weapons.
-	for i in maxi(0, held.size() - 1):
-		var kind: String = held[(held.find(cur) + i + 1) % held.size()]
-		var pos := c - Vector2(85 + 43 * i, 33)
-		_slot(pos, 19, kind, sp.count(kind), false)
-	if held.size() > 1:
-		UITheme.PADS.draw_key(ci, c - Vector2(85, 67), UITheme.action_label("special_next"), D.IVORY, 22)
-	if armed:
-		_slot(c, 53, cur, sp.count(cur), true)
-		UITheme.PADS.draw_key(ci, c - Vector2(0, 70), UITheme.action_label("special_fire"), D.GOLD, 24)
-	else:
-		ci.draw_circle(c, 51, Color(D.INK, 0.85), true, -1, true)
-		for i in 12:
-			var a := TAU * i / 12 + _clock * 0.18
-			ci.draw_arc(c, 44, a, a + 0.36, 6, Color(accent, 0.46), 2, true)
-		HudIcons.draw(ci, "special", c, 19, Color(accent, 0.55))
-	if sp and sp.has_method("draw_signature"):
-		sp.draw_signature(ci, c)
-
-
-func _slot(c: Vector2, radius: float, kind: String, n: int, active: bool) -> void:
-	var col := HudIcons.color_for(kind)
-	_overlay.draw_circle(c, radius, Color(D.INK, 0.92), true, -1, true)
-	_overlay.draw_circle(c, radius * 0.85, Color(col, 0.14 if active else 0.07), true, -1, true)
-	HudIcons.draw(_overlay, kind, c, radius * 0.54, col)
-	var cap: int = 1 if kind == "special" else SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT
-	HudIcons.ring(_overlay, c, radius * 0.91, 4 if active else 2, cap, n / float(cap), col,
-		Color(col, 0.18), PI * 0.69, PI * 1.62, 5 if active else 8)
-	if active:
-		D.field(_overlay, Rect2(c + Vector2(-20, 35), Vector2(40, 29)), D.PANEL)
-		D.label(_overlay, c + Vector2(0, 49), str(n), 23, D.IVORY)
-
-
 # One short hint per approach or state change. Only check sightlines while
 # the hint can appear. Both local breaks and server snapshots update is_broken.
-func _physics_process(_delta: float) -> void:
-	if _clock < _route_check:
+func _physics_process(delta: float) -> void:
+	if game != null and game.player != null:
+		_rack.check_range(game.player, delta)
+	if _route == null or _clock < _route_check:
 		return
 	_route_check = _clock + 0.15
 	_route_visible = false
@@ -867,7 +816,7 @@ func _draw_pops(vp: Vector2) -> void:
 		var age: float = _clock - pop.t
 		if age > 0.8:
 			continue
-		var c := Vector2(100, vp.y - 94) if pop.at_cluster else vp - Vector2(86, 93)
+		var c := Vector2(100, vp.y - 94)
 		var col := HudIcons.color_for(pop.kind)
 		var k := clampf(age / 0.25, 0, 1)
 		var a := clampf((0.8 - age) / 0.45, 0, 1)

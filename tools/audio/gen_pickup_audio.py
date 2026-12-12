@@ -1,151 +1,164 @@
-"""Procedural cues for pickups and special weapons (#23). Same toolkit as gen_audio.py, own seed,
-so regenerating these never changes the existing sounds.
+"""Rack, Heat, driver and status instruments for Junkyard Heat. Original CC0 synthesis.
 
-    python3 -m venv /tmp/av && /tmp/av/bin/pip install numpy scipy
-    /tmp/av/bin/python tools/audio/gen_pickup_audio.py assets/audio
+    python3 tools/audio/gen_pickup_audio.py assets/audio
+
+All times in seconds. The score's D, Eb, F#, G, A, Bb, C pitch collection
+carries over to the dashboard. Only the controls and rewards are in tune.
+World effects use inharmonic resonances and broadband transients instead.
 """
-import os, sys
+import argparse
+from pathlib import Path
+
 import numpy as np
-from scipy import signal
-from scipy.io import wavfile
 
-SR = 44100
-OUT = sys.argv[1] if len(sys.argv) > 1 else "assets/audio"
-os.makedirs(OUT, exist_ok=True)
-rng = np.random.default_rng(20261223)
+from gen_audio import band, echo, env, put, sweep, time, wave, write
+
+rng = np.random.default_rng(196510)
+D = 293.665
 
 
-def t_axis(sec):
-    return np.arange(int(SR * sec)) / SR
+def grit(t, lo, hi):
+    return band(rng.standard_normal(len(t)), lo, hi)
 
 
-def bp(x, lo, hi, order=2):
-    b, a = signal.butter(order, [lo / (SR / 2), hi / (SR / 2)], "band")
-    return signal.lfilter(b, a, x)
-
-
-def lp(x, f, order=2):
-    b, a = signal.butter(order, f / (SR / 2), "low")
-    return signal.lfilter(b, a, x)
-
-
-def hp(x, f, order=2):
-    b, a = signal.butter(order, f / (SR / 2), "high")
-    return signal.lfilter(b, a, x)
-
-
-def norm(x, peak=0.85):
-    return x / (np.max(np.abs(x)) + 1e-9) * peak
-
-
-def save(name, x):
-    x = np.clip(x, -1, 1)
-    wavfile.write(os.path.join(OUT, name + ".wav"), SR, (x * 32767).astype(np.int16))
-    print("wrote", name, "%.2fs" % (len(x) / SR))
-
-
-def tone(f, sec, decay):
-    t = t_axis(sec)
-    return (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * 2 * f * t)) * np.exp(-t * decay)
-
-
-def arp(freqs, step, decay, tail=0.4):
-    n = int(SR * (step * len(freqs) + tail))
-    y = np.zeros(n)
-    for i, f in enumerate(freqs):
-        s = tone(f, tail + step, decay)
-        o = int(SR * step * i)
-        y[o:o + len(s)] += s[: n - o]
+def chips(t, count, span, low, high, metal=False):
+    """Scattering fragments. Larger pieces fall first, with distinct ringing modes."""
+    y = np.zeros_like(t)
+    for at in span * np.sort(rng.random(count)) ** 1.6:
+        k = time(.142)
+        f = rng.uniform(low, high)
+        ring = wave(f, k) + .58 * wave(f * 1.59, k) + .42 * wave(f * 2.143, k)
+        tick = ring * env(k, rng.uniform(.007, .049) if metal else .006, .0002)
+        tick += grit(k, 2430, 9520) * env(k, .003, .0002)
+        put(y, .022 + at, tick * rng.uniform(.2, .66) * (1.0 - .85 * at / span))
     return y
 
 
-def pickup():
-    # Bright rising triad + metallic clank: "got something".
-    y = arp([660, 880, 1320], 0.055, 9.0)
-    t = t_axis(len(y) / SR)
-    clank = hp(rng.normal(0, 1, len(y)), 2500) * np.exp(-t * 50) * 0.4
-    return norm(y + clank)
+def string(t, hz, decay):
+    # Two closely spaced courses under one plectrum.
+    phase = t - .00017 * np.exp(-t * 93) + .000022 * wave(5.4, t)
+    pair = sum(wave(hz * ratio, phase) + .31 * wave(hz * 2 * ratio, phase)
+               + .28 * wave(hz * 3 * ratio, phase) for ratio in (.998, 1.002))
+    pick = grit(t, 1650, 6220) * env(t, .005, .0002)
+    return pair * env(t, decay, .0016) * .49 + pick * .45
 
 
-def pickup_power():
-    # Big one: low thump + longer rising arpeggio with shimmer.
-    y = arp([220, 330, 440, 660, 880], 0.07, 4.0, 0.7)
-    t = t_axis(len(y) / SR)
-    thump = np.sin(2 * np.pi * (80 * np.exp(-t * 6)) * t) * np.exp(-t * 7) * 1.5
-    shimmer = bp(rng.normal(0, 1, len(y)), 5000, 11000) * np.exp(-t * 3) * 0.15
-    return norm(y + thump + shimmer)
+def phrase(t, notes, decay=.089):
+    y = np.zeros_like(t)
+    for at, semitone, gain in notes:
+        put(y, at, string(t, D * 2 ** (semitone / 12), decay) * gain)
+    return y
 
 
-def cycle():
-    t = t_axis(0.09)
-    return norm(hp(rng.normal(0, 1, len(t)), 3000) * np.exp(-t * 90) + tone(1800, 0.09, 60) * 0.5, 0.6)
+def thump(t, hz=68, decay=.065):
+    return sweep(t, 4.6 * hz, hz, .017) * env(t, decay, .0005)
 
 
-def power_launch():
-    t = t_axis(1.8)
-    n = len(t)
-    noise = rng.normal(0, 1, n)
-    roar = lp(noise, 700) * np.minimum(t / 0.05, 1) * np.exp(-t * 1.2) * 2.0
-    whine = np.sin(2 * np.pi * np.cumsum(300 + 900 * np.minimum(t / 1.2, 1)) / SR) * np.exp(-t * 1.0) * 0.3
-    boom = np.sin(2 * np.pi * (60 * np.exp(-t * 4)) * t) * np.exp(-t * 6) * 1.6
-    return norm(roar + whine + boom)
+def dashboard(out):
+    # One short shifter with a heavier latching sound and a unique resonant
+    # plate per slot. Includes the menu switch as a separate, quieter click.
+    t = time(.245)
+    click = (grit(t, 1910, 6190) + .25 * wave(1260, t)) * env(t, .009, .00028)
+    write(out, "cycle", click + .55 * thump(t, 339, .014), .58)
+    for name, note in zip(["power", "homing", "freeze", "napalm", "mines", "special"],
+                          [-5, 7, 12, 1, 0, 16]):
+        detent = .71 * click + .4 * thump(t, 335, .008)
+        catch = thump(t, 133, .038) + grit(t, 410, 3770) * env(t, .018)
+        put(detent, .031, catch)
+        body = phrase(t, [(.024, note, .77), (.041, note + 12, .34)], .053)
+        write(out, "rack_" + name, np.tanh(detent + body), .86)
+    hit = .83 * thump(t, 551, .014) + grit(t, 870, 5150) * env(t, .008)
+    put(hit, .013, wave(1459, t) * env(t, .022) * .41)
+    write(out, "confirm", hit, .77)
+    write(out, "heat_tick", phrase(t, [(0, 12, 1), (.027, 19, .47)], .045) + .29 * click)
+    t = time(.89)
+    ramp = sweep(t, 211, 925, .091) * env(t, .094, .007)
+    latch = grit(t, 1300, 6700) * env(t, .02) + .74 * thump(t)
+    for name, notes in [
+        ("pickup", [(0, 7, 1), (.043, 12, .93), (.097, 19, .66)]),
+        ("pickup_power", [(0, -5, 1), (.056, 0, .85), (.112, 7, .91), (.19, 16, .67)]),
+        ("heat_pickup", [(0, 0, .94), (.035, 1, .77), (.082, 4, .88), (.135, 12, .81)]),
+        ("armed", [(0, 12, .67), (.058, 16, .63), (.127, 19, .99), (.135, 7, .75)]),
+    ]:
+        y = phrase(t, notes, .125) + latch
+        if name == "heat_pickup":
+            y += .25 * ramp + 1.13 * grit(t, 234, 1970) * env(t, .078, .04)
+        write(out, name, echo(np.tanh(y)), .81)
 
 
-def napalm_launch():
-    t = t_axis(0.6)
-    n = len(t)
-    pop = np.sin(2 * np.pi * (180 * np.exp(-t * 12)) * t) * np.exp(-t * 20)
-    hiss = bp(rng.normal(0, 1, n), 800, 4000) * np.exp(-t * 7) * 0.6
-    return norm(pop + hiss)
+def frost(out):
+    t = time(.71)
+    shiver = sweep(t, 173, 1810, .21) * env(t, .103)
+    jet = grit(t, 2450, 9890) * env(t, .122, .012)
+    filament = sum(wave(f, t, .42 * wave(25, t)) for f in (697, 1119, 1834))
+    write(out, "freeze_fire", echo(np.tanh(thump(t, 112) + .66 * shiver + .62 * jet
+          + .17 * filament * env(t, .175, .038))))
+    t = time(1.46)
+    fissure = grit(t, 1210, 7400) * env(t, .034, .0002)
+    glass = sum(wave(f, t) * env(t, tau, .012) for f, tau in (
+        (483, .21), (1209, .28), (1938, .19), (2975, .15), (3889, .16)))
+    ice = .53 * chips(t, 55, 1.2, 890, 4610, True)
+    write(out, "freeze_hit", echo(np.tanh(1.43 * fissure + thump(t, 79, .09)
+          + .18 * glass + ice + .26 * sweep(t, 1881, 210, .085) * env(t, .099))), .89)
+    t = time(.72)
+    breath = grit(t, 1180, 5590) * env(t, .14, .025)
+    write(out, "thaw", np.tanh(.62 * chips(t, 30, .6, 680, 3310, True)
+          + thump(t, 198, .034) + breath + .24 * sweep(t, 1231, 81, .124) * env(t, .121)))
 
 
-def napalm():
-    # Whoomph: low burst + crackling fire tail.
-    t = t_axis(1.8)
-    n = len(t)
-    noise = rng.normal(0, 1, n)
-    whoomph = lp(noise, 350) * np.minimum(t / 0.03, 1) * np.exp(-t * 3.0) * 2.5
-    roar = bp(noise, 300, 2500) * np.exp(-t * 1.6) * 0.6
-    crackle = np.zeros(n)
-    for h in rng.integers(int(SR * 0.05), n - 400, 160):
-        L = rng.integers(40, 300)
-        crackle[h:h + L] += hp(rng.normal(0, 1, L + 32), 2000)[32:] * np.exp(-np.arange(L) / (L / 3))
-    crackle *= np.exp(-t * 1.0) * 0.4
-    return norm(whoomph + roar + crackle)
+def specials(out):
+    t = time(1.55)
+    rumble = 3.7 * grit(t, 52, 458) * env(t, .33, .026)
+    rail = sweep(t, 122, 611, .095) * env(t, .32, .067)
+    write(out, "power_launch", echo(np.tanh(1.12 * thump(t, 43, .219) + rumble
+          + .19 * rail + .88 * grit(t, 1110, 8760) * env(t, .031))))
+    t = time(.84)
+    hunt = sum(sweep(t, 301, hz, .091) for hz in (1157, 1201)) * env(t, .18, .02)
+    write(out, "homing_launch", echo(np.tanh(thump(t, 86, .114) + .18 * hunt
+          + 1.98 * grit(t, 188, 2130) * env(t, .194) + grit(t, 1940, 8920) * env(t, .033))))
+    write(out, "flyby", (grit(t, 490, 6130) + .31 * sweep(t, 1209, 155, .063))
+          * env(t, .094, .014) + 1.17 * grit(t, 130, 680) * env(t, .132, .021))
+    t = time(.68)
+    clank = thump(t, 121, .06) + grit(t, 233, 3680) * env(t, .029)
+    for at in [.149, .245]:
+        put(clank, at, wave(1367, t) * env(t, .027, .002) * .51)
+    write(out, "mine_drop", np.tanh(clank + .43 * chips(t, 7, .18, 233, 1180, True)))
+    write(out, "napalm_launch", echo(np.tanh(thump(t, 88, .093)
+          + grit(t, 780, 4690) * env(t, .131) + .36 * sweep(t, 706, 140, .12) * env(t, .142))))
+    t = time(2.42)
+    flame = 3.4 * grit(t, 63, 530) * env(t, .29, .03)
+    hiss = 1.35 * grit(t, 472, 2370) * env(t, .44) * (.84 + .16 * wave(12, t))
+    write(out, "napalm", np.tanh(.82 * thump(t, 57, .17) + flame + hiss
+          + .34 * chips(t, 131, 2.28, 550, 3340)))
 
 
-def mine_drop():
-    t = t_axis(0.5)
-    clunk = lp(rng.normal(0, 1, len(t)), 900) * np.exp(-t * 40) * 1.2
-    beep = np.sin(2 * np.pi * 1700 * t) * ((t > 0.18) & (t < 0.26)) * 0.5
-    beep += np.sin(2 * np.pi * 1700 * t) * ((t > 0.34) & (t < 0.42)) * 0.5
-    return norm(clunk + beep, 0.75)
+def signatures(out):
+    t = time(1.43)
+    # One family of tympanic knocks, a different response per driver.
+    knock = thump(t, 58, .136) + .84 * grit(t, 411, 7710) * env(t, .023)
+    spark = sweep(t, 2301, 289, .096) * env(t, .124) + .48 * grit(t, 693, 8330) * env(t, .151)
+    sand = 3.18 * grit(t, 91, 771) * env(t, .34, .042)
+    for name, body in [
+        ("hero", spark + .65 * thump(t, 92, .281) + .53 * chips(t, 29, .75, 327, 1584, True)),
+        ("desert", 1.49 * sand + .82 * thump(t, 40, .244) + .42 * chips(t, 101, 1.25, 471, 3125)),
+        ("police", .66 * spark + .42 * chips(t, 42, .89, 1370, 4620, True)
+         + .27 * wave(702, t, 8.2 * wave(6.4, t)) * env(t, .272)),
+        ("toxic", .75 * sand + phrase(t, [(.04, 13, .71), (.16, 7, .61), (.3, 0, .82)], .124)
+         + .35 * sweep(t, 1280, 92, .228) * env(t, .272)),
+        ("raider", sand + .31 * sweep(t, 106, 1211, .24) * env(t, .251)
+         + phrase(t, [(.061, -5, .87), (.14, 0, .91), (.24, 7, .85)], .143)),
+        ("scrap", .43 * chips(t, 25, .44, 193, 944, True)
+         + phrase(t, [(.055, 0, .92), (.102, 4, .82), (.156, 7, .91), (.216, 12, 1)], .16)),
+    ]:
+        write(out, "sig_" + name, echo(np.tanh(knock + body)), .86)
 
 
-def freeze_fire():
-    # Rising electric zap with a crystalline ring.
-    t = t_axis(0.55)
-    n = len(t)
-    f = 400 + 2600 * (t / t[-1])
-    zap = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * np.exp(-t * 5) * 0.25
-    zap = bp(zap, 300, 8000)
-    ring = sum(np.sin(2 * np.pi * fr * t) * np.exp(-t * 8) for fr in (2093, 3136, 4186)) * 0.25
-    fizz = hp(rng.normal(0, 1, n), 5000) * np.exp(-t * 9) * 0.3
-    return norm(zap + ring + fizz)
-
-
-def freeze_hit():
-    # Ice crack: sharp transient, glassy partials, crunchy tail.
-    t = t_axis(1.0)
-    n = len(t)
-    crack = hp(rng.normal(0, 1, n), 3000) * np.exp(-t * 70) * 1.2
-    glass = sum(np.sin(2 * np.pi * fr * t + rng.uniform(0, 6)) * np.exp(-t * d)
-                for fr, d in ((1760, 5), (2637, 7), (3951, 9), (5274, 12))) * 0.3
-    crunch = bp(rng.normal(0, 1, n), 1500, 6000) * np.exp(-t * 12) * 0.5
-    return norm(crack + glass + crunch)
-
-
-for name, fn in [("pickup", pickup), ("pickup_power", pickup_power), ("cycle", cycle),
-                 ("power_launch", power_launch), ("napalm_launch", napalm_launch), ("napalm", napalm),
-                 ("mine_drop", mine_drop), ("freeze_fire", freeze_fire), ("freeze_hit", freeze_hit)]:
-    save(name, fn())
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path, default=Path("assets/audio"), nargs="?")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    dashboard(args.out)
+    frost(args.out)
+    specials(args.out)
+    signatures(args.out)

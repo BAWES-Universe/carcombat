@@ -33,6 +33,7 @@ var _sens_label: Label
 var _invert_box: Button
 var _fps_box: Button
 var _screen: Button
+var _motion: Button
 var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
@@ -186,15 +187,21 @@ func _build_left() -> VBoxContainer:
 	var display := HBoxContainer.new()
 	col.add_child(display)
 	_screen = _button("", 21)
-	_screen.custom_minimum_size = Vector2(290, 46)
+	_screen.custom_minimum_size = Vector2(185, 46)
 	_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_screen.pressed.connect(_toggle_screen)
 	display.add_child(_screen)
 	_fps_box = _button("", 21)
 	_fps_box.toggle_mode = true
-	_fps_box.custom_minimum_size = Vector2(235, 46)
+	_fps_box.custom_minimum_size = Vector2(172, 46)
 	_fps_box.toggled.connect(_on_fps)
 	display.add_child(_fps_box)
+	_motion = _button("", 21)
+	_motion.toggle_mode = true
+	_motion.custom_minimum_size = Vector2(205, 46)
+	_motion.toggled.connect(_on_motion)
+	_motion.tooltip_text = "Reduce motion to switch off camera shake, speed lines and speed zoom."
+	display.add_child(_motion)
 
 	col.add_child(_heading("AUDIO"))
 	for bus in ["Master", "Music", "SFX", "Engine"]:
@@ -330,6 +337,12 @@ func _on_fps(on: bool) -> void:
 	_refresh_fps()
 
 
+func _on_motion(on: bool) -> void:
+	UserSettings.reduced_motion = on
+	UserSettings.save_settings()
+	_refresh_fps()
+
+
 func _on_invert(on: bool) -> void:
 	UserSettings.invert_y = on
 	UserSettings.save_settings()
@@ -447,6 +460,8 @@ func _refresh_all() -> void:
 
 func _refresh_fps() -> void:
 	_fps_box.set_pressed_no_signal(UserSettings.show_fps)
+	_motion.set_pressed_no_signal(UserSettings.reduced_motion)
+	_motion.text = "MOTION LOW" if UserSettings.reduced_motion else "MOTION FULL"
 	_screen.text = "FULLSCREEN" if UserSettings.fullscreen else "WINDOWED"
 	_fps_box.text = "FPS (F3)   ON" if UserSettings.show_fps else "FPS (F3)   OFF"
 

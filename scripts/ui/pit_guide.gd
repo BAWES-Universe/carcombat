@@ -26,7 +26,9 @@ func _ready() -> void:
 	close.pressed.connect(func(): cancelled.emit())
 	var updates := _action("RELEASES", Vector2(1014, 626), 205)
 	updates.pressed.connect(func(): OS.shell_open(RELEASE.DOWNLOADS))
-	close.grab_focus()
+	var school := _action("SAFAT FLIGHT SCHOOL", Vector2(355, 626), 480)
+	school.pressed.connect(func(): MatchMenu.launch(get_tree(), preload("res://scripts/game/runway_drills.gd").options()))
+	school.grab_focus()
 
 
 func _action(text: String, at: Vector2, w: float) -> Button:
@@ -89,4 +91,3 @@ func _draw() -> void:
 	if pads.size() >= 2:
 		help = "Couch play    /    First controller is P1. Second controller is P2."
 	D.type(self, Vector2(76, 589), help, 19, D.GOLD)
-	D.type(self, Vector2(270, 659), "Updates keep your settings and best times.", 17, D.SOFT)

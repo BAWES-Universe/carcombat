@@ -39,14 +39,28 @@ void fragment() {
 		// from the outside in, with delayed ignition in a few secondary plumes.
 		float heat = 1.035 + n * 1.05 - r * 0.57 - (1.5 + 0.37 * motion.x) * t;
 		if (phase == 2) {
-			heat = 0.78 + n * 1.44 + p.y * 0.27 - 0.69 * t;
-			opacity *= smoothstep(0.02, 0.42, heat);
+			// The base curls into pointed tongues. The upper flame breaks
+			// apart as the particle rises, leaving hot flecks above the roof.
+			float tip = smoothstep(-0.45, 0.89, -p.y);
+			float width = abs(p.x + (detail - 0.5) * 0.74 * tip);
+			heat = 0.94 + n * 1.29 + p.y * 0.33 - 0.81 * t - width * 0.47;
+			opacity *= smoothstep(-0.06, 0.21, heat) * (1.0 - smoothstep(0.36, 0.8, width + tip * 0.34));
 		}
 		vec3 ash = mix(vec3(0.086, 0.069, 0.083), vec3(0.42, 0.36, 0.31),
 				smoothstep(0.5, 1.52, shade));
 		vec3 red = vec3(0.8, 0.155, 0.018);
 		vec3 amber = vec3(1.36, 0.55, 0.043);
 		vec3 white = vec3(2.17, 1.51, 0.6);
+		// Carry the equipment colour through ignition. Hot smoke always
+		// cools to the same charcoal, regardless of the source.
+		if (phase == 1 && COLOR.b > COLOR.r) {
+			red = vec3(0.065, 0.19, 0.82);
+			amber = vec3(0.12, 0.71, 1.51);
+			white = vec3(1.16, 1.74, 2.22);
+		} else if (phase == 1 && COLOR.g > 0.66 && COLOR.b < 0.28) {
+			red = vec3(0.91, 0.28, 0.008);
+			amber = vec3(1.35, 0.83, 0.061);
+		}
 		color = mix(ash, red, smoothstep(-0.06, 0.21, heat));
 		color = mix(color, amber, smoothstep(0.17, 0.52, heat));
 		color = mix(color, white, smoothstep(0.48, 0.91, heat));

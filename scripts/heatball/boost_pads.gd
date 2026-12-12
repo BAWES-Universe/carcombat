@@ -19,4 +19,4 @@ func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	car.add_heat(KINDS.heat.heat)
 	s.ready_at = _clock + 5.0
 	_set_armed(s, false)
-	AudioDirector.play_sfx("pickup", s.position)
+	celebrate("heat", s.position, car, 0.0)

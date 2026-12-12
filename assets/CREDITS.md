@@ -89,3 +89,22 @@ new graphics under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 The wordmark uses the existing Black Ops One typeface under the SIL Open Font
 License. See `tools/branding` for the sources and `fonts/BLACK_OPS_ONE_OFL.txt`
 for the font license.
+
+## Afterburn combat pass
+
+The new graphics, meshes, HUD icons and synthesized sounds for this pass are
+original project work, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The existing Safat fonts and previously credited car and arena materials are reused.
+
+- Weapon rack, readiness symbols, Heat feedback and Safat Flight School UI are
+  drawn in Godot. Regenerate `assets/ui/rack.png` with `tools/bake_rack.gd`.
+  The repeated lozenges on the pad and signature effects draw
+  on Al Sadu weaving in Kuwait. No textile image or game artwork was sampled.
+- Flight trails, ignition plumes, speed streaks, rocket wakes, freeze crystals,
+  hoarfrost, fire, shockwaves, shrapnel and cinder beds use procedural geometry
+  and Godot shaders in `scripts/fx` and `scripts/shaders`.
+- All new combat, boost and pickup samples were synthesized from scratch with
+  Python, NumPy and SciPy. See `tools/audio/README.md` for regeneration details.
+- Tools used for capture and presentation include Godot 4.6.3 (MIT), Mesa
+  (MIT), Xvfb (X.Org), FFmpeg (LGPL/GPL) and x264 (GPL). No audio or artwork
+  from the reference games is included.

@@ -24,7 +24,19 @@ static var _inst: AudioDirector
 var _streams := {}
 var _pool: Array[AudioStreamPlayer3D] = []
 const THREATS := 3
-const HEAVY := ["explosion", "explosion_small", "impact_metal", "rocket_launch", "power_launch"]
+const HEAVY := [
+	"explosion", "explosion_small", "impact_metal", "rocket_launch", "power_launch",
+	"homing_launch", "freeze_hit", "napalm"
+]
+const FOREGROUND := ["mg_shot", "boost", "boost_release", "flyby", "thaw", "freeze_fire", "napalm_launch"]
+const TUNED := ["armed", "heat_pickup", "pickup", "pickup_power"]
+const TAKES := ["", "_b", "_c"]
+const REMOTE_LAUNCH := {
+	"mg": "mg_shot", "rocket": "rocket_launch", "power": "power_launch", "homing": "homing_launch",
+	"freeze": "freeze_fire", "napalm": "napalm_launch", "mines": "mine_drop"
+}
+var _take := {"mg_shot": 0, "bullet_hit": 0}
+var _foreground := 0
 var _next := 0
 var _heavy := 0
 var _dice := RandomNumberGenerator.new()
@@ -131,9 +143,25 @@ func _ready() -> void:
 		"thunder",
 		"warning",
 		"landing",
-		"gear"
+		"gear",
+		"boost_release",
+		"heat_tick",
+		"heat_pickup",
+		"confirm",
+		"armed",
+		"thaw",
+		"homing_launch",
+		"flyby",
+		"mg_shot_b",
+		"mg_shot_c",
+		"bullet_hit_b",
+		"bullet_hit_c"
 	]:
 		_streams[id] = load_stream(id)
+	for kind in SpecialWeapons.ORDER:
+		_streams["rack_" + kind] = load_stream("rack_" + kind)
+	for variant in CarRoster.ORDER:
+		_streams["sig_" + variant] = load_stream("sig_" + variant)
 	for i in VOICES:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = "SFX"
@@ -299,7 +327,11 @@ func _process(delta: float) -> void:
 
 
 func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
-	var s: AudioStream = _streams.get(id)
+	var take := id
+	if _take.has(id):
+		take += TAKES[_take[id]]
+		_take[id] = (_take[id] + 1) % TAKES.size()
+	var s: AudioStream = _streams.get(take)
 	if s == null or _pool.is_empty():
 		return
 	# Menu clicks use zero as their sentinel. Don't attenuate a UI confirmation
@@ -312,21 +344,26 @@ func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 		sound_played.emit(id, pos)
 		return
 	var dist := _distance(pos)
-	if id in HEAVY and dist < 41.0:
+	var heavy := id in HEAVY or id.begins_with("sig_")
+	if heavy and dist < 41.0:
 		_pressure = .53
 		_duck = maxf(_duck, (4.7 if id == "explosion" else 2.1) * (1.0 - dist / 41.0))
 	var p: AudioStreamPlayer3D
-	# Preserve close transients when many rivals fire in the same frame.
-	if dist < 30.0 and id in HEAVY:
+	# Keep the same 24 spatial voices even in Dust Crown. A distant burst
+	# can't steal the sound of the local rack, a near miss or an explosion.
+	if dist < 30.0 and heavy:
 		p = _pool[_heavy]
 		_heavy = (_heavy + 1) % 6
+	elif dist < 13.0 and (id in FOREGROUND or id in TUNED):
+		p = _pool[6 + _foreground]
+		_foreground = (_foreground + 1) % 4
 	else:
-		p = _pool[6 + _next]
-		_next = (_next + 1) % (VOICES - 6)
+		p = _pool[10 + _next]
+		_next = (_next + 1) % (VOICES - 10)
 	p.stream = s
 	p.global_position = listener_position(pos)
 	p.volume_db = volume_db - 5.0
-	p.pitch_scale = pitch * _dice.randf_range(0.94, 1.06)
+	p.pitch_scale = pitch if id in TUNED else pitch * _dice.randf_range(0.94, 1.06)
 	p.play()
 	sound_played.emit(id, pos)
 
@@ -337,6 +374,31 @@ static func _do(id: String, pos: Vector3, vol := 0.0, pitch := 1.0) -> void:
 	var d := get_instance()
 	if d and d.is_inside_tree():
 		d.play(id, pos, vol, pitch)
+
+
+## Car-bound switch clicks must not trail behind a speeding driver.
+## Use the actual seat even when two cars are on top of one another.
+static func play_selector(car: Node3D, id: String) -> void:
+	if is_instance_valid(_inst) and _inst._enabled:
+		var motor = car.get_node_or_null("CarAudio")
+		if motor and motor.role >= 0:
+			motor.play_readout(id, -8.0)
+
+
+## Networked matches call this on confirmed damage events instead of the
+## local Combatant hit signal. A rejected shot stays silent.
+static func play_confirm(car: Node3D, amount: float) -> void:
+	if is_instance_valid(_inst) and _inst._enabled:
+		var motor = car.get_node_or_null("CarAudio")
+		if motor and motor.role >= 0:
+			motor.confirm(amount)
+
+
+## Called only for another driver's replicated fire row. Never infer hits
+## or replay the local driver's muzzle sound on receipt of a server echo.
+static func play_remote_launch(weapon: String, origin: Vector3) -> void:
+	if REMOTE_LAUNCH.has(weapon):
+		_do(REMOTE_LAUNCH[weapon], origin, -4.0 if weapon == "mg" else 0.0)
 
 
 static func play_mg(pos: Vector3) -> void:

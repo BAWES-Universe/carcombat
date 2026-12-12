@@ -78,8 +78,9 @@ func _ready() -> void:
 func _draw_venue(ci: Control) -> void:
 	if game == null or game.map == null:
 		return
-	var mode: String = game.mode_id()
+	var mode: String = "drills" if game.options.get("drills", false) else game.mode_id()
 	var brief: Array = {
+		"drills": ["FLIGHT SCHOOL", "Complete five runway drills at Safat."],
 		"team_deathmatch": ["TEAM DEATHMATCH", "Work together to outscore the other team."],
 		"royale": ["DUST CROWN", "Stay inside the moving eye. Last car wins."],
 		"bounty": ["BOUNTY", "Wreck the marked leader for triple points."],

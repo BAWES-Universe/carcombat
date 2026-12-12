@@ -16,14 +16,15 @@ const PROJECTILE := preload("res://scripts/combat/projectile.gd")
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
 const FX := preload("res://scripts/fx/combat_fx.gd")
 
+const FROST := preload("res://scripts/fx/flash_freeze.gd")
 const SIGNATURE := preload("res://scripts/combat/driver_signature.gd")
 var signature: SIGNATURE
 
 const WEAPONS := {
 	"special": {"name": "SIGNATURE", "ammo": 1, "color": Color("ffcf56"), "cd": 0.8},
-	"homing": {"name": "HOMING", "ammo": 4, "color": Color(0.35, 0.65, 1.0), "cd": 0.45},
+	"homing": {"name": "HOMING", "ammo": 4, "color": Color(0.35, 0.65, 1.0), "cd": 0.45, "speed": 46.0},
 	"napalm": {"name": "NAPALM", "ammo": 3, "color": Color(1.0, 0.38, 0.08), "cd": 0.9},
-	"power": {"name": "POWER MISSILE", "ammo": 1, "color": Color(1.0, 0.86, 0.15), "cd": 1.0},
+	"power": {"name": "POWER MISSILE", "ammo": 1, "color": Color(1.0, 0.86, 0.15), "cd": 1.0, "speed": 34.0},
 	"mines": {"name": "MINES", "ammo": 3, "color": Color(0.95, 0.22, 0.28), "cd": 0.55},
 	"freeze": {"name": "FREEZE", "ammo": 2, "color": Color(0.55, 0.95, 1.0), "cd": 1.0},
 }
@@ -41,7 +42,7 @@ var _cd := 0.0
 var _prev_fire := false
 var _prev_next := false
 var _prev_prev := false
-var _ice: MeshInstance3D
+var _ice: FROST
 
 
 static func of(p_combat) -> SpecialWeapons:
@@ -88,6 +89,7 @@ static func ensure_actions() -> void:
 
 func _ready() -> void:
 	name = "Specials"
+	FROST.prewarm()
 	add_to_group("specials")
 	car = get_parent() as RigidBody3D
 	if combat == null:
@@ -115,12 +117,11 @@ func _on_damage(info: Dictionary) -> void:
 			current = "special"
 		changed.emit()
 		if combat.is_player:
-			AudioDirector.play_sfx("cycle", car.global_position, 0.0)
+			AudioDirector.play_selector(car, "armed")
 
 
-func draw_signature(ci: CanvasItem, center: Vector2) -> void:
-	if signature:
-		signature.draw(ci, center, current == "special")
+func get_cooldown() -> float:
+	return _cd
 
 
 func signature_in_range() -> bool:
@@ -187,7 +188,7 @@ func cycle(dir: int = 1) -> void:
 	var i := held.find(current)
 	current = held[(i + dir + held.size()) % held.size()] if i >= 0 else held[0]
 	changed.emit()
-	AudioDirector.play_sfx("cycle", car.global_position, -6.0)
+	AudioDirector.play_selector(car, "rack_" + current)
 
 
 func held_list() -> Array:
@@ -207,6 +208,8 @@ func _physics_process(delta: float) -> void:
 		# Frozen solid: bleed off speed fast and kill the spin.
 		car.linear_velocity = car.linear_velocity.lerp(Vector3(0.0, car.linear_velocity.y, 0.0), clampf(delta * 6.0, 0.0, 1.0))
 		car.angular_velocity = car.angular_velocity.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+		if _ice:
+			_ice.advance(delta, frozen)
 		if frozen <= 0.0:
 			_end_freeze()
 	if combat == null or not combat.alive:
@@ -240,9 +243,9 @@ func fire() -> bool:
 		"special":
 			ok = signature != null and signature.activate(combat)
 		"homing":
-			ok = _fire_missile(46.0, 12.0, 14.0, 5.5, 7000.0, 3.4, 4.0, 1.0, 0.9, "HOMING")
+			ok = _fire_missile(kind, 12.0, 14.0, 5.5, 7000.0)
 		"power":
-			ok = _fire_missile(34.0, 42.0, 30.0, 9.0, 21000.0, 0.8, 5.0, 2.3, 2.2, "POWER")
+			ok = _fire_missile(kind, 42.0, 30.0, 9.0, 21000.0)
 			if ok:
 				car.apply_central_impulse(car.global_transform.basis.z * 4200.0)
 		"napalm":
@@ -292,8 +295,20 @@ func _muzzle() -> Vector3:
 	return car.global_transform * Vector3(0.0, 0.9, -2.4)
 
 
-func _fire_missile(speed: float, dmg: float, splash: float, radius: float, impulse: float,
-		turn: float, life: float, scale: float, fx_scale: float, wname: String) -> bool:
+## Match the replicated cosmetic shot to the local missile. Damage and impulse
+## stay with the firing client and MatchAuthority.
+static func dress_missile(p, kind: String) -> void:
+	var power := kind == "power"
+	p.glow_color = WEAPONS[kind].color
+	p.body_scale = 2.3 if power else 1.0
+	p.fx_scale = 2.2 if power else 0.9
+	p.homing_rate = 0.8 if power else 3.4
+	p.life = 5.0 if power else 4.0
+	p.weapon_name = kind.to_upper()
+
+
+func _fire_missile(kind: String, dmg: float, splash: float, radius: float, impulse: float) -> bool:
+	var speed: float = WEAPONS[kind].speed
 	var tgt = pick_target()
 	var origin := _muzzle()
 	var dir := -car.global_transform.basis.z
@@ -306,19 +321,16 @@ func _fire_missile(speed: float, dmg: float, splash: float, radius: float, impul
 	p.splash_damage = splash
 	p.splash_radius = radius
 	p.impulse = impulse
-	p.life = life
-	p.homing_rate = turn
 	p.target = tgt
-	p.glow_color = WEAPONS["power" if wname == "POWER" else "homing"].color
-	p.body_scale = scale
-	p.fx_scale = fx_scale
-	p.weapon_name = wname
+	dress_missile(p, kind)
 	if combat != null:
 		combat.tag_shot(p)
 	car.get_parent().add_child(p)
-	FX.muzzle_flash(car, car.to_local(origin))
-	AudioDirector.play_rocket(origin)
-	if wname == "POWER":
+	FX.muzzle_flash(car, car.to_local(origin), p.glow_color, 1.5)
+	if kind == "homing":
+		AudioDirector.play_sfx("homing_launch", origin)
+	else:
+		AudioDirector.play_rocket(origin)
 		AudioDirector.play_sfx("power_launch", origin, 3.0)
 	get_tree().call_group("rocket_listener", "on_rocket_fired", combat, p)
 	return true
@@ -378,22 +390,8 @@ func apply_freeze(secs: float) -> void:
 	combat.stunned = frozen
 	car.input_enabled = false
 	if _ice == null:
-		_ice = MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(2.4, 1.7, 4.9)
-		_ice.mesh = bm
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.6, 0.9, 1.0, 0.38)
-		m.emission_enabled = true
-		m.emission = Color(0.4, 0.8, 1.0)
-		m.emission_energy_multiplier = 1.4
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.metallic = 0.3
-		m.roughness = 0.05
-		_ice.material_override = m
-		_ice.position = Vector3(0.0, 0.75, 0.0)
+		_ice = FROST.new()
 		car.add_child(_ice)
-	_ice.visible = true
 
 
 func _end_freeze() -> void:
@@ -403,4 +401,7 @@ func _end_freeze() -> void:
 		if combat.alive:
 			car.input_enabled = true
 	if _ice:
-		_ice.visible = false
+		if combat.alive:
+			AudioDirector.play_sfx("thaw", car.global_position)
+		_ice.shatter()
+		_ice = null

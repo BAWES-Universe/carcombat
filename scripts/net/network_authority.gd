@@ -20,6 +20,15 @@ var _claim_t := {}        ## pad_id -> last claim time (s), so a car parked on a
 func _init(p_session: NetSession, p_local) -> void:
 	session = p_session
 	local = p_local
+	session.fire_refused.connect(_discard_shot)
+
+
+# A shot racing an authoritative freeze, KO or cooldown can still be in
+# flight when the refusal returns. Don't report damage for a nonexistent shot.
+func _discard_shot(id: int, _weapon: String) -> void:
+	_shot_weapon.erase(id)
+	if id == _mg_burst_id:
+		_mg_burst_id = 0
 
 
 func is_networked() -> bool:

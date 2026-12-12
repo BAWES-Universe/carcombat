@@ -12,6 +12,7 @@ var _yaw := 0.0
 
 
 func snap() -> void:
+	_wake.clear()
 	var f := -target.global_basis.z
 	_yaw = atan2(-f.x, -f.z)
 	_pull = 1.0
@@ -55,4 +56,6 @@ func _follow(delta: float) -> void:
 		focus.y += _noise.get_noise_2d(shake * 70, 0) * shake
 		shake = maxf(0.0, shake - 3.0 * delta)
 	look_at(focus, Vector3.UP)
-	fov = (53.0 if split else 70.0) + minf(9.0, speed * 0.16)
+	var extra := _wake.advance(self, target as CarController, delta)
+	var gain := 0.0 if UserSettings.reduced_motion else minf(9.0, speed * 0.16)
+	fov = (53.0 if split else 70.0) + gain + extra * (0.50 if split else 0.76)

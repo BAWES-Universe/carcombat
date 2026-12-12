@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## One shared scoreboard along the seam. Everything else is projected by seat.
 const D := preload("res://scripts/ui/race_instruments.gd")
+const RACK := preload("res://scripts/ui/weapon_rack.gd")
 var game
 var damage := [0.0, 0.0]
 var confirm := [0.0, 0.0]
@@ -8,6 +9,7 @@ var _ui := Control.new()
 var _voice := AudioStreamPlayer.new()
 var _banners := [{}, {}]
 var _visible_rival := [false, false]
+var _racks := [RACK.new(), RACK.new()]
 var _reticles: Array = [null, null]
 var _lock_voices: Array = []
 
@@ -51,9 +53,10 @@ func on_pickup(kind: String, who, _position: Vector3) -> void:
 		}
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if game.state == GameMode.PLAYING:
 		for i in 2:
+			_racks[i].check_range(game.seats[i], delta)
 			_visible_rival[i] = game.seats[i].has_line_of_sight(game.seats[1 - i])
 
 
@@ -80,6 +83,7 @@ func _update_reticles(delta: float) -> void:
 		add_child(v)
 		_lock_voices.append(v)
 	for i in 2:
+		_racks[i].update(game.seats[i], delta)
 		if _reticles[i] == null or _reticles[i].viewer != game.seats[i]:
 			_reticles[i] = TargetReticle.new(game.seats[i])
 		var event: String = _reticles[i].update(delta)
@@ -152,23 +156,24 @@ func _view(i: int, size: Vector2) -> void:
 		player.health / player.max_health,
 		D.CYAN if player.shield > 0 else (D.ALERT if player.health < 30 else D.IVORY)
 	)
-	_gauge(Vector2(104, y + 11), "heat", car.heat / 100.0, D.HOT)
+	_gauge(Vector2(104, y + 11), "heat", car.heat / car.heat_max, D.CYAN if car.nitro_active else D.HOT)
 	D.label(_ui, Vector2(277, y - 5), str(roundi(absf(car.speed_kmh))), 27, D.IVORY)
 	D.label(_ui, Vector2(277, y + 13), "KM/H", 12, accent, D.SMALL)
 	# Keyboard and gamepad labels are derived from each seat's live device.
-	var special: SpecialWeapons = car.get_node_or_null("Specials")
-	var kind := special.current if special and special.has_any() else ""
-	var rounds := special.count(kind) if kind else 0
-	_slot(Vector2(size.x - 258, y), "mg", -1, keys[0])
-	_slot(Vector2(size.x - 163, y), "rocket", floori(car.heat / player.rocket_heat_cost), keys[1])
-	_slot(Vector2(size.x - 68, y), kind, rounds, keys[2])
-	var cycle: bool = not kind.is_empty() and special.ammo.size() > 1
-	UITheme.hint_row(_ui, Vector2(size.x - 90, y - 49), [keys[3] if cycle else keys[4]],
-		["CYCLE" if cycle else "TARGET CAM"], D.GOLD if camera.target_cam else D.IVORY)
+	var device: int = controls.device()
+	if game.state == GameMode.PLAYING:
+		var rack: RACK = _racks[i]
+		var key := ("CTRL" if i == 0 else "J") if rack.needs_heat else ("SHIFT" if i == 0 else "K")
+		if device >= 0:
+			key = UITheme.action_label("powerslide" if rack.needs_heat else "boost", device)
+		rack.draw(_ui, size, player, keys, true)
+		rack.draw_heat(_ui, Vector2(160, y - 47), car, key)
+		if rack.reserves.is_empty():
+			UITheme.hint_row(_ui, Vector2(size.x - 100, y - 62), [keys[4]],
+				["TARGET CAM"], D.GOLD if camera.target_cam else D.IVORY)
 	if game.state == GameMode.COUNTDOWN:
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
 		var drive := ["WASD", "SHIFT", "SPACE"] if i == 0 else ["ARROWS", "K", "L"]
-		var device: int = controls.device()
 		if device >= 0:
 			drive = [UITheme.action_label("drive_forward", device), UITheme.action_label("boost", device), UITheme.action_label("jump", device)]
 		D.field(_ui, Rect2(center - Vector2(260, -32), Vector2(520, 68)))
@@ -198,32 +203,15 @@ func _view(i: int, size: Vector2) -> void:
 
 func _gauge(p: Vector2, kind: String, amount: float, col: Color) -> void:
 	HudIcons.draw(_ui, kind, p, 10, col)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
 	for j in 10:
 		var a := clampf(amount * 10 - j, 0, 1)
 		var tint := Color("334052").lerp(col, a)
-		D.plate(_ui, Rect2(p + Vector2(15 + j * 11, -6), Vector2(11, 12)), tint, tint.darkened(0.18), 3)
-
-
-func _slot(p: Vector2, kind: String, ammo: int, key: String) -> void:
-	var col := HudIcons.color_for(kind) if kind else D.STEEL
-	D.field(_ui, Rect2(p - Vector2(47, 25), Vector2(94, 50)))
-	if kind:
-		HudIcons.draw(_ui, kind, p - Vector2(15, 0), 18, col if ammo else D.STEEL)
-		D.label(
-			_ui,
-			p + Vector2(17, 0),
-			str(ammo) if ammo >= 0 else "∞",
-			22,
-			D.IVORY if ammo else D.ALERT,
-			ThemeDB.fallback_font
-		)
-	else:
-		var corners := PackedVector2Array([Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
-		for j in corners.size():
-			corners[j] = p + corners[j] * 14
-		_ui.draw_polyline(corners, D.STEEL, 2, true)
-		D.label(_ui, p, "+", 17, D.STEEL, D.SMALL)
-	UITheme.PADS.draw_key(_ui, p - Vector2(0, 24), key, col, 19)
+		points.append(p + Vector2(22 + j * 11, -5.4))
+		points.append(p + Vector2(19 + j * 11, 5.4))
+		colors.append(tint)
+	_ui.draw_multiline_colors(points, colors, 8.0)
 
 
 func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:

@@ -142,7 +142,7 @@ func _overhead(parent: Node3D, face: int) -> void:
 	box(Vector3(0, 5.34, z), Vector3(18.0, 2.85, 0.21), WHITE)
 	box(Vector3(0, 5.34, z + 0.113 * face), Vector3(17.74, 2.56, 0.063), GREEN)
 	var arabic := SIGNS.ABDALI if face == 1 else SIGNS.JAHRA
-	SIGNS.paint(self, arabic, Vector3(-1.45 * face, 5.87, z + 0.209 * face), yaw, Vector2(5.84, 1.24), WHITE)
+	SIGNS.paint(self, arabic, Vector3(-1.45 * face, 5.98, z + 0.209 * face), yaw, Vector2(5.4, 1.06), WHITE)
 	lettering(parent, label, Vector3(-1.45 * face, 4.73, z + 0.17 * face), yaw, 1.39, WHITE)
 	box(Vector3(5.22 * face, 5.34, z + 0.15 * face), Vector3(3.04, 2.25, 0.08), TILE)
 	lettering(parent, "80", Vector3(5.22 * face, 5.34, z + 0.21 * face), yaw, 1.97, Color.WHITE)

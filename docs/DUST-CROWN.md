@@ -2,20 +2,24 @@
 
 ![A driver outside the moving eye at Safat](evidence/dust/Storm.jpg)
 
-## First run
+## Choose your pace
+
+**Wafra Frontier** is now the default. See the [district map and storm schedule](LONG-ROAD.md) for the 2.1 km, 16-car local and up to 32-player online game. The original venues are still available as Sprints.
+
+## Safat Sprint
 
 1. In **Play**, choose **Dust Crown**, then **Safat Airfield**. Pick a driver in the garage. Try Mishal for a fast escape or Rashed for field repairs.
-2. Use the opening 20 seconds to find supplies. Climb the freighter wing from the marked ramp for a power pickup, or shoot open a baggage shutter and cut through the terminal.
+2. Use the first 12 seconds to scout. You have another eight seconds to loot before the first contraction. Climb the freighter wing from the marked ramp for a power pickup, or shoot open a baggage shutter and cut through the terminal.
 3. Watch the next eye on the radar. Outside the wall the arrow gives the direction and distance to safety. The tower is a landmark. Its roof offers no protection from the storm.
 4. One life per driver. Switch spectator cameras with left and right after a wreck. At the podium, use left and right for standings and **Enter / Cross** to go again.
 
-The local field has up to twelve drivers. All ten combat maps support the rule. As the circle contracts, exposure rises from 5 to 10 to 20 armor per second. The last survivor wins. At 150 seconds, health breaks a tie, then knockouts, then seat order. A new match seed can shift the finishing circle to another side of the arena.
+The local Sprint field has up to twelve drivers. Ten compact arenas support this rule. As the circle contracts, exposure rises from 5 to 10 to 20 armor per second. The last survivor wins. At 150 seconds, health breaks a tie, then knockouts, then seat order. A new match seed can shift the finishing circle to another side of the arena.
 
 ![The wing approach](evidence/dust/Wing.jpg)
 
 ## Match night
 
-Deploy the matching [SpacetimeDB module](../server/README.md) once, following the [Windows host guide](WINDOWS.md#host-and-join). Give friends the same client version. A host chooses **Online → Dust Crown → Host Room** and sends the invitation. Each guest pastes it and selects **Join Room**. Wait for everyone before readying up. Public rooms take 2–16 people, one per device. There are no online bots. A reconnect restores the original seat. During play a disconnected car stays vulnerable and leaving deliberately forfeits the round.
+Deploy the matching [SpacetimeDB module](../server/README.md) once, following the [Windows host guide](WINDOWS.md#host-and-join). Give friends the same client version. A host chooses **Online → Dust Crown → Host Room** and sends the invitation. Each guest pastes it and selects **Join Room**. Wait for everyone before readying up. Public rooms take 2–32 people on Wafra and 2–16 elsewhere, one per device. There are no online bots. A reconnect restores the original seat. During play a disconnected car stays vulnerable and leaving deliberately forfeits the round.
 
 Choose **Rematch** at the podium. Have the host go first. Guests look for a fresh room by that host for 45 seconds. A player who disconnects while unready can hold up the lobby. Reconnect or open another room. Pick **Free For All** for classic online deathmatch with respawns.
 
@@ -67,4 +71,4 @@ Drive under a roof and listen for engine reflections. Run up through the gears, 
 
 After importing in Godot 4.6.3, run `bash tools/ci_local.sh --keep`. Run both `bash server/smoke_test.sh` and `bash server/smoke_test.sh --royale` for the local database suites. With the matching module running as `carcombat` on a fresh private localhost instance, run `godot --headless -s tools/royale_online_smoke.gd -- --port=3000`. This uses a full game client and 15 independent SDK connections. It tests protocol and gameplay state, not 16 rendered machines or Internet latency.
 
-The gallery uses Godot renders on Linux with Compatibility graphics. Combat setups, timers, inputs and camera positions were staged for the captures. The lobby uses real local connections. For an accelerated bot match with sound, run `godot --write-movie air.avi --fixed-fps 24 -s tools/dust_reel.gd`. The regular storm lasts 150 seconds. The capture script shortens it to 18.
+The gallery uses Godot renders on Linux with Compatibility graphics. Combat setups, timers, inputs and camera positions were staged for the captures. The lobby uses real local connections. For an accelerated bot match with sound, run `godot --write-movie air.avi --fixed-fps 24 -s tools/dust_reel.gd`. The Safat Sprint storm lasts 150 seconds. The capture script shortens it to 18.

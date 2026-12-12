@@ -24,7 +24,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var mode = load("res://scripts/game/modes/online_mode.gd").new()
+	var mode := OnlineMode.new()
 	var session := NetSession.new()
 	session.match_id = 7
 	session.mp_id = 10

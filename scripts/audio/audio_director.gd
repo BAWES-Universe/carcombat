@@ -221,7 +221,7 @@ static func thunder() -> void:
 func _allocate() -> void:
 	_game = get_parent().get_node_or_null("Game")
 	_locals.clear()
-	if _game is HeatballMode:
+	if _game and _game.mode_id() == "heatball":
 		for index in _game.seats:
 			_locals.append(_game.cars[index])
 	elif _game and _game.mode_id() == "clash":

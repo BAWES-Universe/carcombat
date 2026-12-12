@@ -44,6 +44,13 @@ const FX := preload("res://scripts/fx/combat_fx.gd")
 @export_group("Targeting")
 @export var lock_cone_deg := 26.0
 @export var lock_range := 130.0
+## A lock must hold this long before plain rockets home at the full rate (the server's
+## rules::ROCKET_HOMING_RAD_S). Rockets fired on a fresh lock still home, but gently.
+@export var lock_ready_s := 0.4
+@export var lock_sight_grace_s := 0.35  ## keep a lock through a pillar or a crest this long
+const LOCK_STICKY := 0.6                ## a rival must score this much better to steal the lock
+const ROCKET_HOMING_FULL := 1.0         ## rad/s, must not exceed rules::ROCKET_HOMING_RAD_S
+const ROCKET_HOMING_FRESH := 0.55
 
 var car: RigidBody3D
 var display_name := "CAR"
@@ -60,6 +67,8 @@ var shield := 0.0
 var last_attacker = null
 var last_hit_time := -100.0
 var target = null                ## current lock (or null)
+var lock_time := 0.0             ## s the current lock has been held
+var _sight_lost_t := 0.0
 var shots_fired := 0
 var hits_landed := 0
 ## FREEZE special (#23): seconds left frozen. No driving, no firing (SpecialWeapons drives it).
@@ -200,7 +209,13 @@ func _physics_process(delta: float) -> void:
 	if car.nitro_active and not _was_boosting:
 		AudioDirector.play_boost(car.global_position)
 	_was_boosting = car.nitro_active
+	var held = target
 	target = find_target()
+	if target != null and target == held:
+		lock_time += delta
+	else:
+		lock_time = 0.0
+		_sight_lost_t = 0.0
 	if want_mg and _mg_cd <= 0.0:
 		_fire_mg()
 	if want_rocket and _rocket_cd <= 0.0:
@@ -210,7 +225,18 @@ func _physics_process(delta: float) -> void:
 	_update_tag()
 
 
-## Best enemy inside the forward lock cone with line of sight, or null.
+## 0..1 how settled the current lock is (1 = rockets home at the full rate).
+func lock_strength() -> float:
+	return clampf(lock_time / maxf(lock_ready_s, 0.001), 0.0, 1.0) if target != null else 0.0
+
+
+func lock_ready() -> bool:
+	return target != null and lock_time >= lock_ready_s
+
+
+## Best enemy inside the forward lock cone with line of sight, or null. The current lock is
+## sticky: a rival must score clearly better to take it, and it survives a brief loss of sight.
+## The cone itself never widens, so the server's MG re-aim and rocket checks still hold.
 func find_target():
 	var fwd := -car.global_transform.basis.z
 	var best = null
@@ -229,9 +255,17 @@ func find_target():
 		var dotv := flat_fwd.dot(flat_to)
 		if dotv < cos_cone:
 			continue
-		if not has_line_of_sight(c):
-			continue
 		var score := d * (2.0 - dotv)
+		if not has_line_of_sight(c):
+			if c != target:
+				continue
+			_sight_lost_t += get_physics_process_delta_time()
+			if _sight_lost_t > lock_sight_grace_s:
+				continue
+		elif c == target:
+			_sight_lost_t = 0.0
+		if c == target:
+			score *= LOCK_STICKY
 		if score < best_score:
 			best_score = score
 			best = c
@@ -316,6 +350,7 @@ func fire_rocket() -> bool:
 	p.impulse = rocket_impulse
 	p.life = 3.0
 	p.target = target
+	p.homing_rate = ROCKET_HOMING_FULL if lock_ready() else ROCKET_HOMING_FRESH
 	tag_shot(p)
 	car.get_parent().add_child(p)
 	# Recoil: a rocket is a force on the shooter too.

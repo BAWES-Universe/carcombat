@@ -59,6 +59,7 @@ run "pause_test"    logs.pause.txt    "$GODOT" --headless --path . -s tools/paus
 run "bounty_test"   logs.bounty.txt   "$GODOT" --headless --fixed-fps 60 --path . -s tools/bounty_test.gd
 run "clash_test"    logs.clash.txt    "$GODOT" --headless --fixed-fps 60 --path . -s tools/clash_test.gd
 run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path . -s tools/rush_test.gd
+run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
 # 5. flaky soak — reported only, matching CI
 echo "=== brawl_test (informational) ==="

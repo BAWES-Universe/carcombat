@@ -37,6 +37,18 @@ var _jturn_steer := 0.0
 var _jturn_cd := 0.0
 var _loot_look_t := 0.0
 var _loot: Dictionary = {}
+## High ground (MapDef.perches): climb to a roof that is on the way, camp there and shoot down.
+var climber := 0.6           ## 0..1 how keen this bot is on high ground (set from its own rng)
+var _perch: Dictionary = {}  ## perch being climbed to / camped on, {} = none
+var _perch_t := 0.0          ## s spent on the current perch attempt
+var _camp_t := 0.0           ## s left camping once up
+var _perch_cd := 4.0         ## s before the next high-ground decision
+var _rng := RandomNumberGenerator.new()
+const PERCH_REACH := 9.0
+const PERCH_GIVE_UP_S := 32.0
+var _camp_at := Vector3.ZERO
+var perch_climbs := 0        ## climbs started / perches reached (tests read these)
+var perch_tops := 0
 ## Progress watchdog: the speed-based stuck check misses a car that is high-centred and rocking
 ## (speed flickers above 2 m/s while going nowhere). Track distance from an anchor instead.
 const PROGRESS_DIST := 4.0      ## m of travel that counts as progress
@@ -57,6 +69,10 @@ func _ready() -> void:
 	combat = car.get_node_or_null("Combat")
 	car.use_override = true
 	_weave_phase = MatchRng.value() * TAU
+	# Own stream: high-ground choices must not shift the shared MatchRng sequence.
+	_rng.seed = hash(String(car.name)) ^ 0x5eed
+	climber = _rng.randf_range(0.35, 1.0)
+	_perch_cd = _rng.randf_range(1.0, 6.0)
 	if combat:
 		combat.mg_spread_deg *= lerpf(2.2, 1.0, clampf(aim_skill, 0.0, 1.0))
 
@@ -125,6 +141,11 @@ func _physics_process(delta: float) -> void:
 	if seek != null:
 		goal = seek
 		state = "loot"
+	elif state != "flee" and (_loot.is_empty() or combat.health > 55.0):
+		# A climb in progress beats a top-up trip; repairs still win when hurt.
+		var high = _high_ground(delta, pos, dist)
+		if high != null:
+			goal = high
 
 	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
 	goal = MapRegistry.active().route(pos, goal)
@@ -142,6 +163,9 @@ func _physics_process(delta: float) -> void:
 	var ang_err := absf(_angle_to(goal))
 	var throttle := 1.0
 	var handbrake := false
+	if state == "perch":
+		# Camping: creep around the roof instead of launching off it.
+		throttle = clampf(pos.distance_to(goal) / 9.0, 0.32, 0.6)
 
 	# Obstacle feelers.
 	var avoid := _feelers(speed)
@@ -209,7 +233,7 @@ func _physics_process(delta: float) -> void:
 		_stuck_t = maxf(_stuck_t - delta * 2.0, 0.0)
 
 	# Nitro: lined up, far away, Heat to spare (keep a rocket's worth in reserve).
-	var nitro: bool = goal_target != null and ang_err < 0.18 and dist > 30.0 and \
+	var nitro: bool = state != "perch" and goal_target != null and ang_err < 0.18 and dist > 30.0 and \
 		car.heat > combat.rocket_heat_cost + 25.0 and not handbrake
 
 	car.override_in = {"throttle": throttle, "steer": steer, "handbrake": handbrake, "nitro": nitro}
@@ -218,7 +242,7 @@ func _physics_process(delta: float) -> void:
 
 ## Returns true when it took over the car this tick.
 func _progress_watchdog(delta: float, pos: Vector3) -> bool:
-	if pos.distance_to(_anchor) > PROGRESS_DIST:
+	if pos.distance_to(_anchor) > PROGRESS_DIST or state == "perch":
 		_anchor = pos
 		_no_progress_t = 0.0
 		_next_unstick = PROGRESS_REVERSE_S
@@ -333,6 +357,76 @@ func _specials(delta: float) -> void:
 	_special_t = MatchRng.frange(0.5, 1.4) / maxf(aggression, 0.3)
 	sp.select(pick)
 	sp.fire()
+
+
+## High ground goal for this tick, or null. A perch is taken when it is roughly on the way to the
+## target (or while wandering); once up, the bot circles the roof for a few seconds and shoots
+## down before dropping back into the fight.
+func _high_ground(delta: float, pos: Vector3, dist: float):
+	var md := MapRegistry.active()
+	if md.perches.is_empty():
+		return null
+	_perch_cd -= delta
+	if _perch.is_empty():
+		if _perch_cd > 0.0:
+			return null
+		_perch_cd = _rng.randf_range(3.0, 6.0)
+		var close: bool = goal_target != null and dist < 24.0
+		if close or combat.health < 35.0 or _rng.randf() > 0.5 + 0.5 * climber:
+			return null
+		var best := {}
+		var best_cost := INF
+		for p in md.perches:
+			var to_perch := Vector2(p.pos.x - pos.x, p.pos.z - pos.z).length()
+			var cost := to_perch
+			if goal_target != null:
+				var tp: Vector3 = goal_target.car.global_position
+				var direct := Vector2(tp.x - pos.x, tp.z - pos.z).length()
+				var via := to_perch + Vector2(tp.x - p.pos.x, tp.z - p.pos.z).length()
+				if via > direct * 1.7 + 35.0:
+					continue
+				cost = via - direct
+			if to_perch > 110.0:
+				continue
+			if cost < best_cost:
+				best_cost = cost
+				best = p
+		if best.is_empty():
+			return null
+		_perch = best
+		perch_climbs += 1
+		_perch_t = 0.0
+		_camp_t = 0.0
+	var perch: Vector3 = _perch.pos
+	_perch_t += delta
+	# Anywhere on the perch's level near it counts: camp where we topped out, not on a exact spot.
+	var up := pos.y > perch.y - 1.6 and Vector2(pos.x - perch.x, pos.z - perch.z).length() < PERCH_REACH + 22.0
+	if up and _camp_t <= 0.0 and _perch_t < 900.0:
+		_camp_t = _rng.randf_range(6.0, 11.0) * lerpf(0.75, 1.3, climber)
+		_perch_t = 1000.0   # marks "reached"
+		perch_tops += 1
+		_camp_at = pos.lerp(Vector3(perch.x, perch.y, perch.z), 0.8)
+	if _perch_t >= 1000.0:
+		_camp_t -= delta
+		var near: bool = goal_target != null and dist < 16.0
+		if _camp_t <= 0.0 or near or not up or _clock - combat.last_hit_time < 0.3 and combat.health < 40.0:
+			_perch = {}
+			_perch_cd = _rng.randf_range(4.0, 9.0)
+			return null
+		state = "perch"
+		# Circle the roof slowly; aim the nose at the target when there is one below.
+		var a := _clock * 0.7 + _weave_phase
+		var orbit := _camp_at + Vector3(cos(a), 0, sin(a)) * 3.0
+		if goal_target != null:
+			var tp: Vector3 = goal_target.car.global_position
+			orbit = _camp_at + (Vector3(tp.x, _camp_at.y, tp.z) - _camp_at).normalized() * 3.0
+		return orbit
+	if _perch_t > PERCH_GIVE_UP_S:
+		_perch = {}
+		_perch_cd = _rng.randf_range(8.0, 14.0)
+		return null
+	state = "climb"
+	return perch
 
 
 func _pick_target() -> void:

@@ -357,6 +357,13 @@ for sx, side in ((-1, "L"), (1, "R")):
 empty("Exhaust_L", (-0.45, -2.5, -0.20))
 empty("Exhaust_R", (0.45, -2.5, -0.20))
 
+# Optional alternate body kits keep the same anchor points and wheel mesh.
+style = argv[1] if len(argv) > 1 else "hero"
+if style != "hero":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import crown_bodykits
+    crown_bodykits.build(style, globals())
+
 # ---------------------------------------------------------------- join + export body
 from collections import Counter
 cnt = Counter()
@@ -380,8 +387,12 @@ body.name = "CarBody"
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 print("BODY_TRIS", tris)
 bpy.ops.object.select_all(action="SELECT")
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "car_hero_body.glb"), export_format="GLB",
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"car_{style}_body.glb"), export_format="GLB",
                           use_selection=True, export_apply=True, export_yup=True)
+
+if style != "hero":
+    print("EXPORTED_BODY", style)
+    sys.exit(0)
 
 # ---------------------------------------------------------------- wheel (one, instanced x4)
 for o in list(scene.objects):

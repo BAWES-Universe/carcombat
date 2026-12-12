@@ -38,6 +38,9 @@ var _was_alive := {}
 var lobby: OnlineLobby
 var upgrades_ui: OnlineUpgrades
 var lobby_status := "CONNECTING"
+var _placements := {}   ## server score = -place in Dust Crown
+var _replaying := false
+var _server_epoch_us := 0   ## sampled against a monotonic clock, independent of PC clock skew
 var snaps := 0               ## spawn/correction snaps applied (tests read it)
 var sent := 0                ## car updates sent
 
@@ -47,10 +50,16 @@ func mode_id() -> String:
 
 
 func score_for(c) -> int:
+	if storm:
+		return _placements.get(c.net_id, 0)
 	return bounty.score_for(c) if bounty else c.kills
 
 
 func _ranks_before(a, b) -> bool:
+	if storm:
+		if score_for(a) != score_for(b):
+			return score_for(a) < score_for(b)
+		return preload("res://scripts/game/storm_rules.gd").strongest_first(a, b)
 	return bounty.ranks_before(a, b) if bounty else super._ranks_before(a, b)
 
 
@@ -63,6 +72,11 @@ func _ready() -> void:
 	session.host = str(o.get("host", NetSession.saved_host()))
 	session.database = str(o.get("database", NetSession.DEFAULT_DB if o.has("host") else NetSession.saved_database()))
 	session.arena_id = map.id
+	session.filter_mode = bool(o.get("filter_mode", false))
+	if o.has("rematch_after"):
+		session.rematch_after = o.rematch_after
+		session.rematch_host = o.rematch_host
+		session.join_wait_s = 45.0
 	if o.has("code"):
 		session.requested_id = NetSession.parse_code(str(o.code))
 		if session.requested_id == 0:
@@ -181,6 +195,10 @@ func _on_object_row(row) -> void:
 
 
 func _on_connection_lost() -> void:
+	# A disconnected driver's server car stays in play. Re-anchor to that
+	# pose even if the server did not issue a correction during the outage.
+	if storm and state == PLAYING:
+		_spawn_seq = -1
 	if hud:
 		hud.flash_message("RECONNECTING", Color(1.0, 0.75, 0.2), 30.0, "", "clock")
 
@@ -196,24 +214,45 @@ func _on_reconnected() -> void:
 
 
 func _on_joined(_mid: int, mp: int) -> void:
-	NetIds.unregister(player.net_id)
+	# Existing seats can be delivered by the SDK before the joined signal.
+	if NetIds.lookup(player.net_id) == player:
+		NetIds.unregister(player.net_id)
 	player.net_id = mp
 	NetIds.register(mp, player)
 	# Joiners discover the playlist from the subscribed match, never a local hint.
 	var gm = session.game_match()
 	if gm and gm.mode_id == "bounty":
 		bounty = preload("res://scripts/game/bounty_board.gd").new()
+	if gm and gm.mode_id == "royale":
+		match_seed = int(gm.seed)
+		round_index = 1
+		round_time = float(gm.time_limit_s)
+		time_left = round_time
+		setup_storm()
+	var chosen: String = options.get("online", {}).get("car", "balanced")
+	if chosen != "balanced" and chosen in OnlineLobby.ORDER:
+		session.choose_car(chosen)
 	lobby.visible = session.match_state == CarcombatTypes.MatchState.Lobby
 
 
 # --- match phase -------------------------------------------------------------------------------
 
 func _on_match_state(s: int) -> void:
+	if storm:
+		var room = session.game_match()
+		if room:
+			_sync_time(room.state_changed_at)
 	if lobby:
 		lobby.visible = s == CarcombatTypes.MatchState.Lobby
 	if upgrades_ui:
 		upgrades_ui.visible = s == CarcombatTypes.MatchState.Live
 	match s:
+		CarcombatTypes.MatchState.Lobby:
+			# A countdown can be cancelled if the second driver leaves.
+			if state != MENU:
+				flow.go(MENU)
+				_set_frozen(true, true)
+				countdown_left = 0
 		CarcombatTypes.MatchState.Countdown:
 			winner = null
 			kill_log.clear()
@@ -223,6 +262,8 @@ func _on_match_state(s: int) -> void:
 		CarcombatTypes.MatchState.Live:
 			if state != PLAYING:
 				_begin_fight()
+				if storm and hud:
+					hud.flash_message("LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
 		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:
 			if state != ENDED:
 				_end_round()
@@ -234,8 +275,30 @@ func _on_match_state(s: int) -> void:
 				hud.flash_message("TEAM WINS" if t == player.team else "TEAM LOSES", TEAM_COLORS.get(t, Color.WHITE), 4.0, "", "crown")
 
 
+## Rematch requires an explicit opt-in from each driver. A guest can press
+## first and wait for the same host. No old code is reused or preshared.
 func start_round() -> void:
-	pass   # the server runs the rounds
+	if state != ENDED or _replaying:
+		return
+	var next := session.rematch_options()
+	if next.is_empty():
+		return
+	_replaying = true
+	await session.leave(true)
+	if is_inside_tree():
+		MatchMenu.launch(get_tree(), next)
+
+
+## Newest server timestamp per local clock sample gives an estimate with the
+## least network delay. A slow packet cannot rewind the moving storm wall.
+func _sync_time(server_us: int) -> void:
+	_server_epoch_us = maxi(_server_epoch_us, server_us - Time.get_ticks_usec())
+
+
+func _now_us() -> int:
+	if _server_epoch_us:
+		return _server_epoch_us + Time.get_ticks_usec()
+	return int(Time.get_unix_time_from_system() * 1_000_000.0)
 
 
 func _on_kill_scored(_victim, _killer, _weapon: String) -> void:
@@ -249,13 +312,16 @@ func _process(delta: float) -> void:
 	flow.tick(delta)
 	var gm = session.game_match() if session else null
 	if gm and gm.phase_ends_at.is_some():
-		var left := (int(gm.phase_ends_at.unwrap()) - int(Time.get_unix_time_from_system() * 1_000_000.0)) / 1_000_000.0
+		var left := (int(gm.phase_ends_at.unwrap()) - _now_us()) / 1_000_000.0
 		if state == COUNTDOWN:
 			countdown_left = maxf(left, 0.0)
 		elif state == PLAYING:
 			time_left = maxf(left, 0.0)
 	if state == PLAYING:
-		_check_arena_death(delta)
+		if storm:
+			upgrades_ui.visible = player.alive and not session.resyncing
+		if not session.resyncing:
+			_check_arena_death(delta)
 	_sync_salvage(delta)
 	_interpolate_remotes()
 
@@ -279,7 +345,7 @@ func _sync_salvage(_delta: float) -> void:
 			_salvage_nodes[d.id] = n
 		n.rotation.y = _clock * 2.5
 		n.position.y = d.y + 0.8 + 0.2 * sin(_clock * 3.0 + d.id)
-		if state == PLAYING and player.alive and _clock >= float(_claim_at.get(d.id, 0.0)) \
+		if state == PLAYING and player.alive and not session.resyncing and _clock >= float(_claim_at.get(d.id, 0.0)) \
 				and player.car.global_position.distance_to(Vector3(d.x, d.y, d.z)) < 4.0:
 			_claim_at[d.id] = _clock + 0.5
 			salvage_claims += 1
@@ -367,6 +433,8 @@ func _physics_process(delta: float) -> void:
 # --- rows --------------------------------------------------------------------------------------
 
 func _on_player_row(row) -> void:
+	if storm:
+		_placements[row.id] = maxi(0, -int(row.score))
 	if bounty:
 		bounty.observe(row)
 	var c = player if row.id == session.mp_id else _remote_for(row)
@@ -378,7 +446,11 @@ func _on_player_row(row) -> void:
 	c.health = row.health
 	c.kills = row.kills
 	c.deaths = row.deaths
-	var now_us := int(Time.get_unix_time_from_system() * 1_000_000.0)
+	if storm and not row.alive and c.alive and row.deaths > 0:
+		# kill_event normally arrives in the same transaction. Quits and
+		# reconnect snapshots may only give us a dead match_player.
+		_confirm_elimination.call_deferred(row.id)
+	var now_us := _now_us()
 	c.shield = maxf(0.0, (row.shield_until - now_us) / 1_000_000.0)
 	if c == player:
 		var sp = SpecialWeapons.of(player)
@@ -394,7 +466,13 @@ func _on_player_row(row) -> void:
 				sp.current = sp.ammo.keys()[0] if sp.ammo.size() > 0 else ""
 			sp.changed.emit()
 	if row.alive and not c.alive and c != player:
-		c.respawn()   # remote revived: wreck left behind, pose follows its car_state
+		if storm:
+			# Transition from an unspawned seat, never leave a stack of
+			# respawn husks on the centerline when the field takes the grid.
+			c.alive = true
+			c._tag_visible(true)
+		else:
+			c.respawn()   # remote revived: wreck left behind, pose follows its car_state
 	c._update_tag()
 
 
@@ -440,9 +518,7 @@ func _remote_for(row):
 	c.display_name = row.name
 	c.color = def.color
 	car.add_child(c)
-	_wire(c)
-	c.net_id = row.id
-	NetIds.register(row.id, c)
+	_wire(c, row.id)
 	c.spawn_provider = func(_who): return car.global_transform
 	c.alive = row.alive
 	remotes[row.id] = c
@@ -456,18 +532,23 @@ func _on_player_left(row) -> void:
 	var c = remotes.get(row.id)
 	if c:
 		combatants.erase(c)
+		NetIds.unregister(row.id)
 		c.car.queue_free()
 		remotes.erase(row.id)
 		_buffers.erase(row.id)
 
 
 func _on_car_row(row) -> void:
+	if storm:
+		_sync_time(row.updated_at)
 	var p := Vector3(row.x, row.y, row.z)
 	var q := Quaternion(row.qx, row.qy, row.qz, row.qw).normalized()
 	if row.mp_id == session.mp_id:
 		_server_pose = Transform3D(Basis(q), p)
 		var spawned: bool = row.spawn_seq != _spawn_seq
 		var corrected: bool = row.correction_seq != _corr_seq and _corr_seq >= 0
+		if storm and not player.alive:
+			return  # an old movement correction must never revive an eliminated driver
 		if spawned or corrected:
 			snaps += 1
 			if spawned and not player.alive:
@@ -536,7 +617,7 @@ func _on_pad_row(row) -> void:
 		return
 	var left := 0.0
 	if row.respawn_at.is_some():
-		left = maxf(0.0, (int(row.respawn_at.unwrap()) - int(Time.get_unix_time_from_system() * 1_000_000.0)) / 1_000_000.0)
+		left = maxf(0.0, (int(row.respawn_at.unwrap()) - _now_us()) / 1_000_000.0)
 	var was: bool = _pad_ready.get(row.pad_id, true)
 	_pad_ready[row.pad_id] = row.ready
 	pickups.set_pad_ready(row.pad_id, row.ready, left)
@@ -589,3 +670,28 @@ func _on_kill_row(row) -> void:
 	var killer = combatant_by_net_id(int(row.killer_mp.unwrap())) if row.killer_mp.is_some() else null
 	victim.health = 0.0
 	victim._die(killer, str(row.weapon).to_upper())
+	if storm:
+		_retire(victim)
+
+
+func _confirm_elimination(id: int) -> void:
+	var victim = combatant_by_net_id(id)
+	if not victim or not victim.alive:
+		return
+	# A disconnected player may have missed the explosion. Do not replay
+	# old kill effects, salvage or notifications when resubscribing.
+	victim.alive = false
+	victim._set_fire(true)
+	victim._tag_visible(false)
+	_retire(victim)
+
+
+func _retire(victim) -> void:
+	victim.deaths = 1
+	victim.respawn_enabled = false
+	victim.read_player_input = false
+	victim.car.input_enabled = false
+	victim.car.collision_layer = 0
+	victim.car.collision_mask = 1
+	if victim == player:
+		upgrades_ui.hide()

@@ -6,8 +6,7 @@ class_name SettingsMenu
 ## steer sensitivity / invert-Y. Everything applies live and persists via
 ## UserSettings (user://settings.cfg). Esc / gamepad B / BACK closes.
 ##
-## Built at a fixed 1600x900 design size and scaled to fit, matching the
-## front end's glyph/banner look (HudIcons, Black Ops One) without restyling it.
+## Keep tab stops, drawing and pointer coordinates on one 1600 × 900 canvas.
 
 signal closed
 
@@ -46,7 +45,7 @@ func _ready() -> void:
 	UserSettings.apply_controls()   # pad labels read the live InputMap (#27)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.012, 0.008, 0.78)
+	dim.color = UITheme.INK
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -63,14 +62,14 @@ func _ready() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 60)
-	margin.add_theme_constant_override("margin_right", 60)
-	margin.add_theme_constant_override("margin_top", 128)
+	margin.add_theme_constant_override("margin_left", 66)
+	margin.add_theme_constant_override("margin_right", 66)
+	margin.add_theme_constant_override("margin_top", 144)
 	margin.add_theme_constant_override("margin_bottom", 45)
 	_panel.add_child(margin)
 
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 50)
+	cols.add_theme_constant_override("separation", 65)
 	margin.add_child(cols)
 	cols.add_child(_build_left())
 	cols.add_child(_build_controls())
@@ -84,20 +83,25 @@ func _ready() -> void:
 
 func _layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var s := minf(vp.x / (DESIGN.x + 80.0), vp.y / (DESIGN.y + 80.0))
+	var s := minf(vp.x / DESIGN.x, vp.y / DESIGN.y)
 	_panel.scale = Vector2(s, s)
 	_panel.position = (vp - DESIGN * s) * 0.5
 
 
 func _draw_bg(ci: Control) -> void:
-	HudIcons.torn_rect(ci, Rect2(Vector2.ZERO, DESIGN), Color(HudIcons.INK, 0.94), 25, 6.0, 26.0)
-	HudIcons.banner(ci, Rect2(-16, 34, 720, 92), Color(HudIcons.BLOOD, 0.95), 26, 0.3)
-	HudIcons.draw(ci, "gear", Vector2(86, 80), 30.0, HudIcons.BONE)
-	HudIcons.text(ci, _big, Vector2(140, 102), "SETTINGS", 64, HudIcons.BONE,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+	UITheme.fade(ci, Rect2(Vector2.ZERO, DESIGN), Color("192531"), Color("060a12"), false)
+	for i in 48:
+		var p := Vector2(910 + i * 20, 0)
+		ci.draw_line(p, p + Vector2(-400, 900), Color(UITheme.ICE, 0.026), 7, true)
+	UITheme.slashes(ci, Vector2(80, 45), 43, 3, UITheme.HOT)
+	UITheme.type(ci, Vector2(150, 88), "SETTINGS", 61, UITheme.IVORY, true)
+	for y in [128, 834]:
+		ci.draw_rect(Rect2(66, y, 1468, 1), Color(UITheme.IVORY, 0.24))
+	ci.draw_rect(Rect2(696, 154, 1, 655), Color(UITheme.IVORY, 0.16))
 	var key := UITheme.pad_label("B") if UITheme.using_pad() else "ESC"
 	UITheme.PADS.draw_key(ci, Vector2(90, 865), key, UITheme.IVORY, 34)
-	UITheme.type(ci, Vector2(133, 872), "BACK     /     SAVED AUTOMATICALLY", 18, UITheme.SOFT)
+	UITheme.type(ci, Vector2(133, 872), "BACK", 20, UITheme.IVORY)
+	UITheme.type(ci, Vector2(1345, 872), "SAVED AUTOMATICALLY", 19, UITheme.SOFT)
 
 
 # ------------------------------------------------------------------ sections
@@ -109,14 +113,14 @@ func _build_controller_strip() -> void:
 	_prompts.pressed.connect(_cycle_prompts)
 	_rumble.pressed.connect(_cycle_rumble)
 	_lights.pressed.connect(_toggle_lights)
-	var x := 753.0
-	for item in [[_prompts, "BUTTON PROMPTS", 320], [_rumble, "RUMBLE", 201], [_lights, "LIGHTBAR", 216]]:
-		var title := _label(item[1], 18)
-		title.position = Vector2(x, 35)
+	var x := 730.0
+	for item in [[_prompts, "BUTTON PROMPTS", 324], [_rumble, "RUMBLE", 224], [_lights, "LIGHTBAR", 224]]:
+		var title := _label(item[1], 20)
+		title.position = Vector2(x, 22)
 		title.add_theme_color_override("font_color", UITheme.SOFT)
 		_panel.add_child(title)
 		var button: Button = item[0]
-		button.position = Vector2(x, 63)
+		button.position = Vector2(x, 51)
 		button.size = Vector2(item[2], 54)
 		_panel.add_child(button)
 		x += item[2] + 16
@@ -165,7 +169,7 @@ func _refresh_controller() -> void:
 func _build_left() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 560
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 10)
 
 	col.add_child(_heading("GRAPHICS"))
 	var qrow := HBoxContainer.new()
@@ -173,7 +177,7 @@ func _build_left() -> VBoxContainer:
 	for q in UserSettings.QUALITIES:
 		var b := _button(q.to_upper(), 22)
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(185, 48)
+		b.custom_minimum_size = Vector2(190, 48)
 		b.pressed.connect(_on_quality.bind(q))
 		_quality_btns[q] = b
 		qrow.add_child(b)
@@ -197,14 +201,14 @@ func _build_left() -> VBoxContainer:
 		var key: String = UserSettings.BUSES[bus][0]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
-		var lab := _label(bus, 26)
-		lab.custom_minimum_size.x = 140
+		var lab := _label(bus, 25)
+		lab.custom_minimum_size.x = 145
 		row.add_child(lab)
-		var slider := HSlider.new()
+		var slider := _slider()
 		slider.min_value = 0
 		slider.max_value = 100
 		slider.step = 1
-		slider.custom_minimum_size = Vector2(280, 40)
+		slider.custom_minimum_size = Vector2(318, 40)
 		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slider.value_changed.connect(_on_volume.bind(key))
 		slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
@@ -220,13 +224,13 @@ func _build_left() -> VBoxContainer:
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 16)
 	var slab := _label("Sensitivity", 26)
-	slab.custom_minimum_size.x = 195
+	slab.custom_minimum_size.x = 145
 	srow.add_child(slab)
-	_sens_slider = HSlider.new()
+	_sens_slider = _slider()
 	_sens_slider.min_value = 50
 	_sens_slider.max_value = 200
 	_sens_slider.step = 5
-	_sens_slider.custom_minimum_size = Vector2(280, 40)
+	_sens_slider.custom_minimum_size = Vector2(318, 40)
 	_sens_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_sens_slider.value_changed.connect(_on_sensitivity)
 	_sens_slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
@@ -240,7 +244,7 @@ func _build_left() -> VBoxContainer:
 	_invert_box.custom_minimum_size = Vector2(460, 52)
 	_invert_box.toggled.connect(_on_invert)
 	col.add_child(_invert_box)
-	col.add_child(_note("Sensitivity scales steer input; invert flips air pitch."))
+	col.add_child(_note("Invert Y reverses pitch in the air."))
 	return col
 
 
@@ -248,15 +252,25 @@ func _build_controls() -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size.x = 680
 	col.add_theme_constant_override("separation", 4)
-	col.add_child(_heading("CONTROLS"))
+	var legends := HBoxContainer.new()
+	var title := _heading("CONTROLS")
+	title.custom_minimum_size.x = 418
+	legends.add_child(title)
+	for text in ["KEYBOARD", "CONTROLLER"]:
+		var legend := _label(text, 19)
+		legend.add_theme_color_override("font_color", UITheme.SOFT)
+		legend.custom_minimum_size.x = 188
+		legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		legends.add_child(legend)
+	col.add_child(legends)
 	for action in UserSettings.ACTIONS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
-		var lab := _label(UserSettings.ACTIONS[action][0], 23)
-		lab.custom_minimum_size.x = 370
+		var lab := _label(UserSettings.ACTIONS[action][0], 24)
+		lab.custom_minimum_size.x = 406
 		row.add_child(lab)
 		var b := _button("", 21)
-		b.custom_minimum_size = Vector2(303, 41)
+		b.custom_minimum_size = Vector2(382, 41)
 		var prompt := Control.new()
 		prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -272,11 +286,11 @@ func _build_controls() -> VBoxContainer:
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 20)
 	var reset := _button("RESET DEFAULTS", 28)
-	reset.custom_minimum_size = Vector2(340, 56)
+	reset.custom_minimum_size = Vector2(392, 56)
 	reset.pressed.connect(_on_reset)
 	brow.add_child(reset)
 	var back := _button("BACK", 28)
-	back.custom_minimum_size = Vector2(240, 56)
+	back.custom_minimum_size = Vector2(392, 56)
 	back.pressed.connect(close)
 	brow.add_child(back)
 	col.add_child(brow)
@@ -333,7 +347,7 @@ func _draw_binding(ci: Control, action: String) -> void:
 	var key := UserSettings.key_label(UserSettings.display_key(action))
 	var label := UITheme.pad_label(UserSettings.pad_label(action))
 	var mid := ci.size * 0.5
-	var px := 22 if key.length() <= 8 else 16
+	var px := 24 if key.length() <= 8 else 19
 	ci.draw_string(_big, Vector2(8, mid.y + px * 0.35), key, HORIZONTAL_ALIGNMENT_CENTER, mid.x - 16, px, UITheme.IVORY)
 	ci.draw_line(mid - Vector2(0, 11), mid + Vector2(0, 11), Color(UITheme.SOFT, 0.45))
 	UITheme.PADS.draw_key(ci, Vector2(mid.x * 1.49, mid.y), label, UITheme.IVORY, 30)
@@ -465,10 +479,8 @@ func _heading(text: String) -> Label:
 	var lab := Label.new()
 	lab.text = text
 	lab.add_theme_font_override("font", _big)
-	lab.add_theme_font_size_override("font_size", 40)
-	lab.add_theme_color_override("font_color", HudIcons.HOT)
-	lab.add_theme_color_override("font_outline_color", HudIcons.INK)
-	lab.add_theme_constant_override("outline_size", 6)
+	lab.add_theme_font_size_override("font_size", 35)
+	lab.add_theme_color_override("font_color", UITheme.ICE)
 	return lab
 
 
@@ -477,14 +489,14 @@ func _label(text: String, size: int) -> Label:
 	lab.text = text
 	lab.add_theme_font_override("font", _font)
 	lab.add_theme_font_size_override("font_size", size)
-	lab.add_theme_color_override("font_color", HudIcons.BONE)
+	lab.add_theme_color_override("font_color", UITheme.IVORY)
 	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return lab
 
 
 func _note(text: String) -> Label:
-	var lab := _label(text, 19)
-	lab.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	var lab := _label(text, 20)
+	lab.add_theme_color_override("font_color", UITheme.SOFT)
 	# Wrap inside the column so a long hint can't push the panel past its 1600 px design width.
 	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lab.custom_minimum_size.x = 400
@@ -497,17 +509,43 @@ func _button(text: String, size: int) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_override("font", _big)
 	b.add_theme_font_size_override("font_size", size)
-	b.add_theme_color_override("font_color", Color(HudIcons.BONE, 0.85))
-	b.add_theme_color_override("font_hover_color", HudIcons.BONE)
-	b.add_theme_color_override("font_focus_color", HudIcons.BONE)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(HudIcons.HOT, 0.9) if state in ["pressed", "focus"] \
-			else Color(0.1, 0.07, 0.05, 0.9)
-		sb.border_color = UITheme.GOLD if state == "focus" else Color(HudIcons.BONE, 0.35)
-		sb.set_border_width_all(3 if state == "focus" else 2)
-		sb.set_corner_radius_all(4)
-		b.add_theme_stylebox_override(state, sb)
+	b.add_theme_color_override("font_color", UITheme.IVORY)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color("213347")
+		box.border_color = Color("455d75")
+		box.border_width_bottom = 1
+		if state == "focus":
+			# Transparent centre keeps toggle state and pad glyphs visible.
+			box.draw_center = false
+			box.border_color = UITheme.GOLD
+			box.set_border_width_all(3)
+		elif "pressed" in state:
+			box.bg_color = UITheme.HOT
+			box.border_color = UITheme.GOLD
+		elif state == "hover":
+			box.bg_color = Color("34516b")
+		b.add_theme_stylebox_override(state, box)
+		if state != "normal":
+			b.add_theme_color_override("font_" + state + "_color", UITheme.INK if "pressed" in state else UITheme.IVORY)
 	b.mouse_entered.connect(b.grab_focus)
 	return b
+
+
+func _slider() -> HSlider:
+	var slider := HSlider.new()
+	for state in ["slider", "grabber_area", "grabber_area_highlight", "focus"]:
+		var bar := StyleBoxFlat.new()
+		if state == "focus":
+			bar.draw_center = false
+			bar.border_color = UITheme.GOLD
+			bar.set_border_width_all(2)
+			bar.set_expand_margin_all(3)
+		else:
+			bar.set_content_margin_all(5)
+			bar.bg_color = Color("27394e") if state == "slider" else UITheme.ICE
+			if state == "grabber_area_highlight":
+				bar.bg_color = UITheme.GOLD
+		slider.add_theme_stylebox_override(state, bar)
+	slider.mouse_entered.connect(slider.grab_focus)
+	return slider

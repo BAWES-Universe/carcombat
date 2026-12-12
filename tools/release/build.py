@@ -136,7 +136,7 @@ def build(args):
         file = payload / "NOTICES.txt"
         run(cmd + ["-s", HERE / "notices.gd", "--", file], work, OUT / "notices.log", env)
         with file.open("a", encoding="utf-8") as dest:
-            for name in ("assets/CREDITS.md", "assets/fonts/BLACK_OPS_ONE_OFL.txt", "addons/SpacetimeDB/LICENSE"):
+            for name in ("assets/CREDITS.md", "assets/fonts/BARLOW_OFL.txt", "assets/fonts/BLACK_OPS_ONE_OFL.txt", "addons/SpacetimeDB/LICENSE"):
                 dest.write("\n\n" + (ROOT / name).read_text(encoding="utf-8"))
         readme = (HERE / "player.txt").read_text(encoding="utf-8").replace("@VERSION@", version)
         (payload / "READ ME.txt").write_text(readme, encoding="utf-8")

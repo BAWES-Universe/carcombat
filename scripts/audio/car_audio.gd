@@ -1,103 +1,287 @@
 extends Node3D
 
-## Engine + tyre audio for one CarController (player or AI). Read-only on the car.
-## Engine: three crossfaded loops (idle / off-throttle / on-throttle) pitched by a fake 5-speed
-## gearbox so you hear upshifts as you accelerate. Tyres: squeal on hard ground, gravel scrub on
-## sand, both scaled by lateral slip.
+## Read-only powertrain telemetry. Director assigns a full non-positional mix
+## to local seats, a single spatial motor to each nearby rival and silence to
+## distant cars. This sound model never edits the simulation or any input.
+const GEARS := [0.0, 42.0, 73.0, 105.0, 136.0, 168.0, 230.0]
+const RPM_IDLE := 960.0
+const RPM_HIGH := 6550.0
+const LAYERS := [
+	"engine_idle", "engine_low", "engine_high", "boost_hold", "road", "tire_squeal", "tire_gravel", "scrape"
+]
+## Exhaust formant and intake emphasis for the six drivers.
+const TONE := {
+	"hero": [1.0, 1.0],
+	"raider": [1.14, 1.18],
+	"scrap": [0.79, 0.78],
+	"desert": [0.91, 1.07],
+	"police": [0.86, 0.94],
+	"toxic": [1.09, 1.23],
+}
 
-var car
-
-const GEARS := [0.0, 34.0, 62.0, 92.0, 122.0, 999.0]   # km/h shift points
-const RPM_IDLE := 900.0
-const RPM_LOW := 1900.0
-const RPM_HIGH := 6400.0
-
+var car: CarController
 var rpm := RPM_IDLE
 var gear := 1
+var role := -2
+var _director
+var _layers: Array[AudioStreamPlayer] = []
+var _pass_by: AudioStreamPlayer3D
+var _last_pos: Vector3
 var _load := 0.0
-var _idle: AudioStreamPlayer3D
-var _low: AudioStreamPlayer3D
-var _high: AudioStreamPlayer3D
-var _squeal: AudioStreamPlayer3D
-var _gravel: AudioStreamPlayer3D
+var _shift := 0.0
+var _fall := 0.0
+var _flight := 0.0
+var _boosting := false
+var _surface := 0.0
+var _scraping := 0.0
+var _last_speed := 0.0
+var _pulse := 0.0
+var cover := 0.0
+var _roof := false
+var _probe_delay := 0.0
+var _reflection: AudioEffectReverb
+var _cabin := -1
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
-		set_process(false)   # tests: no audio device, no players to leak at quit()
+	set_physics_process(false)
+
+
+## A gentle pan separates split-seat engines, even across opposite ends of
+## the arena. Each sub-bus still routes through the user's engine/SFX slider.
+static func _seat_bus(bus: String, seat: int) -> String:
+	if seat == 0 and bus == "SFX":
+		return bus
+	var channel := bus + (" P" + str(seat) if seat else " Cabin")
+	if AudioServer.get_bus_index(channel) == -1:
+		AudioServer.add_bus()
+		var index := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, channel)
+		AudioServer.set_bus_send(index, bus)
+		if bus == "Engine":
+			var room := AudioEffectReverb.new()
+			room.room_size = .53
+			room.damping = .48
+			room.hipass = .25
+			room.dry = 1.0
+			room.wet = 0.0
+			AudioServer.add_bus_effect(index, room)
+			AudioServer.set_bus_effect_enabled(index, 0, false)
+		if seat:
+			var positioner := AudioEffectPanner.new()
+			positioner.pan = -0.29 if seat == 1 else 0.29
+			AudioServer.add_bus_effect(index, positioner)
+	return channel
+
+
+func set_listener(director, seat: int) -> void:
+	if role == seat:
 		return
-	AudioDirector.ensure_buses()
-	_idle = _player("engine_idle", "Engine")
-	_low = _player("engine_low", "Engine")
-	_high = _player("engine_high", "Engine")
-	_squeal = _player("tire_squeal", "SFX")
-	_gravel = _player("tire_gravel", "SFX")
-	position = Vector3(0.0, 0.2, -0.8)
+	role = seat
+	_director = director
+	set_physics_process(role != -2)
+	_last_pos = car.global_position
+	if _pass_by:
+		_pass_by.stop()
+	for p in _layers:
+		p.stop()
+	if role == -2:
+		return
+	if role == -1:
+		if not _pass_by:
+			_pass_by = AudioStreamPlayer3D.new()
+			_pass_by.bus = "Engine"
+			_pass_by.unit_size = 9.0
+			_pass_by.max_db = -5.0
+			_pass_by.max_distance = 56.0
+			_pass_by.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+			_pass_by.volume_db = -11.0
+			_pass_by.stream = AudioDirector.load_stream("engine_low", true)
+			add_child(_pass_by)
+		return
+	if _layers.is_empty():
+		for id in LAYERS:
+			var p := AudioStreamPlayer.new()
+			p.name = id
+			p.stream = AudioDirector.load_stream(id, true)
+			p.volume_db = -80.0
+			add_child(p)
+			_layers.append(p)
+	for i in _layers.size():
+		_layers[i].bus = _seat_bus("Engine" if i < 4 else "SFX", role)
+	_cabin = AudioServer.get_bus_index(_layers[0].bus)
+	_reflection = AudioServer.get_bus_effect(_cabin, 0)
+	cover = 0.0
+	_reflection.wet = 0.0
+	AudioServer.set_bus_effect_enabled(_cabin, 0, false)
 
 
-func _player(id: String, bus: String) -> AudioStreamPlayer3D:
-	var p := AudioStreamPlayer3D.new()
-	p.stream = AudioDirector.load_stream(id, true)
-	p.bus = bus
-	p.unit_size = 10.0
-	p.max_distance = 160.0
-	p.volume_db = -80.0
-	p.autoplay = p.stream != null
-	add_child(p)
-	return p
-
-
-static func rpm_for(speed_kmh: float, throttle: float, airborne: bool) -> Array:
-	## Returns [rpm, gear] for a speed. Pure function so tests can check the gearbox.
-	var g := 1
-	while g < GEARS.size() - 1 and speed_kmh > GEARS[g]:
+## Gear changes have a dead band. The next gear starts at the revs reached
+## by the same wheel speed through its taller ratio.
+static func rpm_for(speed_kmh: float, throttle: float, airborne: bool, previous := 1) -> Array:
+	var speed := absf(speed_kmh)
+	var g := clampi(previous, 1, GEARS.size() - 1)
+	while g < GEARS.size() - 1 and speed > GEARS[g]:
 		g += 1
-	var lo: float = GEARS[g - 1]
-	var hi: float = GEARS[g] if g < GEARS.size() - 1 else 160.0
-	var t := clampf((speed_kmh - lo) / maxf(hi - lo, 1.0), 0.0, 1.0)
-	var r := lerpf(RPM_LOW if g > 1 else RPM_IDLE, RPM_HIGH, t)
-	if airborne or speed_kmh < 4.0:
-		r = lerpf(RPM_IDLE, RPM_HIGH * 0.85, clampf(throttle, 0.0, 1.0))
-	return [r, g]
+	while g > 1 and speed < GEARS[g - 1] - 6.0:
+		g -= 1
+	var rev := maxf(RPM_IDLE, RPM_HIGH * speed / GEARS[g])
+	if g == 1:
+		# Clutch take-up can be heard before the car gets moving.
+		rev = maxf(rev, RPM_IDLE + 2080.0 * absf(throttle))
+	if airborne:
+		rev = lerpf(RPM_IDLE, RPM_HIGH, absf(throttle))
+		g = previous
+	return [clampf(rev, RPM_IDLE, RPM_HIGH), g]
 
 
-func _process(delta: float) -> void:
-	if car == null:
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_director):
+		set_listener(null, -2)
 		return
-	var thr: float = maxf(car.throttle, 0.0)
-	var res := rpm_for(absf(car.forward_speed) * 3.6, thr, car.airborne)
-	var target: float = res[0]
-	gear = res[1]
-	# revs fall fast on upshift, climb at engine speed
-	rpm = lerpf(rpm, target, 1.0 - exp(-(10.0 if target < rpm else 6.0) * delta))
-	_load = lerpf(_load, thr, 1.0 - exp(-8.0 * delta))
+	var combat = car.get_node_or_null("Combat")
+	var alive: bool = combat == null or combat.alive
+	var drive := car.forward_speed
+	# Frozen remote bodies receive interpolated transforms instead of impulses.
+	if car.input_source is RemoteCarInput:
+		drive = (car.global_position - _last_pos).dot(-car.global_basis.z) / delta
+	_last_pos = car.global_position
+	var reverse := drive < -0.7
+	var throttle := maxf(0, -car.throttle if reverse else car.throttle)
+	var speed := absf(drive) * 3.6
+	var result := rpm_for(speed, throttle, car.airborne, gear)
+	var target: float = result[0]
+	var next: int = result[1]
+	if reverse:
+		target = clampf(RPM_IDLE + speed * 112.0, RPM_IDLE, RPM_HIGH)
+		next = 1
+	var upshift := next > gear
+	_shift = maxf(_shift - delta, 0.0)
+	if next != gear and _shift == 0.0 and alive and absf(_last_speed - speed) < 28.0 and role >= 0:
+		_shift = .14
+		_director.play("gear", car.global_position, -4.0 if upshift else -9.0, 1.0 if upshift else 1.18)
+	gear = next
+	_last_speed = speed
+	rpm = lerpf(rpm, target, 1.0 - exp(-(21.0 if _shift > 0 else 9.5) * delta))
+	var load_target := throttle * (0.16 if _shift > 0.07 else 1.0)
+	_load = lerpf(_load, load_target, 1.0 - exp(-19.0 * delta))
+	var tone: Array = TONE.get(car.get_meta("visual_variant", "hero"), TONE.hero)
+	var pitch: float = tone[0]
+	if role == -1:
+		_traffic(pitch, alive)
+		return
+	_underpass(delta)
+	var gain := 0.0
+	if alive and car.visible:
+		gain = .42 if role == 0 else .31
+		if not car.input_enabled:
+			gain *= .49
+	var boost := car.nitro_active and alive
+	if boost and not _boosting and combat == null:
+		# Combatant already emits the ignition cue in combat playlists.
+		AudioDirector.play_boost(car.global_position)
+	_boosting = boost
+	# Three firing rates reduce pitch stretching. Blend weights sum to one.
+	var idle := 1.0 - smoothstep(990.0, 1880.0, rpm)
+	var high := smoothstep(2760.0, 4610.0, rpm)
+	# At the limiter, a short fuel cut puts a pulse in the exhaust note.
+	# Transients get a little more room without moving the user's bus gains.
+	_pulse = fmod(_pulse + delta * 9.4, 1.0)
+	var cut := smoothstep(.961, .995, rpm / RPM_HIGH) * (1.0 - smoothstep(.0, .32, _pulse))
+	var motor := gain * (.53 + _load * .45) * (1.0 - .3 * cut) * db_to_linear(-.38 * _director._duck)
+	var rev := rpm * pitch * (1.0 - .017 * cut)
+	_mix(0, idle * gain * .49, rev / RPM_IDLE, delta)
+	_mix(1, (1.0 - idle - high) * motor, rev / 2400.0, delta)
+	_mix(2, high * motor * tone[1], rev / 4800.0, delta)
+	_mix(3, gain * .99 if boost else 0.0, 0.73 + speed / 366.0, delta)
+	_contact(delta, gain)
 
-	var idle_w := clampf(1.0 - (rpm - RPM_IDLE) / 900.0, 0.0, 1.0)
-	var run_w := 1.0 - idle_w
-	_mix(_idle, idle_w * 0.9, rpm / 1000.0)
-	_mix(_low, run_w * (1.0 - _load * 0.75), rpm / 2000.0)
-	_mix(_high, run_w * (0.25 + _load * 0.85), rpm / 2000.0)
 
-	var slip: float = car.slip
-	var grounded: bool = car.grounded_wheels > 0
-	var amt := clampf((slip - 2.5) / 8.0, 0.0, 1.0) if grounded and absf(car.forward_speed) > 3.0 else 0.0
-	var sand := _on_sand()
-	_mix(_squeal, amt * (0.35 if sand else 1.0), 0.9 + amt * 0.2)
-	_mix(_gravel, amt * (1.0 if sand else 0.25), 0.8 + clampf(car.speed_kmh / 120.0, 0.0, 0.5))
+## Probe real geometry, including bridges that may disappear mid-race.
+## One ray per local seat every eighth of a second. Bypass the DSP outdoors.
+func _underpass(delta: float) -> void:
+	_probe_delay -= delta
+	if _probe_delay <= 0.0:
+		_probe_delay = .125
+		var origin := car.global_position + Vector3.UP * .38
+		var query := PhysicsRayQueryParameters3D.create(origin, origin + Vector3.UP * 13, 1, [car.get_rid()])
+		var hit := car.get_world_3d().direct_space_state.intersect_ray(query)
+		_roof = hit.get("collider") is StaticBody3D
+	var amount := move_toward(cover, 1.0 if _roof else 0.0, delta * (5.6 if _roof else 2.9))
+	if amount != cover:
+		_reflection.wet = .16 * amount
+		if cover == 0.0 or amount == 0.0:
+			AudioServer.set_bus_effect_enabled(_cabin, 0, amount > 0.0)
+		cover = amount
+
+
+func _traffic(pitch: float, alive: bool) -> void:
+	if not alive or not car.visible:
+		_pass_by.stop()
+		return
+	_pass_by.global_position = _director.listener_position(car.global_position)
+	_pass_by.pitch_scale = clampf(rpm * pitch / 2400.0, .52, 2.36)
+	_pass_by.volume_db = -17.0 + 5.0 * _load
+	if not _pass_by.playing:
+		_pass_by.play()
+
+
+func _contact(delta: float, gain: float) -> void:
+	if car.airborne:
+		_flight += delta
+		_fall = maxf(_fall, -car.linear_velocity.y)
+	else:
+		if _flight > .14 and _fall > 3.5 and gain > .22:
+			var force := clampf(_fall / 16.0, .28, 1.0)
+			_director.play("landing", car.global_position, linear_to_db(force), 1.24 - force * .41)
+		_fall = 0.0
+		_flight = 0.0
+	var speed := clampf(car.speed_kmh / 160.0, 0.0, 1.2)
+	var grounded := car.grounded_wheels > 0 and car.input_enabled
+	var slide := smoothstep(2.3, 13.0, car.slip) if grounded else 0.0
+	if grounded:
+		if car.handbrake:
+			slide = maxf(slide, .57 * speed)
+		if car.forward_speed > 5.0 and car.throttle < -.55:
+			slide = maxf(slide, .42 * speed)
+	_surface = lerpf(_surface, 1.0 if _on_sand() else 0.0, 1.0 - exp(-12 * delta))
+	# A side rubbing a static surface produces a sustained rasp. Wheel
+	# suspension does not count as chassis contact in this raycast model.
+	var rubbing := false
+	if car.contact_monitor and grounded and speed > .12 and car.get_contact_count() > 0:
+		for body in car.get_colliding_bodies():
+			if body is StaticBody3D:
+				rubbing = true
+				break
+	_scraping = move_toward(_scraping, 1.0 if rubbing else 0.0, delta * 6.7)
+	var wet: float = _director._rain_amount * (1.0 - cover)
+	gain *= 1.45
+	var roll := minf(1.0, speed * 1.4) * gain if grounded else 0.0
+	_mix(4, roll * (.28 + .23 * wet), .49 + speed * .84, delta)
+	_mix(5, gain * slide * (.66 - .44 * _surface), .78 + slide * .21 + speed * .11, delta)
+	_mix(6, _surface * (slide * gain * .64 + roll * .14), .67 + speed * .55, delta)
+	_mix(7, gain * _scraping * speed * .68, .74 + speed * .55, delta)
 
 
 func _on_sand() -> bool:
-	var rays: Array = car._wheels
-	if rays.size() > 2 and rays[2].is_colliding():
-		var c = rays[2].get_collider()
-		return c != null and String(c.name) == "Ground"
-	return true
+	if car._wheels.size() < 3 or not car._wheels[2].is_colliding():
+		return false
+	var body = car._wheels[2].get_collider()
+	if not body or body.name != "Ground":
+		return false
+	return MapRegistry.active().id in ["junkyard", "canyon", "mutla", "flare_field"]
 
 
-func _mix(p: AudioStreamPlayer3D, linear: float, pitch: float) -> void:
+func _mix(index: int, level: float, pitch: float, delta: float) -> void:
+	var p := _layers[index]
 	if p.stream == null:
 		return
-	p.volume_db = linear_to_db(maxf(linear, 0.0001))
-	p.pitch_scale = clampf(pitch, 0.3, 4.0)
-	if linear > 0.001 and not p.playing:
+	var smooth := lerpf(p.volume_linear, level, 1.0 - exp(-29.0 * delta))
+	if smooth < .002 and level < .002:
+		if p.playing:
+			p.stop()
+		return
+	p.volume_linear = smooth
+	p.pitch_scale = clampf(pitch, .3, 2.45)
+	if not p.playing:
 		p.play()

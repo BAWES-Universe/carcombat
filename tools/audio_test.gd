@@ -1,0 +1,146 @@
+extends SceneTree
+## Godot 4.6.3 --headless --fixed-fps 60 -s tools/audio_test.gd -- --audio-test
+## Enable the real mix on the Dummy driver. No hardware, server or saved controls needed.
+const MOTOR := preload("res://scripts/audio/car_audio.gd")
+var failures := 0
+var cues := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	print("PASS " if ok else "FAIL ", label)
+	if not ok:
+		failures += 1
+
+
+func _frames(count: int) -> void:
+	for frame in count:
+		await physics_frame
+
+
+func _run() -> void:
+	_check(MOTOR.rpm_for(0, 0, false)[0] == MOTOR.RPM_IDLE, "idle")
+	_check(MOTOR.rpm_for(1, 1, false)[0] > 2300, "take-up while launching")
+	_check(MOTOR.rpm_for(43, 1, false)[0] < MOTOR.rpm_for(41, 1, false)[0], "upshift drops revs")
+	_check(MOTOR.rpm_for(40, 1, false, 2)[1] == 2, "no chatter at shift point")
+	_check(MOTOR.rpm_for(34, 1, false, 2)[1] == 1, "downshift after slowing")
+	_check(MOTOR.rpm_for(222, 1, false)[1] == 6, "boost uses top gear")
+	_check(MOTOR.rpm_for(84, 0, true, 2) == [MOTOR.RPM_IDLE, 2], "airborne wheels decouple")
+	var scene = load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	var ad: AudioDirector = scene.get_node("AudioDirector")
+	if not ad._enabled:
+		_check(false, "pass -- --audio-test on headless runs")
+		quit(failures)
+		return
+	ad.sound_played.connect(func(id, _pos): cues[id] = true)
+	var car: CarController = scene.car
+	var motor = car.get_node("CarAudio")
+	car.use_override = true
+	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(-160, 1.2, 160))
+	car.override_in = {"throttle": 1.0}
+	await _frames(112)
+	_check(motor.role == 0 and motor._layers.size() == 8, "local voice bank")
+	_check(motor.rpm > 2900 and motor.gear >= 3 and cues.has("gear"), "actual driving shifts")
+	_check(motor.get_node("road").playing and motor.get_node("engine_high").playing, "road and exhaust")
+	car.heat = 100
+	car.override_in = {"throttle": 1.0, "nitro": true}
+	await _frames(16)
+	_check(motor.get_node("boost_hold").playing and cues.has("boost"), "boost ignition and sustained layer")
+	car.override_in = {"throttle": 1.0, "steer": 1.0, "handbrake": true}
+	await _frames(38)
+	_check(motor.get_node("tire_squeal").playing, "tyres respond to powersliding")
+	car.override_in = {"jump": true}
+	await _frames(13)
+	car.override_in = {}
+	await _frames(117)
+	_check(cues.has("landing"), "jump triggers suspension cue")
+	AudioDirector.set_weather(.8, .3)
+	AudioDirector.thunder()
+	await _frames(20)
+	_check(ad._rain.playing and ad._ambience.playing, "rain and thunder")
+	AudioDirector.set_weather(0)
+	await _frames(98)
+	_check(not ad._rain.playing, "dry weather releases rain voice")
+	var bed := ad._score.get_sync_stream(0)
+	var drums := ad._score.get_sync_stream(1)
+	_check(
+		ad._music.playing and bed.get_length() == drums.get_length() and bed.get_length() > 47.0, "two matched stems"
+	)
+	_check(ad._pool.size() == AudioDirector.VOICES, "fixed-size one-shot pool")
+	AudioDirector.play_explosion(car.global_position)
+	for i in 40:
+		AudioDirector.play_mg(car.global_position)
+	_check(ad._pool[0].stream == ad._streams.explosion and ad._duck > 0, "blast survives burst and ducks score")
+	scene.queue_free()
+	await process_frame
+	await process_frame
+	var split = load("res://main.tscn").instantiate()
+	split.game_options = {"mode": "heatball", "seats": "coop", "countdown": 0.0}
+	root.add_child(split)
+	await _frames(24)
+	var mixer: AudioDirector = split.get_node("AudioDirector")
+	_check(mixer._intensity > 0 and mixer._score.get_sync_stream_volume(1) > -40, "match brings in drums")
+	_check(mixer._locals == [split.game.cars[0], split.game.cars[2]], "co-op seats")
+	_check(
+		mixer._locals[0].get_node("CarAudio").role == 1 and mixer._locals[1].get_node("CarAudio").role == 2,
+		"two engine banks"
+	)
+	for category in ["Engine", "SFX"]:
+		for seat in [1, 2]:
+			var bus := AudioServer.get_bus_index(category + " P" + str(seat))
+			_check(bus >= 0 and AudioServer.get_bus_send(bus) == category, "seat respects " + category + " slider")
+	var second_position: Vector3 = mixer._locals[1].global_position
+	var point := mixer.listener_position(second_position)
+	_check(point.distance_to(split.game.cameras[0].global_position) < 24, "player two hears nearby action")
+	_check(mixer._rain_amount == 0 and mixer._gust == 0, "scene change clears weather")
+	# An actual roof over just P1 must leave P2's engine dry.
+	var roof := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(7, .3, 7)
+	roof.add_child(box)
+	split.add_child(roof)
+	roof.global_position = mixer._locals[0].global_position + Vector3.UP * 6
+	await _frames(25)
+	var one := AudioServer.get_bus_index("Engine P1")
+	var two := AudioServer.get_bus_index("Engine P2")
+	_check(
+		AudioServer.is_bus_effect_enabled(one, 0) and not AudioServer.is_bus_effect_enabled(two, 0),
+		"underpass reflects P1 alone"
+	)
+	roof.queue_free()
+	await _frames(33)
+	_check(not AudioServer.is_bus_effect_enabled(one, 0), "destroyed bridge releases reflections")
+	split.queue_free()
+	await process_frame
+	await process_frame
+	var royale = load("res://main.tscn").instantiate()
+	royale.game_options = {"mode": "royale", "seed": 212, "countdown": 0.0, "autostart": true, "hitstop": false}
+	root.add_child(royale)
+	var battle: AudioDirector = royale.get_node("AudioDirector")
+	var game = royale.game
+	await _frames(19)
+	game.time_left = 128.0
+	await _frames(10)
+	_check(battle._warning and battle._ui.stream == battle._streams.warning, "storm has a non-spatial warning")
+	for c in game.combatants:
+		if not c.is_player:
+			c.car.global_position = game.player_car.global_position + Vector3(9, 1, c.net_id * 2.0)
+	battle._allocate()
+	var active = game.bots.filter(func(c): return c.car.get_node("CarAudio").role == -1)
+	_check(active.size() == AudioDirector.THREATS, "only three nearest rivals get pass-by voices")
+	game.player.take_hit({"attacker": game.bots[0], "weapon": "MG", "amount": 200})
+	await _frames(101)
+	_check(
+		is_instance_valid(game.storm.watching) and battle._locals == [game.storm.watching.car],
+		"spectator hears the car on camera"
+	)
+	royale.queue_free()
+	await process_frame
+	await process_frame
+	print("AUDIO_DONE fails=", failures)
+	quit(failures)

@@ -399,7 +399,10 @@ func apply_hit(info: Dictionary) -> void:
 	var attacker = info.get("attacker")
 	if attacker == self:
 		attacker = null
-	if shield > 0.0:
+	# Exposure is environmental. Same flat penalty as the server through armor and shields.
+	if info.get("weapon") == "STORM":
+		amount = float(info.amount)
+	elif shield > 0.0:
 		amount = 0.0
 	info["victim"] = self
 	info["attacker"] = attacker

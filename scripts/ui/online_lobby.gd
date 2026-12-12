@@ -25,6 +25,10 @@ const D := preload("res://scripts/ui/ui_theme.gd")
 
 var session: NetSession
 var _big: Font
+var _venue: Texture2D
+var _cue: AudioStreamPlayer
+var _previous_ready := -1
+var _previous_total := 0
 var _overlay: Control
 var _stages := {}        ## mp_id -> CarStage
 var _shown := {}         ## mp_id -> variant on its stage
@@ -87,6 +91,7 @@ func _exit_tree() -> void:
 func pick(variant: String) -> void:
 	if session.match_id:
 		session.choose_car(variant)
+		_sound("cycle", 1.12)
 
 
 func set_ready(on: bool) -> void:
@@ -120,6 +125,23 @@ func _copy_code() -> void:
 		return
 	DisplayServer.clipboard_set(invite(session.host, session.database, session.match_id))
 	_copied_until = _clock + 2.0
+	_sound("cycle", 1.5)
+
+
+## The room is a custom canvas, so these controls have no native focus
+## sound. A single 2D channel keeps simultaneous ready-up cues from stacking.
+func _sound(id: String, pitch: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not _cue:
+		_cue = AudioStreamPlayer.new()
+		_cue.bus = "SFX"
+		_cue.volume_db = -14.0
+		add_child(_cue)
+	_cue.stream = AudioDirector.load_stream(id)
+	_cue.pitch_scale = pitch
+	if _cue.stream:
+		_cue.play()
 
 
 func _exit(retry := false) -> void:
@@ -198,14 +220,39 @@ func _process(delta: float) -> void:
 		return
 	var rows := _rows()
 	var ids := {}
+	if session.resyncing:
+		_previous_ready = -1
+	elif session.match_state == CarcombatTypes.MatchState.Lobby and not rows.is_empty():
+		var count := 0
+		for r in rows:
+			if r.ready and r.connected:
+				count += 1
+		if _previous_ready >= 0:
+			if count > _previous_ready:
+				_sound("pickup", 0.9 + 0.4 * count / rows.size())
+			elif rows.size() > _previous_total:
+				_sound("cycle", 0.83)
+		_previous_ready = count
+		_previous_total = rows.size()
+	var royale := session.mode_id == "royale"
+	if royale and not _venue:
+		var arena := MapRegistry.get_def(session.arena_id)
+		if arena and ResourceLoader.exists(arena.thumbnail):
+			_venue = load(arena.thumbnail)
 	for r in rows:
+		# One studio for the local driver's garage. The roster is a flat
+		# manifest, so sixteen competitors never need sixteen render targets.
+		if royale and r.id != session.mp_id:
+			continue
 		ids[r.id] = true
 		if not _stages.has(r.id):
 			var st := CarStage.new()
-			st.size = PORTRAIT
+			st.size = Vector2i(576, 360) if royale else PORTRAIT
 			st.cam.fov = 25.0
-			st.key.light_energy = 3.25
+			st.key.light_energy = 4.2 if royale else 3.25
 			st.key.light_color = Color("d8e8ff")
+			if royale:
+				st.key.rotation_degrees = Vector3(-35, 20, 0)
 			st.look(Vector3(5.2, 2.2, 6.4), Vector3(0, 0.4, 0))
 			add_child(st)
 			_stages[r.id] = st
@@ -302,13 +349,17 @@ func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 func _connection_panel(ci: Control) -> void:
 	var has_error := session.error_message != "" and not exiting
 	var title := "OPENING ROOM" if session.create else "FINDING ROOM"
-	if session.requested_id > 0:
+	if session.rematch_after > 0:
+		title = "WAITING FOR HOST"
+	elif session.requested_id > 0:
 		title = "JOINING " + NetSession.room_code(session.requested_id)
 	if has_error:
 		title = "ROOM UNAVAILABLE"
 	elif exiting:
 		title = "LEAVING"
 	var detail := "Connecting to the game server"
+	if session.rematch_after > 0:
+		detail = "The host can open a fresh room by choosing Rematch."
 	if exiting:
 		detail = "Closing the connection"
 	elif has_error:
@@ -364,13 +415,21 @@ func _draw() -> void:
 	var mine = me()
 	var ready_count := 0
 	for r in rows:
-		if r.ready:
+		if r.ready and r.connected:
 			ready_count += 1
 	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
 	if gm and gm.mode_id == "bounty":
 		mode = "BOUNTY   /   KO +3"
-	_header(ci, mode, ready_count, maxi(need, rows.size()))
+	var royale: bool = gm != null and gm.mode_id == "royale"
+	_header(ci, "DUST CROWN" if royale else mode, ready_count, maxi(need, rows.size()))
+	if royale:
+		_royale(ci, gm, rows, mine)
+	else:
+		_portraits(ci, rows, need)
+	_controls(ci, rows, mine, need)
 
+
+func _portraits(ci: Control, rows: Array, need: int) -> void:
 	# Keep the portrait aspect fixed and switch to two rows for a full server.
 	var n := maxi(rows.size(), need)
 	var compact := n > 4
@@ -388,6 +447,68 @@ func _draw() -> void:
 			ci.draw_string(ThemeDB.fallback_font, Vector2(rc.position.x, rc.get_center().y + 42),
 				"WAITING FOR DRIVER", HORIZONTAL_ALIGNMENT_CENTER, w, 14, D.SOFT)
 
+
+func _royale(ci: Control, gm, rows: Array, mine) -> void:
+	# A live garage, track backdrop and short rule card on the left.
+	var frame := Rect2(50, 112, 521, 356)
+	var center := frame.get_center()
+	var info := stats(mine.car_variant if mine else "balanced")
+	D.plate(ci, frame.grow(2), Color(D.GOLD, 0.6))
+	ci.draw_rect(frame, D.INK)
+	if _venue:
+		ci.draw_texture_rect(_venue, Rect2(50, 112, 521, 293), false, Color(1, 1, 1, 0.68))
+	D.fade(ci, Rect2(50, 112, 521, 251), Color(D.INK, 0.95), Color(D.INK, 0), false)
+	D.fade(ci, Rect2(50, 192, 521, 215), Color(D.INK, 0), D.INK, false)
+	HudIcons.draw(ci, "crown", Vector2(89, 157), 21, D.GOLD)
+	D.type(ci, Vector2(128, 172), "DUST CROWN", 43, D.IVORY, true)
+	D.type(ci, Vector2(78, 204), "ONE LIFE    /    LAST CAR STANDING", 16, D.GOLD)
+	ci.draw_set_transform(Vector2(center.x, 365), 0, Vector2(1, 0.20))
+	for i in 3:
+		ci.draw_arc(Vector2.ZERO, 155 + i * 22, 0, TAU, 64, Color(info.accent, 0.75 - 0.2 * i), 7, true)
+	ci.draw_circle(Vector2.ZERO, 149, Color(D.INK, 0.75))
+	ci.draw_set_transform(Vector2.ZERO)
+	var stage: CarStage = _stages.get(session.mp_id)
+	if stage:
+		ci.draw_texture_rect(stage.get_texture(), Rect2(center.x - 176, 183, 352, 220), false)
+	D.type(ci, Vector2(77, 426), str(CarRoster.info(info.look).name).to_upper(), 25, D.IVORY, true)
+	D.type(ci, Vector2(78, 450), info.label, 14, info.accent)
+	_bar_row(ci, "armor", Vector2(349, 420), bars(mine.car_variant).armor if mine else 3, info.accent, 1.0)
+	_bar_row(ci, "speed", Vector2(349, 445), bars(mine.car_variant).speed if mine else 3, info.accent, 1.0)
+	# Two columns, eight seats. Keep positions stable when toggling Ready.
+	D.type(ci, Vector2(608, 135), "STARTING GRID", 23, D.IVORY, true)
+	var count := "%02d   /   %02d" % [rows.size(), gm.max_players]
+	ci.draw_string(_big, Vector2(1014, 135), count, HORIZONTAL_ALIGNMENT_RIGHT, 210, 23, D.GOLD)
+	for i in gm.max_players:
+		var rc := Rect2(607 + (i / 8) * 315, 149 + (i % 8) * 41, 306, 35)
+		var r = rows[i] if i < rows.size() else null
+		_grid_slot(ci, rc, i, r, gm.host)
+
+
+func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> void:
+	var p := rc.position
+	var mine: bool = r != null and r.id == session.mp_id
+	D.plate(ci, rc, D.GOLD if mine else Color("1c3044") if r else Color(D.IVORY, 0.035), 7)
+	var muted := D.INK if mine else D.SOFT
+	D.type(ci, p + Vector2(9, 23), "%02d" % [i + 1], 15, muted, true)
+	if r == null:
+		ci.draw_line(p + Vector2(61, 18), p + Vector2(281, 18), Color(D.IVORY, 0.06), 2)
+		return
+	var info := stats(r.car_variant)
+	if mine:
+		ci.draw_circle(p + Vector2(50, 18), 15, D.INK)
+	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 10, info.accent)
+	var driver: String = r.name if r.connected else "OFFLINE"
+	var color := D.INK if mine else D.IVORY if r.connected else D.SOFT
+	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 16, color)
+	if r.identity == host:
+		HudIcons.draw(ci, "crown", p + Vector2(248, 17), 9, D.INK if mine else D.GOLD)
+	if r.ready and r.connected:
+		_check(ci, p + Vector2(285, 17), 11, D.ICE)
+	else:
+		ci.draw_arc(p + Vector2(285, 17), 9, 0, TAU, 24, muted, 1.8, true)
+
+
+func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	_tiles.clear()
 	D.type(ci, Vector2(50, 512), "CHOOSE YOUR CAR", 16, D.SOFT)
 	var hint := "READY UP TO START"
@@ -397,6 +518,8 @@ func _draw() -> void:
 		hint = "SHARE THE CODE WITH A FRIEND"
 	elif mine and mine.ready:
 		hint = "WAITING FOR THE OTHER DRIVERS"
+	elif session.mode_id == "royale" and session.create:
+		hint = "READY LAST WHEN YOUR WHOLE CREW HAS JOINED"
 	ci.draw_string(ThemeDB.fallback_font, Vector2(543, 512), hint, HORIZONTAL_ALIGNMENT_RIGHT, 685, 15, D.ICE)
 	for i in ORDER.size():
 		var v: String = ORDER[i]

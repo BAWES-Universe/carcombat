@@ -1,0 +1,194 @@
+extends Node3D
+## Single presentation of Dust Crown for both authorities. No gameplay effects
+## happen here. Online time and all eliminations come from SpacetimeDB.
+const RULES := preload("res://scripts/game/storm_rules.gd")
+const FRONT := preload("res://scripts/shaders/shamal.gdshader")
+const OVERLAY := preload("res://scripts/ui/storm_instruments.gd")
+
+var game
+var center := Vector2.ZERO
+var radius := 0.0
+var exposed := false
+var closing := false
+var watching
+var age := 0.0
+var stage := 0
+var next_center := Vector2.ZERO
+var next_radius := 0.0
+var remaining := 0.0
+var _dead_time := 0.0
+var _wall: MeshInstance3D
+var _material: ShaderMaterial
+var _layer: CanvasLayer
+
+
+func _init(owner_game) -> void:
+	game = owner_game
+	name = "Shamal"
+	reset()
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var column := CylinderMesh.new()
+	column.cap_top = false
+	column.cap_bottom = false
+	column.height = 76
+	column.top_radius = 1
+	column.bottom_radius = 1
+	column.radial_segments = 144
+	column.rings = 1
+	_wall = MeshInstance3D.new()
+	_wall.mesh = column
+	_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wall.ignore_occlusion_culling = true
+	_material = ShaderMaterial.new()
+	_material.shader = FRONT
+	var noise := FastNoiseLite.new()
+	noise.seed = 965
+	noise.frequency = 0.023
+	noise.fractal_octaves = 4
+	var image := noise.get_seamless_image(256, 256)
+	image.generate_mipmaps()
+	_material.set_shader_parameter("noise_map", ImageTexture.create_from_image(image))
+	_wall.material_override = _material
+	_wall.visible = false
+	add_child(_wall)
+	_layer = CanvasLayer.new()
+	_layer.layer = 5
+	_layer.visible = false
+	add_child(_layer)
+	_layer.add_child(OVERLAY.new(self))
+
+
+func reset() -> void:
+	center = Vector2.ZERO
+	radius = game.map.bounds_radius
+	next_radius = radius * RULES.RADII[2]
+	next_center = RULES.eye(_seed(), radius, next_radius)
+	age = 0.0
+	stage = 0
+	exposed = false
+	closing = false
+	watching = null
+	_dead_time = 0.0
+	if game.cam != null:
+		game.cam.target = game.player_car
+
+
+func _seed() -> int:
+	return game.match_seed + maxi(0, game.round_index - 1)
+
+
+func _process(delta: float) -> void:
+	var live: bool = game.state == GameMode.PLAYING
+	if _layer:
+		_layer.visible = live or game.state == GameMode.COUNTDOWN
+		_wall.visible = live
+	if not live:
+		if game.state != GameMode.ENDED and (_dead_time > 0.0 or age > 0.0):
+			reset()
+		return
+	var outer: float = game.map.bounds_radius
+	var seconds_per_unit: float = maxf(1.0, game.round_time) / RULES.DURATION
+	age = clampf(RULES.DURATION - game.time_left / seconds_per_unit, 0.0, RULES.DURATION)
+	stage = RULES.stage(age)
+	radius = outer * RULES.fraction(age)
+	center = RULES.eye(_seed(), outer, radius)
+	closing = RULES.RADII[stage + 1] < RULES.RADII[stage]
+	remaining = (RULES.TIMES[stage + 1] - age) * seconds_per_unit
+	next_radius = RULES.RADII[stage + (1 if closing else 2)] * outer
+	next_center = RULES.eye(_seed(), outer, next_radius)
+	exposed = game.player.alive and distance_outside(game.player_car.global_position) > 0.0
+	if _wall:
+		_wall.position = Vector3(center.x, 21, center.y)
+		_wall.scale = Vector3(maxf(radius, 0.01), 1, maxf(radius, 0.01))
+		_material.set_shader_parameter("elapsed", game.flow.time_in_state)
+		_material.set_shader_parameter("pressure", 0.25 if not closing else 1.0)
+		_material.set_shader_parameter("edge_size", radius)
+	if not game.player.alive:
+		_dead_time += delta
+		if _dead_time > 1.35 and (not is_instance_valid(watching) or not watching.alive):
+			switch_view(1)
+	elif watching != null:
+		# Covers a reconnect where the server restored a living seat.
+		watching = null
+		game.cam.target = game.player_car
+		_dead_time = 0.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if (
+		game.state != GameMode.PLAYING
+		or game.player.alive
+		or not event.is_pressed()
+		or event.is_echo()
+	):
+		return
+	if event is InputEventJoypadMotion:
+		return
+	var pause = game.main.get_node_or_null("MatchMenu")
+	if pause and pause.visible:
+		return
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		switch_view(-1 if event.is_action_pressed("ui_left") else 1)
+		get_viewport().set_input_as_handled()
+
+
+func switch_view(direction: int) -> void:
+	var seats := survivors()
+	if seats.is_empty() or not game.cam:
+		return
+	var i := seats.find(watching) if is_instance_valid(watching) else -1
+	watching = (
+		seats[posmod(i + direction, seats.size())] if i >= 0 else seats[0 if direction > 0 else -1]
+	)
+	game.cam.target = watching.car
+	game.cam.end_kill_cam(false)
+	game.cam.snap_to_target()
+
+
+func survivors() -> Array:
+	return game.combatants.filter(func(c): return is_instance_valid(c) and c.alive)
+
+
+func distance_outside(point: Vector3) -> float:
+	return RULES.flat(point).distance_to(center) - radius
+
+
+## Offline tactics. Estimate exposure using the same information as the player.
+## Good drivers turn early, aggressive drivers take more risks around the edge.
+func safe_goal(pos: Vector3, goal: Vector3, velocity: Vector3, aggression: float) -> Vector3:
+	var foresight := clampf(1.8 - aggression, 0.4, 1.1)
+	var margin := minf(0.28 * radius, 4.0 + 5.0 * foresight)
+	var inside := radius - margin
+	var here := RULES.flat(pos)
+	if (
+		here.distance_to(center) > inside
+		or (here + RULES.flat(velocity) * foresight).distance_to(center) > radius
+	):
+		return Vector3(center.x, 0.0, center.y)
+	var offset := RULES.flat(goal) - center
+	if offset.length() <= inside:
+		return goal
+	# Don't follow a fleeing enemy out into the dust or camp an exposed roof.
+	var intercept := center + offset.limit_length(inside * 0.8)
+	return Vector3(intercept.x, 0.0, intercept.y)
+
+
+func loot_for(c, target: Dictionary, dist: float, aggression: float) -> Dictionary:
+	var pos: Vector3 = c.car.global_position
+	var pick := target
+	if not pick.is_empty() and distance_outside(pick.position) > -4:
+		pick = {}
+	# Repairs beat salvage. Otherwise risk a short diversion for a free upgrade.
+	if not pick.is_empty() and (pick.kind == "repair" or pick.kind == "power"):
+		return pick
+	var detour := minf(31.0, dist * 0.72 / aggression)
+	for drop in game.salvage.drops.values():
+		var d := pos.distance_to(drop.pos)
+		if d < detour and distance_outside(drop.pos) < -6:
+			detour = d
+			pick = {"position": drop.pos}
+	return pick

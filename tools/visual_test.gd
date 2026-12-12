@@ -42,6 +42,21 @@ func _run() -> void:
 			rain._process(1.0)
 			_check(is_equal_approx(sun.light_energy, energy), "storm restores key light")
 			_check(rain.multimesh.instance_count == (1200 if lean else 2400), "storm budget")
+			_check((rain._wet == null) == lean and (rain._mist == null) == lean, "weather quality budget")
+			rain._process(1.0)
+			_check(rain._last_thunder == 0 and rain._last_flash == 0, "first thunder follows the flash")
+		if id == "shuwaikh":
+			var fog := AIR.new()
+			var baseline := env.fog_density
+			fog.setup(id, sun)
+			world.add_child(fog)
+			fog._process(3.0)
+			_check(fog._current == "fog" and env.fog_density > baseline, "port fog rolls in")
+			var clear := AIR.new()
+			clear.setup(id, sun, "clear")
+			world.add_child(clear)
+			_check(not clear.is_processing() and not clear._mist and not clear._wet, "disabled weather")
+
 		var camera := Camera3D.new()
 		world.add_child(camera)
 		PostFX.apply(env, camera)

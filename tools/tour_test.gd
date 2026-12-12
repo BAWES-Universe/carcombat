@@ -1,0 +1,92 @@
+extends SceneTree
+## Play through all scene changes with a scratch profile. Only the finishes
+## are expedited, so options, scoring, awards and rematches exercise the game.
+const PASS := preload("res://scripts/game/driver_pass.gd")
+var failed := 0
+
+
+func _initialize() -> void:
+	PASS.save_path = "user://tour-test-%d.cfg" % OS.get_process_id()
+	_run.call_deferred()
+
+
+func check(ok: bool, description: String) -> void:
+	print("PASS " if ok else "FAIL ", description)
+	if not ok:
+		failed += 1
+
+
+func _frames(n := 3) -> void:
+	for i in n:
+		await process_frame
+
+
+func _shot(label: String) -> void:
+	if "--tour-photos" not in OS.get_cmdline_user_args():
+		return
+	if label.begins_with("tour_end"):
+		await _frames(10)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("user://" + label + ".png")
+	print("Frame ", OS.get_user_data_dir(), "/", label, ".png")
+
+
+func _run() -> void:
+	change_scene_to_file("res://main.tscn")
+	await _frames()
+	var title = current_scene.get_node("TitleScreen")
+	title._on_play()
+	var pick: Playlist = title._playlist
+	check(pick._over(pick.SKY.get_center()) == -3, "forecast pointer")
+	for id in [30, 100, 101, 102, 103, 104]:
+		check(pick._over(pick._tile(id).get_center()) == id, "playlist pointer %d" % id)
+	pick.index = 104
+	pick.confirm()
+	pick._weather(1)
+	pick._weather(1)
+	pick.confirm()
+	var match_opts: Dictionary = title._match_options
+	check(
+		match_opts.mode == "royale" and match_opts.map == "safat" and match_opts.weather == "rain",
+		"rainy Safat battle royale"
+	)
+	title._close_select()
+	pick.index = 30
+	pick.confirm()
+	title._on_car_chosen("raider")
+	await _frames()
+	var total := 0
+	for i in 3:
+		var game = current_scene.game
+		var logbook = current_scene.get_node("Intermission")
+		check(game.mode_id() == PASS.CUP[i].mode and game.map.id == PASS.CUP[i].map, "stage %d map and mode" % i)
+		check(game.options.points == total and game.options.variant == "raider", "carry points and driver")
+		check(game.state == GameMode.COUNTDOWN and game.options.career, "tournament launch")
+		await _shot("tour_brief%d" % i)
+		game._begin_fight()
+		game.player.kills = 3
+		for rival in game.bots:
+			rival.health = 20
+		game._end_round()
+		await _frames()
+		var receipt: Dictionary = logbook.finish()
+		total += PASS.points_for(receipt.place)
+		check(receipt.saved and receipt.points == total and receipt.tour == i, "saved finish")
+		check(logbook.finish() == receipt and PASS.value("finishes") == i + 1, "exactly one award")
+		if i == 2:
+			check(receipt.cup and PASS.value("cups") == 1, "lift the cup")
+		await _shot("tour_end%d" % i)
+		game.start_round()
+		await _frames()
+	PASS._record = null
+	check(PASS.value("personal_best") == total and PASS.rank() >= 2, "profile round trip, PB and Pearl")
+	check(PASS.value("contracts") == 3, "rotating contracts")
+	check(
+		current_scene.game.options.points == 0 and current_scene.game.options.tour == 0, "new tournament starts fresh"
+	)
+	check(not PASS.settle(5, 0, false, PASS.stage(2, 17), false).cup, "no trophy below twenty")
+	current_scene.queue_free()
+	await _frames()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PASS.save_path))
+	print("TOUR_DONE fails=", failed)
+	quit(failed)

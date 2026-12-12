@@ -5,7 +5,16 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
-![Driving through a knockout in the Junkyard](docs/evidence/visuals/Knockout.jpg)
+## Dust Crown
+
+![Racing the storm at Safat Airfield](docs/evidence/dust/Storm.jpg)
+
+Try **Play → Dust Crown → Safat Airfield**. Twelve drivers start. The eye of the storm
+moves, the runway disappears and the last car takes the crown. Host a room for
+**2–16 drivers** online with the matching SpacetimeDB module.
+
+Or try **Final Call**. Carry one driver through three rounds, score 20 points
+and catch the last flight out of Kuwait. [Driver guide, weather and tournament rules](docs/DUST-CROWN.md).
 
 ## Graphics
 
@@ -17,12 +26,13 @@ reflections, indirect lighting, volumetric fog and distant depth of field on For
 
 [See the six arenas and compare presets](docs/GPU-CHECKLIST.md).
 
-![Local playlist screen](docs/evidence/kuwait/Playlists.jpg)
+![Local playlist screen](docs/evidence/dust/Playlists.jpg)
 
-## Three new districts
+## Kuwait districts
 
 | Arena | Take the high line | Change the route |
 |---|---|---|
+| [Safat Airfield](docs/evidence/dust/Safat.jpg) | Jump the wing of the parked freighter to claim the hidden pickup. | Knock out a baggage shutter and run the service tunnels beneath the terminal. |
 | [Shuwaikh Port](docs/evidence/kuwait/shuwaikh.jpg) | Scale the customs warehouse or jump the stacked containers. | Break the red hoist under the gantry. Its span drops between the roofs for 42 seconds. The tunnel underneath still works. |
 | [Souq After Dark](docs/evidence/kuwait/souq.jpg) | Follow the woven ramps to the upper bridge and dive across the market. | Break the spice gate to cut east to west beneath both rooftops for 45 seconds. |
 | [Mutla Ridge](docs/evidence/kuwait/mutla.jpg) | Climb the interchange or clear the highway in one jump. | Open the striped shutter beside the underpass for 45 seconds of access to the service route. |
@@ -35,7 +45,7 @@ the Corniche roof, the elevated oilfield run in Flare Field and the intake bridg
 
 ## 965 Rush
 
-Choose a starting venue on the top right of **Play**. Drive through the gold gates in order.
+Choose a starting venue on the top row of **Play** under **965 Rush**. Drive through the gold gates in order.
 Cyan shows the next gate. Check the elevation cue and the route on the radar.
 Each gate refills 24 Heat. Boost and powerslide work as in combat.
 The clock measures every stage separately and sums three stages for the tour.
@@ -117,9 +127,9 @@ Offline bots collect and spend salvage too.
 For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Online → Host Room** and
 shares the code with **C** or **Square**. Friends paste it in **Online** and select **Join Room**.
 The arena and mode follow the host. Choose cars and ready up with **Enter** or **Cross**.
-**Find Open Game** searches public lobbies on the selected arena.
+**Find Open Game** searches public lobbies on the selected arena and mode.
 An online match keeps running when you open the menu.
-Heatball, Couch Clash and 965 Rush run locally. Deploy the updated server module for the new maps, pads and Bounty.
+Heatball, Couch Clash and 965 Rush run locally. Deploy the updated server module for the new maps, pads and Dust Crown.
 
 ## Development
 

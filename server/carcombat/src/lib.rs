@@ -9,6 +9,7 @@ pub mod map_data;
 pub mod maps;
 pub mod objects;
 pub mod rules;
+mod royale;
 
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
 use spacetimedb::{Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
@@ -387,10 +388,12 @@ fn players_in(ctx: &ReducerContext, match_id: u64) -> Vec<MatchPlayer> {
     ctx.db.match_player().match_id().filter(match_id).collect()
 }
 
+fn standing(p: &MatchPlayer) -> Standing {
+    Standing { mp_id: p.id, team: p.team, kills: p.kills, deaths: p.deaths, score: p.score, health: p.health }
+}
+
 fn standings(ctx: &ReducerContext, match_id: u64) -> Vec<Standing> {
-    players_in(ctx, match_id).iter()
-        .map(|p| Standing { mp_id: p.id, team: p.team, kills: p.kills, deaths: p.deaths, score: p.score })
-        .collect()
+    players_in(ctx, match_id).iter().map(standing).collect()
 }
 
 fn mode_of(m: &GameMatch) -> &'static dyn rules::ModeRules {
@@ -521,6 +524,8 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
     if p.current_match.is_some() {
         return Err("leave your current match first".into());
     }
+    let survival = mode.id() == royale::ID;
+    let default_duration = if survival { royale::DURATION } else { rules::DEFAULT_TIME_LIMIT_S };
     let m = ctx.db.game_match().insert(GameMatch {
         id: 0,
         map_id,
@@ -528,10 +533,10 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
         state: MatchState::Lobby,
         host: ctx.sender(),
         seed: ctx.random::<u64>(),
-        kill_target: if kill_target == 0 { rules::DEFAULT_KILL_TARGET } else { kill_target.min(100) },
-        time_limit_s: if time_limit_s == 0 { rules::DEFAULT_TIME_LIMIT_S } else { time_limit_s.clamp(10, 3600) },
+        kill_target: if survival { 0 } else if kill_target == 0 { rules::DEFAULT_KILL_TARGET } else { kill_target.min(100) },
+        time_limit_s: if time_limit_s == 0 { default_duration } else { time_limit_s.clamp(10, 3600) },
         min_players: 2,
-        max_players: rules::MAX_PLAYERS,
+        max_players: if survival { royale::SEATS.min(map.spawns.len() as u32) } else { rules::MAX_PLAYERS },
         created_at: ctx.timestamp,
         state_changed_at: ctx.timestamp,
         phase_ends_at: None,
@@ -567,6 +572,11 @@ pub fn join_match(ctx: &ReducerContext, match_id: u64) -> Result<(), String> {
     }
     if p.current_match.is_some() {
         return Err("leave your current match first".into());
+    }
+    // Reconnecting identities keep their existing seat above, even as spectators.
+    // A fresh seat or a second life by leaving and rejoining is never allowed.
+    if m.mode_id == royale::ID && m.state != MatchState::Lobby {
+        return Err("royale roster locked at countdown".into());
     }
     if players_in(ctx, match_id).len() as u32 >= m.max_players {
         return Err("match is full".into());
@@ -605,16 +615,31 @@ fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player) -> Result<(), String> {
 pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
     let p = ensure_player(ctx);
     let Some(mid) = p.current_match else { return Ok(()) };
+    // Clear the seat first: forfeiting can end a match and award XP in this transaction.
+    ctx.db.player().identity().update(Player { current_match: None, ..p });
     if let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, &ctx.sender())).next() {
         let m = get_match(ctx, mid)?;
         if matches!(m.state, MatchState::Lobby | MatchState::Countdown) {
             remove_seat(ctx, mp.id);
+            if m.mode_id == royale::ID && m.state == MatchState::Countdown {
+                let remaining = players_in(ctx, mid);
+                if remaining.len() < m.min_players as usize {
+                    for other in remaining {
+                        ctx.db.match_player().id().update(MatchPlayer { ready: false, alive: false, ..other });
+                    }
+                    set_state(ctx, m, MatchState::Lobby, None);
+                }
+            }
+        } else if m.mode_id == royale::ID && m.state == MatchState::Live && mp.alive {
+            // A deliberate forfeit takes a place like an elimination. A lost socket
+            // instead leaves a real car in the world, subject to hits and the storm.
+            let hp = mp.health;
+            apply_damage_raw(ctx, &m, MatchPlayer { connected: false, ..mp }, None, "forfeit", hp);
         } else {
             // keep the row for the scoreboard; the car is gone
             ctx.db.match_player().id().update(MatchPlayer { connected: false, alive: false, respawn_at: None, ..mp });
         }
     }
-    ctx.db.player().identity().update(Player { current_match: None, ..p });
     if let Some(m) = ctx.db.game_match().id().find(mid) {
         let still_here = ctx.db.player().iter().any(|pl| pl.current_match == Some(mid));
         if !still_here {
@@ -677,9 +702,19 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
     let Some(m) = ctx.db.game_match().id().find(t.match_id) else { return Ok(()) };
     match (t.kind, m.state) {
         (TimerKind::CountdownDone, MatchState::Countdown) => {
+            // An abandoned countdown may already have been replaced by a new one.
+            if m.phase_ends_at.map(ScheduleAt::Time) != Some(t.scheduled_at) {
+                return Ok(());
+            }
             let ends = at_plus(ctx.timestamp, m.time_limit_s as f32);
+            let next = if m.mode_id == royale::ID { at_plus(ctx.timestamp, 1.0) } else { ends };
             set_state(ctx, m, MatchState::Live, Some(ends));
-            schedule_match_timer(ctx, t.match_id, TimerKind::TimeLimit, ends);
+            schedule_match_timer(ctx, t.match_id, TimerKind::TimeLimit, next);
+        }
+        (TimerKind::TimeLimit, MatchState::Live) if m.mode_id == royale::ID => {
+            if let ScheduleAt::Time(due) = t.scheduled_at {
+                storm_tick(ctx, m, due);
+            }
         }
         (TimerKind::TimeLimit, MatchState::Live) => {
             let outcome = mode_of(&m).time_up(&standings(ctx, m.id));
@@ -689,6 +724,34 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
         _ => {} // stale timer (match ended early, etc.)
     }
     Ok(())
+}
+
+/// One timer per live lobby. Anchor each tick to Live start so scheduling latency
+/// does not accumulate. The storm uses the last server-accepted car position,
+/// including cars that have stopped sending input or are trying to reconnect.
+fn storm_tick(ctx: &ReducerContext, m: GameMatch, due: Timestamp) {
+    let elapsed = secs_between(m.state_changed_at, due).round() as u32;
+    let storm = royale::Storm::at(m.seed, map_of(&m).bounds_radius, elapsed, m.time_limit_s);
+    let mut drivers: Vec<_> = players_in(ctx, m.id).into_iter().filter(|p| p.alive).collect();
+    // A tie on the same storm tick eliminates the weakest first. The normal
+    // kill path seals results immediately when a single car remains.
+    drivers.sort_by(|a, b| royale::best_first(&standing(b), &standing(a)));
+    let mut remaining = drivers.len();
+    for driver in drivers {
+        let Some(car) = ctx.db.car_state().mp_id().find(driver.id) else { continue };
+        if storm.outside(car_pos(&car)) {
+            if driver.health <= storm.damage { remaining -= 1; }
+            // Storm ignores armor and shield pads.
+            apply_damage_raw(ctx, &m, driver, None, "storm", storm.damage);
+            if remaining <= 1 { return; }
+        }
+    }
+    if elapsed >= m.time_limit_s {
+        let outcome = mode_of(&m).time_up(&standings(ctx, m.id));
+        end_match(ctx, m, outcome);
+    } else {
+        schedule_match_timer(ctx, m.id, TimerKind::TimeLimit, at_plus(due, 1.0));
+    }
 }
 
 fn check_win(ctx: &ReducerContext, match_id: u64) {
@@ -713,7 +776,15 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
         winner_mp, winner_team, ..m
     });
     // Persistent progress: XP is computed here, never from client-supplied numbers.
-    for mp in players_in(ctx, m.id) {
+    let mut rows = players_in(ctx, m.id);
+    if m.mode_id == royale::ID {
+        // Most rounds have a single survivor. A timeout can leave several.
+        rows.sort_by(|a, b| royale::best_first(&standing(a), &standing(b)));
+        for (place, driver) in rows.iter_mut().filter(|p| p.alive).enumerate() {
+            driver.score = -(place as i32 + 1);
+        }
+    }
+    for mp in rows {
         let won = winner_mp == Some(mp.id) || (winner_team.is_some() && winner_team == Some(mp.team));
         if let Some(p) = ctx.db.player().identity().find(mp.identity) {
             let xp = p.xp + rules::match_xp(mp.kills, won);
@@ -785,7 +856,11 @@ pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), S
 fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
     let map = map_of(m);
     let group = mode_of(m).spawn_group(mp.team);
-    let cands = map.spawns_in(group);
+    // Small arenas can have fewer than sixteen FFA spawns. Team starts are
+    // clear of geometry too, so use the whole pool for the single rollout.
+    let cands = if m.mode_id == royale::ID {
+        map.spawns.iter().collect()
+    } else { map.spawns_in(group) };
     let enemies: Vec<Vec3> = players_in(ctx, m.id).iter()
         .filter(|o| o.id != mp.id && o.alive && (o.team == 0 || o.team != mp.team))
         .filter_map(|o| ctx.db.car_state().mp_id().find(o.id).map(|c| car_pos(&c)))
@@ -814,7 +889,7 @@ pub fn respawn_car(ctx: &ReducerContext, t: RespawnTimer) -> Result<(), String> 
     require_scheduler(ctx)?;
     let Some(mp) = ctx.db.match_player().id().find(t.mp_id) else { return Ok(()) };
     let Some(m) = ctx.db.game_match().id().find(mp.match_id) else { return Ok(()) };
-    if m.state != MatchState::Live || mp.alive || mp.respawn_at.is_none() {
+    if m.state != MatchState::Live || m.mode_id == royale::ID || mp.alive || mp.respawn_at.is_none() {
         return Ok(());
     }
     spawn(ctx, &m, mp);
@@ -1105,12 +1180,12 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
         killer.as_ref().map(|k| k.team), victim.team, victim.id,
         &|| players_in(ctx, m.id).iter().filter(|p| p.alive).map(|p| (p.id, p.score)).collect(),
     );
-    let respawn_at = at_plus(ctx.timestamp, rules::RESPAWN_DELAY_S);
+    let respawn_at = (m.mode_id != royale::ID).then(|| at_plus(ctx.timestamp, rules::RESPAWN_DELAY_S));
     let pos = ctx.db.car_state().mp_id().find(victim.id).map(|c| car_pos(&c)).unwrap_or([0.0; 3]);
     let vid = victim.id;
     ctx.db.match_player().id().update(MatchPlayer {
         health: 0.0, alive: false, deaths: victim.deaths + 1, score: victim.score + victim_delta,
-        respawn_at: Some(respawn_at), ..victim
+        respawn_at, ..victim
     });
     if let Some(k) = killer {
         let kid = k.id;
@@ -1123,7 +1198,9 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
     }
     ctx.db.salvage_drop().insert(SalvageDrop { id: 0, match_id: m.id, x: pos[0], y: pos[1], z: pos[2],
         amount: rules::SALVAGE_PER_DROP, dropped_at: ctx.timestamp });
-    ctx.db.respawn_timer().insert(RespawnTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(respawn_at), mp_id: vid });
+    if let Some(at) = respawn_at {
+        ctx.db.respawn_timer().insert(RespawnTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(at), mp_id: vid });
+    }
     check_win(ctx, m.id);
 }
 
@@ -1204,6 +1281,9 @@ pub fn collect_salvage(ctx: &ReducerContext, match_id: u64, drop_id: u64) -> Res
 #[spacetimedb::reducer]
 pub fn buy_upgrade(ctx: &ReducerContext, match_id: u64, stat: String) -> Result<(), String> {
     let mp = my_mp(ctx, match_id)?;
+    if !mp.alive && get_match(ctx, match_id)?.mode_id == royale::ID {
+        return Err("eliminated drivers cannot upgrade".into());
+    }
     let up = upgrades(ctx, mp.id);
     let level = match stat.as_str() {
         "armor" => up.armor, "speed" => up.speed, "firepower" => up.firepower,

@@ -25,7 +25,7 @@ signal reconnected                                ## back, subscriptions re-appl
 const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
 const RELEASE := preload("res://scripts/release_info.gd")
-const ONLINE_MODES := ["deathmatch", "team_deathmatch", "bounty"]
+const ONLINE_MODES := ["deathmatch", "team_deathmatch", "bounty", "royale"]
 const CONNECT_TIMEOUT_MS := 16000
 const SETTINGS := "user://settings.cfg"
 
@@ -53,6 +53,11 @@ var create := true
 var arena_id := ""
 ## 0 = legacy arena matchmaking, positive = a specific lobby, -1 = invalid code.
 var requested_id := 0
+## A rematch guest follows the last host, even when a newer public lobby exists.
+## Only in memory. An invite string can never supply this identity or a URL.
+var rematch_host := PackedByteArray()
+var rematch_after := 0
+var filter_mode := false
 var error_message := ""
 var _connect_deadline := 0
 var _leaving := false
@@ -69,7 +74,7 @@ var match_state := -1
 var identity := PackedByteArray()
 var _subscribed := false
 var match_sub: SpacetimeDBSubscription
-var mode_id := "deathmatch"   ## for create: "deathmatch", "team_deathmatch" or "bounty"
+var mode_id := "deathmatch"
 
 
 ## Exactly one printable representation per ID. Reject non-ASCII digits, signs,
@@ -226,7 +231,7 @@ func _on_reconnected() -> void:
 	resyncing = false
 	reconnects += 1
 	var gm = game_match()
-	if not gm or not player(mp_id) or _current_match() != match_id:
+	if not gm or not player(mp_id) or (_current_match() != match_id and gm.state != CarcombatTypes.MatchState.Finished):
 		_fail("Your session ended. Ask your friend for a new code.")
 		return
 	if gm.state != match_state:
@@ -256,6 +261,8 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
 	elif create:
 		qs.append("SELECT * FROM game_match WHERE host = :sender")
+	elif rematch_after > 0:
+		qs.append("SELECT * FROM game_match WHERE id > %d" % rematch_after)
 	else:
 		qs.append("SELECT * FROM game_match")
 	var sub := client.subscribe(qs)
@@ -270,7 +277,10 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		else:
 			target = await _latest_lobby()
 		if target == null:
-			_fail("Room not found. Check the code with your friend." if requested_id else "No open match on this arena.")
+			if rematch_after > 0:
+				_fail("The host has not opened a rematch yet. Retry or ask for a new code.")
+			else:
+				_fail("Room not found. Check the code with your friend." if requested_id else "No open match on this arena.")
 			return
 		var reason := lobby_error(target)
 		if reason != "":
@@ -345,12 +355,33 @@ static func lobby_error(room: CarcombatGameMatch) -> String:
 	return ""
 
 
+## Explicit opt-in from the podium. Keep the last choice, clear Ready and
+## join a fresh match to reset salvage, steering corrections and stale scores.
+func rematch_options() -> Dictionary:
+	var gm = game_match()
+	var mine = player(mp_id)
+	if not gm or not mine or gm.state not in [CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished]:
+		return {}
+	var opts := {
+		"host": host, "database": database, "mode": gm.mode_id, "name": player_name,
+		"one_time_token": one_time_token, "create": gm.host == identity, "car": mine.car_variant
+	}
+	if not opts.create:
+		opts.rematch_host = gm.host
+		opts.rematch_after = gm.id
+	return {"map": arena_id, "online": opts}
+
+
 ## Retain the old direct-join API for tools. Code-based joining never falls back here.
 func _latest_lobby() -> CarcombatGameMatch:
 	var waited := 0.0
 	while waited <= join_wait_s and not _leaving and error_message == "":
 		var best: CarcombatGameMatch
 		for m in client.db.game_match.iter():
+			if rematch_after > 0 and (m.id <= rematch_after or m.host != rematch_host):
+				continue
+			if (filter_mode or rematch_after > 0) and m.mode_id != mode_id:
+				continue
 			if m.map_id == arena_id and lobby_error(m) == "" and (best == null or m.id > best.id):
 				best = m
 		if best:
@@ -542,7 +573,8 @@ func report_self_destruct() -> void:
 
 
 func claim_pickup(pad_id: String) -> void:
-	client.reducers.claim_pickup(match_id, pad_id)
+	if match_state == CarcombatTypes.MatchState.Live and not _leaving and client.is_connected_db():
+		client.reducers.claim_pickup(match_id, pad_id)
 
 
 ## Lobby exits have time for the server to release the seat before closing.

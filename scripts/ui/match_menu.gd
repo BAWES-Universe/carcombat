@@ -7,6 +7,7 @@ class_name MatchMenu
 ## over the live match, local driving and weapons are cut while it is up, RESTART is hidden,
 ## and LEAVE MATCH drops the connection. SETTINGS opens SettingsMenu on top (runs while paused).
 var game: GameMode
+var _venue_art: Texture2D
 var _first: Button
 var _buttons := {}
 var _settings: SettingsMenu
@@ -29,15 +30,18 @@ func _ready() -> void:
 	layer = 30
 	hide()
 	var bg := ColorRect.new()
-	bg.color = Color("050814d9")
+	bg.color = Color("050c17ca")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 48)
+	center.add_child(layout)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
-	center.add_child(col)
+	layout.add_child(col)
 	var title := Label.new()
 	title.text = "ONLINE" if game is OnlineMode else "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -57,17 +61,53 @@ func _ready() -> void:
 	_button(col, "quit", "QUIT GAME", _on_quit_game)
 	_note = Label.new()
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_note.add_theme_color_override("font_color", Color(UITheme.IVORY, 0.55))
-	_note.add_theme_font_size_override("font_size", 16)
+	_note.add_theme_color_override("font_color", UITheme.IVORY)
+	_note.add_theme_font_size_override("font_size", 19)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_note)
+	var venue := Control.new()
+	venue.custom_minimum_size = Vector2(540, 460)
+	venue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	venue.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	venue.draw.connect(_draw_venue.bind(venue))
+	layout.add_child(venue)
+
+
+## Keep the objective visible when teaching a new player or handing off a pad.
+## Do not freeze or snapshot live standings in the online menu.
+func _draw_venue(ci: Control) -> void:
+	if game == null or game.map == null:
+		return
+	var mode: String = game.mode_id()
+	var brief: Array = {
+		"team_deathmatch": ["TEAM DEATHMATCH", "Work together to outscore the other team."],
+		"royale": ["DUST CROWN", "Stay inside the moving eye. Last car wins."],
+		"bounty": ["BOUNTY", "Wreck the marked leader for triple points."],
+		"heatball": ["HEATBALL", "Boost into the ball to drive it home."],
+		"clash": ["COUCH CLASH", "Race your rival to %d knockouts." % game.kill_target],
+		"rush": ["965 RUSH", "Hit every gate in order to set your time."],
+	}.get(mode, ["DEATHMATCH", "Hunt down your rivals and lead the field."])
+	var art := Rect2(0, 0, 540, 300)
+	UITheme.plate(ci, Rect2(Vector2.ZERO, ci.size), Color("142231"), 14)
+	if ResourceLoader.exists(game.map.thumbnail):
+		_venue_art = load(game.map.thumbnail)
+		ci.draw_texture_rect(_venue_art, art, false)
+	UITheme.fade(ci, art, Color("080f1900"), Color("0b1726f9"), false)
+	UITheme.type(ci, Vector2(25, 272), game.map.display_name.to_upper(), 48, UITheme.IVORY, true)
+	ci.draw_rect(Rect2(0, 299, 540, 3), UITheme.HOT)
+	UITheme.slashes(ci, Vector2(40, 343), 29, 3, UITheme.HOT)
+	UITheme.type(ci, Vector2(90, 374), brief[0], 42, UITheme.GOLD, true)
+	UITheme.type(ci, Vector2(26, 419), brief[1], 22, UITheme.IVORY)
 
 
 func _button(parent: Node, key: String, label: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = label
-	b.custom_minimum_size = Vector2(320, 60)
+	b.custom_minimum_size = Vector2(360, 60)
 	b.pressed.connect(action)
 	UITheme.style_button(b)
+	b.add_theme_font_override("font", HudIcons.display_font())
+	b.add_theme_font_size_override("font_size", 27)
 	parent.add_child(b)
 	_buttons[key] = b
 	return b

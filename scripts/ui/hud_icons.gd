@@ -10,7 +10,7 @@ class_name HudIcons
 ## Shapes are authored in a unit box (-1..1, y down). Plus "grit" helpers for the dark, torn,
 ## high-contrast panels (torn_rect, banner, ring segments). See docs/ui-design-brief.md.
 
-const DISPLAY_FONT := "res://assets/fonts/black_ops_one.ttf"
+const DISPLAY_FONT := "res://assets/fonts/BarlowCondensed-Bold.ttf"
 const INK := Color(0.04, 0.03, 0.025)
 const HOT := Color(1.0, 0.42, 0.08)
 const BLOOD := Color(0.82, 0.08, 0.05)
@@ -23,6 +23,7 @@ const EXTRA_COLORS := {
 	"rocket": Color(1.0, 0.5, 0.15),
 	"ram": Color(0.95, 0.95, 0.95),
 	"crown": Color(1.0, 0.8, 0.2),
+	"storm": Color("ff843e"),
 }
 
 static var _display: Font = null
@@ -48,6 +49,8 @@ static func color_for(kind: String) -> Color:
 ## Weapon tag from the kill pipeline ("MG", "ROCKET", "RAM", "homing", ...) -> glyph kind.
 static func kind_for_weapon(w: String) -> String:
 	var l := w.to_lower()
+	if l == "storm":
+		return "storm"
 	if l.begins_with("mg") or l == "machine gun":
 		return "mg"
 	if l.begins_with("rocket"):
@@ -178,6 +181,12 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color)
 			_shape(ci, _SHIELD, c, s, col)
 			_poly(ci, [Vector2(0, -0.7), Vector2(0.55, -0.48), Vector2(0.5, 0.05), Vector2(0, 0.72)], c, s,
 				Color(1, 1, 1, 0.28 * col.a))
+		"storm":
+			# Three swept rings, tapering toward the eye.
+			for i in 3:
+				var r := s * (1.0 - i * 0.24)
+				var p := c + Vector2(0.12 - i * 0.12, i * 0.58 - 0.58) * s
+				ci.draw_line(p - Vector2(r, 0), p + Vector2(r, -0.26 * s), col, maxf(1.6, s * 0.29), true)
 		"skull":
 			_circle(ci, c + Vector2(0, -0.15) * s, s * 0.82, dark)
 			_circle(ci, c + Vector2(0, -0.15) * s, s * 0.72, col)

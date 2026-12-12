@@ -216,7 +216,13 @@ func end_kill_cam(snap := true) -> void:
 		return
 	kc_active = false
 	_kc_killer = null
-	if snap and target:
+	if snap:
+		snap_to_target()
+
+
+## A broadcast cut between survivors must not fly through the arena.
+func snap_to_target() -> void:
+	if target:
 		var t := target.global_transform
 		var f := Vector3(-t.basis.z.x, 0.0, -t.basis.z.z)
 		if f.length() > 0.2:

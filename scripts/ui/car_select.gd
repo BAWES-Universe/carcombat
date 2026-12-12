@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name CarSelect
 
-## A rotating showroom model, six selectable liveries and the two actual
+## A rotating showroom model, six driver cards and the two actual
 ## gameplay modifiers. The keyboard, D-pad and pointer use the same selection path.
 
 const D := preload("res://scripts/ui/ui_theme.gd")
@@ -14,7 +14,7 @@ var _stage: CarStage
 var _car: Node3D
 var _overlay: Control
 var _hits := {}
-var _big: Font
+var _portraits := {}
 var _clock := 0.0
 var _switch_t := -10.0
 var _dir := 1
@@ -26,7 +26,8 @@ var _max_height := 1080.0
 
 func _ready() -> void:
 	layer = 21
-	_big = HudIcons.display_font()
+	for id in CarRoster.ORDER:
+		_portraits[id] = load("res://assets/drivers/%s.png" % id)
 	var bg := ColorRect.new()
 	bg.color = Color(0.03, 0.02, 0.015, 0.9)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -80,6 +81,18 @@ func _show_car() -> void:
 		_car.queue_free()
 	_car = _stage.add_car(variant(), Vector3(0, 0.54, 0), _yaw)
 	_stage.cars.erase(_car)
+	_stage.set_bay(variant(), CarRoster.use_pearl())
+	if CarRoster.use_pearl() and _car.has_method("set_pearl"):
+		_car.set_pearl(true)
+
+
+func _toggle_pearl() -> void:
+	if not CarRoster.pearl_unlocked():
+		return
+	CarRoster.choose_pearl(not CarRoster.use_pearl())
+	_stage.set_bay(variant(), CarRoster.use_pearl())
+	if _car.has_method("set_pearl"):
+		_car.set_pearl(CarRoster.use_pearl())
 
 
 func _process(delta: float) -> void:
@@ -121,6 +134,7 @@ func _on_pointer(event: InputEvent) -> void:
 			if not _hits[action].has_point(event.position):
 				continue
 			match action:
+				"pearl": _toggle_pearl()
 				"prev": select(index - 1)
 				"next": select(index + 1)
 				"confirm": confirm()
@@ -137,6 +151,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		select(index - 1)
 	elif event.is_action_pressed("ui_right") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_D):
 		select(index + 1)
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_V:
+		_toggle_pearl()
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y:
+		_toggle_pearl()
 	elif event.is_action_pressed("ui_accept"):
 		confirm()
 	elif event.is_action_pressed("ui_cancel"):
@@ -160,36 +178,9 @@ func _draw_overlay() -> void:
 	D.fade(ci, Rect2(0, 0, 1280, 166), Color("060a11f7"), clear, false)
 	D.fade(ci, Rect2(0, 435, 1280, 285), clear, D.INK, false)
 	D.fade(ci, Rect2(652, 0, 628, 720), clear, Color("060a11fa"))
-	D.heading(ci, "GARAGE", "%02d    /    %02d" % [index + 1, CarRoster.ORDER.size()])
+	D.heading(ci, "GARAGE", "SHUWAIKH     /     %02d     OF     %02d" % [index + 1, CarRoster.ORDER.size()])
 	_hits.clear()
-	D.plate(ci, Rect2(794, 134, 434, 374), Color("0a121eed"), 19)
-	ci.draw_rect(Rect2(814, 134, 414, 4), accent)
-	HudIcons.draw_emblem(ci, info.emblem, Vector2(863, 207), 34, accent)
-	D.type(ci, Vector2(919, 198), "DRIVER   /   %02d" % (index + 1), 15, D.SOFT)
-	var role := "BALANCED"
-	if info.armor >= 4:
-		role = "HEAVY"
-	elif info.speed >= 4:
-		role = "SPRINTER"
-	elif info.armor == 2:
-		role = "LIGHT"
-	D.type(ci, Vector2(918, 235), role, 32, accent, true)
-	var name_px := 58
-	while _big.get_string_size(info.name, HORIZONTAL_ALIGNMENT_LEFT, -1, name_px).x > 380:
-		name_px -= 1
-	D.type(ci, Vector2(825, 330), info.name, name_px, D.IVORY, true)
-	ci.draw_rect(Rect2(828, 353, 361, 1), Color(D.IVORY, 0.2))
-	# Ratings for armor and speed are backed by the local combat modifiers.
-	for i in 2:
-		var stat: String = ["armor", "speed"][i]
-		var y := 395 + 59 * i
-		HudIcons.draw(ci, stat, Vector2(845, y), 17, accent)
-		D.type(ci, Vector2(877, y + 6), stat.to_upper(), 16, D.IVORY)
-		for j in 5:
-			var active: bool = j < info[stat]
-			var k := clampf((_clock - _switch_t) * 5.0 - j * 0.22, 0, 1)
-			D.plate(ci, Rect2(1000 + j * 39, y - 11, 35, 22), accent if active and k > 0 else Color("334252"), 6)
-	D.type(ci, Vector2(63, 506), "DRAG   /   ROTATE", 14, Color(D.IVORY, 0.81))
+	_draw_profile(ci, info, accent)
 	for i in CarRoster.ORDER.size():
 		var inf := CarRoster.info(CarRoster.ORDER[i])
 		var sel := i == index
@@ -197,9 +188,10 @@ func _draw_overlay() -> void:
 		var r := Rect2(95 + i * 184, 544, 171, 80)
 		_hits[i] = r
 		D.plate(ci, r, c if sel else Color("192431f5"))
-		HudIcons.draw_emblem(ci, inf.emblem, r.position + Vector2(34, 40), 21, D.INK if sel else c)
-		D.type(ci, r.position + Vector2(66, 29), "%02d" % (i + 1), 13, D.INK if sel else c)
-		D.type(ci, r.position + Vector2(65, 56), inf.name, 17, D.INK if sel else D.IVORY, true)
+		var portrait := Rect2(r.position + Vector2(1, 12), Vector2(68, 68))
+		ci.draw_texture_rect(_portraits[CarRoster.ORDER[i]], portrait, false)
+		D.type(ci, r.position + Vector2(75, 31), inf.driver, 15, D.INK if sel else c)
+		D.type(ci, r.position + Vector2(75, 56), inf.name, 19, D.INK if sel else D.IVORY, true)
 	for dir in [-1, 1]:
 		var p := Vector2(639 + dir * 581, 584)
 		_hits["next" if dir > 0 else "prev"] = Rect2(p - Vector2(25, 40), Vector2(50, 80))
@@ -209,6 +201,41 @@ func _draw_overlay() -> void:
 	_hits.confirm = Rect2(952, 650, 280, 65)
 	var pad := D.using_pad()
 	D.prompt(ci, Vector2(55, 681), "B" if pad else "ESC", "BACK")
-	if pad:
-		D.prompt(ci, Vector2(497, 681), "R-STICK", "ROTATE")
+	D.prompt(ci, Vector2(252, 681), "R-STICK" if pad else "DRAG", "ROTATE")
+	if CarRoster.pearl_unlocked():
+		_hits.pearl = Rect2(478, 650, 344, 65)
+		var finish := "PEARL" if CarRoster.use_pearl() else "FACTORY"
+		D.prompt(ci, Vector2(493, 681), "Y" if pad else "V", "CHANGE FINISH    /    " + finish, Color("88e5ee"))
+	else:
+		D.type(ci, Vector2(493, 686), "PEARL FINISH   /   UNLOCK AT RANK 02", 16, D.SOFT)
 	D.prompt(ci, Vector2(968, 681), "A" if pad else "ENTER", "START MATCH", D.GOLD)
+
+
+func _draw_profile(ci: Control, info: Dictionary, accent: Color) -> void:
+	var cut := 18
+	D.plate(ci, Rect2(780, 112, 448, 404), Color("09111dee"), cut)
+	D.fade(ci, Rect2(805, 112, 423, 171), Color(accent, 0), Color(accent, 0.43))
+	ci.draw_rect(Rect2(798, 112, 430, 4), accent)
+	for i in 5:
+		var p := Vector2(997 + i * 18, 283)
+		ci.draw_line(p, p + Vector2(97, -166), Color(accent, 0.18), 8)
+	var slide := pow(1.0 - clampf((_clock - _switch_t) / 0.23, 0.0, 1.0), 3)
+	ci.draw_texture_rect(_portraits[variant()], Rect2(1055 - slide * 20, 116, 167, 167), false)
+	D.type(ci, Vector2(807, 151), "#%02d     /     %s" % [info.number, info.district], 18, accent)
+	D.type(ci, Vector2(803, 217), info.driver, 65, D.IVORY, true)
+	D.type(ci, Vector2(806, 262), info.name, 37, accent, true)
+	ci.draw_rect(Rect2(802, 283, 426, 1), Color(accent, 0.6))
+	ci.draw_multiline_string(ThemeDB.fallback_font, Vector2(807, 311), info.story, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, 2, D.IVORY)
+	for i in 2:
+		var stat: String = ["armor", "speed"][i]
+		var x := 820 + 205 * i
+		HudIcons.draw(ci, stat, Vector2(x, 368), 13, accent)
+		D.type(ci, Vector2(x + 21, 374), stat.to_upper(), 16, D.IVORY)
+		for j in 5:
+			var active: bool = j < info[stat] and (_clock - _switch_t) * 5.0 > j * 0.22
+			D.plate(ci, Rect2(x + 84 + j * 19, 360, 16, 16), accent if active else Color("334252"), 4)
+	D.fade(ci, Rect2(780, 402, 448, 95), Color(accent, 0.16), Color(accent, 0))
+	HudIcons.draw_emblem(ci, info.emblem, Vector2(842, 457), 32, accent)
+	D.type(ci, Vector2(899, 429), "SIGNATURE   /   DEAL 65 DAMAGE TO CHARGE", 14, D.SOFT)
+	D.type(ci, Vector2(897, 464), info.signature, 35, accent, true)
+	D.type(ci, Vector2(899, 489), info.effect, 18, D.IVORY)

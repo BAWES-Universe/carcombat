@@ -32,6 +32,7 @@ var _hurt_t := -10.0
 var _health_prev := -1.0
 var _stage: CarStage
 var _portrait_variant := ""
+var _portrait_pearl := false
 var _results = null
 var _hp_lag := 1.0
 var _reticle: TargetReticle
@@ -135,11 +136,15 @@ func _update_portrait() -> void:
 	var vis = game.player_car.get_node_or_null("Visual") if game.player_car else null
 	if vis != null and vis.get("variant") != null:
 		v = vis.variant
-	if v == _portrait_variant:
+	var pearl: bool = vis is CarVisual and vis.pearl
+	if v == _portrait_variant and pearl == _portrait_pearl:
 		return
 	_portrait_variant = v
+	_portrait_pearl = pearl
 	_stage.clear_cars()
-	_stage.add_car(v, Vector3.ZERO, 0.0)
+	var preview = _stage.add_car(v, Vector3.ZERO, 0.0)
+	if pearl and preview is CarVisual:
+		preview.set_pearl(true)
 	_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -270,6 +275,10 @@ func _draw_overlay() -> void:
 		return
 	var cam := _overlay.get_viewport().get_camera_3d()
 	var live: bool = game.state == game.PLAYING
+	var royale: bool = game.mode_id() == "royale"
+	if royale and live and not p.alive:
+		_draw_feed()
+		return
 	_draw_edges(vp, p)
 	if p.alive and live and cam:
 		if _route_visible and not cam.is_position_behind(_route.centre()):
@@ -278,7 +287,8 @@ func _draw_overlay() -> void:
 		_draw_damage_arcs(cam, c)
 		_draw_sight(c + Vector2(0, 27))
 		_draw_incoming(c, p)
-	_draw_round_info(vp, p)
+	if not royale:
+		_draw_round_info(vp, p)
 	_draw_feed()
 	if not live:
 		_chain = 0
@@ -287,7 +297,8 @@ func _draw_overlay() -> void:
 		if p.alive:
 			_draw_cluster(vp, p)
 			_draw_carousel(vp, p)
-			_draw_radar(vp, p)
+			if not royale:
+				_draw_radar(vp, p)
 			_draw_pops(vp)
 		_draw_message(c)
 		if p.stunned > 0.0:
@@ -394,7 +405,7 @@ func _draw_carousel(vp: Vector2, p) -> void:
 	var held: Array = sp.held_list() if sp else []
 	var cur: String = sp.current if sp else ""
 	var c := vp - Vector2(86, 93)
-	var armed := SpecialWeapons.WEAPONS.has(cur)
+	var armed := cur == "special" or SpecialWeapons.WEAPONS.has(cur)
 	var accent := HudIcons.color_for(cur) if armed else D.STEEL
 	# Always-on sidearms. Each lamp represents one available rocket.
 	D.field(ci, Rect2(c - Vector2(256, 5), Vector2(232, 78)), Color(D.INK, 0.85), 14)
@@ -429,6 +440,8 @@ func _draw_carousel(vp: Vector2, p) -> void:
 			var a := TAU * i / 12 + _clock * 0.18
 			ci.draw_arc(c, 44, a, a + 0.36, 6, Color(accent, 0.46), 2, true)
 		HudIcons.draw(ci, "special", c, 19, Color(accent, 0.55))
+	if sp and sp.has_method("draw_signature"):
+		sp.draw_signature(ci, c)
 
 
 func _slot(c: Vector2, radius: float, kind: String, n: int, active: bool) -> void:
@@ -436,7 +449,7 @@ func _slot(c: Vector2, radius: float, kind: String, n: int, active: bool) -> voi
 	_overlay.draw_circle(c, radius, Color(D.INK, 0.92), true, -1, true)
 	_overlay.draw_circle(c, radius * 0.85, Color(col, 0.14 if active else 0.07), true, -1, true)
 	HudIcons.draw(_overlay, kind, c, radius * 0.54, col)
-	var cap: int = SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT
+	var cap: int = 1 if kind == "special" else SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT
 	HudIcons.ring(_overlay, c, radius * 0.91, 4 if active else 2, cap, n / float(cap), col,
 		Color(col, 0.18), PI * 0.69, PI * 1.62, 5 if active else 8)
 	if active:
@@ -698,9 +711,19 @@ func _draw_countdown(center: Vector2) -> void:
 			_overlay.draw_polyline(points, Color(D.INK, 0.7), 11, true)
 			_overlay.draw_polyline(points, col if i < count else Color(D.STEEL, 0.3), 7, true)
 	D.label(_overlay, c, str(count), roundi(87 * scale), D.IVORY)
-	D.field(_overlay, Rect2(c + Vector2(-56, 78), Vector2(112, 33)))
-	HudIcons.draw(_overlay, "skull", c + Vector2(-26, 94), 11, D.IVORY)
-	D.label(_overlay, c + Vector2(13, 94), "× %d" % _kill_target(), 21, col)
+	if game.mode_id() == "royale":
+		D.field(_overlay, Rect2(c + Vector2(-145,78),Vector2(290,37)))
+		D.label(_overlay,c+Vector2(0,96),"ONE LIFE   /   STAY IN THE EYE",22,D.GOLD)
+	else:
+		D.field(_overlay, Rect2(c + Vector2(-56, 78), Vector2(112, 33)))
+		HudIcons.draw(_overlay, "skull", c + Vector2(-26, 94), 11, D.IVORY)
+		D.label(_overlay, c + Vector2(13, 94), "× %d" % _kill_target(), 21, col)
+	if game.options.get("tour") is int:
+		var i:int = game.options.tour
+		var stop:Dictionary = preload("res://scripts/game/driver_pass.gd").CUP[i]
+		D.field(_overlay, Rect2(center+Vector2(-345,54),Vector2(690,78)),Color(D.INK,0.92),12)
+		D.label(_overlay,center+Vector2(0,77),"FINAL CALL    /    %d OF 3    /    %s" % [i+1,stop.event],24,D.GOLD)
+		D.label(_overlay,center+Vector2(0,106),stop.brief,19,D.IVORY,ThemeDB.fallback_font)
 	if UITheme.using_pad():
 		var row := center + Vector2(0, 187)
 		D.field(_overlay, Rect2(row - Vector2(265, 23), Vector2(530, 46)))

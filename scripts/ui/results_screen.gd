@@ -4,6 +4,12 @@ class_name ResultsScreen
 ## A photo finish in a separate stage. Capture standings once so a remote player
 ## leaving the server can't erase their result while the podium is on screen.
 const D := preload("res://scripts/ui/race_instruments.gd")
+const PASS := preload("res://scripts/game/driver_pass.gd")
+var _receipt: Dictionary = {}
+var _page := 0
+var _page_timer := 0.0
+var _rematch_rect := Rect2()
+var _page_rect := Rect2()
 const SLOTS := [Vector2(0, 2), Vector2(-4.45, 1.3), Vector2(4.45, 0.85)]
 const MEDALS := [D.GOLD, Color("c9eaff"), Color("f78855")]
 
@@ -65,7 +71,12 @@ func _build_podium() -> void:
 		return
 	if game.map:
 		_map_name = game.map.display_name.to_upper()
+	var round_log = game.main.get_node_or_null("Intermission") if game.main else null
+	if round_log:
+		_receipt = round_log.finish().duplicate()
 	_bounty = game.mode_id() == "bounty"
+	if game.mode_id() == "royale":
+		_map_name = "DUST CROWN    /    " + _map_name
 	if _bounty:
 		_map_name = "BOUNTY   /   " + _map_name
 	if game.winner:
@@ -78,11 +89,20 @@ func _build_podium() -> void:
 			var team := int(gm.winner_team.unwrap())
 			_headline = "TEAM VICTORY" if team == game.player.team else "TEAM DEFEAT"
 			_accent = OnlineMode.TEAM_COLORS.get(team, D.IVORY)
+	if _receipt.get("tour", -1) == 2:
+		_headline = "CUP CHAMPION" if _receipt.cup else "TOUR COMPLETE"
+		_accent = D.GOLD if _receipt.cup else D.CYAN
 	for c in game.standings():
 		var i := _rows.size()
-		_rows.append({"driver": str(c.display_name), "color": c.color,
-			"score": game.score_for(c) if _bounty else c.kills,
-			"deaths": game.bounty.deaths_for(c) if _bounty else c.deaths, "local": c == game.player})
+		_rows.append(
+			{
+				"driver": str(c.display_name),
+				"color": c.color,
+				"score": game.score_for(c) if _bounty else c.kills,
+				"deaths": game.bounty.deaths_for(c) if _bounty else c.deaths,
+				"local": c == game.player
+			}
+		)
 		if i >= SLOTS.size():
 			continue
 		var x: float = SLOTS[i].x
@@ -93,8 +113,9 @@ func _build_podium() -> void:
 		_stage.add_block(Vector3(x, h - 0.04, 0), Vector3(4.23, 0.12, 4.23), steel)
 		_stage.add_block(Vector3(x, h - 0.16, 0), Vector3(4.18, 0.065, 4.18), steel, accent)
 		for side in [-1, 1]:
-			_stage.add_block(Vector3(x + side * 1.9, h - 0.80, 2.09),
-				Vector3(0.06, 1.1, 0.03), steel, accent.darkened(0.58))
+			_stage.add_block(
+				Vector3(x + side * 1.9, h - 0.80, 2.09), Vector3(0.06, 1.1, 0.03), steel, accent.darkened(0.58)
+			)
 		var variant := "hero"
 		var paint = null
 		var vis = c.car.get_node_or_null("Visual") if is_instance_valid(c.car) else null
@@ -105,11 +126,17 @@ func _build_podium() -> void:
 				paint = pm.get_shader_parameter("paint_color")
 		var yaw := PI + (0.5 if x < 0 else (-0.5 if x > 0 else 0.4))
 		var car := _stage.add_car(variant, Vector3(x, h + 0.44, 0), yaw, paint)
+		if vis is CarVisual and vis.pearl and car is CarVisual:
+			car.set_pearl(true)
 		_podium.append({"pos": Vector3(x, h, 2.1), "top": Vector3(x, h + 2.1, 0), "car": car})
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_page_timer += delta
+	if _page_timer > 3.5:
+		_page_timer = 0
+		_page = (_page + 1) % _pages()
 	if not _podium.is_empty():
 		_podium[0].car.rotation.y += delta * 0.33
 	_resize()
@@ -137,8 +164,14 @@ func _draw_wall(ci: Control) -> void:
 			var lamp := Vector2(x, y)
 			var floor_at: Vector2 = lamp + Vector2(-side * 0.08 * size.x, size.y * 0.56)
 			var spread := size.x * 0.057
-			var cone := PackedVector2Array([lamp - Vector2(12, 0), lamp + Vector2(12, 0),
-				floor_at + Vector2(spread, 0), floor_at - Vector2(spread, 0)])
+			var cone := PackedVector2Array(
+				[
+					lamp - Vector2(12, 0),
+					lamp + Vector2(12, 0),
+					floor_at + Vector2(spread, 0),
+					floor_at - Vector2(spread, 0)
+				]
+			)
 			var bright := Color(color, 0.4)
 			var clear := Color(color, 0)
 			ci.draw_polygon(cone, PackedColorArray([bright, bright, clear, clear]))
@@ -146,8 +179,13 @@ func _draw_wall(ci: Control) -> void:
 				ci.draw_circle(Vector2(x, y), 9 * ring, Color(color, 0.055))
 			for light in 4:
 				ci.draw_rect(Rect2(x - 15 + light * 8, y - 1, 6, 3), D.IVORY)
-	D.plate(ci, Rect2(mid - size.x * 0.18, 0, size.x * 0.36, size.y * 0.7),
-		Color(D.HOT, 0.55), Color(D.HOT, 0), size.x * 0.10)
+	D.plate(
+		ci,
+		Rect2(mid - size.x * 0.18, 0, size.x * 0.36, size.y * 0.7),
+		Color(D.HOT, 0.55),
+		Color(D.HOT, 0),
+		size.x * 0.10
+	)
 	for i in 24:
 		var y := size.y * (0.215 + i * 0.012)
 		ci.draw_line(Vector2(0, y), Vector2(size.x, y), Color(D.INK, 0.24), 2)
@@ -183,27 +221,100 @@ func _draw_overlay() -> void:
 			HudIcons.draw(ci, "crown", crown, 27, D.GOLD)
 		_draw_plate(i, p, 242)
 	var extras := _rows.size() - _podium.size()
-	var cols := mini(5, extras)
-	for i in extras:
-		var width := minf(208, (vp.x - 80) / cols - 10)
-		var x := mid + (i % cols - (cols - 1) * 0.5) * (width + 10)
-		_draw_plate(i + 3, Vector2(x, vp.y - 127 + (i / cols) * 60), width)
-	var y := vp.y - 35
-	ci.draw_line(Vector2(48, y - 25), Vector2(vp.x - 48, y - 25), Color(D.STEEL, 0.28))
+	var start := _page * 5
+	var cols := mini(5, extras - start)
+	for i in cols:
+		var width := minf(196, (vp.x - 170) / cols - 9)
+		var x := mid + (i - (cols - 1) * .5) * (width + 9)
+		_draw_plate(i + 3 + start, Vector2(x, vp.y - 130), width)
+	if _pages() > 1:
+		var nav := Rect2(vp.x - 112, vp.y - 150, 96, 43)
+		_page_rect = Rect2(nav.position * scale_ui, nav.size * scale_ui)
+		D.field(ci, nav, Color("183048"))
+		D.label(ci, nav.get_center(), "%d / %d    >" % [_page + 1, _pages()], 18, D.CYAN)
+	var y := vp.y - 31
+	var next := "REMATCH"
+	if not _receipt.is_empty():
+		var place: int = _receipt.place
+		var tour: int = _receipt.tour
+		var pos := Vector2(mid, vp.y - 80)
+		ci.draw_rect(Rect2(44, pos.y - 18, vp.x - 88, 36), Color("172635"))
+		if tour >= 0:
+			var left := "FINAL CALL    /    %d OF 3" % [tour + 1]
+			var right := (
+				"NEXT    /    " + str(PASS.CUP[tour + 1].place)
+				if tour < 2
+				else ("CUP WON" if _receipt.cup else "20 FOR THE CUP")
+			)
+			D.label(ci, pos - Vector2(340, 0), left, 21, D.IVORY)
+			D.label(
+				ci,
+				pos,
+				"#%d    +%d PTS      /      %d TOTAL" % [place, PASS.points_for(place), _receipt.points],
+				22,
+				D.GOLD
+			)
+			D.label(ci, pos + Vector2(340, 0), right, 21, D.CYAN)
+			next = "NEXT STAGE" if tour < 2 else "RACE AGAIN"
+		else:
+			var contract: String = _receipt.goal
+			if _receipt.award:
+				contract += "     +40 XP"
+			D.label(ci, pos - Vector2(365, 0), "#%d    /    %d DRIVERS" % [place, _rows.size()], 22, D.GOLD)
+			D.label(ci, pos, contract, 20, D.CYAN if _receipt.award else D.STEEL)
+			D.label(
+				ci,
+				pos + Vector2(375, 0),
+				"WINS   %02d      /      CUPS   %02d" % [PASS.value("wins"), PASS.value("cups")],
+				20,
+				D.IVORY
+			)
+		var level: int = 1 + int(_receipt.before / PASS.TIER)
+		var current: int = _receipt.before + roundi(_receipt.gain * clampf((_clock - .2) / 1.4, 0, 1))
+		var gained := "+%d XP" % _receipt.gain
+		if _receipt.saved and current / PASS.TIER >= level:
+			gained = "PEARL UNLOCKED" if level == 1 else "RANK UP"
+		if not _receipt.saved:
+			gained = "PRACTICE"
+		D.label(ci, Vector2(mid - 218, y), gained, 20, D.GOLD)
+		ci.draw_rect(Rect2(mid - 126, y - 4, 256, 8), Color("36495b"))
+		ci.draw_rect(Rect2(mid - 126, y - 4, 256.0 * (current % PASS.TIER) / PASS.TIER, 8), D.GOLD)
+		D.label(ci, Vector2(mid + 204, y), "REP   %02d" % (1 + current / PASS.TIER), 22, D.IVORY)
 	var pad := UITheme.using_pad()
-	UITheme.prompt(ci, Vector2(48, y), "START" if pad else "ESC", "MENU")
-	if not game is OnlineMode:
-		UITheme.prompt(ci, Vector2(vp.x - 243, y), "A" if pad else "ENTER", "REMATCH", D.GOLD)
+	UITheme.prompt(ci, Vector2(47, y), "START" if pad else "ESC", "MENU")
+	var btn := Rect2(vp.x - 242, y - 22, 195, 44)
+	_rematch_rect = Rect2(btn.position * scale_ui, btn.size * scale_ui)
+	D.field(ci, btn, Color("233951"))
+	UITheme.prompt(ci, btn.position + Vector2(18, 22), "A" if pad else "ENTER", next, D.GOLD)
 
 
-## Pad A rematches (#27, from PR #59 by Muse) so a pad-only player is never stuck on the podium.
-## Keyboard Enter already goes through GameMode's own poll, so only joypad events are taken here.
+func _pages() -> int:
+	return maxi(1, ceili((_rows.size() - 3) / 5.0))
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if game == null or game is OnlineMode or game.state != GameMode.ENDED:
+	if game == null or game.state != GameMode.ENDED or not event.is_pressed() or event.is_echo():
 		return
-	if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
-		game.start_round()
+	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if (
+		_pages() > 1
+		and (
+			event.is_action_pressed("ui_right")
+			or event.is_action_pressed("ui_left")
+			or (click and _page_rect.has_point(event.position))
+		)
+	):
+		_page_timer = 0
+		_page = posmod(_page + (-1 if event.is_action_pressed("ui_left") else 1), _pages())
 		get_viewport().set_input_as_handled()
+		return
+	# GameMode polls keyboard Enter offline. The online mode has no input polling.
+	if (
+		((game is OnlineMode or event is InputEventJoypadButton) and event.is_action_pressed("ui_accept"))
+		or (click and _rematch_rect.has_point(event.position))
+	):
+		get_viewport().set_input_as_handled()
+		game.start_round()
 
 
 func _draw_plate(i: int, p: Vector2, width: float) -> void:

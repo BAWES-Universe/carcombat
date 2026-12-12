@@ -58,7 +58,8 @@ func remove_drop(id: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	bay.visible = (
-		game.state == GameMode.PLAYING and (game.player.salvage > 0 or game.player.upgrades.values().max() > 0)
+		game.state == GameMode.PLAYING and (game.storm == null or game.player.alive)
+		and (game.player.salvage > 0 or game.player.upgrades.values().max() > 0)
 	)
 	if game.state != GameMode.PLAYING:
 		return

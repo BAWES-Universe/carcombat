@@ -14,6 +14,9 @@ var key: DirectionalLight3D
 var cars: Array = []
 var root3d: Node3D
 var _studio: Environment
+var _bay_stencil: Label3D
+var _rim_mat: StandardMaterial3D
+var _side_light: OmniLight3D
 
 
 func _init() -> void:
@@ -133,6 +136,7 @@ func add_disc(pos: Vector3, radius: float, h: float, col: Color, glow: Color) ->
 	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gm.albedo_color = glow
 	rim.material_override = gm
+	_rim_mat = gm
 	rim.position = pos + Vector3(0, h * 0.5, 0)
 	root3d.add_child(rim)
 	return mi
@@ -151,6 +155,8 @@ func add_garage() -> void:
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 16
+	key.shadow_bias = 0.085
+	key.shadow_normal_bias = 1.6
 	var env := _studio
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("070d14")
@@ -203,7 +209,8 @@ func add_garage() -> void:
 	_batch(beams, false)
 	_batch(lights, true)
 	var stencil := Label3D.new()
-	stencil.text = "BAY   /   01"
+	_bay_stencil = stencil
+	stencil.text = "KWT    /    27"
 	stencil.font = HudIcons.display_font()
 	stencil.font_size = 162
 	stencil.outline_size = 0
@@ -218,6 +225,18 @@ func add_garage() -> void:
 		light.omni_range = 6.5
 		light.light_energy = 5.5
 		root3d.add_child(light)
+		if side == 1:
+			_side_light = light
+
+
+## The industrial stencil and floor halo use the car's painted number and colors.
+func set_bay(variant: String, pearl: bool) -> void:
+	var info := CarRoster.info(variant)
+	var tint: Color = Color("7be9e5") if pearl else info.accent
+	_bay_stencil.text = "KWT    /    %02d" % info.number
+	_bay_stencil.modulate = Color("9eabbf").lerp(tint, 0.28)
+	_rim_mat.albedo_color = tint
+	_side_light.light_color = tint
 
 
 func _batch(parts: Array, lit: bool) -> void:

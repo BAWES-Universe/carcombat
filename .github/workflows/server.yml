@@ -54,3 +54,10 @@ jobs:
           spacetime --version
           ../smoke_test.sh 2>&1 | tee /tmp/smoke.log
           grep -q "SMOKE_DONE fails=0" /tmp/smoke.log
+
+      - name: Dust Crown elimination, reconnects and 16-player lobby
+        shell: bash
+        run: |
+          set -eo pipefail
+          ../smoke_test.sh --royale 2>&1 | tee /tmp/royale.log
+          grep -q "ROYALE_SMOKE_DONE fails=0" /tmp/royale.log

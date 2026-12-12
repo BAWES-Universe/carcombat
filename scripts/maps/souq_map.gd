@@ -53,6 +53,12 @@ func _init() -> void:
 		_pad("freeze", Vector3(54 * sign_x, 0, -23))
 		_pad("homing", Vector3(29 * sign_x, DECK, 11 * sign_x))
 		_pad("repair", Vector3(78 * sign_x, 0, 4 * sign_x))
+	# The roof deck over the stalls and both wing roofs.
+	perches = [
+		{"id": "perch_deck", "pos": Vector3(0, DECK, 0)},
+		{"id": "perch_east_roof", "pos": Vector3(29, DECK, 11)},
+		{"id": "perch_west_roof", "pos": Vector3(-29, DECK, -11)}
+	]
 	_pad("power", Vector3(0, RIDGE, -27))
 	_pad("shield", Vector3(0, DECK, 0))
 	_pad("napalm", Vector3(-30, 0, 0))

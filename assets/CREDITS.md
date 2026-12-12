@@ -74,6 +74,7 @@ Every file below is produced by a script in this repo — rerun the script to re
   game content were added.
 - The three new map thumbnails and images in `docs/evidence/kuwait/` are
   captures of these game scenes. See `tools/art_pass.gd` and `tools/kuwait_clip.gd`.
+- `assets/audio/lock_{acquire,on}.wav` are original CC0 synthesis (targeting lock cues, `python3 tools/audio/gen_lock_audio.py`). No recorded samples.
 
 ## Windows artwork and controller prompts
 

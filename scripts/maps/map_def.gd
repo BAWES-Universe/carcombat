@@ -44,6 +44,9 @@ var pads: Array = []
 ## Bot wander/navigation hints: [{id, pos: Vector3}]. Empty = wander in a ring (wander_ring).
 var waypoints: Array = []
 var wander_ring := Vector2(10.0, 45.0)       ## min/max radius when there are no waypoints
+## High ground bots climb to on purpose (roofs, decks): [{id, pos: Vector3}]. route() must be able to
+## reach every perch from street level. Bots go up to ambush, snipe and camp, then drop back in.
+var perches: Array = []
 ## name -> {type, pos: Vector3, radius?: float, size?: Vector3, team?: String}
 var zones := {}
 ## Environment / lighting overrides read by main.gd (keys: see main._build_environment).
@@ -115,7 +118,7 @@ func validate(pickup_kinds: Array = []) -> PackedStringArray:
 	if modes.is_empty():
 		errs.append("modes is empty")
 	var seen := {}
-	for list_name in ["spawns", "pads", "waypoints"]:
+	for list_name in ["spawns", "pads", "waypoints", "perches"]:
 		for e in get(list_name):
 			var eid: String = e.get("id", "")
 			if eid.is_empty():

@@ -169,6 +169,7 @@ func _on_hit(info: Dictionary, victim) -> void:
 	var source := seats.find(info.get("attacker"))
 	if source >= 0:
 		hud.confirm[source] = 0.15
+		hud.on_hit_dealt(source, victim, info)
 
 
 func on_explosion(pos: Vector3, scale: float, _by) -> void:

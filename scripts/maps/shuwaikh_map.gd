@@ -45,6 +45,11 @@ func _init() -> void:
 		for side in [-1, 1]:
 			var group := GROUP_TEAM_A if side < 0 else GROUP_TEAM_B
 			spawns.append({"id": "%s_%d" % [group, i], "group": group, "pos": Vector3(side * 85, 1.3, 8 * i - 12)})
+	# Bonded-store roof (west) and the stacked sea boxes (east), both at HEIGHT.
+	perches = [
+		{"id": "perch_bond_roof", "pos": Vector3(-47, HEIGHT, 0)},
+		{"id": "perch_sea_boxes", "pos": Vector3(47, HEIGHT, 3)}
+	]
 	var n := {}
 	for spot in [
 		["power", -47, HEIGHT, 0],
@@ -122,8 +127,14 @@ func route(pos: Vector3, goal: Vector3) -> Vector3:
 	if goal.y >= HEIGHT - 0.4:
 		var x := -56.0 if goal.x < 0.0 else 47.0
 		var side := 1 if x < 0.0 and pos.z > 0 else -1
-		if absf(pos.x - x) < 6.3 and pos.z * side >= 23.5:
+		var along := pos.z * side
+		var dx := absf(pos.x - x)
+		# On the loading ramp (x +/- 7.5, z 24..62): climb. Past its foot: line up on its centre first,
+		# with a wide corridor so a bot swinging round at the foot keeps its approach.
+		if dx < 7.0 and along >= 23.5 and along <= 60.0:
 			return Vector3(x, HEIGHT, side * 14)
+		if dx < 15.0 and along > 60.0:
+			return Vector3(x, 0, side * 48)
 		if absf(pos.x) > 28.0 and absf(pos.z) < 23.0:
 			return _exit(pos, side)
 		if absf(pos.z) < 53 and (pos.x - x) * signf(x) > 0.0:

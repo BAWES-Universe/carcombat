@@ -59,6 +59,7 @@ run "pause_test"    logs.pause.txt    "$GODOT" --headless --path . -s tools/paus
 run "bounty_test"   logs.bounty.txt   "$GODOT" --headless --fixed-fps 60 --path . -s tools/bounty_test.gd
 run "clash_test"    logs.clash.txt    "$GODOT" --headless --fixed-fps 60 --path . -s tools/clash_test.gd
 run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path . -s tools/rush_test.gd
+run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
 # Desktop controls and room selection are testable without SDL hardware or a server.
 for suite in controller_seats pad_prompts rooms friends_menu; do

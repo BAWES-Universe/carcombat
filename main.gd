@@ -6,6 +6,7 @@ const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
 const TITLE_SCREEN := preload("res://scripts/ui/front_end.gd")   # FrontEnd extends Muse's TitleScreen (#32)
 const PAUSE_MENU := preload("res://scripts/ui/pause_menu.gd")   # #26: Esc/P/Start in a round
+const FPS_OVERLAY := preload("res://scripts/ui/fps_overlay.gd") # #28: F3 / settings, default off
 
 var car: RigidBody3D
 var cam
@@ -54,6 +55,10 @@ func _ready() -> void:
 	var dev := DEV_OVERLAY.new()
 	dev.name = "DevOverlay"
 	add_child(dev)
+
+	var fps := FPS_OVERLAY.new()
+	fps.name = "FpsOverlay"
+	add_child(fps)
 
 	var opts = game_options
 	if opts == null and get_tree().current_scene == self:

@@ -2,8 +2,11 @@ extends RefCounted
 class_name CombatFX
 
 ## Procedural combat effects: explosion stack (#5), impact sparks (#4), muzzle flash, tracers,
-## smoke trails and wreck fire. No textures or assets — gradients, quads and lights only, so
-## everything renders identically on the Compatibility renderer used for capture.
+## smoke trails and wreck fire. All the cloud layers share the same small noise texture.
+const WRECK := preload("res://scripts/fx/wreck_shell.gd")
+const COMBUSTION := preload("res://scripts/shaders/combustion.gdshader")
+static var _field: ImageTexture
+static var _metal: ArrayMesh
 
 static var _soft: GradientTexture2D
 static var _mats := {}
@@ -44,6 +47,32 @@ static func particle_mat(additive: bool, textured: bool = true) -> StandardMater
 	return m
 
 
+## Synchronous, tiled and seeded. Pre-warmed once by the first tyre emitter during load.
+static func cloud_mat(phase: int = 0) -> ShaderMaterial:
+	if _mats.has(phase):
+		return _mats[phase]
+	if _field == null:
+		var noise := FastNoiseLite.new()
+		noise.seed = 249
+		noise.frequency = 0.037
+		noise.fractal_octaves = 5
+		noise.fractal_gain = 0.57
+		var img := noise.get_seamless_image(192, 192)
+		img.generate_mipmaps()
+		_field = ImageTexture.create_from_image(img)
+	var m := ShaderMaterial.new()
+	m.shader = COMBUSTION
+	m.set_shader_parameter("turbulence", _field)
+	m.set_shader_parameter("phase", phase)
+	_mats[phase] = m
+	return m
+
+
+static func wreck_mesh() -> MeshInstance3D:
+	cloud_mat()
+	return WRECK.create(_field)
+
+
 static func glow_mat(color: Color, energy: float = 4.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -70,6 +99,8 @@ static func _ramp(stops: Array) -> Gradient:
 static func _curve(points: Array) -> Curve:
 	var c := Curve.new()
 	for p in points:
+		c.max_value = maxf(c.max_value, p[1])
+	for p in points:
 		c.add_point(Vector2(p[0], p[1]))
 	return c
 
@@ -82,11 +113,18 @@ static func burst(parent: Node, pos: Vector3, opts: Dictionary) -> CPUParticles3
 	p.lifetime = opts.get("lifetime", 0.8)
 	p.explosiveness = opts.get("explosiveness", 1.0)
 	p.randomness = 0.4
-	p.local_coords = false
+	# Bursts stay at their point of impact. Godot may emit on enter_tree,
+	# before the first global transform notification, so set the origin first.
+	p.local_coords = p.one_shot
 	var quad := QuadMesh.new()
 	var sz: float = opts.get("size", 1.0)
 	quad.size = Vector2(sz, sz)
-	quad.material = particle_mat(opts.get("additive", true), opts.get("textured", true))
+	if opts.has("cloud"):
+		quad.material = cloud_mat(opts.cloud)
+		p.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	else:
+		quad.material = particle_mat(opts.get("additive", true), opts.get("textured", true))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.mesh = quad
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = opts.get("radius", 0.4)
@@ -105,15 +143,16 @@ static func burst(parent: Node, pos: Vector3, opts: Dictionary) -> CPUParticles3
 		# Velocity-aligned streaks (sparks, shrapnel): a thin unshaded box, Y along velocity.
 		p.particle_flag_align_y = true
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.05, opts["stretch"], 0.05)
+		var width: float = opts.get("width", 0.034)
+		bm.size = Vector3(width, opts["stretch"], width)
 		bm.material = _streak_mat()
 		p.mesh = bm
 	if not p.one_shot:
 		# Compatibility renderer draws particles that haven't been emitted yet as black quads at
 		# the emitter; pre-warm continuous emitters so every particle is live from frame one.
 		p.preprocess = p.lifetime
+	p.position = parent.to_local(pos) if parent is Node3D else pos
 	parent.add_child(p)
-	p.global_position = pos
 	if p.one_shot:
 		_free_after(p, p.lifetime + 0.3)
 	return p
@@ -157,81 +196,67 @@ static func flash_light(parent: Node, pos: Vector3, color: Color, energy: float,
 	return l
 
 
-## The full M2 stack at `pos`: flash → fireball → smoke plume → shockwave ring → debris → light.
-## `scale` 1.0 = rocket impact, ~1.8 = car destroyed.
+## One shock flash, a rolling column of fuel, a low pressure skirt and two
+## showers of different weights. Dense fights retain the flash and column even
+## when the secondary effects budget runs out.
 static func explosion(parent: Node, pos: Vector3, scale: float = 1.0) -> void:
 	var s := scale
-	# 1. White-hot core flash (very short, big).
-	burst(parent, pos + Vector3.UP * 0.4, {"amount": 6, "lifetime": 0.18, "size": 4.5 * s,
-		"vel_min": 0.0, "vel_max": 0.5, "radius": 0.2 * s, "scale_min": 0.8, "scale_max": 1.2,
-		"scale_curve": _curve([[0.0, 0.6], [0.3, 1.0], [1.0, 0.2]]),
-		"ramp": _ramp([[0.0, Color(1, 1, 0.9, 1)], [1.0, Color(1, 0.7, 0.3, 0)]])})
-	# 2. Fireball: additive, orange → deep red, rising and expanding.
-	burst(parent, pos + Vector3.UP * 0.6, {"amount": int(36 * s), "lifetime": 0.9, "size": 1.9 * s,
-		"vel_min": 3.0 * s, "vel_max": 9.0 * s, "radius": 0.6 * s, "damping": 5.0,
-		"gravity": Vector3(0, 3.5, 0),
-		"ramp": _ramp([[0.0, Color(1.0, 0.95, 0.7, 1)], [0.2, Color(1.0, 0.6, 0.15, 0.95)],
-			[0.6, Color(0.8, 0.22, 0.05, 0.6)], [1.0, Color(0.2, 0.05, 0.02, 0)]])})
-	# 3. Smoke plume: dusty, alpha-blended, slow, rises. Kept light and sparse on purpose: dozens
-	# of overlapping dark quads stacked into an opaque black ball under the Compatibility renderer.
-	# The scale curve (not just the alpha ramp) keeps it invisible until the fireball has read.
-	burst(parent, pos + Vector3.UP * 1.4, {"amount": int(12 * s), "lifetime": 3.0, "size": 2.6 * s,
-		"additive": false, "vel_min": 1.2, "vel_max": 3.5 * s, "radius": 1.2 * s, "damping": 1.2,
-		"gravity": Vector3(0.6, 2.4, 0), "explosiveness": 1.0,
-		"scale_curve": _curve([[0.0, 0.0], [0.2, 0.05], [0.45, 1.0], [1.0, 2.0]]),
-		"ramp": _ramp([[0.0, Color(0.62, 0.56, 0.48, 0.0)], [0.25, Color(0.62, 0.56, 0.48, 0.0)],
-			[0.45, Color(0.58, 0.53, 0.46, 0.42)], [1.0, Color(0.7, 0.66, 0.6, 0)]])})
-	# 4. Sparks / hot shrapnel streaks with gravity.
-	burst(parent, pos + Vector3.UP * 0.5, {"amount": int(40 * s), "lifetime": 1.1, "stretch": 0.9,
-		"vel_min": 10.0, "vel_max": 26.0 * s, "radius": 0.3, "damping": 0.6,
-		"gravity": Vector3(0, -14, 0), "scale_min": 0.7, "scale_max": 1.3,
-		"scale_curve": _curve([[0.0, 1.0], [1.0, 0.3]]),
-		"ramp": _ramp([[0.0, Color(1, 0.95, 0.7, 1)], [0.6, Color(1, 0.5, 0.1, 1)], [1.0, Color(0.8, 0.2, 0.05, 0)]])})
-	# 5. Ground dust skirt.
-	burst(parent, pos + Vector3.UP * 0.2, {"amount": int(18 * s), "lifetime": 1.8, "size": 2.2 * s,
-		"additive": false, "direction": Vector3.UP, "spread": 85.0, "vel_min": 6.0, "vel_max": 12.0 * s,
-		"radius": 0.5, "damping": 4.0, "gravity": Vector3(0, -1.0, 0),
-		"ramp": _ramp([[0.0, Color(0.78, 0.64, 0.45, 0.7)], [1.0, Color(0.78, 0.64, 0.45, 0)]])})
-	# 6. Shockwave ring.
-	_shockwave(parent, pos, s)
-	# 7. Light burst.
-	flash_light(parent, pos + Vector3.UP * 1.5, Color(1.0, 0.62, 0.25), 9.0 * s, 16.0 * s, 0.7)
-	# 8. Debris bodies (auto-freed at 8 s).
+	var event := Node3D.new()
+	parent.add_child(event)
+	event.add_to_group("blast_fx")
+	_free_after(event, 2.65)
+	var full := parent.get_tree().get_node_count_in_group("blast_fx") <= 5
+	var centre := pos + Vector3.UP * (0.52 * s)
+	burst(event, centre, {"amount": 3, "lifetime": 0.18, "size": 5.0 * s,
+		"vel_min": 0.0, "vel_max": 0.5, "radius": 0.2 * s,
+		"scale_curve": _curve([[0.0, 0.5], [0.36, 1.25], [1.0, 0.3]]),
+		"ramp": _ramp([[0.0, Color(1, 1, 0.94, 1)], [1.0, Color(1, 0.57, 0.15, 0)]])})
+	burst(event, centre, {"cloud": 1, "amount": 10 if full else 5, "lifetime": 1.9, "size": 3.32 * s,
+		"vel_min": 2.0 * s, "vel_max": 5.55 * s, "radius": 0.55 * s, "damping": 3.8 * s, "spread": 89.0,
+		"gravity": Vector3(1.5, 5.9, 0), "scale_min": 0.84, "scale_max": 1.28,
+		"scale_curve": _curve([[0.0, 0.29], [0.13, 1.02], [0.58, 1.32], [1.0, 1.58]]),
+		"ramp": _ramp([[0.0, Color.WHITE], [0.31, Color.WHITE], [0.61, Color(1, 1, 1, 0.59)],
+			[1.0, Color(1, 1, 1, 0)]])})
+	# Long, narrow tracer streaks followed by buoyant glowing cinders.
+	burst(event, centre, {"amount": int(28 * s), "lifetime": 0.88, "stretch": 1.05, "width": 0.042,
+		"vel_min": 8.0, "vel_max": 22.0 * s, "radius": 0.3, "damping": 5.0, "spread": 98.0,
+		"gravity": Vector3(0, -22, 0), "scale_min": 0.5, "scale_max": 1.25,
+		"scale_curve": _curve([[0.0, 0.4], [0.15, 1.0], [1.0, 0.12]]),
+		"ramp": _ramp([[0.0, Color(1, 1, 0.9, 1)], [0.6, Color(1, 0.56, 0.1, 1)], [1.0, Color(1, 0.22, 0.05, 0)]])})
+	if full:
+		burst(event, centre, {"amount": int(43 * s), "lifetime": 2.25, "stretch": 0.13, "width": 0.052,
+			"vel_min": 4.5, "vel_max": 12.0 * s, "radius": 0.55, "damping": 3.2, "spread": 85.0,
+			"gravity": Vector3(0.8, -9, 0), "scale_min": 0.5, "scale_max": 1.18,
+			"ramp": _ramp([[0.0, Color(1, 0.92, 0.6, 1)], [0.4, Color(1, 0.44, 0.03, 1)],
+				[1.0, Color(1, 0.1, 0.01, 0)]])})
+		_shockwave(event, pos, s)
+		flash_light(event, centre + Vector3.UP, Color(1.0, 0.49, 0.13), 18.0 * s, 13.0 * s, 0.98)
 	_debris(parent, pos, int(clampf(2.0 + 2.0 * s, 2.0, 5.0)), s)
 
 
+## Rotate a planar burst into the horizontal plane for a low skirt of dust.
 static func _shockwave(parent: Node, pos: Vector3, s: float) -> void:
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.93
-	torus.outer_radius = 1.0
-	torus.rings = 32
-	torus.ring_segments = 6
-	ring.mesh = torus
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = Color(1.0, 0.75, 0.45, 0.55)
-	ring.material_override = m
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(ring)
-	ring.global_position = pos + Vector3.UP * 0.35
-	ring.scale = Vector3(0.5, 0.25, 0.5)
-	var tw := ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(8.0 * s, 0.4, 8.0 * s), 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.4).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(ring.queue_free)
+	var p := burst(parent, pos, {"cloud": 0, "amount": 16, "lifetime": 1.14, "size": 2.9 * s,
+		"vel_min": 10.0 * s, "vel_max": 16.0 * s, "radius": 0.04, "damping": 19.0 * s,
+		"direction": Vector3.RIGHT, "spread": 180.0, "gravity": Vector3(0.1, 0.5, 0.0),
+		"scale_curve": _curve([[0.0, 0.15], [0.22, 0.66], [1.0, 1.46]]),
+		"ramp": _ramp([[0.0, Color(1, 0.85, 0.51, 1)], [0.26, Color(0.95, 0.78, 0.58, 0.74)],
+			[1.0, Color(0.5, 0.4, 0.3, 0)]])})
+	p.rotation.x = PI * 0.5
+	p.particle_flag_disable_z = true
 
 
 static func _debris(parent: Node, pos: Vector3, count: int, s: float) -> void:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.12, 0.1, 0.09)
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 0.8
 	mat.metallic = 0.4
 	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.35, 0.05)
-	mat.emission_energy_multiplier = 0.8
+	mat.emission = Color(1.0, 0.32, 0.04)
+	mat.emission_energy_multiplier = 0.48
+	var cool := parent.create_tween()
+	cool.tween_property(mat, "emission_energy_multiplier", 0.0, 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	for i in count:
 		var b := RigidBody3D.new()
 		b.collision_layer = 4
@@ -239,9 +264,8 @@ static func _debris(parent: Node, pos: Vector3, count: int, s: float) -> void:
 		b.mass = 8.0
 		var size := Vector3(randf_range(0.25, 0.7), randf_range(0.08, 0.25), randf_range(0.3, 0.9)) * clampf(s, 0.8, 1.5)
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = size
-		mi.mesh = bm
+		mi.mesh = _plate()
+		mi.scale = size
 		mi.material_override = mat
 		b.add_child(mi)
 		var cs := CollisionShape3D.new()
@@ -254,7 +278,48 @@ static func _debris(parent: Node, pos: Vector3, count: int, s: float) -> void:
 		var dir := Vector3(randf_range(-1, 1), randf_range(0.8, 1.6), randf_range(-1, 1)).normalized()
 		b.linear_velocity = dir * randf_range(8.0, 16.0) * s
 		b.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+		if i < 2 and s > 1.3 and parent.get_tree().get_node_count_in_group("blast_fx") <= 5:
+			_ember_tail(b)
 		_free_after(b, 8.0)
+
+
+## Torn strip of armour. Geometry is shared across blasts, and the collision
+## shapes remain the same simple proxies as before.
+static func _plate() -> ArrayMesh:
+	if _metal:
+		return _metal
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var points := [
+		Vector3(-0.5, -0.48, 0.44), Vector3(-0.3, 0.4, 0.12),
+		Vector3(-0.41, 0.16, -0.42), Vector3(-0.18, 0.07, -0.2),
+		Vector3(-0.08, -0.14, -0.48), Vector3(0.43, 0.14, -0.4),
+		Vector3(0.25, 0.49, -0.12), Vector3(0.5, -0.38, -0.16),
+		Vector3(0.42, -0.47, 0.5), Vector3(0.06, 0.2, 0.35)
+	]
+	for i in points.size():
+		st.set_color(Color(0.11, 0.08, 0.05))
+		st.add_vertex(Vector3.ZERO)
+		st.set_color(Color(0.46, 0.34, 0.19) if i < 5 else Color(0.24, 0.25, 0.28))
+		st.add_vertex(points[i - 1])
+		st.add_vertex(points[i])
+	st.generate_normals()
+	_metal = st.commit()
+	return _metal
+
+
+## Two incandescent fragments shed a short-lived wake as they tumble away.
+static func _ember_tail(body: RigidBody3D) -> void:
+	var p := burst(body, body.global_position, {"amount": 16, "lifetime": 0.43, "size": 0.55,
+		"radius": 0.15, "one_shot": false, "explosiveness": 0.0, "vel_min": 0.4, "vel_max": 1.7,
+		"scale_curve": _curve([[0.0, 0.95], [0.38, 0.7], [1.0, 0.1]]),
+		"ramp": _ramp([[0.0, Color(1, 0.83, 0.34, 0.82)], [0.5, Color(1, 0.33, 0.075, 0.48)],
+			[1.0, Color(1, 0.14, 0.01, 0)]])})
+	var tw := p.create_tween()
+	tw.tween_interval(0.72)
+	tw.tween_callback(func(): p.emitting = false)
+	_free_after(p, 1.25)
 
 
 ## Impact sparks at a hit point, kicked along the surface normal (#4).
@@ -269,7 +334,7 @@ static func sparks(parent: Node, pos: Vector3, normal: Vector3, color: Color = C
 
 
 static func dust_puff(parent: Node, pos: Vector3) -> void:
-	burst(parent, pos, {"amount": 5, "lifetime": 0.6, "size": 0.8, "additive": false, "vel_min": 1.0,
+	burst(parent, pos, {"amount": 5, "lifetime": 0.6, "size": 1.05, "cloud": 0, "vel_min": 1.0,
 		"vel_max": 3.0, "radius": 0.1, "direction": Vector3.UP, "spread": 50.0,
 		"ramp": _ramp([[0.0, Color(0.8, 0.66, 0.48, 0.6)], [1.0, Color(0.8, 0.66, 0.48, 0)]])})
 
@@ -302,11 +367,13 @@ static func trail(kind: String) -> CPUParticles3D:
 	p.local_coords = false
 	p.emitting = true
 	var quad := QuadMesh.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 	if kind == "rocket":
 		p.amount = 70
 		p.lifetime = 1.6
-		quad.size = Vector2(0.9, 0.9)
-		quad.material = particle_mat(false)
+		quad.size = Vector2(1.08, 1.08)
+		quad.material = cloud_mat()
 		p.initial_velocity_min = 0.3
 		p.initial_velocity_max = 1.2
 		p.spread = 180.0
@@ -315,10 +382,10 @@ static func trail(kind: String) -> CPUParticles3D:
 		p.color_ramp = _ramp([[0.0, Color(1.0, 0.75, 0.4, 0.9)], [0.08, Color(0.85, 0.82, 0.78, 0.7)],
 			[1.0, Color(0.8, 0.78, 0.74, 0)]])
 	elif kind == "fire":
-		p.amount = 36
-		p.lifetime = 0.7
-		quad.size = Vector2(1.1, 1.1)
-		quad.material = particle_mat(true)
+		p.amount = 21
+		p.lifetime = 0.82
+		quad.size = Vector2(1.48, 2.32)
+		quad.material = cloud_mat(2)
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		p.emission_box_extents = Vector3(0.7, 0.2, 1.4)
 		p.direction = Vector3.UP
@@ -330,19 +397,19 @@ static func trail(kind: String) -> CPUParticles3D:
 		p.color_ramp = _ramp([[0.0, Color(1.0, 0.85, 0.4, 1)], [0.4, Color(1.0, 0.4, 0.08, 0.85)],
 			[1.0, Color(0.3, 0.05, 0.0, 0)]])
 	else:  # "smoke": damage smoke / wreck smoke column
-		p.amount = 40
-		p.lifetime = 2.4
-		quad.size = Vector2(1.3, 1.3)
-		quad.material = particle_mat(false)
+		p.amount = 23
+		p.lifetime = 2.75
+		quad.size = Vector2(1.63, 1.63)
+		quad.material = cloud_mat()
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		p.emission_sphere_radius = 0.4
 		p.direction = Vector3.UP
 		p.spread = 20.0
 		p.initial_velocity_min = 1.5
 		p.initial_velocity_max = 3.0
-		p.gravity = Vector3(0.5, 1.5, 0)
+		p.gravity = Vector3(1.55, 1.65, 0.17)
 		p.scale_amount_curve = _curve([[0.0, 0.4], [1.0, 2.2]])
-		p.color_ramp = _ramp([[0.0, Color(0.12, 0.11, 0.1, 0.0)], [0.15, Color(0.13, 0.12, 0.11, 0.7)],
+		p.color_ramp = _ramp([[0.0, Color(0.12, 0.11, 0.1, 0.0)], [0.15, Color(0.24, 0.225, 0.214, 0.82)],
 			[1.0, Color(0.3, 0.28, 0.26, 0)]])
 	p.mesh = quad
 	# Compatibility draws not-yet-emitted particles as black quads at the emitter (the black

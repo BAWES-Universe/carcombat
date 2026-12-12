@@ -3,10 +3,11 @@ class_name OnlineUpgrades
 
 ## Shared upgrade bay. Online the server validates spending, offline SalvageField handles it.
 ## Gear icon + salvage count, then three tiles (armor / speed / firepower) with level pips and the
-## next cost as gear pips. Keys 1 / 2 / 3 (or a click) call buy_upgrade; the server checks the
+## next cost in gold. Keys 1 / 2 / 3 (or a click) call buy_upgrade; the server checks the
 ## salvage and applies the effect (armor / firepower in its damage maths, speed in the move cap and,
 ## here, the car's top speed). Tiles light up when affordable.
 
+const D := preload("res://scripts/ui/race_instruments.gd")
 const STATS := ["armor", "speed", "firepower"]
 const ICONS := {"armor": "armor", "speed": "speed", "firepower": "mg"}
 const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2), "firepower": Color(1.0, 0.4, 0.15)}
@@ -98,72 +99,39 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var ci := _overlay
-	var vp := ci.size
-	var u := clampf(vp.y / 720.0, 0.5, 3.0)
-	if session:
-		_draw_teams(ci, vp, u)
-	var sv := salvage()
-	var tw := 74.0 * u
-	var th := 64.0 * u
-	var w := 96.0 * u + 3.0 * (tw + 8.0 * u)
-	var x := vp.x * 0.5 - w * 0.5
-	var y := vp.y - th - 14.0 * u
-	ci.draw_rect(Rect2(x - 8.0 * u, y - 8.0 * u, w + 16.0 * u, th + 16.0 * u), Color(HudIcons.INK, 0.7))
-	# Salvage: gear + count.
-	var gc := Vector2(x + 26.0 * u, y + th * 0.5)
-	HudIcons.draw_emblem(ci, "gear", gc, 18.0 * u, Color(0.75, 0.7, 0.6) if sv == 0 else Color(1.0, 0.85, 0.4))
-	HudIcons.text(ci, HudIcons.display_font(), Vector2(x + 50.0 * u, y + th * 0.5 + 12.0 * u), str(sv), int(32.0 * u),
-		HudIcons.BONE)
+	var scale_ui := clampf(ci.size.y / 720.0, 0.5, 3.0)
+	ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
+	var vp := ci.size / scale_ui
+	var balance := salvage()
+	var c := Vector2(vp.x * 0.5, vp.y - 41)
+	var slot := Vector2(73, 52)
+	var pad := not Input.get_connected_joypads().is_empty()
+	var mark := c - Vector2(117, 0)
+	D.field(ci, Rect2(mark - Vector2(42, 26), Vector2(84, 52)), Color(D.INK, 0.90), 10)
+	HudIcons.draw_emblem(ci, "gear", mark - Vector2(15, 0), 16, D.GOLD if balance > 0 else D.STEEL)
+	D.label(ci, mark + Vector2(14, 0), str(balance), 23, D.IVORY)
 	_tiles.clear()
 	for i in STATS.size():
-		var st: String = STATS[i]
-		var t := Rect2(x + 96.0 * u + i * (tw + 8.0 * u), y, tw, th)
-		_tiles.append(t)
-		var l := level(st)
-		var ok := can_buy(st)
-		var col: Color = COLORS[st]
-		var f := clampf(1.0 - (_clock - float(_flash.get(st, -9.0))) / 0.5, 0.0, 1.0)
-		ci.draw_rect(t, Color(col, 0.25 + 0.5 * f) if ok or f > 0.0 else Color(0.08, 0.07, 0.06, 0.9))
-		var pulse := 0.6 + 0.4 * sin(_clock * 6.0)
-		ci.draw_rect(t, Color(col, pulse) if ok else Color(1, 1, 1, 0.15), false, (3.0 if ok else 1.5) * u)
-		HudIcons.draw(ci, ICONS[st], t.position + Vector2(tw * 0.5, 22.0 * u), 15.0 * u, col if ok or l > 0 else Color(col, 0.45))
-		for k in MAX_LEVEL:   # level pips
-			var pc := t.position + Vector2(tw * 0.5 + (k - 1) * 16.0 * u, 46.0 * u)
-			ci.draw_rect(Rect2(pc - Vector2(6, 4) * u, Vector2(12, 8) * u), col if k < l else Color(1, 1, 1, 0.15))
-		if l < MAX_LEVEL:     # next cost as tiny gear pips
-			var c := cost(l)
-			for k in c:
-				var gp := t.position + Vector2(tw * 0.5 + (k - (c - 1) * 0.5) * 7.0 * u, 58.0 * u)
-				ci.draw_circle(gp, 2.5 * u, Color(1.0, 0.85, 0.4) if k < sv else Color(1, 1, 1, 0.2))
-		var key: String = str(i + 1) if Input.get_connected_joypads().is_empty() else ["UP", "DN", "Y"][i]
-		HudIcons.text(ci, ThemeDB.fallback_font, t.position + Vector2(4.0 * u, 12.0 * u), key, int(11.0 * u),
-			Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-
-
-## Team deathmatch: two team slabs under the top HUD, team kills vs the kill target, ours first.
-func _draw_teams(ci: CanvasItem, vp: Vector2, u: float) -> void:
-	var gm = session.game_match()
-	if gm == null or gm.mode_id != "team_deathmatch" or not session.match_id:
-		return
-	var kills := {1: 0, 2: 0}
-	for r in session.client.db.match_player.find_by_match_id(session.match_id):
-		if kills.has(r.team):
-			kills[r.team] += int(r.kills)
-	var me = session.player(session.mp_id)
-	var mine: int = int(me.team) if me else 1
-	var target: int = maxi(int(gm.kill_target), 1)
-	var font := HudIcons.display_font()
-	for i in 2:
-		var t: int = mine if i == 0 else 3 - mine
-		var col: Color = OnlineMode.TEAM_COLORS[t]
-		var w := 150.0 * u
-		var x := vp.x * 0.5 + (-w - 6.0 * u if i == 0 else 6.0 * u)
-		var y := 92.0 * u
-		ci.draw_rect(Rect2(x, y, w, 34.0 * u), Color(HudIcons.INK, 0.8))
-		var f := clampf(float(kills[t]) / float(target), 0.0, 1.0)
-		var fill := Rect2(x + (w * (1.0 - f) if i == 0 else 0.0), y, w * f, 34.0 * u)
-		ci.draw_rect(fill, Color(col, 0.75))
-		ci.draw_rect(Rect2(x, y, w, 34.0 * u), col, false, (3.0 if i == 0 else 1.5) * u)
-		HudIcons.draw(ci, "skull", Vector2(x + (w - 18.0 * u if i == 0 else 18.0 * u), y + 17.0 * u), 10.0 * u, HudIcons.BONE)
-		HudIcons.text(ci, font, Vector2(x, y + 27.0 * u), str(kills[t]), int(26.0 * u), HudIcons.BONE,
-			HORIZONTAL_ALIGNMENT_CENTER, w)
+		var stat: String = STATS[i]
+		var tier := level(stat)
+		var affordable := can_buy(stat)
+		var col: Color = COLORS[stat]
+		var at := c + Vector2(-37 + i * 77, 0)
+		var r := Rect2(at - slot * 0.5, slot)
+		_tiles.append(Rect2(r.position * scale_ui, slot * scale_ui))
+		var flash := clampf(1 - (_clock - float(_flash.get(stat, -1))) / 0.35, 0, 1)
+		var bg := Color(D.INK, 0.90).lerp(col, 0.22 if affordable else 0.0)
+		D.field(ci, r, bg.lerp(Color.WHITE, flash * 0.65), 10)
+		if affordable:
+			var border := Color(col, 0.82 + 0.18 * sin(_clock * 5))
+			ci.draw_line(r.position + Vector2(10, 0), r.position + Vector2(slot.x, 0), border, 2)
+		# Input, icon and next cost. Keep level pips separate from the price.
+		var key: String = str(i + 1) if not pad else ["UP", "DN", "Y"][i]
+		D.label(ci, at + Vector2(-20, -5), key, 11, D.IVORY if affordable else D.STEEL, D.SMALL)
+		HudIcons.draw(ci, ICONS[stat], at + Vector2(0, -5), 11, col if affordable or tier else Color(col, 0.55))
+		var price := str(cost(tier)) if tier < MAX_LEVEL else "×"
+		D.label(ci, at + Vector2(20, -5), price, 15, D.GOLD if affordable else D.STEEL)
+		for k in MAX_LEVEL:
+			var pip := Rect2(at + Vector2(-25 + k * 16, 12), Vector2(14, 5))
+			var on := col if k < tier else Color(D.STEEL, 0.27)
+			D.plate(ci, pip, on, on, 2)

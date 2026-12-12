@@ -11,6 +11,7 @@ extends MapDef
 ##    third ramp straight up to the power missile. Rebuilt after 60 s.
 ##  - A dhow on stands as cover in the south, kickers flying toward the sea wall.
 
+const DISTRICT := preload("res://scripts/world/corniche_district.gd")
 const DECK_HALF_X := 34.0
 const DECK_Z0 := -66.0          ## south face
 const DECK_Z1 := -82.0          ## north face
@@ -102,19 +103,18 @@ func _init() -> void:
 
 
 func build(parent: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	var district := DISTRICT.new()
 	tower_ramp_up = false
-	var paving := Junkyard._pbr("concrete", Vector3(0.12, 0.12, 0.12), true, Color(0.66, 0.64, 0.62), 1.0)
+	var paving := DISTRICT.paving(false)
 	var g := ArenaKit.box_body(parent, "Ground", Vector3(0.0, -0.3, 0.0), Vector3(1200.0, 0.6, 1200.0), paving)
 	g.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sea(parent)
+	district.build(parent, seed)
 	_souq(parent)
-	_tower(parent)
-	_dhow(parent)
+	_tower(parent, district)
+	_dhow(parent, district)
 	for kp in KICKERS:
 		Junkyard._ramp(parent, kp, 180.0, 16.0, 12.0, 2.8)
-	_dressing(parent, rng)
 
 
 ## Bots: reach roof goals by the end ramps; go around the tower, the dhow and the roof block.
@@ -144,10 +144,7 @@ func _obstacles() -> Array:
 # --- pieces -----------------------------------------------------------------------------------
 
 func _sea(parent: Node3D) -> void:
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.10, 0.36, 0.44)
-	water.roughness = 0.08
-	water.metallic = 0.3
+	var water := DISTRICT.water(false)
 	var mi := ArenaKit.mesh_box(parent, Vector3(0.0, 0.03, 380.0), Vector3(1200.0, 0.02, 560.0), water)
 	mi.name = "Sea"
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -163,26 +160,16 @@ func _souq(parent: Node3D) -> void:
 	var depth := DECK_Z0 - DECK_Z1
 	var deck := ArenaKit.box_body(g, "SouqRoof", Vector3(0.0, DECK_H * 0.5, (DECK_Z0 + DECK_Z1) * 0.5),
 		Vector3(DECK_HALF_X * 2.0, DECK_H, depth), plaster)
-	# Arched shopfronts on the south face (dark recesses) and a striped awning line.
-	var dark := ArenaKit.mat(Color(0.10, 0.07, 0.05))
-	var lamp := ArenaKit.glow(Color(1.0, 0.72, 0.35), 2.5)
-	for i in 9:
-		var x := -28.0 + 7.0 * i
-		if absf(absf(x) - RAMP_X) < RAMP_W * 0.5 + 1.0:
-			continue
-		ArenaKit.mesh_box(deck, Vector3(x, -0.6, depth * 0.5 + 0.02), Vector3(4.0, 3.2, 0.1), dark)
-		ArenaKit.mesh_box(deck, Vector3(x, 1.15, depth * 0.5 + 0.03), Vector3(4.4, 0.3, 0.1), lamp)
 	ArenaKit.mesh_box(deck, Vector3(0.0, DECK_H * 0.5 + 0.06, depth * 0.5 - 0.3), Vector3(DECK_HALF_X * 2.0, 0.14, 0.6), Junkyard._hazard_mat())
 	# Wind towers (barjeel) at the back corners: silhouette, on the roof's north edge.
 	for sx in [-1.0, 1.0]:
-		var bt := ArenaKit.box_body(g, "WindTower", Vector3(sx * (DECK_HALF_X - 3.0), DECK_H + 4.0, DECK_Z1 + 2.5), Vector3(4.0, 8.0, 4.0), plaster)
-		ArenaKit.mesh_box(bt, Vector3(0.0, 2.0, 2.02), Vector3(2.4, 3.0, 0.1), dark)
+		ArenaKit.box_body(g, "WindTower", Vector3(sx * (DECK_HALF_X - 3.0), DECK_H + 4.0, DECK_Z1 + 2.5), Vector3(4.0, 8.0, 4.0), plaster)
 	# End ramps up the south face.
 	for sx in [-1.0, 1.0]:
 		Junkyard._ramp(g, Vector3(sx * RAMP_X, 0.0, DECK_Z0 + RAMP_LEN * 0.5), 0.0, RAMP_LEN, RAMP_W, DECK_H - 0.15)
 
 
-func _tower(parent: Node3D) -> void:
+func _tower(parent: Node3D, district: DISTRICT) -> void:
 	var d := Destructible.new()
 	d.name = "SeaTower"
 	d.position = TOWER
@@ -195,7 +182,6 @@ func _tower(parent: Node3D) -> void:
 	d.weapon_name = "Sea Tower"
 	var white := ArenaKit.mat(Color(0.92, 0.92, 0.90), 0.4, 0.2)
 	var blue := ArenaKit.mat(Color(0.05, 0.32, 0.52), 0.3, 0.1)
-	var green := ArenaKit.mat(Color(0.10, 0.45, 0.32), 0.35, 0.1)
 	var intact := StaticBody3D.new()
 	intact.name = "Intact"
 	ArenaKit.mesh_cyl(intact, Vector3.ZERO, 2.6, 3.0, 3.0, ArenaKit.mat(Color(0.8, 0.74, 0.62)), 20)
@@ -208,9 +194,6 @@ func _tower(parent: Node3D) -> void:
 	s1.material_override = blue
 	s1.position = Vector3(0.0, 19.0, 0.0)
 	intact.add_child(s1)
-	for i in 5:   # sequin-like discs
-		var band := ArenaKit.mesh_cyl(intact, Vector3(0.0, 16.6 + i * 1.2, 0.0), 4.65 - absf(i - 2.0) * 0.6, 4.65 - absf(i - 2.0) * 0.6, 0.3, green, 24)
-		band.name = "Band%d" % i
 	var s2 := MeshInstance3D.new()
 	var sm2 := SphereMesh.new()
 	sm2.radius = 2.2
@@ -239,6 +222,7 @@ func _tower(parent: Node3D) -> void:
 	cs3.shape = sh3
 	cs3.position = Vector3(0.0, 17.0, 0.0)
 	intact.add_child(cs3)
+	district.tower(intact)
 	d.intact = intact
 	d.add_child(intact)
 
@@ -268,6 +252,7 @@ func _tower(parent: Node3D) -> void:
 	debris.material_override = blue
 	debris.position = Vector3(10.0, 0.0, 4.0)
 	wreck.add_child(debris)
+	district.fallen(pivot, debris, FALL_LEN)
 	d.wreck = wreck
 	var me := self
 	d.on_break = func(by) -> void:
@@ -294,7 +279,7 @@ func _tower(parent: Node3D) -> void:
 	parent.add_child(d)
 
 
-func _dhow(parent: Node3D) -> void:
+func _dhow(parent: Node3D, district: DISTRICT) -> void:
 	var g := Node3D.new()
 	g.name = "Dhow"
 	parent.add_child(g)
@@ -307,34 +292,4 @@ func _dhow(parent: Node3D) -> void:
 	mast.rotation_degrees.z = -8.0
 	for sx in [-6.0, 0.0, 6.0]:   # cradle stands (the hull collider reaches the ground via these)
 		ArenaKit.box_body(g, "DhowStand", DHOW + Vector3(sx, 0.3, 0.0), Vector3(1.0, 0.6, 5.6), ArenaKit.mat(Color(0.3, 0.3, 0.32)))
-
-
-func _dressing(parent: Node3D, rng: RandomNumberGenerator) -> void:
-	var g := Node3D.new()
-	g.name = "Dressing"
-	parent.add_child(g)
-	var trunk := ArenaKit.mat(Color(0.42, 0.32, 0.22), 0.9)
-	var leaf := ArenaKit.mat(Color(0.20, 0.42, 0.16), 0.8)
-	# Palms along the outside of the wall (no collision inside the arena).
-	for i in 24:
-		var a := 7.5 + 15.0 * i
-		var p := ArenaKit.at(a, 101.0 + rng.randf_range(0.0, 3.0))
-		if p.z > 60.0:
-			continue
-		var h := rng.randf_range(7.0, 10.0)
-		ArenaKit.mesh_cyl(g, p, 0.25, 0.4, h, trunk, 8)
-		for j in 6:
-			var fr := ArenaKit.mesh_box(g, p + Vector3(0.0, h, 0.0), Vector3(0.5, 0.1, 4.0), leaf)
-			fr.rotation_degrees = Vector3(20.0, j * 60.0 + rng.randf_range(0.0, 20.0), 0.0)
-	# Paving pattern: two flush coloured bands across the plaza (reads as lanes).
-	var band := ArenaKit.mat(Color(0.55, 0.30, 0.20), 0.9)
-	for z in [-12.0, 40.0]:
-		var b := ArenaKit.mesh_box(g, Vector3(0.0, 0.015, z), Vector3(180.0, 0.03, 4.0), band)
-		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Street lamps along the inside of the wall: visual only.
-	var lamp := ArenaKit.glow(Color(1.0, 0.8, 0.5), 3.0)
-	for i in 12:
-		var a := 15.0 + 30.0 * i
-		var p := ArenaKit.at(a, 96.5)
-		ArenaKit.mesh_cyl(g, p, 0.12, 0.15, 6.0, ArenaKit.mat(Color(0.2, 0.2, 0.22), 0.5, 0.8), 6)
-		ArenaKit.mesh_box(g, p + Vector3(0.0, 6.1, 0.0), Vector3(0.6, 0.3, 0.6), lamp)
+	district.dhow(hull)

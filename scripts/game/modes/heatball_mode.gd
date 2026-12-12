@@ -104,6 +104,7 @@ func _build_views() -> void:
 			add_child(panel)
 			var view := SubViewport.new()
 			view.world_3d = main.get_world_3d()
+			view.scaling_3d_scale = get_viewport().scaling_3d_scale
 			view.audio_listener_enable_3d = i == 0
 			panel.add_child(view)
 			view.add_child(camera)

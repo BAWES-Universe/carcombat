@@ -1,24 +1,29 @@
 extends TitleScreen
 class_name FrontEnd
 
-## Visual main menu (#32) built ON Muse's TitleScreen (#24): same wiring (game, arena_name),
-## Play opens the playlist, then the garage for a deathmatch or a Heatball kickoff.
-## This subclass only replaces the look — live arena behind a slow orbiting camera, dark grit
-## vignette, logo, big stencil buttons with glyphs, controls as keycaps + glyphs — and puts the
-## car select (CarSelect) between PLAY and the countdown. title_screen.gd is not modified.
+## Play opens the playlist, then the garage for deathmatch or a Heatball kickoff.
+## Menu camera and showroom car live in the arena and leave together before play.
+
+const D := preload("res://scripts/ui/ui_theme.gd")
+var _showroom: Node3D
+var _hidden_in_menu: Array[Node3D] = []
+const QUALITY := ["performance", "balanced", "cinematic"]
+var _quality: OptionButton
+var _original_quality: String
 
 var _ui: Control
 var _fx: Control
 var _buttons: Array = []         ## [{btn, icon}]
 var _orbit: Camera3D
+var _orbit_mask := 0
 var _select: CarSelect
 var _playlist: Playlist
 var _match_options := {}
 var _clock2 := 0.0
 var _panel: CenterContainer
+var _dim: ColorRect
 var _big: Font
-var u := 1.0
-var _map_thumb: TextureRect      ## map picker (#maps): thumbnail of the loaded arena
+var _map_thumb: Texture2D
 var _map_hit := {}               ## "prev"/"next"/"card" -> Rect2 (screen) for mouse picks
 
 
@@ -41,18 +46,12 @@ func _ready() -> void:
 	_ui.add_child(col)
 	_play_button = _make_btn("PLAY", "play", col)
 	_play_button.pressed.connect(_on_play)
-	_make_btn("ONLINE", "play", col).pressed.connect(_on_online)
+	_make_btn("ONLINE", "car", col).pressed.connect(_on_online)
 	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
 	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
-	_map_thumb = TextureRect.new()
-	_map_thumb.name = "MapThumb"
-	_map_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_map_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_map_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var md := MapRegistry.active()
 	if md != null and ResourceLoader.exists(md.thumbnail):
-		_map_thumb.texture = load(md.thumbnail)
-	_ui.add_child(_map_thumb)
+		_map_thumb = load(md.thumbnail)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 
@@ -63,9 +62,11 @@ func _ready() -> void:
 	if game != null and game.main != null:
 		_orbit = Camera3D.new()
 		_orbit.name = "MenuOrbitCam"
-		_orbit.fov = 55.0
+		_orbit.fov = 34.0
+		_orbit_mask = _orbit.cull_mask
 		game.main.add_child(_orbit)
 		_orbit.current = true
+		_park()
 		_update_orbit(0.0)
 	_play_button.grab_focus()
 
@@ -79,12 +80,10 @@ func _make_btn(text: String, icon: String, parent: Control) -> Button:
 	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(s, empty)
 	b.add_theme_font_override("font", _big)
-	b.add_theme_color_override("font_color", Color(HudIcons.BONE, 0.75))
-	b.add_theme_color_override("font_hover_color", HudIcons.BONE)
-	b.add_theme_color_override("font_focus_color", HudIcons.BONE)
-	b.add_theme_color_override("font_pressed_color", HudIcons.HOT)
-	b.add_theme_color_override("font_outline_color", HudIcons.INK)
-	b.add_theme_constant_override("outline_size", 8)
+	b.add_theme_color_override("font_color", D.IVORY)
+	for state in ["hover", "focus", "pressed"]:
+		b.add_theme_color_override("font_" + state + "_color", D.INK)
+	b.add_theme_constant_override("outline_size", 0)
 	b.mouse_entered.connect(b.grab_focus)
 	parent.add_child(b)
 	_buttons.append({"btn": b, "icon": icon})
@@ -92,20 +91,17 @@ func _make_btn(text: String, icon: String, parent: Control) -> Button:
 
 
 func _layout() -> void:
-	var vs := get_viewport().get_visible_rect().size
-	u = clampf(vs.y / 1080.0, 0.5, 2.0)
 	var col: VBoxContainer = _ui.get_node("Buttons")
-	col.position = Vector2(170.0 * u, vs.y * 0.47)
-	col.add_theme_constant_override("separation", int(16.0 * u))
+	col.position = Vector2(78, 315)
+	col.add_theme_constant_override("separation", 8)
 	for e in _buttons:
 		var b: Button = e.btn
-		b.custom_minimum_size = Vector2(520.0 * u, 84.0 * u)
-		b.add_theme_font_size_override("font_size", int(54.0 * u))
-		b.add_theme_constant_override("outline_size", int(8.0 * u))
+		b.custom_minimum_size = Vector2(320, 60)
+		b.add_theme_font_size_override("font_size", 34)
 		var pad := StyleBoxEmpty.new()
-		pad.content_margin_left = 96.0 * u
-		for s in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(s, pad)
+		pad.content_margin_left = 70
+		for style in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(style, pad)
 
 
 func _process(delta: float) -> void:
@@ -116,12 +112,58 @@ func _process(delta: float) -> void:
 		_fx.queue_redraw()
 
 
+## Clear patches of level ground. Use a visual model only, with no colliders,
+## network id or gameplay attachments. Keep the model separate from the free-driving player.
+func _park() -> void:
+	for c in game.combatants:
+		if c.car.visible:
+			c.car.hide()
+			_hidden_in_menu.append(c.car)
+	if game.pickups and game.pickups.visible:
+		game.pickups.hide()
+		_hidden_in_menu.append(game.pickups)
+	_showroom = Node3D.new()
+	game.main.add_child(_showroom)
+	var spots := {
+		"junkyard": Vector3(-38, 0, -13),
+		"canyon": Vector3(-47, 0, -9),
+		"corniche": Vector3(-31, 0, 7),
+		"desal": Vector3(-32, 0, -46),
+		"flare_field": Vector3(-42, 0, 14),
+		"furnace": Vector3(-16, 0, -10)
+	}
+	var map_id := game.map.id if game.map else MapRegistry.active().id
+	_showroom.position = spots.get(map_id, Vector3.ZERO)
+	_showroom.rotation.y = 0.49 if map_id == "corniche" else -0.06
+	var hero := CarVisual.new()
+	hero.position.y = 0.54
+	_showroom.add_child(hero)
+	for side in [-1, 1]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(2.6 * side, 2.5, -1.6 * side)
+		lamp.omni_range = 6.0
+		lamp.light_color = Color("90d5ff") if side == -1 else Color("ffa04b")
+		lamp.light_energy = 3.1
+		_showroom.add_child(lamp)
+
+
 func _update_orbit(_delta: float) -> void:
-	if _orbit == null or not is_instance_valid(_orbit):
+	if not is_instance_valid(_orbit) or not is_instance_valid(_showroom):
 		return
-	var a := 0.6 + _clock2 * 0.06
-	var pos := Vector3(cos(a) * 58.0, 16.0 + 3.0 * sin(_clock2 * 0.15), sin(a) * 58.0)
-	_orbit.look_at_from_position(pos, Vector3(0, 3.0, 0), Vector3.UP)
+	# Avoid rendering the world behind the full-screen playlist or garage.
+	if _select != null or (_playlist and _playlist.visible):
+		_orbit.cull_mask = 0
+		return
+	if _orbit.cull_mask == 0:
+		_orbit.cull_mask = _orbit_mask
+	# A slow dolly around the front wheel, leaving the left third free for navigation.
+	var a := 0.77 + sin(_clock2 * 0.18) * 0.24
+	var back := Vector3(-sin(a), 0, -cos(a))
+	var right := Vector3.UP.cross(back)
+	var d := 8.5 + 0.35 * cos(_clock2 * 0.31)
+	var at := Vector3(0, 0.76, 0) - right * 1.60
+	var eye := Vector3(0, 1.85 + 0.46 * sin(_clock2 * 0.27), 0) + back * d
+	_orbit.look_at_from_position(_showroom.to_global(eye), _showroom.to_global(at), Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -153,73 +195,45 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _draw_fx() -> void:
-	var ci := _fx
-	var vp := ci.size
-	u = clampf(vp.y / 1080.0, 0.5, 2.0)
-	if _map_thumb != null:
-		_map_thumb.visible = _select == null
 	if _select != null:
 		return
-	# Vignette: heavy dark on the left (menu side), fading right so the arena reads.
-	var dark := Color(0.02, 0.012, 0.008, 0.88)
-	var clear := Color(0.02, 0.012, 0.008, 0.0)
-	ci.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vp.x * 0.62, 0), Vector2(vp.x * 0.62, vp.y), Vector2(0, vp.y)]),
-		PackedColorArray([dark, clear, clear, dark]))
-	ci.draw_polygon(PackedVector2Array([Vector2(0, vp.y * 0.72), Vector2(vp.x, vp.y * 0.72), Vector2(vp.x, vp.y), Vector2(0, vp.y)]),
-		PackedColorArray([clear, clear, Color(dark, 0.8), Color(dark, 0.8)]))
-	ci.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vp.x, 0), Vector2(vp.x, vp.y * 0.16), Vector2(0, vp.y * 0.16)]),
-		PackedColorArray([Color(dark, 0.7), Color(dark, 0.7), clear, clear]))
-	# Grit: deterministic scratches + film grain specks.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99 + int(_clock2 * 12.0) % 3
-	for i in 70:
-		var p := Vector2(rng.randf() * vp.x, rng.randf() * vp.y)
-		ci.draw_rect(Rect2(p, Vector2(2, 2) * u), Color(1, 0.9, 0.7, 0.05))
-	rng.seed = 7
+	var ci := _fx
+	var clear := Color(D.INK, 0)
+	D.fade(ci, Rect2(0, 0, 750, 720), Color("070b13fc"), clear)
+	D.fade(ci, Rect2(0, 0, 520, 720), Color("070b13ec"), clear)
+	D.fade(ci, Rect2(0, 0, 1280, 155), Color("070b138a"), clear, false)
+	D.fade(ci, Rect2(0, 445, 1280, 275), clear, Color("060811ed"), false)
 	for i in 14:
-		var p := Vector2(rng.randf() * vp.x, rng.randf() * vp.y)
-		ci.draw_line(p, p + Vector2(rng.randf_range(-1, 1) * 40.0, rng.randf_range(60, 220)) * u, Color(1, 0.85, 0.6, 0.035), 1.0)
-	# Logo: JUNKYARD over a blood-red brush stroke HEAT.
-	var lx := 150.0 * u
-	var ly := vp.y * 0.13
-	HudIcons.text(ci, _big, Vector2(lx, ly + 96.0 * u), "JUNKYARD", int(120.0 * u), HudIcons.BONE, HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * u))
-	HudIcons.banner(ci, Rect2(lx + 60.0 * u, ly + 116.0 * u, 560.0 * u, 140.0 * u), Color(HudIcons.BLOOD, 0.95), 21, 0.3)
-	var flick := 0.92 + 0.08 * sin(_clock2 * 17.0) * sin(_clock2 * 5.3)
-	HudIcons.text(ci, _big, Vector2(lx + 130.0 * u, ly + 230.0 * u), "HEAT", int(130.0 * u), Color(1.0, 0.78 * flick, 0.3), HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * u))
-	HudIcons.draw(ci, "napalm", Vector2(lx + 82.0 * u, ly + 188.0 * u), 42.0 * u, Color(1.0, 0.6, 0.12))
-	# Button slabs: focused one gets a hot brush stroke + glyph, others a faint plate.
+		ci.draw_line(Vector2(18 + i * 22, 0), Vector2(-310 + i * 22, 720), Color(D.IVORY, 0.035), 9)
+	# Stencilled wordmark with a deep red extrusion and a skew shared by the cuts.
+	ci.draw_set_transform_matrix(Transform2D(Vector2.RIGHT, Vector2(-0.16, 1), Vector2(96, 78)))
+	for i in [9, 4, 0]:
+		var base := Color("0a0c12") if i == 9 else Color("78311e")
+		D.type(ci, Vector2(0, 68 + i), "JUNKYARD", 80, D.IVORY if i == 0 else base, true)
+		D.type(ci, Vector2(-2, 188 + i), "HEAT", 161, D.HOT if i == 0 else base, true)
+	D.slashes(ci, Vector2(474, 89), 100, 2, D.GOLD)
+	ci.draw_set_transform(Vector2.ZERO)
 	for e in _buttons:
 		var b: Button = e.btn
 		var r := Rect2(b.global_position, b.size)
-		var focused := b.has_focus()
-		if focused:
-			var wob := 6.0 * u * sin(_clock2 * 6.0)
-			HudIcons.banner(ci, Rect2(r.position.x - 30.0 * u, r.position.y + 4.0 * u, r.size.x + wob, r.size.y - 8.0 * u),
-				Color(HudIcons.HOT, 0.92), 33, 0.3)
+		var focus := b.has_focus()
+		if focus:
+			D.plate(ci, Rect2(r.position + Vector2(-15, 0), r.size + Vector2(30, 0)), D.GOLD, 16)
+			D.plate(ci, Rect2(r.position + Vector2(-23, 0), Vector2(8, 60)), D.HOT, 5)
+			var stop := r.end.x - 23 + 3 * sin(6.0 * _clock2)
+			D.slashes(ci, Vector2(stop, r.position.y + 17), 26, 2, D.INK)
 		else:
-			HudIcons.banner(ci, Rect2(r.position.x - 30.0 * u, r.position.y + 10.0 * u, r.size.x * 0.8, r.size.y - 20.0 * u),
-				Color(HudIcons.INK, 0.55), 34, 0.3)
-		HudIcons.draw(ci, e.icon, Vector2(r.position.x + 46.0 * u, r.get_center().y), 24.0 * u,
-			HudIcons.BONE if focused else Color(HudIcons.BONE, 0.6))
-	# Feature art doubles as a preview of the new playlist.
-	if _play_button.has_focus():
-		var r := Rect2(vp.x-657*u,85*u,566*u,318*u)
-		ci.draw_rect(r.grow(6*u),Color("0a1020"))
-		ci.draw_texture_rect(preload("res://assets/maps/heatball.jpg"),r,false)
-		HudIcons.banner(ci,Rect2(r.position+Vector2(-25,253)*u,Vector2(478,85)*u),Color("09233e"),2)
-		HudIcons.text(ci,_big,r.position+Vector2(10,315)*u,"HEATBALL",int(64*u),Color("42dfff"))
-		HudIcons.text(ci,_big,r.position+Vector2(0,381)*u,"2 V 2     /     SPLIT SCREEN",int(29*u),HudIcons.BONE)
-	_draw_map_picker(ci, vp)
-	# Controls strip: keycaps + glyphs instead of a sentence.
-	var cx := 150.0 * u
-	var cy := vp.y - 52.0 * u
-	cx = _cap(ci, cx, cy, "WASD", "car")
-	cx = _cap(ci, cx, cy, "SPACE", "handling")
-	cx = _cap(ci, cx, cy, "LMB", "mg")
-	cx = _cap(ci, cx, cy, "RMB", "rocket")
-	cx = _cap(ci, cx, cy, "SHIFT", "heat")
-	cx = _cap(ci, cx, cy, "E", "homing")
-	cx = _cap(ci, cx, cy, "Q", "garage")
+			D.fade(ci, r, Color("233142a0"), clear)
+		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
+	_draw_map_picker(ci)
+	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
+	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
+	var pad := not Input.get_connected_joypads().is_empty()
+	D.prompt(ci, Vector2(65, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
+	D.prompt(ci, Vector2(265, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
+	HudIcons.draw(ci, "car", Vector2(882, 680), 13, D.ICE)
+	HudIcons.draw(ci, "car", Vector2(913, 680), 13, D.HOT)
+	D.type(ci, Vector2(944, 686), "HEATBALL   /   SPLIT SCREEN", 15, D.IVORY)
 
 
 ## Select the previous / next map and reload the menu scene on it. Returns the new map id.
@@ -234,50 +248,25 @@ func cycle_map(dir: int) -> String:
 	return nid
 
 
-func _draw_map_picker(ci: CanvasItem, vp: Vector2) -> void:
+func _draw_map_picker(ci: CanvasItem) -> void:
 	var md := MapRegistry.active()
 	if md == null:
 		return
-	var w := 440.0 * u
-	var h := w * 9.0 / 16.0
-	var x := vp.x - w - 50.0 * u
-	var y := 582.0 * u
-	HudIcons.banner(ci, Rect2(x - 26.0 * u, y - 12.0 * u, w + 52.0 * u, h + 96.0 * u), Color(HudIcons.INK, 0.72), 52, 0.2)
-	if _map_thumb != null:
-		_map_thumb.position = Vector2(x, y)
-		_map_thumb.size = Vector2(w, h)
-		_map_thumb.visible = _map_thumb.texture != null
-	if _map_thumb == null or _map_thumb.texture == null:
-		ci.draw_rect(Rect2(x, y, w, h), Color(0.15, 0.1, 0.07, 0.9))
-	ci.draw_rect(Rect2(x, y, w, h), Color(HudIcons.BONE, 0.6), false, 2.0 * u)
-	# Name with < > arrows, then one pip per map.
-	var ny := y + h + 50.0 * u
-	HudIcons.text(ci, _big, Vector2(x, ny), md.display_name.to_upper(), int(38.0 * u), HudIcons.BONE, HORIZONTAL_ALIGNMENT_CENTER, w, int(6 * u))
-	var pulse := 1.0 + 0.12 * sin(_clock2 * 5.0)
-	var ay := ny - 14.0 * u
-	var al := Vector2(x + 18.0 * u, ay)
-	var ar := Vector2(x + w - 18.0 * u, ay)
-	ci.draw_colored_polygon(PackedVector2Array([al + Vector2(14, -16) * u * pulse, al + Vector2(14, 16) * u * pulse, al + Vector2(-12, 0) * u * pulse]), HudIcons.HOT)
-	ci.draw_colored_polygon(PackedVector2Array([ar + Vector2(-14, -16) * u * pulse, ar + Vector2(12, 0) * u * pulse, ar + Vector2(-14, 16) * u * pulse]), HudIcons.HOT)
-	_map_hit = {"prev": Rect2(al - Vector2(30, 30) * u, Vector2(60, 60) * u), "next": Rect2(ar - Vector2(30, 30) * u, Vector2(60, 60) * u),
-		"card": Rect2(x, y, w, h)}
+	var panel := Rect2(822, 534, 392, 84)
+	D.plate(ci, panel, Color("0b111bec"))
+	if _map_thumb:
+		ci.draw_texture_rect(_map_thumb, Rect2(835, 545, 112, 62), false)
 	var ids := MapRegistry.ids()
-	var pw := 22.0 * u
-	var px := x + w * 0.5 - (ids.size() * (pw + 8.0 * u)) * 0.5
-	for i in ids.size():
-		var on := ids[i] == md.id
-		ci.draw_rect(Rect2(px + i * (pw + 8.0 * u), ny + 16.0 * u, pw, 7.0 * u), HudIcons.HOT if on else Color(HudIcons.BONE, 0.35))
-
-
-func _cap(ci: CanvasItem, x: float, y: float, label: String, icon: String) -> float:
-	var f := ThemeDB.fallback_font
-	var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17.0 * u)).x + 20.0 * u
-	var r := Rect2(x, y - 26.0 * u, w, 34.0 * u)
-	ci.draw_rect(r.grow(2.0 * u), Color(HudIcons.INK, 0.9))
-	ci.draw_rect(r, Color(HudIcons.BONE, 0.85))
-	HudIcons.text(ci, f, Vector2(x, y - 2.0 * u), label, int(17.0 * u), HudIcons.INK, HORIZONTAL_ALIGNMENT_CENTER, w, 0)
-	HudIcons.draw(ci, icon, Vector2(r.end.x + 24.0 * u, y - 9.0 * u), 13.0 * u, HudIcons.color_for(icon) if icon in ["mg", "rocket", "heat", "homing"] else HudIcons.BONE)
-	return r.end.x + 58.0 * u
+	var sel := ids.find(md.id)
+	D.type(ci, Vector2(965, 562), "ARENA    %02d   /   %02d" % [sel + 1, ids.size()], 13, D.GOLD)
+	D.type(ci, Vector2(966, 595), md.display_name.to_upper(), 24, D.IVORY, true)
+	_map_hit.clear()
+	for dir in [-1, 1]:
+		var c := Vector2(1018 + dir * 213, 576)
+		var pts := PackedVector2Array([c + Vector2(-dir * 4, -10), c + Vector2(dir * 5, 0), c + Vector2(-dir * 4, 10)])
+		ci.draw_polyline(pts, D.GOLD, 4, true)
+		_map_hit["prev" if dir < 0 else "next"] = Rect2(c - Vector2(20, 42), Vector2(40, 84))
+	_map_hit.card = panel
 
 
 # ------------------------------------------------------------ flow (Muse's hooks)
@@ -351,9 +340,21 @@ func _on_car_chosen(v: String) -> void:
 
 func _on_settings() -> void:
 	var box := _open_panel("SETTINGS")
-	var first: HSlider
+	_caption(box, "GRAPHICS")
+	_quality = OptionButton.new()
+	for q in QUALITY:
+		_quality.add_item(q.to_upper())
+	var cfg := ConfigFile.new()
+	cfg.load(NetSession.SETTINGS)
+	_original_quality = str(cfg.get_value("video", "quality", "balanced"))
+	var preset := QUALITY.find(_original_quality)
+	_quality.select(preset if preset >= 0 else 1)
+	_quality.custom_minimum_size.y = 42
+	box.add_child(_quality)
 	for bus in ["Master","Music","Engine","SFX"]:
 		var idx := AudioServer.get_bus_index(bus)
+		if idx < 0:
+			continue
 		_caption(box,bus.to_upper())
 		var slider := HSlider.new()
 		slider.max_value = 100
@@ -361,10 +362,8 @@ func _on_settings() -> void:
 		slider.custom_minimum_size = Vector2(430,25)
 		slider.value_changed.connect(_volume.bind(bus))
 		box.add_child(slider)
-		if not first:
-			first = slider
-	_panel_button(box,"BACK",_close_panel)
-	first.grab_focus()
+	_panel_button(box, "APPLY", _close_panel)
+	_quality.grab_focus()
 
 
 func _volume(value: float, bus: String) -> void:
@@ -377,23 +376,28 @@ func _volume(value: float, bus: String) -> void:
 
 func _open_panel(title: String) -> VBoxContainer:
 	_ui.hide()
+	_dim = ColorRect.new()
+	_dim.name = "Dim"
+	_dim.color = Color("060b16a9")
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_dim)
 	_panel = CenterContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_panel)
 	var plate := PanelContainer.new()
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("070d1af0")
+	bg.bg_color = Color("101a27f9")
 	bg.border_color = HudIcons.HOT
-	bg.border_width_top = 4
+	bg.border_width_top = 5
 	bg.set_content_margin_all(32)
 	plate.add_theme_stylebox_override("panel",bg)
 	_panel.add_child(plate)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation",12)
+	box.add_theme_constant_override("separation", 10)
 	plate.add_child(box)
 	var header := Label.new()
 	header.text = title
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	header.add_theme_font_override("font",_big)
 	header.add_theme_font_size_override("font_size",34)
 	box.add_child(header)
@@ -403,7 +407,7 @@ func _open_panel(title: String) -> VBoxContainer:
 func _caption(box: VBoxContainer, label: String) -> void:
 	var text := Label.new()
 	text.text = label
-	text.add_theme_color_override("font_color",Color("ffce80"))
+	text.add_theme_color_override("font_color", D.GOLD)
 	text.add_theme_font_size_override("font_size",15)
 	box.add_child(text)
 
@@ -412,6 +416,7 @@ func _panel_button(parent: Control, label: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = label
 	b.custom_minimum_size.y = 46
+	D.style_button(b)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(action)
 	parent.add_child(b)
@@ -419,6 +424,17 @@ func _panel_button(parent: Control, label: String, action: Callable) -> Button:
 
 
 func _close_panel() -> void:
+	if is_instance_valid(_quality):
+		var q: String = QUALITY[_quality.selected]
+		if q != _original_quality:
+			var cfg := ConfigFile.new()
+			cfg.load(NetSession.SETTINGS)
+			cfg.set_value("video", "quality", q)
+			cfg.save(NetSession.SETTINGS)
+			if game.main == get_tree().current_scene:
+				get_tree().reload_current_scene.call_deferred()
+		_quality = null
+	_dim.queue_free()
 	_panel.queue_free()
 	_panel = null
 	_ui.show()
@@ -426,6 +442,12 @@ func _close_panel() -> void:
 
 
 func _hide_title() -> void:
+	for item in _hidden_in_menu:
+		if is_instance_valid(item):
+			item.show()
+	_hidden_in_menu.clear()
+	if is_instance_valid(_showroom):
+		_showroom.queue_free()
 	if _orbit != null and is_instance_valid(_orbit):
 		_orbit.queue_free()
 		_orbit = null

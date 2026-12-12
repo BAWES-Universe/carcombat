@@ -1,6 +1,6 @@
 extends MapDef
 
-## Map 5: Desal Works. A Gulf desalination plant at hazy noon. Inspired by V8's Hoover Dam (an
+## Map 5: Desal Works. A Gulf desalination plant on a stormy afternoon. Inspired by V8's Hoover Dam (an
 ## electrical switch sends a bolt along a channel, damaging and launching anyone in it) and TM
 ## 2012's Black Rock Stadium (pressure plates you hold while exposed). See docs/map-research.md.
 ##  - THE BRINE CHANNEL: a smooth sunken channel (3 m deep, 24-degree banks) across the whole
@@ -12,6 +12,7 @@ extends MapDef
 ##    Lamp green = ready, red = recharging (12 s).
 ##  - Kickers on both banks jump the channel; four evaporator tanks are the only big cover.
 
+const REFINERY := preload("res://scripts/world/desal_refinery.gd")
 const SEG_HALF := 58.0          ## channel centre line x in [-SEG_HALF, SEG_HALF], z = 0
 const FLOOR_HALF := 8.0
 const BANK := 10.0
@@ -37,7 +38,7 @@ static func height(x: float, z: float) -> float:
 func _init() -> void:
 	id = "desal"
 	display_name = "Desal Works"
-	description = "Desalination plant at hazy noon. The power missile sits in the brine channel. Hit a surge switch and the whole channel is electrified."
+	description = "A storm rolls over the desalination plant. The power missile sits in the brine channel. Hit a surge switch and the whole channel is electrified."
 	thumbnail = "res://assets/maps/desal_thumb.jpg"
 	seed = 1961
 	bounds_radius = 94.0
@@ -113,15 +114,16 @@ func _init() -> void:
 
 
 func build(parent: Node3D) -> void:
-	var sand := Junkyard._pbr("sand", Vector3(0.08, 0.08, 0.08), true, Color(0.86, 0.70, 0.50), 1.0)
-	ArenaKit.heightfield(parent, 112.0, 2.0, func(x: float, z: float) -> float: return height(x, z), sand)
+	var plant := REFINERY.new()
+	var paving := REFINERY.paving(true)
+	ArenaKit.heightfield(parent, 112.0, 2.0, func(x: float, z: float) -> float: return height(x, z), paving)
 	_channel_dressing(parent)
 	for i in 4:
-		_tank(parent, ArenaKit.at(45.0 + 90.0 * i, TANK_R))
+		_tank(parent, ArenaKit.at(45.0 + 90.0 * i, TANK_R), plant, i)
 	for kk in KICKERS:
 		Junkyard._ramp(parent, kk[0], kk[1], 16.0, 12.0, 2.8)
 	_surge(parent)
-	_plant(parent)
+	plant.build(parent)
 
 
 ## Bots: go around the tanks; the channel itself is open ground.
@@ -135,30 +137,19 @@ func route(pos: Vector3, goal: Vector3) -> Vector3:
 # --- pieces -----------------------------------------------------------------------------------
 
 func _channel_dressing(parent: Node3D) -> void:
-	# Brine sheen on the channel floor (visual, flush) and a concrete lip line along both banks.
+	# Brine sheen on the channel floor (visual, flush) and a painted warning line along both banks.
 	var g := Node3D.new()
 	g.name = "ChannelDressing"
 	parent.add_child(g)
-	var brine := StandardMaterial3D.new()
-	brine.albedo_color = Color(0.25, 0.52, 0.58)
-	brine.roughness = 0.15
-	brine.metallic = 0.2
-	var f := ArenaKit.mesh_box(g, Vector3(0.0, -DEPTH + 0.03, 0.0), Vector3(SEG_HALF * 2.0, 0.02, FLOOR_HALF * 1.6), brine)
+	var f := ArenaKit.mesh_box(g, Vector3(0.0, -DEPTH + 0.03, 0.0), Vector3(SEG_HALF * 2.0, 0.02, FLOOR_HALF * 1.95), REFINERY.water(true))
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var lip := ArenaKit.mat(Color(0.72, 0.70, 0.66))
-	for sz in [-1.0, 1.0]:
-		var l := ArenaKit.mesh_box(g, Vector3(0.0, 0.02, sz * (FLOOR_HALF + BANK + 0.6)), Vector3(SEG_HALF * 2.0, 0.04, 1.2), lip)
-		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func _tank(parent: Node3D, p: Vector3) -> void:
-	var white := ArenaKit.mat(Color(0.88, 0.88, 0.86), 0.5, 0.3)
-	var body := ArenaKit.cyl_body(parent, "Evaporator", p, TANK_RAD, 10.0, white, 28)
-	for y in [2.5, 6.0]:
-		ArenaKit.mesh_cyl(body, Vector3(0.0, y, 0.0), TANK_RAD + 0.05, TANK_RAD + 0.05, 0.5, ArenaKit.mat(Color(0.15, 0.45, 0.65)), 28)
-	ArenaKit.mesh_cyl(body, Vector3(0.0, 10.0, 0.0), 2.0, TANK_RAD, 2.0, white, 28)
-	var stair := ArenaKit.mesh_box(body, Vector3(TANK_RAD + 0.3, 5.0, 0.0), Vector3(0.5, 10.0, 1.2), ArenaKit.mat(Color(0.85, 0.6, 0.1), 0.5, 0.6))
-	stair.rotation_degrees.y = 0.0
+func _tank(parent: Node3D, p: Vector3, plant: REFINERY, index: int) -> void:
+	var white := REFINERY.coating()
+	var body := ArenaKit.cyl_body(parent, "Evaporator", p, TANK_RAD, 10.0, white, 36)
+	ArenaKit.mesh_cyl(body, Vector3(0.0, 10.0, 0.0), 2.0, TANK_RAD, 2.0, white, 36)
+	plant.dress_tank(body, index)
 
 
 func _surge(parent: Node3D) -> void:
@@ -177,7 +168,6 @@ func _surge(parent: Node3D) -> void:
 		return h < -0.6 and q.y < h + 3.5
 	parent.add_child(hz)
 	var yellow := ArenaKit.glow(Color(1.0, 0.85, 0.1), 6.0)
-	var blue := ArenaKit.glow(Color(0.45, 0.75, 1.0), 9.0)
 	# Telegraph: a row of beacons along both bank tops.
 	var warn := Node3D.new()
 	warn.name = "Warn"
@@ -185,21 +175,15 @@ func _surge(parent: Node3D) -> void:
 	for sz in [-1.0, 1.0]:
 		for i in 15:
 			var x := -SEG_HALF + i * (SEG_HALF * 2.0 / 14.0)
-			ArenaKit.mesh_box(warn, Vector3(x, 0.6, sz * (FLOOR_HALF + BANK + 1.8)), Vector3(1.2, 1.2, 1.2), yellow)
+			ArenaKit.mesh_box(warn, Vector3(x, 0.18, sz * (FLOOR_HALF + BANK + 1.8)), Vector3(2.12, 0.27, 0.88), yellow)
 	# Active: arcs crackling along the floor and up the banks.
 	var arcs := Node3D.new()
 	arcs.name = "Arcs"
 	hz.add_child(arcs)
-	for j in 7:
-		var z := (j - 3.0) * 2.6
-		var a := ArenaKit.mesh_box(arcs, Vector3(0.0, height(0.0, z) + 0.6, z), Vector3(SEG_HALF * 2.0 + 16.0, 0.25, 0.25), blue)
-		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sheet := ArenaKit.mesh_box(arcs, Vector3(0.0, -DEPTH + 1.2, 0.0), Vector3(SEG_HALF * 2.0, 2.4, FLOOR_HALF * 2.0),
-		_sheet_mat())
-	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	REFINERY.current(arcs, -DEPTH)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.5, 0.75, 1.0)
-	light.light_energy = 8.0
+	light.light_energy = 3.2
 	light.omni_range = 60.0
 	light.position = Vector3(0.0, 2.0, 0.0)
 	arcs.add_child(light)
@@ -219,34 +203,3 @@ func _surge(parent: Node3D) -> void:
 		lamps.append(lamp)
 		hz.triggers.append({"pos": sp, "radius": 3.0})
 	hz.lamp_nodes = lamps
-
-
-static func _sheet_mat() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.5, 0.8, 1.0, 0.25)
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
-
-
-func _plant(parent: Node3D) -> void:
-	# Plant buildings and intake pipes outside the wall: skyline only.
-	var g := Node3D.new()
-	g.name = "Plant"
-	parent.add_child(g)
-	var wall := ArenaKit.mat(Color(0.82, 0.80, 0.76))
-	var pipe := ArenaKit.mat(Color(0.25, 0.45, 0.62), 0.5, 0.5)
-	for i in 8:
-		var a := 22.5 + 45.0 * i
-		var p := ArenaKit.at(a, 118.0)
-		var h := 10.0 + 6.0 * float(i % 3)
-		var b := ArenaKit.mesh_box(g, p + Vector3(0.0, h * 0.5, 0.0), Vector3(22.0, h, 14.0), wall)
-		b.rotation_degrees.y = -a + 90.0
-	for sx in [-1.0, 1.0]:
-		for j in 3:
-			var pp := ArenaKit.mesh_cyl(g, Vector3(sx * 100.0, 0.0, -6.0 + 6.0 * j), 1.4, 1.4, 30.0, pipe, 16)
-			pp.rotation_degrees.z = 90.0
-			pp.position = Vector3(sx * 112.0, 1.4, -6.0 + 6.0 * j)
-	for i in 3:   # chimneys
-		ArenaKit.mesh_cyl(g, ArenaKit.at(250.0 + i * 8.0, 130.0), 1.6, 2.2, 38.0, ArenaKit.mat(Color(0.7, 0.68, 0.64)), 16)

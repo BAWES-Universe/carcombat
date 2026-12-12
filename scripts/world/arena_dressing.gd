@@ -10,7 +10,7 @@ class_name ArenaDressing
 ##  - a few half-buried tyre walls beside the container islands (Junkyard.TYRE_WALLS; MultiMesh of
 ##    the CC0 Poly Haven tyre), each with one box collider so cars can't ghost through them
 ##  - sand drifts banked against the container islands (arena v2 has no closed ring, #23)
-##  - arena sign
+##  - salvage yard, workshops, industrial skyline and illuminated arena sign
 
 ## The fence stands on the gameplay wall so what you see is what stops you.
 const FENCE_R := ArenaBounds.RADIUS
@@ -22,10 +22,9 @@ static func build(parent: Node3D, rng: RandomNumberGenerator, sand_mat: Material
 	parent.add_child(g)
 	_pad(g, concrete_mat)
 	_fence(g)
-	_floodlights(g)
 	_tyre_walls(g, rng)
 	_drifts(g, rng, sand_mat)
-	_sign(g)
+	preload("res://scripts/world/salvage_yard.gd").new().build(parent)
 
 
 static func _pad(g: Node3D, concrete_mat: Material) -> void:
@@ -133,90 +132,60 @@ static func _fence(g: Node3D) -> void:
 	g.add_child(po)
 
 
-static func _floodlights(g: Node3D) -> void:
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.36, 0.35, 0.33)
-	steel.metallic = 0.8
-	steel.roughness = 0.45
-	var lamp := StandardMaterial3D.new()
-	lamp.albedo_color = Color(1.0, 0.95, 0.85)
-	lamp.emission_enabled = true
-	lamp.emission = Color(1.0, 0.9, 0.72)
-	lamp.emission_energy_multiplier = 6.0
-	for i in 6:
-		var a := TAU * (float(i) + 0.5) / 6.0
-		var base := Vector3(cos(a), 0.0, sin(a)) * (FENCE_R + 2.0)
-		var tower := Node3D.new()
-		tower.name = "Floodlight_%d" % i
-		tower.position = base
-		g.add_child(tower)
-		tower.look_at_from_position(base, Vector3(0.0, 0.0, 0.0), Vector3.UP)
-		var pole := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.18
-		cm.bottom_radius = 0.32
-		cm.height = 16.0
-		cm.radial_segments = 8
-		pole.mesh = cm
-		pole.material_override = steel
-		pole.position = Vector3(0.0, 8.0, 0.0)
-		tower.add_child(pole)
-		var frame := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(3.6, 1.6, 0.25)
-		frame.mesh = bm
-		frame.material_override = steel
-		frame.position = Vector3(0.0, 16.4, -0.3)
-		frame.rotation_degrees.x = -18.0
-		tower.add_child(frame)
-		for k in 6:
-			var l := MeshInstance3D.new()
-			var lm := BoxMesh.new()
-			lm.size = Vector3(0.95, 0.6, 0.06)
-			l.mesh = lm
-			l.material_override = lamp
-			l.position = Vector3(-1.15 + float(k % 3) * 1.15, 16.05 + float(k / 3) * 0.72, -0.48)
-			l.rotation_degrees.x = -18.0
-			tower.add_child(l)
-		var spot := SpotLight3D.new()
-		spot.light_color = Color(1.0, 0.88, 0.70)
-		spot.light_energy = 6.0
-		spot.spot_range = 95.0
-		spot.spot_angle = 32.0
-		spot.spot_attenuation = 0.6
-		spot.shadow_enabled = false
-		spot.position = Vector3(0.0, 16.0, -0.8)
-		spot.rotation_degrees.x = -14.0
-		tower.add_child(spot)
+static var _tyre: Mesh
 
 
-static func _tyre_mesh() -> Array:
+static func _tyre_mesh() -> Mesh:
+	if _tyre:
+		return _tyre
 	var path := "res://assets/models/old_tyre/old_tyre.gltf"
 	if not ResourceLoader.exists(path):
-		return []
+		return null
 	var root: Node = (load(path) as PackedScene).instantiate()
 	var stack: Array = [root]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
 		if n is MeshInstance3D and n.mesh:
-			var mesh: Mesh = n.mesh
+			_tyre = n.mesh
 			root.free()
-			return [mesh, mesh.get_aabb()]
+			return _tyre
 		stack.append_array(n.get_children())
 	root.free()
-	return []
+	return null
+
+
+# The Poly Haven mesh faces +Z, diameter 60 cm. Use one MultiMesh per
+# group so each wall/stack can cull and use its own imported LODs.
+static func _tyres(g: Node3D, base: Vector3, poses: Array[Transform3D]) -> void:
+	var mesh := _tyre_mesh()
+	if mesh == null:
+		return
+	var aabb := mesh.get_aabb()
+	var scale := 1.2 / maxf(aabb.size.x, .001)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = poses.size()
+	for i in poses.size():
+		var pose := poses[i].scaled_local(Vector3.ONE * scale)
+		pose.origin -= pose.basis * aabb.get_center()
+		mm.set_instance_transform(i, pose)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.position = base
+	mi.lod_bias = .65
+	g.add_child(mi)
+
+
+static func tyre_stack(body: Node3D) -> void:
+	var poses: Array[Transform3D] = []
+	for i in 3:
+		var turn := Basis(Vector3.UP, i * .65) * Basis(Vector3.RIGHT, PI * .5)
+		poses.append(Transform3D(turn, Vector3.UP * (.14 + i * .31)))
+	_tyres(body, Vector3.ZERO, poses)
 
 
 static func _tyre_walls(g: Node3D, rng: RandomNumberGenerator) -> void:
-	var tm := _tyre_mesh()
-	if tm.is_empty():
-		return
-	var mesh: Mesh = tm[0]
-	var aabb: AABB = tm[1]
-	# tyre stood on its tread, half buried: scale so diameter ~1.2 m
-	var dia := maxf(aabb.size.x, aabb.size.z)
-	var s := 1.2 / maxf(dia, 0.001)
-	var xforms: Array[Transform3D] = []
 	var walls := StaticBody3D.new()
 	walls.name = "TyreWallColliders"
 	g.add_child(walls)
@@ -229,26 +198,15 @@ static func _tyre_walls(g: Node3D, rng: RandomNumberGenerator) -> void:
 		wcs.shape = wall_shape
 		wcs.transform = Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a), 0.0, sin(a)) * wr + Vector3(0.0, 0.65, 0.0))
 		walls.add_child(wcs)
+		var base := Vector3(cos(a), 0.0, sin(a)) * wr
+		var poses: Array[Transform3D] = []
 		for k in 7:
 			var off := (float(k) - 3.0) * 0.95
 			var tang := Vector3(-sin(a), 0.0, cos(a))
-			var r := wr + rng.randf_range(-0.15, 0.15)
-			var p := Vector3(cos(a), 0.0, sin(a)) * r + tang * off
-			# tyre axis faces the arena; bury the lower third
-			var yaw := Basis(Vector3.UP, -a)
-			var bb := yaw * Basis(Vector3.FORWARD, PI * 0.5).scaled(Vector3.ONE * s)
-			bb = bb * Basis(Vector3.UP, rng.randf() * TAU)
-			xforms.append(Transform3D(bb, p + Vector3(0.0, 0.35, 0.0) - bb * aabb.get_center()))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.name = "TyreWalls"
-	mi.multimesh = mm
-	g.add_child(mi)
+			var p := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(-0.15, 0.15) + tang * off
+			var facing := Basis(Vector3.UP, PI * .5 - a) * Basis(Vector3.BACK, rng.randf() * TAU)
+			poses.append(Transform3D(facing, p + Vector3.UP * .35))
+		_tyres(g, base, poses)
 
 
 static func _drifts(g: Node3D, rng: RandomNumberGenerator, sand_mat: Material) -> void:
@@ -275,38 +233,3 @@ static func _drifts(g: Node3D, rng: RandomNumberGenerator, sand_mat: Material) -
 	mi.name = "SandDrifts"
 	mi.multimesh = mm
 	g.add_child(mi)
-
-
-static func _sign(g: Node3D) -> void:
-	var lbl := Label3D.new()
-	lbl.text = "JUNKYARD HEAT"
-	if ResourceLoader.exists("res://assets/fonts/kenney_future.ttf"):
-		lbl.font = load("res://assets/fonts/kenney_future.ttf")
-	lbl.font_size = 160
-	lbl.pixel_size = 0.012
-	lbl.outline_size = 24
-	lbl.modulate = Color(1.0, 0.62, 0.12)
-	lbl.outline_modulate = Color(0.08, 0.05, 0.03)
-	lbl.shaded = false
-	lbl.double_sided = false
-	lbl.position = Vector3(0.0, 7.6, -FENCE_R)
-	g.add_child(lbl)
-	var board := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(17.0, 3.0, 0.3)
-	board.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.11, 0.10)
-	m.metallic = 0.6
-	m.roughness = 0.6
-	board.material_override = m
-	board.position = Vector3(0.0, 7.6, -FENCE_R - 0.25)
-	g.add_child(board)
-	for sx in [-1.0, 1.0]:
-		var leg := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.3, 6.2, 0.3)
-		leg.mesh = lm
-		leg.material_override = m
-		leg.position = Vector3(6.5 * sx, 3.1, -FENCE_R - 0.3)
-		g.add_child(leg)

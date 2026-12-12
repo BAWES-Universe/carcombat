@@ -12,6 +12,8 @@ extends MapDef
 ##  - Two gas-flare stacks (east / west) light the field; repair sits behind each one.
 ##  - Kickers north and south throw you onto the freeze and mines pads.
 
+const WORKS := preload("res://scripts/world/oilworks.gd")
+const REFINERY := preload("res://scripts/world/flare_refinery.gd")
 const BERM_R := 80.0
 const BERM_H := 6.0
 const HILL_R := 52.0
@@ -118,9 +120,7 @@ func _init() -> void:
 
 
 func build(parent: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	var sand := Junkyard._pbr("sand", Vector3(0.08, 0.08, 0.08), true, Color(0.88, 0.76, 0.62), 1.0)
+	var sand := WORKS.floor_mat(true)
 	ArenaKit.heightfield(parent, 112.0, 2.0, func(x: float, z: float) -> float: return height(x, z), sand)
 	for a in WELL_ANGLES:
 		_wellhead(parent, at(a, WELL_R), a)
@@ -129,7 +129,7 @@ func build(parent: Node3D) -> void:
 	Junkyard._ramp(parent, Vector3(0.0, 0.0, -36.0), 0.0, 16.0, 12.0, 2.8)
 	Junkyard._ramp(parent, Vector3(0.0, 0.0, 36.0), 180.0, 16.0, 12.0, 2.8)
 	_pipes(parent)
-	_dressing(parent, rng)
+	_dressing(parent)
 
 
 ## Bots: go around the wellheads and flare stacks; hills and the berm are drivable.
@@ -162,10 +162,8 @@ func _wellhead(parent: Node3D, p: Vector3, angle: float) -> void:
 	intact.name = "Intact"
 	ArenaKit.mesh_cyl(intact, Vector3.ZERO, 2.0, 2.2, 0.3, ArenaKit.mat(Color(0.55, 0.52, 0.48)))
 	ArenaKit.mesh_cyl(intact, Vector3(0.0, 0.3, 0.0), 0.45, 0.55, 3.4, steel, 12)
-	for y in [1.2, 2.4]:
-		var wheel := ArenaKit.mesh_cyl(intact, Vector3(0.0, y, 0.0), 0.9, 0.9, 0.12, red, 16)
-		wheel.rotation_degrees = Vector3(0.0, 0.0, 0.0)
-	var arm := ArenaKit.mesh_box(intact, Vector3(1.0, 1.8, 0.0), Vector3(2.0, 0.35, 0.35), steel)
+	REFINERY.new().valve(intact, angle)
+	var arm := ArenaKit.mesh_box(intact, at(angle, 0.74, 1.8), Vector3(1.48, 0.35, 0.35), steel)
 	arm.rotation_degrees.y = -angle
 	var cap := ArenaKit.mesh_box(intact, Vector3(0.0, 3.8, 0.0), Vector3(0.9, 0.3, 0.9), red)
 	cap.name = "Cap"
@@ -201,12 +199,18 @@ func _wellhead(parent: Node3D, p: Vector3, angle: float) -> void:
 		return Vector2(q.x - centre.x, q.z - centre.z).length() < 5.5 and q.y < centre.y + 6.0
 	var col := Node3D.new()
 	col.name = "Flames"
-	var cone := ArenaKit.mesh_cyl(col, Vector3.ZERO, 0.4, 3.2, 9.0, ArenaKit.glow(Color(1.0, 0.45, 0.08), 6.0), 16)
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var core := ArenaKit.mesh_cyl(col, Vector3.ZERO, 0.2, 1.6, 12.0, ArenaKit.glow(Color(1.0, 0.85, 0.3), 8.0), 12)
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ring := ArenaKit.mesh_cyl(col, Vector3.ZERO, 5.5, 5.5, 0.06, ArenaKit.glow(Color(1.0, 0.3, 0.05), 2.0), 32)
+	WORKS.flame(col, Vector3.ZERO, 8.4, 11.8)
+	# Keep the full hazardous radius legible against the moving plume.
+	var ring := MeshInstance3D.new()
+	var warning := TorusMesh.new()
+	warning.inner_radius = 5.28
+	warning.outer_radius = 5.5
+	warning.rings = 32
+	warning.ring_segments = 6
+	ring.mesh = warning
+	ring.material_override = ArenaKit.glow(Color(1.0, 0.32, 0.025), 3.0)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	col.add_child(ring)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.2)
 	light.light_energy = 4.0
@@ -231,8 +235,8 @@ func _flare_stack(parent: Node3D, p: Vector3) -> void:
 	for i in 4:   # guy-wire stripes, red/white bands near the top
 		ArenaKit.mesh_cyl(body, Vector3(0.0, 18.0 + i * 2.5, 0.0), 0.78, 0.78, 1.2,
 			ArenaKit.mat(Color(0.85, 0.1, 0.08) if i % 2 == 0 else Color(0.92, 0.92, 0.9)), 12)
-	var flame := ArenaKit.mesh_cyl(body, Vector3(0.0, 29.0, 0.0), 0.3, 2.0, 7.0, ArenaKit.glow(Color(1.0, 0.5, 0.1), 7.0), 14)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	REFINERY.new().access_tower(body)
+	WORKS.flame(body, Vector3.UP * 29, 4.2, 10.6)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.22)
 	light.light_energy = 6.0
@@ -255,20 +259,11 @@ func _pipes(parent: Node3D) -> void:
 		mi.rotation.y = -deg_to_rad(a)
 
 
-func _dressing(parent: Node3D, rng: RandomNumberGenerator) -> void:
-	# Pump jacks outside the berm (silhouettes against the sky) and drums near the flares.
+func _dressing(parent: Node3D) -> void:
+	REFINERY.new().build(parent, seed)
 	var g := Node3D.new()
 	g.name = "Dressing"
 	parent.add_child(g)
-	var dark := ArenaKit.mat(Color(0.12, 0.11, 0.10), 0.7, 0.4)
-	for i in 10:
-		var a := 18.0 + 36.0 * i + rng.randf_range(-6.0, 6.0)
-		var p := at(a, 104.0 + rng.randf_range(0.0, 4.0))
-		p.y = height(p.x, p.z)
-		var base := ArenaKit.mesh_box(g, p + Vector3(0.0, 2.0, 0.0), Vector3(1.0, 4.0, 1.0), dark)
-		var beam := ArenaKit.mesh_box(g, p + Vector3(0.0, 4.2, 0.0), Vector3(0.6, 0.6, 9.0), dark)
-		beam.rotation_degrees = Vector3(rng.randf_range(-15.0, 15.0), a, 0.0)
-		base.rotation_degrees.y = a
 	for a in FLARES:
 		for j in 3:
 			Junkyard._drum(g, at(a + 8.0 + j * 2.0, FLARE_R + 6.0), j == 0)

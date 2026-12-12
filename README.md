@@ -3,6 +3,18 @@
 Arcade car combat and 2v2 car soccer in Godot 4.6.3. Open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
+![Driving through a knockout in the Junkyard](docs/evidence/visuals/Knockout.jpg)
+
+## Graphics
+
+Select **Settings → Graphics** on the title screen. The game saves your preset locally.
+**Balanced** is the default. For split-screen or a slower GPU, try **Performance**.
+It reduces distant detail, shadows and weather, and renders Forward+ 3D at 80% on each
+axis while keeping the interface at full resolution. **Cinematic** adds screen-space
+reflections, indirect lighting, volumetric fog and distant depth of field on Forward+.
+
+[See the six arenas and compare presets](docs/GPU-CHECKLIST.md).
+
 ![Local playlist screen](docs/evidence/playlists.jpg)
 
 ## Heatball
@@ -64,6 +76,7 @@ $G --headless --path . -s tools/logic_test.gd                    # feel assertio
 $G --headless --path . -s tools/devtools_test.gd                 # dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd                   # combat assertions
 $G --headless --fixed-fps 60 --path . -s tools/playlist_test.gd  # playlists, split-screen, goals, upgrades
+$G --headless --fixed-fps 60 -s tools/visual_test.gd -- --quality=performance
 $G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (45 s, 5 cars)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
   --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd   # shot.png
@@ -77,6 +90,11 @@ The second driver starts late for the final kickoff.
 ```bash
 $G --path . --rendering-method gl_compatibility --fixed-fps 24 --write-movie /tmp/Furnace.avi -s tools/heatball_clip.gd
 ```
+
+For an arena take, replace the script with `-s tools/visual_clip.gd -- junkyard`.
+Junkyard uses scripted driving inputs and a weakened opponent on the kicker lane.
+`flare_field` and `furnace` use bot drivers. The split-screen take delays the second
+driver. `corniche`, `desal` and `canyon` are camera passes with scripted level events.
 
 ## Layout
 

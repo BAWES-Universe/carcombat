@@ -558,20 +558,25 @@ func _leave_husk() -> void:
 	var husk := StaticBody3D.new()
 	husk.name = "Husk"
 	var xf := car.global_transform
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.85, 0.7, 4.2)
-	mi.mesh = bm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.07, 0.06, 0.055)
-	m.roughness = 0.95
-	mi.material_override = m
-	husk.add_child(mi)
+	husk.add_child(FX.wreck_mesh())
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = bm.size
+	sh.size = Vector3(1.85, 0.7, 4.2)
 	cs.shape = sh
 	husk.add_child(cs)
+	parent.add_child(husk)
+	# Settle the husk upright on the sand where the car died.
+	var p := xf.origin
+	# Arena v2 (#23): the floor may be the Crown deck, so settle on whatever is under the wreck.
+	var floor_y := 0.0
+	var rq := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 30.0, 1)
+	rq.exclude = [car.get_rid()]
+	var fh := car.get_world_3d().direct_space_state.intersect_ray(rq)
+	if not fh.is_empty():
+		floor_y = maxf((fh.position as Vector3).y, 0.0)
+	husk.global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y).rotated(Vector3.FORWARD, randf_range(-0.08, 0.08)),
+		Vector3(p.x, floor_y + 0.35, p.z))
+	# Settle first, then pre-warm the world-space plumes at their final position.
 	var fire := FX.trail("fire")
 	fire.amount = 20
 	fire.position = Vector3(0, 0.4, 0)
@@ -585,18 +590,6 @@ func _leave_husk() -> void:
 	light.omni_range = 6.0
 	light.position = Vector3(0, 1.2, 0)
 	husk.add_child(light)
-	parent.add_child(husk)
-	# Settle the husk upright on the sand where the car died.
-	var p := xf.origin
-	# Arena v2 (#23): the floor may be the Crown deck, so settle on whatever is under the wreck.
-	var floor_y := 0.0
-	var rq := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.5, p + Vector3.DOWN * 30.0, 1)
-	rq.exclude = [car.get_rid()]
-	var fh := car.get_world_3d().direct_space_state.intersect_ray(rq)
-	if not fh.is_empty():
-		floor_y = maxf((fh.position as Vector3).y, 0.0)
-	husk.global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y).rotated(Vector3.FORWARD, randf_range(-0.08, 0.08)),
-		Vector3(p.x, floor_y + 0.35, p.z))
 	_husks.append(husk)
 	while _husks.size() > 6:
 		var old = _husks.pop_front()

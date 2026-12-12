@@ -19,6 +19,8 @@ const CARS := {
 const ORDER := ["balanced", "speed", "armor"]
 const PORTRAIT := Vector2i(320, 200)
 
+const D := preload("res://scripts/ui/ui_theme.gd")
+
 var session: NetSession
 var _big: Font
 var _overlay: Control
@@ -27,7 +29,7 @@ var _shown := {}         ## mp_id -> variant on its stage
 var _tiles: Array = []   ## Rect2 per car tile (for clicks)
 var _ready_rect := Rect2()
 var _clock := 0.0
-var u := 1.0
+var _next_portrait := 0.0
 
 
 static func stats(variant: String) -> Dictionary:
@@ -95,17 +97,17 @@ func _on_gui(ev: InputEvent) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not visible or not (ev is InputEventKey) or not ev.pressed or ev.echo:
+	if not visible or not ev.is_pressed() or ev.is_echo():
 		return
 	var m = me()
 	if m == null:
 		return
 	var i := ORDER.find(m.car_variant)
-	if ev.keycode in [KEY_A, KEY_LEFT]:
+	if ev.is_action_pressed("ui_left") or (ev is InputEventKey and ev.keycode == KEY_A):
 		pick(ORDER[(i + ORDER.size() - 1) % ORDER.size()])
-	elif ev.keycode in [KEY_D, KEY_RIGHT]:
+	elif ev.is_action_pressed("ui_right") or (ev is InputEventKey and ev.keycode == KEY_D):
 		pick(ORDER[(i + 1) % ORDER.size()])
-	elif ev.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+	elif ev.is_action_pressed("ui_accept"):
 		set_ready(not m.ready)
 	else:
 		return
@@ -128,13 +130,16 @@ func _process(delta: float) -> void:
 		if not _stages.has(r.id):
 			var st := CarStage.new()
 			st.size = PORTRAIT
-			st.cam.fov = 30.0
+			st.cam.fov = 25.0
+			st.key.light_energy = 3.25
+			st.key.light_color = Color("d8e8ff")
 			st.look(Vector3(5.2, 2.2, 6.4), Vector3(0, 0.4, 0))
 			add_child(st)
 			_stages[r.id] = st
 		if _shown.get(r.id, "") != r.car_variant:
 			var st2: CarStage = _stages[r.id]
 			st2.clear_cars()
+			_next_portrait = 0
 			st2.add_car(stats(r.car_variant).look, Vector3.ZERO, 0.0)
 			_shown[r.id] = r.car_variant
 	for id in _stages.keys():
@@ -142,10 +147,14 @@ func _process(delta: float) -> void:
 			_stages[id].queue_free()
 			_stages.erase(id)
 			_shown.erase(id)
-	for id in _stages:
-		var st3: CarStage = _stages[id]
-		if st3.cars.size() > 0 and is_instance_valid(st3.cars[0]):
-			st3.cars[0].rotation.y = _clock * 0.6 + float(id)
+	# Limit eight independent 3D viewports to a gentle 24 fps orbit.
+	if _clock >= _next_portrait:
+		_next_portrait = _clock + 1.0 / 24.0
+		for id in _stages:
+			var stage: CarStage = _stages[id]
+			if stage.cars.size() > 0 and is_instance_valid(stage.cars[0]):
+				stage.cars[0].rotation.y = 2.8 + sin(_clock * 0.6 + float(id)) * 0.44
+				stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_overlay.queue_redraw()
 
 
@@ -177,85 +186,100 @@ func _waiting(ci: CanvasItem, c: Vector2, r: float) -> void:
 	ci.draw_arc(c, r, a, a + 1.6, 16, Color(HudIcons.BONE, 0.8), maxf(3.0, r * 0.12), true)
 
 
+func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
+	var info := stats(r.car_variant)
+	var you: bool = r.id == session.mp_id
+	var accent: Color = OnlineMode.TEAM_COLORS.get(int(r.team), info.accent)
+	var p := rc.position
+	var w := rc.size.x
+	var h := rc.size.y
+	D.plate(ci, rc, D.GOLD if you else Color(D.SOFT, 0.26))
+	D.plate(ci, rc.grow(-3 if you else -1), Color("0b121d"))
+	D.fade(ci, rc.grow(-5), Color(accent, 0.32), Color(accent, 0), false)
+	ci.draw_rect(Rect2(p.x + 12, p.y, w - 12, 6), accent)
+	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(29, 30), 13, info.accent)
+	D.type(ci, p + Vector2(52, 35), info.label, 14, D.IVORY)
+	if you:
+		D.plate(ci, Rect2(p.x + w - 80, p.y + 19, 65, 23), D.GOLD, 6)
+		D.type(ci, p + Vector2(w - 69, 35), "YOU", 14, D.INK)
+	var st: CarStage = _stages.get(r.id)
+	if st:
+		var width := minf(w - 6, 163 if compact else 330)
+		var pos := p + Vector2((w - width) * 0.5, 33 if compact else 37)
+		var image_rect := Rect2(pos, Vector2(width, width * 0.625))
+		var shadow := image_rect.get_center() + Vector2(0, width * 0.135)
+		ci.draw_set_transform(shadow, 0, Vector2(1, 0.185))
+		ci.draw_circle(Vector2.ZERO, width * 0.39, Color(D.INK, 0.66), true, -1, true)
+		ci.draw_set_transform(Vector2.ZERO)
+		ci.draw_texture_rect(st.get_texture(), image_rect, false)
+	var baseline := h - (15 if compact else 86)
+	ci.draw_string(_big, p + Vector2(19, baseline), str(r.name).to_upper(),
+		HORIZONTAL_ALIGNMENT_LEFT, w - 86, 21 if compact else 26, D.IVORY)
+	if not compact:
+		var rating := bars(r.car_variant)
+		_bar_row(ci, "armor", p + Vector2(30, h - 55), rating.armor, info.accent, 0.9)
+		_bar_row(ci, "speed", p + Vector2(30, h - 28), rating.speed, info.accent, 0.9)
+	var center := rc.end - (Vector2(36, 29) if compact else Vector2(50, 52))
+	if r.ready:
+		_check(ci, center, 16 if compact else 26, D.ICE)
+	else:
+		_waiting(ci, center, 16 if compact else 26)
+
+
 func _draw() -> void:
 	var ci := _overlay
-	var vp := ci.size
-	u = clampf(vp.y / 720.0, 0.5, 3.0)
 	var rows := _rows()
 	var gm = session.game_match()
 	var need: int = gm.min_players if gm else 2
 	var mine = me()
-	# Header: banner + driver pips (filled = seated, check = ready), no sentences.
-	HudIcons.banner(ci, Rect2(-20.0 * u, 26.0 * u, 470.0 * u, 58.0 * u), Color(HudIcons.BLOOD, 0.92), 13, 0.3)
-	HudIcons.draw(ci, "garage", Vector2(44.0 * u, 55.0 * u), 17.0 * u, HudIcons.BONE)
-	HudIcons.text(ci, _big, Vector2(74.0 * u, 70.0 * u), "LOBBY", int(36.0 * u), HudIcons.BONE)
-	var slots := maxi(need, rows.size())
-	for i in slots:
-		var c := Vector2(vp.x - 40.0 * u - (slots - 1 - i) * 36.0 * u, 55.0 * u)
-		if i < rows.size():
-			if rows[i].ready:
-				_check(ci, c, 13.0 * u, HudIcons.HOT)
-			else:
-				HudIcons.draw(ci, "car", c, 13.0 * u, HudIcons.BONE)
-		else:
-			ci.draw_arc(c, 13.0 * u, 0, TAU, 24, Color(1, 1, 1, 0.25), 2.0 * u, true)
-	# Driver cards.
-	var n := maxi(rows.size(), 1)
-	var cw := minf(300.0 * u, (vp.x - 60.0 * u) / float(n) - 16.0 * u)
-	var ch := 300.0 * u
-	var x0 := vp.x * 0.5 - (cw + 16.0 * u) * n * 0.5 + 8.0 * u
-	var y0 := 110.0 * u
-	for i in rows.size():
-		var r = rows[i]
-		var info := stats(r.car_variant)
-		var rc := Rect2(x0 + i * (cw + 16.0 * u), y0, cw, ch)
-		var you: bool = r.id == session.mp_id
-		ci.draw_rect(rc, Color(0.09, 0.075, 0.06))
-		ci.draw_rect(rc, HudIcons.HOT if you else Color(1, 1, 1, 0.12), false, (3.0 if you else 1.5) * u)
-		ci.draw_rect(Rect2(rc.position, Vector2(rc.size.x, 6.0 * u)), info.accent)
-		if r.team != 0:   # team deathmatch: team colour down the card's left edge
-			ci.draw_rect(Rect2(rc.position, Vector2(10.0 * u, rc.size.y)), OnlineMode.TEAM_COLORS.get(int(r.team), Color.WHITE))
-		var st: CarStage = _stages.get(r.id)
-		if st:
-			var pr := Rect2(rc.position + Vector2(6.0, 12.0) * u, Vector2(cw - 12.0 * u, (cw - 12.0 * u) * 0.625))
-			ci.draw_texture_rect(st.get_texture(), pr, false)
-		HudIcons.draw_emblem(ci, info.emblem, rc.position + Vector2(26.0, 34.0) * u, 16.0 * u, info.accent)
-		HudIcons.text(ci, _big, rc.position + Vector2(12.0 * u, 214.0 * u), r.name, int(28.0 * u), HudIcons.HOT if you else HudIcons.BONE,
-			HORIZONTAL_ALIGNMENT_LEFT, cw - 80.0 * u)
-		var b := bars(r.car_variant)
-		_bar_row(ci, "armor", rc.position + Vector2(24.0 * u, 244.0 * u), b.armor, info.accent, u)
-		_bar_row(ci, "speed", rc.position + Vector2(24.0 * u, 272.0 * u), b.speed, info.accent, u)
-		var cc := rc.position + Vector2(cw - 40.0 * u, 250.0 * u)
+	var ready_count := 0
+	for r in rows:
 		if r.ready:
-			_check(ci, cc, 28.0 * u, Color(0.45, 1.0, 0.35))
+			ready_count += 1
+	D.backdrop(ci)
+	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
+	D.heading(ci, "LOBBY", "%s    /    %02d  OF  %02d   READY" % [mode, ready_count, maxi(need, rows.size())])
+
+	# Keep the portrait aspect fixed and switch to two rows for a full server.
+	var n := maxi(rows.size(), need)
+	var compact := n > 4
+	var cols := clampi(n, 1, 4)
+	var w := minf(376, (1190.0 / cols) - 12.0)
+	var h := 174 if compact else 360
+	var left := 640 - (w + 12) * cols * 0.5 + 6
+	for i in n:
+		var rc := Rect2(left + i % cols * (w + 12), 110 + floorf(float(i) / cols) * (h + 12), w, h)
+		if i < rows.size():
+			_driver(ci, rows[i], rc, compact)
 		else:
-			_waiting(ci, cc, 28.0 * u)
-	# Car choice tiles + READY.
+			D.plate(ci, rc, Color(D.IVORY, 0.05))
+			_waiting(ci, rc.get_center() - Vector2(0, 13), 20)
+			ci.draw_string(ThemeDB.fallback_font, Vector2(rc.position.x, rc.get_center().y + 42),
+				"WAITING FOR DRIVER", HORIZONTAL_ALIGNMENT_CENTER, w, 14, D.SOFT)
+
 	_tiles.clear()
-	var tw := 170.0 * u
-	var th := 120.0 * u
-	var ty := vp.y - th - 40.0 * u
-	var tx := vp.x * 0.5 - (tw * 3.0 + 24.0 * u * 2.0 + 24.0 * u + 150.0 * u) * 0.5
+	D.type(ci, Vector2(50, 512), "CHOOSE YOUR CAR", 16, D.SOFT)
 	for i in ORDER.size():
 		var v: String = ORDER[i]
-		var inf := stats(v)
-		var t := Rect2(tx + i * (tw + 24.0 * u), ty, tw, th)
+		var info := stats(v)
+		var t := Rect2(50 + i * 298, 532, 286, 108)
 		_tiles.append(t)
-		var sel: bool = mine != null and mine.car_variant == v
-		ci.draw_rect(t, Color(0.11, 0.09, 0.07) if not sel else Color(inf.accent, 0.28))
-		ci.draw_rect(t, inf.accent if sel else Color(1, 1, 1, 0.15), false, (4.0 if sel else 1.5) * u)
-		HudIcons.draw_emblem(ci, inf.emblem, t.position + Vector2(tw * 0.5, 34.0 * u), (24.0 if sel else 20.0) * u,
-			inf.accent if sel else Color(inf.accent, 0.6))
-		var b2 := bars(v)
-		_bar_row(ci, "armor", t.position + Vector2(10.0 * u, 76.0 * u), b2.armor, inf.accent, u * 0.9)
-		_bar_row(ci, "speed", t.position + Vector2(10.0 * u, 102.0 * u), b2.speed, inf.accent, u * 0.9)
-	var rr := Rect2(tx + 3.0 * (tw + 24.0 * u), ty, 150.0 * u, th)
-	_ready_rect = rr
+		var chosen: bool = mine != null and mine.car_variant == v
+		D.plate(ci, t, info.accent if chosen else Color("344251"))
+		D.plate(ci, t.grow(-3 if chosen else -1), Color("101923"))
+		if chosen or t.has_point(ci.get_local_mouse_position()):
+			D.fade(ci, t.grow(-7), Color(info.accent, 0.36), Color(info.accent, 0))
+		HudIcons.draw_emblem(ci, info.emblem, t.position + Vector2(49, 54), 26, info.accent)
+		D.type(ci, t.position + Vector2(91, 34), info.label, 22, D.IVORY, true)
+		var rating := bars(v)
+		_bar_row(ci, "armor", t.position + Vector2(101, 58), rating.armor, info.accent, 0.89)
+		_bar_row(ci, "speed", t.position + Vector2(101, 83), rating.speed, info.accent, 0.89)
+	_ready_rect = Rect2(944, 532, 284, 108)
 	var on: bool = mine != null and mine.ready
-	var pulse := 0.6 + 0.4 * sin(_clock * 5.0)
-	ci.draw_rect(rr, Color(0.25, 0.6, 0.18) if on else Color(0.11, 0.09, 0.07))
-	ci.draw_rect(rr, Color(0.45, 1.0, 0.35) if on else Color(HudIcons.HOT, pulse), false, 4.0 * u)
-	_check(ci, rr.get_center(), 40.0 * u, Color(0.45, 1.0, 0.35) if on else Color(HudIcons.BONE, 0.85))
-	# Key hints under the tiles: just keycap glyph text.
-	HudIcons.text(ci, ThemeDB.fallback_font, Vector2(tx, vp.y - 14.0 * u), "A / D", int(14.0 * u), Color(1, 1, 1, 0.5))
-	HudIcons.text(ci, ThemeDB.fallback_font, Vector2(rr.position.x, vp.y - 14.0 * u), "ENTER", int(14.0 * u), Color(1, 1, 1, 0.5))
+	D.plate(ci, _ready_rect, D.ICE if on else D.GOLD)
+	_check(ci, Vector2(1002, 586), 25, D.IVORY)
+	D.type(ci, Vector2(1046, 599), "UNREADY" if on else "READY", 33, D.INK, true)
+	ci.draw_rect(Rect2(50, 648, 1178, 1), Color(D.IVORY, 0.24))
+	var pad := not Input.get_connected_joypads().is_empty()
+	D.prompt(ci, Vector2(50, 682), "D-PAD" if pad else "A / D", "CHANGE CAR")
+	D.prompt(ci, Vector2(980, 682), "A" if pad else "ENTER", "TOGGLE READY", D.GOLD)

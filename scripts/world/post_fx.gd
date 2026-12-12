@@ -4,7 +4,7 @@ class_name PostFX
 ## Post-processing stack (issue #7). One environment for both renderers:
 ##  * Compatibility (CI, software GL): tonemap + glow + colour grade only — the effects that
 ##    renderer actually implements, so CI captures stay cheap and comparable.
-##  * Forward+ (the owner's GPU): adds SSAO, SSIL, SSR, volumetric fog dust and a subtle DOF.
+##  * Forward+ adds SSAO on Balanced. Cinematic adds SSIL, SSR, volumetric fog and DOF.
 ## Disable everything with the user arg `-- --no-post`; force the Forward+ extras off with
 ## `-- --no-forward-extras`. See docs/GPU-CHECKLIST.md for what each one should look like.
 
@@ -12,8 +12,26 @@ static func is_forward_plus() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
+static func quality() -> String:
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	var mode := str(cfg.get_value("video", "quality", "balanced"))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--quality="):
+			mode = arg.get_slice("=", 1)
+	return mode if mode in ["performance", "cinematic"] else "balanced"
+
+
 static func apply(env: Environment, camera: Camera3D = null) -> void:
 	var args := OS.get_cmdline_user_args()
+	var mode := quality()
+	var lean := mode == "performance"
+	if camera:
+		var view := camera.get_viewport()
+		view.msaa_3d = Viewport.MSAA_DISABLED if lean else Viewport.MSAA_2X
+		view.scaling_3d_scale = 0.80 if lean and is_forward_plus() else 1.0
+	env.ssao_enabled = false
+	env.glow_enabled = false
 	if "--no-post" in args:
 		return
 	# Filmic contrast without crushing the dusk sky.
@@ -21,7 +39,7 @@ static func apply(env: Environment, camera: Camera3D = null) -> void:
 	env.tonemap_exposure = 0.95
 	env.tonemap_white = 5.0
 
-	env.glow_enabled = true
+	env.glow_enabled = not lean
 	env.glow_normalized = false
 	env.glow_intensity = 0.3
 	env.glow_strength = 1.0
@@ -39,11 +57,13 @@ static func apply(env: Environment, camera: Camera3D = null) -> void:
 	env.adjustment_saturation = 1.12
 	env.adjustment_color_correction = _grade_lut()
 
-	if is_forward_plus() and not ("--no-forward-extras" in args):
+	if not lean and is_forward_plus() and not ("--no-forward-extras" in args):
 		env.ssao_enabled = true
 		env.ssao_radius = 1.2
 		env.ssao_intensity = 2.2
 		env.ssao_power = 1.6
+		if mode != "cinematic":
+			return
 		env.ssil_enabled = true
 		env.ssil_radius = 4.0
 		env.ssil_intensity = 0.8
@@ -52,8 +72,8 @@ static func apply(env: Environment, camera: Camera3D = null) -> void:
 		env.ssr_fade_in = 0.15
 		env.ssr_fade_out = 2.0
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.004
-		env.volumetric_fog_albedo = Color(0.85, 0.72, 0.55)
+		env.volumetric_fog_density = 0.0018
+		env.volumetric_fog_albedo = env.fog_light_color
 		env.volumetric_fog_anisotropy = 0.6
 		env.volumetric_fog_length = 120.0
 		env.volumetric_fog_sky_affect = 0.0

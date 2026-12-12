@@ -1,12 +1,35 @@
 # GPU checklist (issue #7) — run on the owner's Windows GPU
 
-CI and agents capture with the **Compatibility** renderer under software GL, which only has
-tonemap, glow and the colour grade. The **Forward+** extras below can only be judged on real
-hardware. Code: `scripts/world/post_fx.gd` (`PostFX.apply`). Switches (user args after `--`):
-`--no-post` disables the whole stack, `--no-forward-extras` keeps only what Compatibility has.
+| Junkyard | Rust Canyon | Flare Field |
+|---|---|---|
+| ![Crane over the Crown](../assets/maps/junkyard_thumb.jpg) | ![Sandstone and the Spine](../assets/maps/canyon_thumb.jpg) | ![Refinery at dusk](../assets/maps/flare_field_thumb.jpg) |
+| **Corniche** | **Desal Works** | **Furnace Bay** |
+| ![Waterfront](../assets/maps/corniche_thumb.jpg) | ![Brine channel](../assets/maps/desal_thumb.jpg) | ![Night game](../assets/maps/furnace_thumb.jpg) |
 
-Run the game normally (Forward+ is the project default), then once with `-- --no-forward-extras`
-and compare the same spots.
+Use the same display resolution and map when comparing presets. Set one in the
+title settings or pass `-- --quality=performance`, `-- --quality=balanced` or
+`-- --quality=cinematic`. A command-line override lasts for the process.
+
+| Preset | All renderers | Additional Forward+ features |
+|---|---|---|
+| Performance | 95 m shadows, fewer plants, scrap details, rain and embers, no MSAA or glow | 80% width and height for 3D, including both split-screen views |
+| Balanced (default) | 145 m shadows, 2× MSAA on the main view, glow, full scenery | SSAO |
+| Cinematic | Same as Balanced | SSAO, SSIL, SSR, volumetric fog and distant depth of field on the chase camera |
+
+Run Cinematic once with `-- --quality=cinematic --no-forward-extras` to isolate the
+cost of the last column. `--no-post` bypasses the post stack. Software GL captures
+show the Compatibility path. Use a physical GPU for frame times.
+
+```bash
+godot --path . --rendering-method gl_compatibility --fixed-fps 10 -s tools/art_pass.gd -- /tmp/arenas
+godot --path . --fixed-fps 10 -s tools/art_pass.gd -- /tmp/fast junkyard canyon --quality=performance
+godot --headless --fixed-fps 60 -s tools/visual_test.gd -- --quality=balanced
+```
+
+The camera pass writes one still per location and reports draws and primitives
+for that camera. These are single-frame samples. Use the timed fight below for
+performance comparisons. The headless test checks light direction, environment
+settings, weather, barrier batching and cleanup after 15 simultaneous explosions.
 
 | Effect | Where to look | Pass looks like | Fail looks like |
 |---|---|---|---|

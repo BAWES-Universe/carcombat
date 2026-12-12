@@ -1,0 +1,128 @@
+extends RefCounted
+## Palette, solar direction and reflections are authored as a unit. Key angles in
+## degrees clockwise from -Z. Sky colours below are scene-linear radiances.
+const PROFILES := {
+	"junkyard":
+	{
+		"source": "wasteland_clouds_puresky",
+		"key": Vector2(-32, 13),
+		"elev": 7.7,
+		"tint": Vector3(1.02, 0.65, 0.44),
+		"horizon": Vector3(1.55, 0.65, 0.24),
+		"power": 0.52,
+		"warmth": 1.1,
+		"haze": 0.56,
+		"sun": Color("ffd6a5"),
+		"energy": 2.45,
+		"fill": Color("bfd9ff"),
+		"bounce": 0.69,
+		"fog": Color("d79771"),
+		"density": 0.003,
+	},
+	"canyon":
+	{
+		"source": "kloofendal_48d_partly_cloudy_puresky",
+		"key": Vector2(48, 34),
+		"elev": 48,
+		"tint": Vector3(0.61, 1.0, 1.18),
+		"horizon": Vector3(1.15, 0.75, 0.5),
+		"power": 1.15,
+		"warmth": 0.52,
+		"haze": 0.69,
+		"sun": Color("ffebce"),
+		"energy": 2.24,
+		"fill": Color("a3ceff"),
+		"bounce": 0.75,
+		"fog": Color("d3936f"),
+		"density": 0.0021,
+	},
+	"flare_field":
+	{
+		"source": "industrial_sunset_02_puresky",
+		"key": Vector2(-21, 8),
+		"elev": 2.5,
+		"tint": Vector3(0.68, 0.59, 1.08),
+		"horizon": Vector3(0.82, 0.23, 0.17),
+		"power": 0.225,
+		"warmth": 0.73,
+		"haze": 0.68,
+		"sun": Color("ff9045"),
+		"energy": 2.15,
+		"fill": Color("859efa"),
+		"bounce": 0.62,
+		"fog": Color("ba7065"),
+		"density": 0.0032,
+	},
+	"corniche":
+	{
+		"source": "industrial_sunset_02_puresky",
+		"key": Vector2(25, 10),
+		"elev": 2.5,
+		"tint": Vector3(1.01, 0.83, 0.87),
+		"horizon": Vector3(1.35, 0.53, 0.43),
+		"power": 0.54,
+		"warmth": 0.8,
+		"haze": 0.53,
+		"sun": Color("ffc59d"),
+		"energy": 2.2,
+		"fill": Color("94e0ff"),
+		"bounce": 0.73,
+		"fog": Color("dc9396"),
+		"density": 0.00215,
+	},
+	"desal":
+	{
+		"source": "kloofendal_overcast_puresky",
+		"key": Vector2(-32, 23),
+		"elev": 23,
+		"tint": Vector3(0.59, 0.94, 1.15),
+		"horizon": Vector3(0.37, 0.55, 0.58),
+		"power": 0.34,
+		"warmth": 0.0,
+		"haze": 0.36,
+		"sun": Color("c6eeff"),
+		"energy": 1.55,
+		"fill": Color("acd8e2"),
+		"bounce": 0.55,
+		"fog": Color("5984a2"),
+		"density": 0.00265,
+	}
+}
+
+
+static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: DirectionalLight3D) -> void:
+	var quality := PostFX.quality()
+	sun.directional_shadow_max_distance = 95 if quality == "performance" else 145
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.29
+	sun.directional_shadow_blend_splits = quality != "performance"
+	sun.shadow_bias = 0.036
+	sun.shadow_normal_bias = 0.85
+	if id not in PROFILES:
+		return
+	var p: Dictionary = PROFILES[id]
+	env.ambient_light_energy = 0.52
+	env.fog_light_color = p.fog
+	env.fog_light_energy = 0.56
+	env.fog_density = p.density
+	env.fog_sky_affect = 0.025
+	env.fog_sun_scatter = 0.045
+	sun.rotation_degrees = Vector3(-p.key.y, 180 - p.key.x, 0)
+	sun.light_color = p.sun
+	sun.light_energy = p.energy
+	fill.rotation_degrees = Vector3(-40, 28 - p.key.x, 0)
+	fill.light_color = p.fill
+	fill.light_energy = p.bounce
+
+
+static func sky_material(id: String) -> ShaderMaterial:
+	var p: Dictionary = PROFILES[id]
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/shaders/gulf_sky.gdshader")
+	mat.set_shader_parameter("panorama", load("res://assets/hdri/" + p.source + ".hdr"))
+	for k in ["tint", "horizon", "power", "warmth", "haze"]:
+		mat.set_shader_parameter(k, p[k])
+	mat.set_shader_parameter("azimuth", deg_to_rad(p.key.x))
+	mat.set_shader_parameter("altitude", deg_to_rad(p.key.y))
+	mat.set_shader_parameter("source_height", deg_to_rad(p.elev))
+	return mat

@@ -4,15 +4,18 @@ class_name TireFX
 ## Tire smoke / dust emitters parented to the car. Purely visual feedback for drifting and speed
 ## so the driver can feel the slide without audio.
 
-const SMOKE_TEX_SIZE := 64
+const FX := preload("res://scripts/fx/combat_fx.gd")
 
 var _rear: Array[GPUParticles3D] = []
 var _dust: GPUParticles3D
 var _peak_scale := 0.0
 var _last_sand := true
+var _paved := false
 
 
 func _surface_is_sand() -> bool:
+	if _paved:
+		return false
 	var car = get_parent()
 	if car == null or not ("_wheels" in car):
 		return true
@@ -23,26 +26,9 @@ func _surface_is_sand() -> bool:
 	return true
 
 
-static func _soft_texture() -> GradientTexture2D:
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = SMOKE_TEX_SIZE
-	tex.height = SMOKE_TEX_SIZE
-	return tex
-
-
 func build(rear_offsets: Array) -> void:
-	var tex := _soft_texture()
-
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.0, 1.0)
-
+	_paved = MapRegistry.active().id in ["furnace", "desal", "corniche"]
+	var cloud := FX.cloud_mat()
 	for offset in rear_offsets:
 		var p := GPUParticles3D.new()
 		p.position = offset
@@ -66,16 +52,10 @@ func build(rear_offsets: Array) -> void:
 		mat.color = Color(0.80, 0.72, 0.58, 0.26)
 		p.process_material = mat
 
-		var draw := StandardMaterial3D.new()
-		draw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		draw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		draw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		draw.vertex_color_use_as_albedo = true
-		draw.albedo_texture = tex
-		draw.no_depth_test = false
 		var mesh := QuadMesh.new()
-		mesh.size = Vector2(1.0, 1.0)
-		mesh.material = draw
+		mesh.size = Vector2(1.47, 1.47)
+		mesh.material = cloud
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.draw_pass_1 = mesh
 
 		add_child(p)
@@ -100,15 +80,10 @@ func build(rear_offsets: Array) -> void:
 	dmat.scale_curve = _grow_curve()
 	dmat.color = Color(0.74, 0.64, 0.48, 0.14)
 	_dust.process_material = dmat
-	var ddraw := StandardMaterial3D.new()
-	ddraw.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ddraw.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ddraw.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	ddraw.vertex_color_use_as_albedo = true
-	ddraw.albedo_texture = tex
 	var dmesh := QuadMesh.new()
-	dmesh.size = Vector2(1.4, 1.4)
-	dmesh.material = ddraw
+	dmesh.size = Vector2(1.95, 1.95)
+	dmesh.material = cloud
+	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dust.draw_pass_1 = dmesh
 	add_child(_dust)
 
@@ -136,4 +111,4 @@ func update(state: Dictionary) -> void:
 	for p in _rear:
 		p.emitting = drift
 	if _dust:
-		_dust.emitting = speed > 95.0
+		_dust.emitting = sand and speed > 95.0

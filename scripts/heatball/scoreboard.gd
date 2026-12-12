@@ -2,12 +2,14 @@ extends CanvasLayer
 
 ## Broadcast overlay. Projections in a split view belong to that seat's camera.
 const COLORS := FurnaceBay.COLORS
-const GOLD := Color("ffcd55")
-const INK := Color("091328ed")
+const D := preload("res://scripts/ui/race_instruments.gd")
+const GOLD := D.GOLD
+const INK := D.PANEL
 var game
 var _ui := Control.new()
 var _voice := AudioStreamPlayer.new()
 var _font := HudIcons.display_font()
+var _clock := 0.0
 
 
 func _ready() -> void:
@@ -56,7 +58,8 @@ func celebrate(team: int) -> void:
 		burst.emitting = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_clock += delta
 	_ui.queue_redraw()
 
 
@@ -80,20 +83,22 @@ func _draw() -> void:
 
 
 func _results(c: Vector2) -> void:
-	_ui.draw_rect(Rect2(Vector2.ZERO, _ui.size), Color("05081bd6"))
+	_ui.draw_rect(Rect2(Vector2.ZERO, _ui.size), Color("080e18ea"))
 	var win: Color = COLORS[game.winner]
-	_text(c - Vector2(0, 271), "HEATBALL    /    FURNACE BAY", 21, GOLD, ThemeDB.fallback_font)
+	_text(c - Vector2(0, 271), "HEATBALL    /    FURNACE BAY", 18, GOLD, D.SMALL)
 	_text(c - Vector2(0, 207), "CYAN WINS" if game.winner == 0 else "ORANGE WINS", 76, win)
 	for team in 2:
 		var x := -235 if team == 0 else 235
 		var col: Color = COLORS[team]
 		var mid := c + Vector2(x, 22)
-		_ui.draw_rect(Rect2(mid - Vector2(223, 88), Vector2(446, 218)), INK)
-		HudIcons.banner(_ui, Rect2(mid - Vector2(216, 154), Vector2(432, 66)), col, 8)
-		_text(mid + Vector2(0, -121), str(game.score[team]), 52)
+		D.field(_ui, Rect2(mid - Vector2(223, 88), Vector2(446, 218)), INK, 0)
+		D.plate(_ui, Rect2(mid - Vector2(223, 154), Vector2(446, 66)), col, col.darkened(0.3), 0)
+		D.label(_ui, mid + Vector2(0, -121), str(game.score[team]), 52, D.INK)
+		if team == game.winner:
+			HudIcons.draw(_ui, "crown", mid + Vector2(-55, -121), 22, D.INK)
 		for i in 4:
 			var label: String = ["GOALS", "ASSISTS", "TOUCH", "KM/H"][i]
-			_text(mid + Vector2(-47 + 73 * i, -58), label, 14, col, ThemeDB.fallback_font)
+			_text(mid + Vector2(-47 + 73 * i, -58), label, 12, col, D.SMALL)
 		for row in 2:
 			var driver: int = team + 2 * row
 			var y := -4 + row * 69
@@ -105,7 +110,7 @@ func _results(c: Vector2) -> void:
 				var n: int = [st.goals, st.assists, st.touches, st.fastest][i]
 				_text(line + Vector2(-47 + 73 * i, 0), str(n), 27)
 	_text(c + Vector2(0, 197), "SERIES     %d   -   %d" % game.series, 27, GOLD)
-	_text(c + Vector2(0, 269), "ENTER   REMATCH       /       ESC   MENU", 20, Color.WHITE)
+	_text(c + Vector2(0, 269), "ENTER   REMATCH       /       ESC   MENU", 16, D.IVORY, D.SMALL)
 
 
 func _view(seat: int, size: Vector2) -> void:
@@ -115,45 +120,53 @@ func _view(seat: int, size: Vector2) -> void:
 	var col: Color = COLORS[team]
 	var split := cam.split
 	var c := size / 2
+	# Each seat draws into its own rectangle. No global camera or canvas scale.
+	var edge := 53 if split else 82
+	D.plate(_ui, Rect2(0, size.y - edge, size.x, edge), Color(D.INK, 0), Color(D.INK, 0.32), 0)
 	_markers(cam, size)
-	# Score and a common match clock. The small arrow beneath your half marks your team.
-	var y := 28 if split else 41
+	var y := 27 if split else 40
 	var b := Vector2(c.x, y)
-	HudIcons.banner(_ui, Rect2(b - Vector2(147, 21), Vector2(294, 42)), INK, 2)
+	var half := 17 if split else 22
 	for i in 2:
-		var dx := -112 if i == 0 else 112
-		_ui.draw_rect(Rect2(b + Vector2(dx - 33, -21), Vector2(66, 42)), COLORS[i])
-		_text(b + Vector2(dx, 0), str(game.score[i]), 35)
+		var dir := -1 if i == 0 else 1
+		var pos := b + Vector2(87 * dir, 0)
+		var tint: Color = COLORS[i]
+		var r := Rect2(pos - Vector2(33, half), Vector2(66, half * 2))
+		D.plate(_ui, r, tint.lightened(0.2), tint.darkened(0.23), 8)
+		D.label(_ui, pos, str(game.score[i]), 26 if split else 32, D.INK)
 		if i == team:
-			_triangle(b + Vector2(dx, 29), Vector2.UP, 10, col)
-	var seconds := ceili(game.time_left)
+			_triangle(pos + Vector2(0, half + 9), Vector2.UP, 7, D.INK)
+			_triangle(pos + Vector2(0, half + 9), Vector2.UP, 5, tint)
+	D.field(_ui, Rect2(b - Vector2(62, half + 3), Vector2(124, half * 2 + 6)), INK, 10)
+	var seconds := ceili(maxf(0, game.time_left))
 	var clock := "OT" if game.overtime else "%d:%02d" % [seconds / 60, seconds % 60]
 	if game.state == GameMode.COUNTDOWN:
-		_text(b, str(ceili(game.countdown_left)), 36, GOLD)
+		clock = str(ceili(game.countdown_left))
 	elif game.state == GameMode.PLAYING and game.flow.time_in_state < 0.55:
-		_text(b, "GO!", 32, GOLD)
-	else:
-		_text(b, clock, 30, GOLD if seconds <= 15 else Color.WHITE)
+		clock = "GO!"
+	var text_color := D.IVORY if seconds > 15 and clock.contains(":") else GOLD
+	D.label(_ui, b, clock, 26 if split else 31, text_color)
 	var label := "P%d" % (seat + 1) if split else "HEATBALL"
-	_text(Vector2(50 if split else 99, y), label, 24, col)
-	var r := 35 if split else 49
-	var meter := size - Vector2(r + 30, r + 27)
-	_ui.draw_circle(meter, r + 6, INK)
-	HudIcons.ring(_ui, meter, r, 7, 20, car.heat / car.heat_max, GOLD, Color("344360"))
-	HudIcons.draw(_ui, "heat", meter - Vector2(0, 12), 11, GOLD)
-	_text(meter + Vector2(0, 10), str(roundi(car.heat)), 22)
+	var w := 61 if split else 157
+	D.field(_ui, Rect2(21, y - 16, w, 32), INK)
+	D.plate(_ui, Rect2(21, y - 16, 12, 32), col, col, 7)
+	D.label(_ui, Vector2(25 + w * 0.5, y), label, 19, col)
+	_draw_gauge(car, size, split, col)
 	var pad := cam.controls.device() >= 0
 	var key := "R3" if pad else ("C" if seat == 0 else "I")
-	_text(
-		Vector2(102, size.y - 31),
-		"[ %s ]   %s CAM" % [key, "BALL" if cam.target_cam else "CAR"],
-		16,
-		GOLD if cam.target_cam else Color.WHITE,
-		ThemeDB.fallback_font
-	)
+	var active := GOLD if cam.target_cam else D.STEEL
+	var origin := Vector2(45, size.y - 32)
+	D.field(_ui, Rect2(origin - Vector2(24, 14), Vector2(159, 28)), INK)
+	D.plate(_ui, Rect2(origin - Vector2(24, 14), Vector2(48, 28)), active, active)
+	D.label(_ui, origin, key, 16, D.INK)
+	D.label(_ui, origin + Vector2(76, 0), "BALL CAM" if cam.target_cam else "CAR CAM", 13, D.IVORY, D.SMALL)
 	if game.celebration > 0:
-		_text(c - Vector2(0, 30), "GOAL!", 58 if split else 88, COLORS[game.scoring_team])
-		_text(c + Vector2(0, 31), "%s    %d KM/H" % [game.scorer, game.speed], 22)
+		var goal_color: Color = COLORS[game.scoring_team]
+		var age := HeatballMode.CELEBRATION - float(game.celebration)
+		var kick := pow(1.0 - clampf(age * 3.0, 0, 1), 3)
+		_text(c - Vector2(0, 30), "GOAL!", (56 if split else 82) + roundi(kick * 26), goal_color)
+		D.field(_ui, Rect2(c - Vector2(145, -11), Vector2(290, 40)), INK)
+		D.label(_ui, c + Vector2(0, 31), "%s    %d KM/H" % [game.scorer, game.speed], 19, D.IVORY)
 	elif game.state == GameMode.COUNTDOWN:
 		var hint := (
 			"SPACE  JUMP    /    SHIFT  BOOST    /    CTRL  SLIDE"
@@ -162,9 +175,27 @@ func _view(seat: int, size: Vector2) -> void:
 		)
 		if pad:
 			hint = "A  JUMP    /    B  BOOST    /    X  SLIDE"
-		_text(Vector2(c.x, size.y - 29), hint, 16, Color.WHITE, ThemeDB.fallback_font)
+		_text(Vector2(c.x, size.y - 31), hint, 14, D.IVORY, D.SMALL)
 		if game.overtime:
 			_text(c + Vector2(0, 24), "GOLDEN GOAL", 26, GOLD)
+
+
+func _draw_gauge(car: CarController, size: Vector2, split: bool, col: Color) -> void:
+	var r := 35 if split else 52
+	var at := size - Vector2(r + 27, r + 22)
+	var heat := clampf(car.heat / car.heat_max, 0, 1)
+	var tint := D.CYAN if car.nitro_active else GOLD
+	if heat < 0.15:
+		tint = D.ALERT.lerp(D.IVORY, 0.2 + 0.2 * sin(_clock * 7))
+	var speed := str(roundi(absf(car.speed_kmh)))
+	var line := at - Vector2(r + 50, -r * 0.35)
+	D.field(_ui, Rect2(line - Vector2(62, 18), Vector2(130, 36)), Color(D.INK, 0.88))
+	D.label(_ui, line - Vector2(23, 0), speed, 23, D.IVORY)
+	D.label(_ui, line + Vector2(20, 0), "KM/H", 11, col, D.SMALL)
+	_ui.draw_circle(at, r + 7, Color(D.INK, 0.9), true, -1, true)
+	HudIcons.ring(_ui, at, r, 6, 20, heat, tint, Color(D.STEEL, 0.25))
+	HudIcons.draw(_ui, "heat", at - Vector2(0, 0.33 * r), 0.24 * r, tint)
+	D.label(_ui, at + Vector2(0, 0.28 * r), str(roundi(car.heat)), 21 if split else 29, D.IVORY)
 
 
 func _triangle(pos: Vector2, d: Vector2, r: float, color: Color) -> void:

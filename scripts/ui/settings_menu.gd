@@ -25,6 +25,7 @@ var _key_btns := {}
 var _sens_slider: HSlider
 var _sens_label: Label
 var _invert_box: Button
+var _fps_box: Button
 var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
@@ -106,6 +107,11 @@ func _build_left() -> VBoxContainer:
 		qrow.add_child(b)
 	col.add_child(qrow)
 	col.add_child(_note("Performance: no MSAA or glow, lighter arenas.  Cinematic: Forward+ extras.\nArena detail changes apply from the next match."))
+	_fps_box = _button("FPS OVERLAY (F3): OFF", 24)
+	_fps_box.toggle_mode = true
+	_fps_box.custom_minimum_size = Vector2(460, 46)
+	_fps_box.toggled.connect(_on_fps)
+	col.add_child(_fps_box)
 
 	col.add_child(_heading("AUDIO"))
 	for bus in ["Master", "Music", "SFX", "Engine"]:
@@ -155,7 +161,7 @@ func _build_left() -> VBoxContainer:
 	_invert_box.custom_minimum_size = Vector2(460, 52)
 	_invert_box.toggled.connect(_on_invert)
 	col.add_child(_invert_box)
-	col.add_child(_note("Sensitivity scales steer input (analog stick / gamepad);\ninvert flips air pitch. Both apply immediately."))
+	col.add_child(_note("Sensitivity scales steer input; invert flips air pitch."))
 	return col
 
 
@@ -209,6 +215,12 @@ func _on_volume(value: float, key: String) -> void:
 func _on_sensitivity(value: float) -> void:
 	UserSettings.sensitivity = value / 100.0
 	_sens_label.text = "%d%%" % int(value)
+
+
+func _on_fps(on: bool) -> void:
+	UserSettings.show_fps = on
+	UserSettings.save_settings()
+	_refresh_fps()
 
 
 func _on_invert(on: bool) -> void:
@@ -272,7 +284,13 @@ func _refresh_all() -> void:
 	_sens_label.text = "%d%%" % int(round(UserSettings.sensitivity * 100.0))
 	_invert_box.button_pressed = UserSettings.invert_y
 	_refresh_invert()
+	_refresh_fps()
 	_refresh_keys()
+
+
+func _refresh_fps() -> void:
+	_fps_box.set_pressed_no_signal(UserSettings.show_fps)
+	_fps_box.text = "FPS OVERLAY (F3): ON" if UserSettings.show_fps else "FPS OVERLAY (F3): OFF"
 
 
 func _refresh_invert() -> void:

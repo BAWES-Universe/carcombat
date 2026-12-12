@@ -56,6 +56,7 @@ static var volumes := {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 static var key_overrides := {}          ## action -> physical keycode (int)
 static var sensitivity := 1.0           ## steer strength multiplier (LocalCarInput)
 static var invert_y := false            ## flips air pitch (LocalCarInput)
+static var show_fps := false            ## FPS overlay (#28), F3 / settings switch
 static var _loaded := false
 
 
@@ -82,6 +83,7 @@ static func load_settings() -> void:
 				key_overrides[action] = code
 		sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.5, 2.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", false))
+		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 	_loaded = true
 
 
@@ -106,6 +108,7 @@ static func save_settings() -> void:
 			cfg.erase_section_key("controls", action)
 	cfg.set_value("input", "sensitivity", sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
+	cfg.set_value("graphics", "show_fps", show_fps)
 	cfg.save(PATH)
 
 
@@ -115,6 +118,7 @@ static func reset_defaults() -> void:
 	key_overrides.clear()
 	sensitivity = 1.0
 	invert_y = false
+	show_fps = false
 	save_settings()
 
 

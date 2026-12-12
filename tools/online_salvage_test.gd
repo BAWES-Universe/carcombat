@@ -61,7 +61,8 @@ func _physics_process(dt: float) -> bool:
 	gap.y = 0
 	if not visitor and not saw_drop:
 		g.player_car.linear_velocity = gap.limit_length(26.0) if gap.length() > 9 else Vector3.ZERO
-	if visitor and not wrecked and live > 2 and gap.length() < 12:
+	# Wait until the 12-second rollout unlocks salvage claims.
+	if visitor and not wrecked and live > 12.5 and gap.length() < 12:
 		wrecked = true
 		g.session.report_self_destruct()
 	if not g._salvage_nodes.is_empty():

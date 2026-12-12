@@ -113,8 +113,8 @@ pub struct WeaponSpec {
     pub aim: Aim,
 }
 
-/// Machine gun: one fire event = one trigger burst of up to 1 s (11 rounds x 3.5).
-pub const MG: WeaponSpec = WeaponSpec { id: "mg", cap_per_victim: 11.0 * 3.5 + 0.5, range_m: 150.0,
+/// Machine gun: one fire event = one trigger burst of up to 1 s (11 rounds x 1.5).
+pub const MG: WeaponSpec = WeaponSpec { id: "mg", cap_per_victim: 11.0 * 1.5 + 0.5, range_m: 150.0,
     max_age_s: 1.8, cooldown_s: 0.9, uses_ammo: false, heat_cost: 0.0,
     aim: Aim::Ray { cone_deg: 8.0, min_m: 4.0 } };
 pub const WEAPONS: &[WeaponSpec] = &[
@@ -252,25 +252,39 @@ pub fn validate_mg_reaim(spec: &WeaponSpec, shooter_pos: Vec3, shooter_nose: Vec
     validate_hit(&s, shooter_pos, shooter_nose, victim_pos, age_s, claimed, already, firepower_mult)
 }
 
-/// Ram damage: closing speed above 9 m/s at 1.8 per m/s, capped.
-pub const RAM_MIN_SPEED: f32 = 9.0;
-pub const RAM_DMG_PER_MS: f32 = 1.8;
-pub const RAM_MAX_DMG: f32 = 60.0;
+pub const RAM_MIN_SPEED: f32 = 10.0;
+pub const RAM_DMG_PER_MS: f32 = 0.62;
+pub const RAM_MAX_DMG: f32 = 30.0;
 pub const RAM_MAX_GAP_M: f32 = 9.0;
-pub const RAM_COOLDOWN_S: f32 = 0.5;
+pub const RAM_COOLDOWN_S: f32 = 1.0;
 
-/// Validate a ram: cars must be touching-ish and the claimed closing speed must not exceed what
-/// their last reported velocities allow.
-pub fn validate_ram(a_pos: Vec3, a_vel: Vec3, b_pos: Vec3, b_vel: Vec3, claimed_closing: f32) -> Option<f32> {
-    if !claimed_closing.is_finite() || dist(a_pos, b_pos) > RAM_MAX_GAP_M {
+pub struct Chassis {
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub nose: Vec3,
+    pub max_health: f32,
+}
+
+/// Each driver pays out only their share of the closing speed along the
+/// contact axis. Grazing, falling and getting rear-ended do not deal damage.
+/// Class mass uses base health, never current HP or in-match armor upgrades.
+pub fn validate_ram(a: Chassis, b: Chassis, claimed_closing: f32) -> Option<f32> {
+    if !claimed_closing.is_finite() || dist(a.pos, b.pos) > RAM_MAX_GAP_M {
         return None;
     }
-    let rel = len(sub(a_vel, b_vel));
-    let closing = claimed_closing.min(rel + 3.0);
-    if closing <= RAM_MIN_SPEED {
+    let n = norm_dir([b.pos[0] - a.pos[0], 0., b.pos[2] - a.pos[2]])?;
+    // Allow 3 m/s of packet timing error on the projected relative velocity.
+    let closing = claimed_closing.min(dot(sub(a.vel, b.vel), n) + 3.0);
+    let thrust = dot(a.vel, n);
+    if closing <= RAM_MIN_SPEED || thrust < 6.0 {
         return None;
     }
-    Some(((closing - RAM_MIN_SPEED) * RAM_DMG_PER_MS).min(RAM_MAX_DMG))
+    let share = (thrust / closing).clamp(0., 1.);
+    let mass = (a.max_health / b.max_health).sqrt().clamp(0.8, 1.25);
+    let side = norm_dir([b.nose[0], 0., b.nose[2]])
+        .map_or(1., |forward| 1. - dot(n, forward).abs().min(1.));
+    Some(((closing - RAM_MIN_SPEED) * RAM_DMG_PER_MS * share * mass * (1. + 0.25 * side))
+        .min(RAM_MAX_DMG))
 }
 
 // ---------------------------------------------------------------- in-match salvage upgrades (V8 style)
@@ -454,7 +468,7 @@ pub fn pick_team(teams: u8, counts: &[u32]) -> u8 {
     (1..=teams).min_by_key(|t| counts.get((*t - 1) as usize).copied().unwrap_or(0)).unwrap_or(1)
 }
 
-/// Pick the spawn farthest from every living enemy (deterministic; ties broken by `salt`).
+/// Choose the first start by seed, then maximize the distance to the closest occupied start.
 pub fn pick_spawn(candidates: &[Vec3], enemies: &[Vec3], salt: u64) -> usize {
     if candidates.is_empty() { return 0; }
     if enemies.is_empty() { return (salt % candidates.len() as u64) as usize; }
@@ -600,13 +614,31 @@ mod tests {
 
     #[test]
     fn ram_rules() {
-        assert_eq!(validate_ram([0.0; 3], [5.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0; 3], 6.0), None);
-        let d = validate_ram([0.0; 3], [30.0, 0.0, 0.0], [4.0, 0.0, 0.0], [-10.0, 0.0, 0.0], 40.0).unwrap();
-        assert!((d - 31.0 * 1.8).abs() < 0.01);
-        // claiming more closing speed than the velocities allow is clamped
-        let d = validate_ram([0.0; 3], [20.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0; 3], 500.0).unwrap();
-        assert!((d - 14.0 * 1.8).abs() < 0.01);
-        assert_eq!(validate_ram([0.0; 3], [30.0, 0.0, 0.0], [40.0, 0.0, 0.0], [0.0; 3], 30.0), None);
+        let car = |x, vx| Chassis { pos: [x, 0., 0.], vel: [vx, 0., 0.], nose: [1., 0., 0.], max_health: 100. };
+        assert_eq!(validate_ram(car(0., 5.), car(4., 0.), 6.), None);
+        assert_eq!(validate_ram(car(0., 30.), car(40., 0.), 30.), None);
+        assert_eq!(validate_ram(car(0., 30.), car(4., 0.), f32::NAN), None);
+        let d = validate_ram(car(0., 30.), car(4., -10.), 40.).unwrap();
+        assert!((d - 13.95).abs() < 0.01);
+        // Claiming more closing speed than the velocities allow is clamped.
+        let d = validate_ram(car(0., 20.), car(4., 0.), 500.).unwrap();
+        assert!((d - 13. * 0.62 * 20. / 23.).abs() < 0.01);
+        assert_eq!(validate_ram(car(0., 0.), car(4., -44.), 44.), None);
+        assert_eq!(validate_ram(car(0., 30.), car(0., -30.), 60.), None);
+        let glance = Chassis { vel: [6., -40., 50.], ..car(0., 0.) };
+        assert_eq!(validate_ram(glance, car(4., 0.), 60.), None);
+        let head_on = validate_ram(car(0., 44.), car(4., -44.), 88.).unwrap();
+        assert!((head_on - 24.18).abs() < 0.01);
+        let side = || Chassis { nose: [0., 0., 1.], ..car(4., 0.) };
+        assert!((validate_ram(car(0., 44.), side(), 44.).unwrap() - 26.35).abs() < 0.01);
+        let truck = Chassis { max_health: 125., ..car(0., 44.) };
+        let light = Chassis { max_health: 85., ..side() };
+        assert_eq!(validate_ram(truck, light, 44.), Some(30.));
+    }
+
+    #[test]
+    fn mg_burst_has_a_seventeen_point_ceiling() {
+        assert_eq!(MG.cap_per_victim, 17.);
     }
 
     #[test]

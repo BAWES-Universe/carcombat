@@ -103,3 +103,46 @@ check "two surviving armored cars" "$(count_rows "SELECT id FROM match_player WH
 EXPECTED=$(sql "SELECT id, health, kills FROM match_player WHERE match_id = $MID" | sort -t'|' -k2,2nr -k3,3nr -k1,1n | head -1 | cut -d'|' -f1)
 check "timeout winner" "$(val "SELECT winner_mp FROM game_match WHERE id = $MID" | opt)" "$EXPECTED"
 check "timeout ranks" "$(sql "SELECT score FROM match_player WHERE match_id = $MID" | sort -n | xargs)" "-2 -1"
+
+say "Wafra Frontier, full 32-driver field and a reserve"
+# Fresh identities keep this independent of previous Results clean-up timers.
+for i in $(seq 1 33); do mkid "w$i"; done
+as w1 set_name '"WafraOne"' >/dev/null
+as w1 create_match '"wafra"' '"royale"' 0 0 >/dev/null
+MID=$(val "SELECT id FROM game_match WHERE map_id = 'wafra'")
+check "Wafra capacity" "$(val "SELECT max_players FROM game_match WHERE id = $MID")" 32
+check "seven-minute storm" "$(val "SELECT time_limit_s FROM game_match WHERE id = $MID")" 420
+check "roaming loot" "$(count_rows "SELECT id FROM pickup_pad WHERE match_id = $MID AND ready = true")" 119
+for i in $(seq 2 32); do as "w$i" join_match "$MID" >/dev/null; done
+expect_err "33rd blocked" "match is full" w33 join_match "$MID"
+for i in $(seq 1 32); do as "w$i" set_ready "$MID" true >/dev/null; done
+check "32 unique FFA starts" "$(sql "SELECT spawn_id FROM match_player WHERE match_id = $MID" | sort -u | grep -c 'ffa_')" 32
+wait_for_phase "$MID" live 8
+WAFRA_START=$SECONDS
+A=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'WafraOne'")
+read -r X Y Z <<<"$(sql "SELECT x, y, z FROM car_state WHERE mp_id = $A" | tr '|' ' ')"
+sleep 13
+expect_err "Wafra truce outlasts the sprint" "opening truce" w1 fire_weapon "$MID" 1 '"mg"' "$X" "$Y" "$Z" 0 0 -1 '{"none":[]}'
+sleep 7.3
+as w1 fire_weapon "$MID" 1 '"mg"' "$X" "$Y" "$Z" 0 0 -1 '{"none":[]}' >/dev/null
+check "all 32 left to hunt" "$(count_rows "SELECT id FROM match_player WHERE match_id = $MID AND alive = true")" 32
+
+
+# Optional real-time storm control. This measures a parked field from Live
+# until Results, with no driving, damage claims, pickups or time scaling.
+if [ "${WAFRA_SOAK:-0}" = 1 ]; then
+  say "observing default Wafra storm until Results"
+  count=32
+  while (( SECONDS - WAFRA_START < 435 )); do
+    state=$(val "SELECT state FROM game_match WHERE id = $MID")
+    alive=$(count_rows "SELECT id FROM match_player WHERE match_id = $MID AND alive = true")
+    if [ "$alive" != "$count" ] || [ "$state" = "(results = ())" ]; then
+      ok "Live +$((SECONDS - WAFRA_START))s, $alive alive, $state"
+      count=$alive
+    fi
+    if [ "$state" = "(results = ())" ]; then break; fi
+    sleep 2
+  done
+  check "storm ended the round" "$state" "(results = ())"
+  check "all 32 placements" "$(sql "SELECT score FROM match_player WHERE match_id = $MID" | sort -n | xargs)" "$(seq -32 -1 | xargs)"
+fi

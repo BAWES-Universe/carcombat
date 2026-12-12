@@ -70,9 +70,9 @@ func _run() -> void:
 	var sp := SpecialWeapons.of(p2)
 	_check(not pad.ready and sp.count("homing") > 0, "P2 pickup")
 	var n := sp.count("homing")
-	_key(KEY_P)
+	_key(KEY_Y)
 	await _frames(4)
-	_key(KEY_P, false)
+	_key(KEY_Y, false)
 	_check(sp.count("homing") < n, "P2 special")
 	var hit := {"amount": 150.0, "attacker": p1}
 	p2.take_hit(hit)

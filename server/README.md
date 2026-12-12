@@ -12,7 +12,7 @@ Godot skips this folder (`.gdignore`). The online client uses the GDScript SDK
 |---|---|
 | SpacetimeDB | **2.18.0** (CLI + `spacetimedb` crate `2.18.*`). The SDK needs 2.10.2 or later |
 | Language | Rust (edition 2024), built to `wasm32-unknown-unknown` |
-| Modes | `deathmatch` (full), `team_deathmatch` (full). Other modes plug in through `rules::ModeRules` |
+| Modes | `deathmatch` (full), `team_deathmatch` (full), `bounty` (one point per KO or three for the marked living leader). Other modes plug in through `rules::ModeRules` |
 | Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
 
 ## Run it locally
@@ -146,6 +146,7 @@ spacetime start &                                   # :3000
 (cd server/carcombat && spacetime publish carcombat -s local --yes)
 bash tools/online_smoke.sh 25                       # host + join, both headless, exit = failures
 MODE=team_deathmatch bash tools/online_smoke.sh 45  # two teams
+MODE=bounty MAP=shuwaikh bash tools/online_smoke.sh 105
 ```
 
 To check speed upgrades on Furnace Bay, start the following clients in separate terminals with

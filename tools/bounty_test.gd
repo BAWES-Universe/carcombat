@@ -29,6 +29,7 @@ func _run() -> void:
 	}
 	root.add_child(scene)
 	var game = scene.get_node("Game")
+	scene.get_node("AudioDirector").queue_free()  # Deterministic rapid KOs outpace real-time audio.
 	await process_frame
 	if game.mode_id() != "bounty":
 		_check(false, "Bounty is registered")

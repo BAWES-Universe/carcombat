@@ -42,6 +42,7 @@ func _ready() -> void:
 	cam.target = car
 	cam.current = true
 	PostFX.apply($WorldEnvironment.environment, cam)
+	UserSettings.apply_all(self)   # #25: saved quality / volume / bindings (defaults = shipped)
 	AudioDirector.start_music()
 
 	hud = HUD_SCRIPT.new()

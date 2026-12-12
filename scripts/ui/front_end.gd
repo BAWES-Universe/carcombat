@@ -14,6 +14,7 @@ var _orbit: Camera3D
 var _select: CarSelect
 var _playlist: Playlist
 var _match_options := {}
+var _settings: SettingsMenu
 var _clock2 := 0.0
 var _panel: CenterContainer
 var _big: Font
@@ -125,7 +126,7 @@ func _update_orbit(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _select != null or (_playlist and _playlist.visible):
+	if _select != null or _settings != null or (_playlist and _playlist.visible):
 		return
 	if _panel:
 		if event.is_action_pressed("ui_cancel"):
@@ -157,8 +158,8 @@ func _draw_fx() -> void:
 	var vp := ci.size
 	u = clampf(vp.y / 1080.0, 0.5, 2.0)
 	if _map_thumb != null:
-		_map_thumb.visible = _select == null
-	if _select != null:
+		_map_thumb.visible = _select == null and _settings == null
+	if _select != null or _settings != null:
 		return
 	# Vignette: heavy dark on the left (menu side), fading right so the arena reads.
 	var dark := Color(0.02, 0.012, 0.008, 0.88)
@@ -350,29 +351,24 @@ func _on_car_chosen(v: String) -> void:
 
 
 func _on_settings() -> void:
-	var box := _open_panel("SETTINGS")
-	var first: HSlider
-	for bus in ["Master","Music","Engine","SFX"]:
-		var idx := AudioServer.get_bus_index(bus)
-		_caption(box,bus.to_upper())
-		var slider := HSlider.new()
-		slider.max_value = 100
-		slider.value = roundi(100*db_to_linear(AudioServer.get_bus_volume_db(idx)))
-		slider.custom_minimum_size = Vector2(430,25)
-		slider.value_changed.connect(_volume.bind(bus))
-		box.add_child(slider)
-		if not first:
-			first = slider
-	_panel_button(box,"BACK",_close_panel)
-	first.grab_focus()
+	# Full settings menu (#25) — superset of the old volume-only panel; volume
+	# persistence stays in sync with AudioDirector's [audio] keys (UserSettings).
+	if _settings != null:
+		return
+	_settings = SettingsMenu.new()
+	_settings.name = "SettingsMenu"
+	_settings.scene_root = game.main if game != null else null
+	add_child(_settings)
+	_settings.closed.connect(_close_settings)
+	var col: Control = _ui.get_node("Buttons")
+	col.visible = false
 
 
-func _volume(value: float, bus: String) -> void:
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus),linear_to_db(value / 100.0))
-	var cfg := ConfigFile.new()
-	cfg.load(NetSession.SETTINGS)
-	cfg.set_value("audio",bus,value)
-	cfg.save(NetSession.SETTINGS)
+func _close_settings() -> void:
+	_settings = null
+	var col: Control = _ui.get_node("Buttons")
+	col.visible = true
+	(_buttons[2].btn as Button).grab_focus()   # SETTINGS
 
 
 func _open_panel(title: String) -> VBoxContainer:

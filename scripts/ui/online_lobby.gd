@@ -238,6 +238,10 @@ func _draw() -> void:
 			ready_count += 1
 	D.backdrop(ci)
 	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
+	if gm and gm.mode_id == "bounty":
+		mode = "BOUNTY    /    %d PTS" % gm.kill_target
+		HudIcons.draw(ci, "crown", Vector2(468, 56), 15, D.GOLD)
+		D.type(ci, Vector2(494, 62), "KO   +3", 18, D.GOLD)
 	D.heading(ci, "LOBBY", "%s    /    %02d  OF  %02d   READY" % [mode, ready_count, maxi(need, rows.size())])
 
 	# Keep the portrait aspect fixed and switch to two rows for a full server.

@@ -1,0 +1,267 @@
+extends CanvasLayer
+## One shared scoreboard along the seam. Everything else is projected by seat.
+const D := preload("res://scripts/ui/race_instruments.gd")
+var game
+var damage := [0.0, 0.0]
+var confirm := [0.0, 0.0]
+var _ui := Control.new()
+var _voice := AudioStreamPlayer.new()
+var _banners := [{}, {}]
+var _visible_rival := [false, false]
+
+
+func _ready() -> void:
+	layer = 6
+	add_child(_ui)
+	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.draw.connect(_draw)
+	_voice.bus = "SFX"
+	_voice.volume_db = -5
+	add_child(_voice)
+
+
+func cue(id: String) -> void:
+	_voice.stream = AudioDirector.load_stream("heatball_" + id)
+	_voice.play()
+
+
+func on_kill(victim, killer) -> void:
+	var i: int = game.seats.find(killer)
+	if i >= 0 and killer != victim:
+		_banners[i] = {"icon": "skull", "color": D.GOLD, "label": victim.display_name, "life": 1.4}
+
+
+func on_pickup(kind: String, who, _position: Vector3) -> void:
+	var i: int = game.seats.find(who)
+	if i >= 0:
+		_banners[i] = {
+			"icon": kind, "color": HudIcons.color_for(kind), "label": PickupField.KINDS[kind].label, "life": 1.15
+		}
+
+
+func _physics_process(_delta: float) -> void:
+	if game.state == GameMode.PLAYING:
+		for i in 2:
+			_visible_rival[i] = game.seats[i].has_line_of_sight(game.seats[1 - i])
+
+
+func _process(delta: float) -> void:
+	for i in 2:
+		damage[i] = maxf(0, damage[i] - delta)
+		confirm[i] = maxf(0, confirm[i] - delta)
+		if not _banners[i].is_empty():
+			_banners[i].life -= delta
+			if _banners[i].life <= 0:
+				_banners[i].clear()
+	_ui.queue_redraw()
+
+
+func _draw() -> void:
+	var factor := minf(_ui.size.x / 1280, _ui.size.y / 720)
+	if factor <= 0:
+		return
+	var scale := Vector2.ONE * factor
+	var screen := _ui.size / factor
+	var mid := screen * 0.5
+	if game.state == GameMode.ENDED:
+		_ui.draw_set_transform(Vector2.ZERO, 0, scale)
+		_results(mid)
+		return
+	for seat in 2:
+		_ui.draw_set_transform(Vector2(0, seat * _ui.size.y * 0.5), 0, scale)
+		_view(seat, Vector2(screen.x, mid.y))
+	_ui.draw_set_transform(Vector2.ZERO, 0, scale)
+	_ui.draw_rect(Rect2(0, mid.y - 2, screen.x, 4), D.INK)
+	var seconds := ceili(maxf(0, game.time_left))
+	var clock := "OT" if game.overtime else "%d:%02d" % [seconds / 60, seconds % 60]
+	var count: int = game.combatants.size()
+	var top: int = game.standings()[0].kills
+	for n in count:
+		var c: Combatant = game.combatants[n]
+		var dir := -1 if n % 2 == 0 else 1
+		var pos := mid + Vector2(dir * (122 + (n / 2) * 142), 0)
+		D.field(_ui, Rect2(pos - Vector2(75, 18), Vector2(150, 36)))
+		D.plate(_ui, Rect2(pos + Vector2(40 * dir - 29, -18), Vector2(58, 36)), c.color, c.color.darkened(0.2))
+		D.label(_ui, pos + Vector2(40 * dir, 0), str(c.kills), 25, D.INK)
+		D.label(_ui, pos - Vector2(27 * dir, 0), c.display_name, 17, c.color.lightened(0.26))
+		if top > 0 and top == c.kills:
+			HudIcons.draw(_ui, "crown", pos + Vector2(40 * dir, -21), 10, D.GOLD)
+	D.field(_ui, Rect2(mid - Vector2(62, 23), Vector2(124, 46)))
+	D.label(_ui, mid - Vector2(0, 6), clock, 24, D.IVORY if seconds > 15 else D.GOLD)
+	D.label(
+		_ui,
+		mid + Vector2(0, 12),
+		"SUDDEN DEATH" if game.overtime else "FIRST TO %d" % game.kill_target,
+		12,
+		D.GOLD,
+		D.SMALL
+	)
+
+
+func _view(i: int, size: Vector2) -> void:
+	var player: Combatant = game.seats[i]
+	var car: CarController = player.car
+	var camera = game.cameras[i]
+	var controls = camera.seat_controls
+	var keys: Array = controls.legends()
+	var accent := player.color
+	var center := size / 2
+	var y := size.y - 51
+	if damage[i] > 0:
+		_ui.draw_rect(Rect2(Vector2.ZERO, size), Color(D.ALERT, damage[i] * 2.0), false, 18)
+	D.field(_ui, Rect2(21, y - 28, 310, 56))
+	D.plate(_ui, Rect2(21, y - 28, 71, 56), accent.lightened(0.14), accent.darkened(0.2))
+	D.label(_ui, Vector2(56, y), player.display_name, 29, D.INK)
+	_gauge(
+		Vector2(104, y - 11),
+		"armor",
+		player.health / player.max_health,
+		D.CYAN if player.shield > 0 else (D.ALERT if player.health < 30 else D.IVORY)
+	)
+	_gauge(Vector2(104, y + 11), "heat", car.heat / 100.0, D.HOT)
+	D.label(_ui, Vector2(277, y - 5), str(roundi(absf(car.speed_kmh))), 27, D.IVORY)
+	D.label(_ui, Vector2(277, y + 13), "KM/H", 12, accent, D.SMALL)
+	# Keyboard and gamepad labels are derived from each seat's live device.
+	var special: SpecialWeapons = car.get_node_or_null("Specials")
+	var kind := special.current if special and special.has_any() else ""
+	var rounds := special.count(kind) if kind else 0
+	_slot(Vector2(size.x - 258, y), "mg", -1, keys[0])
+	_slot(Vector2(size.x - 163, y), "rocket", floori(car.heat / player.rocket_heat_cost), keys[1])
+	_slot(Vector2(size.x - 68, y), kind, rounds, keys[2])
+	var caption := "%s  TARGET CAM" % keys[4]
+	if not kind.is_empty() and special.ammo.size() > 1:
+		caption = "%s  CYCLE" % keys[3]
+	D.label(_ui, Vector2(size.x - 90, y - 42), caption, 14, D.GOLD if camera.target_cam else D.IVORY, D.SMALL, 3)
+	if game.state == GameMode.COUNTDOWN:
+		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
+		var hint := "WASD   /   SHIFT   BOOST   /   SPACE   JUMP" if i == 0 else "ARROWS   /   K   BOOST   /   L   JUMP"
+		if controls.device() >= 0:
+			hint = "RT   DRIVE   /   B   BOOST   /   A   JUMP"
+		D.field(_ui, Rect2(center - Vector2(255, -39), Vector2(510, 56)))
+		D.label(_ui, center + Vector2(0, 56), hint, 16, D.IVORY, D.SMALL)
+		D.label(
+			_ui,
+			center + Vector2(0, 79),
+			"%s   FIRE    /    %s   ROCKET    /    %s   SPECIAL    /    %s   CYCLE" % keys.slice(0, 4),
+			15,
+			accent,
+			D.SMALL
+		)
+	elif not player.alive or player.stunned > 0:
+		D.label(
+			_ui,
+			center - Vector2(0, 54),
+			"WRECKED" if not player.alive else "FROZEN",
+			36,
+			D.ALERT if not player.alive else D.CYAN,
+			null,
+			5
+		)
+	else:
+		_markers(player, camera, size)
+		var b: Dictionary = _banners[i]
+		if not b.is_empty():
+			var badge := Vector2(center.x, 54)
+			D.field(_ui, Rect2(badge - Vector2(102, 16), Vector2(204, 32)))
+			HudIcons.draw(_ui, b.icon, badge - Vector2(77, 0), 13, b.color)
+			D.label(_ui, badge + Vector2(13, 0), b.label, 17, b.color)
+		elif game.flow.time_in_state < 0.7:
+			D.label(_ui, center - Vector2(0, 58), "GO!", 46, D.GOLD, null, 5)
+
+
+func _gauge(p: Vector2, kind: String, amount: float, col: Color) -> void:
+	HudIcons.draw(_ui, kind, p, 10, col)
+	for j in 10:
+		var a := clampf(amount * 10 - j, 0, 1)
+		var tint := Color("334052").lerp(col, a)
+		D.plate(_ui, Rect2(p + Vector2(15 + j * 11, -6), Vector2(11, 12)), tint, tint.darkened(0.18), 3)
+
+
+func _slot(p: Vector2, kind: String, ammo: int, key: String) -> void:
+	var col := HudIcons.color_for(kind) if kind else D.STEEL
+	D.field(_ui, Rect2(p - Vector2(47, 25), Vector2(94, 50)))
+	if kind:
+		HudIcons.draw(_ui, kind, p - Vector2(15, 0), 18, col if ammo else D.STEEL)
+		D.label(
+			_ui,
+			p + Vector2(17, 0),
+			str(ammo) if ammo >= 0 else "∞",
+			22,
+			D.IVORY if ammo else D.ALERT,
+			ThemeDB.fallback_font
+		)
+	else:
+		var corners := PackedVector2Array([Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
+		for j in corners.size():
+			corners[j] = p + corners[j] * 14
+		_ui.draw_polyline(corners, D.STEEL, 2, true)
+		D.label(_ui, p, "+", 17, D.STEEL, D.SMALL)
+	D.plate(_ui, Rect2(p - Vector2(12, 31), Vector2(24, 15)), col, col, 3)
+	D.label(_ui, p - Vector2(0, 24), key, 13, D.INK, D.SMALL)
+
+
+func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
+	var separation := [0, 0]
+	var seat: int = game.seats.find(player)
+	for c in game.combatants:
+		if c == player or not c.alive:
+			continue
+		var pos: Vector3 = c.car.global_position
+		var local := camera.to_local(pos)
+		var p := camera.unproject_position(pos) * size / camera.get_viewport().get_visible_rect().size
+		if local.z >= 0 or not Rect2(Vector2(42, 71), size - Vector2(84, 159)).has_point(p):
+			var dir := 1 if local.x >= 0 else -1
+			var side := int(dir > 0)
+			var tip := size * 0.5 + Vector2((size.x * 0.5 - 19) * dir, separation[side])
+			separation[side] += 28
+			var path := PackedVector2Array([tip - Vector2(11 * dir, 11), tip, tip - Vector2(11 * dir, -11)])
+			_ui.draw_polyline(path, D.INK, 8, true)
+			_ui.draw_polyline(path, c.color, 4, true)
+			continue
+		var extent := clampf(870.0 / local.length(), 17.0, 47.0)
+		if player.target == c:
+			var pulse: float = confirm[seat] / 0.15
+			var rim: Color = c.color.lightened(0.2).lerp(D.GOLD, pulse)
+			D.brackets(_ui, p, Vector2(extent, extent * 0.74), 9 + 6 * pulse, rim)
+		# Only bots have a 3D nameplate. A player's tag belongs on the other screen.
+		if c.is_player and _visible_rival[seat]:
+			var bar := p - Vector2(0, extent * 0.74 + 9)
+			D.label(_ui, bar - Vector2(0, 14), c.display_name, 18, c.color, null, 3)
+			_ui.draw_rect(Rect2(bar - Vector2(32, 4), Vector2(64, 8)), D.INK)
+			var life: float = clampf(c.health / c.max_health, 0, 1)
+			_ui.draw_rect(Rect2(bar - Vector2(30, 2), Vector2(60 * life, 4)), D.CYAN if c.shield > 0 else c.color)
+
+
+func _results(mid: Vector2) -> void:
+	_ui.draw_rect(Rect2(Vector2.ZERO, mid * 2), Color("080e18e9"))
+	var win: Combatant = game.winner
+	D.label(_ui, mid - Vector2(0, 273), "COUCH CLASH    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
+	HudIcons.draw(_ui, "crown", mid - Vector2(0, 215), 28, D.GOLD)
+	D.label(_ui, mid - Vector2(0, 144), win.display_name + " WINS", 72, win.color)
+	var ranks: Array = game.standings()
+	for j in 3:
+		D.label(_ui, mid + Vector2(26 + 129 * j, -69), ["KOS", "WRECKS", "WINS"][j], 15, D.STEEL, D.SMALL)
+	for rank in ranks.size():
+		var c: Combatant = ranks[rank]
+		var pos := mid + Vector2(0, rank * 57 - 19)
+		D.field(_ui, Rect2(pos - Vector2(350, 26), Vector2(700, 52)), c.color.darkened(0.6) if rank == 0 else D.PANEL)
+		D.plate(_ui, Rect2(pos - Vector2(350, 26), Vector2(70, 52)), c.color, c.color.darkened(0.25))
+		D.label(_ui, pos - Vector2(315, 0), str(rank + 1), 29, D.INK)
+		D.label(_ui, pos - Vector2(166, 0), c.display_name, 26, c.color)
+		for j in 3:
+			D.label(
+				_ui,
+				pos + Vector2(26 + 129 * j, 0),
+				str([c.kills, c.deaths, game.series.get(c.display_name, 0)][j]),
+				26,
+				D.IVORY
+			)
+	D.label(
+		_ui,
+		mid + Vector2(0, 249),
+		"ENTER / A     REMATCH        TAB / Y     NEXT ARENA        ESC     MENU",
+		18,
+		D.GOLD,
+		D.SMALL
+	)

@@ -1088,7 +1088,10 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
     // ---- kill
     let mode = mode_of(m);
     let killer = attacker.filter(|a| *a != victim.id).and_then(|a| ctx.db.match_player().id().find(a));
-    let (killer_delta, victim_delta) = mode.on_kill(killer.as_ref().map(|k| k.team), victim.team);
+    let (killer_delta, victim_delta) = mode.score_elimination(
+        killer.as_ref().map(|k| k.team), victim.team, victim.id,
+        &|| players_in(ctx, m.id).iter().filter(|p| p.alive).map(|p| (p.id, p.score)).collect(),
+    );
     let respawn_at = at_plus(ctx.timestamp, rules::RESPAWN_DELAY_S);
     let pos = ctx.db.car_state().mp_id().find(victim.id).map(|c| car_pos(&c)).unwrap_or([0.0; 3]);
     let vid = victim.id;
@@ -1134,7 +1137,7 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     let c = ctx.db.car_state().mp_id().find(mp.id).ok_or("no car")?;
     let p = car_pos(&c);
     let pp = [pad.x, pad.y, pad.z];
-    if rules::dist_xz(p, pp) > maps::PICKUP_RADIUS + 1.6 || (p[1] - pp[1]).abs() > 4.0 {
+    if rules::dist_xz(p, pp) > maps::PICKUP_RADIUS + 1.6 || p[1] < pp[1] - 1.0 || p[1] > pp[1] + 4.0 {
         return Err("too far from the pad".into());
     }
     let mp = match pad.kind.as_str() {

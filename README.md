@@ -1,6 +1,6 @@
 # Junkyard Heat
 
-Arcade car combat and 2v2 car soccer in Godot 4.6.3. Open `project.godot` and press **F5**.
+Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. Open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
 ![Driving through a knockout in the Junkyard](docs/evidence/visuals/Knockout.jpg)
@@ -15,7 +15,60 @@ reflections, indirect lighting, volumetric fog and distant depth of field on For
 
 [See the six arenas and compare presets](docs/GPU-CHECKLIST.md).
 
-![Local playlist screen](docs/evidence/playlists.jpg)
+![Local playlist screen](docs/evidence/kuwait/Playlists.jpg)
+
+## Three new districts
+
+| Arena | Take the high line | Change the route |
+|---|---|---|
+| [Shuwaikh Port](docs/evidence/kuwait/shuwaikh.jpg) | Scale the customs warehouse or jump the stacked containers. | Break the red hoist under the gantry. Its span drops between the roofs for 42 seconds. The tunnel underneath still works. |
+| [Souq After Dark](docs/evidence/kuwait/souq.jpg) | Follow the woven ramps to the upper bridge and dive across the market. | Break the spice gate to cut east to west beneath both rooftops for 45 seconds. |
+| [Mutla Ridge](docs/evidence/kuwait/mutla.jpg) | Climb the interchange or clear the highway in one jump. | Open the striped shutter beside the underpass for 45 seconds of access to the service route. |
+
+The diamond on the combat radar changes from gold to cyan when a route opens.
+The layouts are fictional. The landmarks and craft draw on Kuwait's working port,
+Souq Al-Mubarakiya, winter camps, the Route 80 corridor and Al Sadu weaving.
+On returning maps, try [Pearl Passage](docs/evidence/kuwait/corniche.jpg) under
+the Corniche roof, the elevated oilfield run in Flare Field and the intake bridge in Desal Works.
+
+## 965 Rush
+
+Choose a starting venue on the top right of **Play**. Drive through the gold gates in order.
+Cyan shows the next gate. Check the elevation cue and the route on the radar.
+Each gate refills 24 Heat. Boost and powerslide work as in combat.
+The clock measures every stage separately and sums three stages for the tour.
+
+**R / Y** retries this stage, preserving earlier stages. **Enter / A** advances after a finish.
+Medals appear in the playlist. Personal bests of up to three minutes save locally with
+a 15 Hz replay. Your ghost can pass through you. It disappears when too close to see through.
+
+![Racing over the night market](docs/evidence/kuwait/rush.jpg)
+
+## Bounty
+
+Select **Bounty** and any combat arena, or host **Bounty** in **Online**.
+A regular knockout earns one point. Taking out the gold-crowned driver earns three.
+The crown moves to the highest-scoring living driver with at least one point.
+The first to ten wins. At time, points lead, then fewer deaths, then the lower player ID.
+
+![A three-point knockout in Souq After Dark](docs/evidence/kuwait/bounty.jpg)
+
+## Couch Clash
+
+Choose **Couch Duel** or **Couch + Bots**, then pick an arena. First to five wins.
+After two minutes the leader wins, with sudden death on a tied score.
+**Enter / A** plays another round and **Tab / Y** rotates arenas. Both carry series wins.
+The two seats use the Heatball driving layout below, with fixed combat bindings.
+
+| Action | P1 | P2 | Gamepad |
+|---|---|---|---|
+| Primary | F or left click | U | RB |
+| Rocket | G or right click | O | LB |
+| Special | E | Y | Y |
+| Cycle | Q | H | D-pad left or right |
+| Target camera | C | I | Right stick click |
+
+![Couch Clash in the market](docs/evidence/kuwait/clash.jpg)
 
 ## Heatball
 
@@ -60,9 +113,9 @@ Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 
 For [online play](server/README.md), choose the same server, database and arena on both clients.
-**Create** hosts a free-for-all, **Teams** hosts team deathmatch and **Join** finds the newest open
+**FFA** hosts a free-for-all, **Teams** hosts team deathmatch and **Join** finds the newest open
 lobby on that arena. Select a car and ready up. Leaving the menu open keeps the online simulation running.
-Heatball runs locally. Online deathmatch on Furnace Bay requires the updated server map data.
+Heatball, Couch Clash and 965 Rush run locally. Deploy the updated server module for the new maps, pads and Bounty.
 
 ## Development
 
@@ -76,6 +129,9 @@ $G --headless --path . -s tools/logic_test.gd                    # feel assertio
 $G --headless --path . -s tools/devtools_test.gd                 # dev-panel assertions
 $G --headless --path . -s tools/combat_test.gd                   # combat assertions
 $G --headless --fixed-fps 60 --path . -s tools/playlist_test.gd  # playlists, split-screen, goals, upgrades
+$G --headless --fixed-fps 60 -s tools/rush_test.gd              # drives all 32 gates and checks replay
+$G --headless --fixed-fps 60 -s tools/bounty_test.gd
+$G --headless --fixed-fps 60 -s tools/clash_test.gd
 $G --headless --fixed-fps 60 -s tools/visual_test.gd -- --quality=performance
 $G --headless --path . -s tools/brawl_test.gd                    # bot free-for-all soak (45 s, 5 cars)
 xvfb-run -a -s "-screen 0 1280x720x24" $G --path . \
@@ -96,6 +152,11 @@ Junkyard uses scripted driving inputs and a weakened opponent on the kicker lane
 `flare_field` and `furnace` use bot drivers. The split-screen take delays the second
 driver. `corniche`, `desal` and `canyon` are camera passes with scripted level events.
 
+For the Kuwait footage, use the same Movie Maker flags with `-s tools/kuwait_clip.gd -- rush`.
+Other takes are `port`, `launch`, `jump`, `cut`, `market`, `bounty` and `clash`.
+These are reproducible scenes with scripted inputs or bots. The hoist and tunnel
+are triggered on cue. Bounty starts with a marked, weakened rival.
+
 ## Layout
 
 ```
@@ -105,7 +166,7 @@ scripts/vehicle/car.gd         arcade car; handling tunables come from config/ca
 scripts/combat/                weapons, health, damage, respawn
 scripts/ai/bot_driver.gd       enemy bots
 scripts/game/game_mode.gd      mode registry and shared round loop
-scripts/game/modes/            deathmatch, online and Heatball rules
+scripts/game/modes/            combat, online, Couch Clash, Rush and Heatball rules
 scripts/heatball/              ball, seat inputs, bots, cameras, boost pads and broadcast HUD
 scripts/game/salvage.gd        local wreck drops and upgrades
 scripts/ui/combat_hud.gd       combat HUD and screens

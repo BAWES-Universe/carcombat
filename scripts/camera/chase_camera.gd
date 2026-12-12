@@ -20,6 +20,10 @@ extends Camera3D
 @export var shake_decay := 4.0
 ## Target cam (RL ball cam analogue): keeps the nearest enemy in front of the camera.
 @export var target_cam_range := 140.0
+## When set, read only this local seat. Normal matches keep the remappable global actions.
+const SeatControls := preload("res://scripts/input/clash_input.gd")
+var seat_controls: SeatControls
+var _toggle_down := false
 var target_cam := false
 var target_enemy: Node3D = null
 var _heading := Vector3.FORWARD
@@ -75,7 +79,12 @@ func _physics_process(delta: float) -> void:
 	var speed := 0.0
 	if body:
 		speed = body.linear_velocity.length()
-	if InputMap.has_action("cam_target") and Input.is_action_just_pressed("cam_target"):
+	if seat_controls:
+		var pressed := seat_controls.cam_button()
+		if pressed and not _toggle_down:
+			target_cam = not target_cam
+		_toggle_down = pressed
+	elif InputMap.has_action("cam_target") and Input.is_action_just_pressed("cam_target"):
 		target_cam = not target_cam
 
 	var t := target.global_transform
@@ -91,7 +100,9 @@ func _physics_process(delta: float) -> void:
 		_heading = _heading.rotated(Vector3.UP, yaw * (1.0 - exp(-heading_rate * delta))).normalized()
 
 	var look_in := 0.0
-	if InputMap.has_action("cam_look_left"):
+	if seat_controls:
+		look_in = seat_controls.swivel()
+	elif InputMap.has_action("cam_look_left"):
 		look_in = Input.get_action_strength("cam_look_right") - Input.get_action_strength("cam_look_left")
 	_look_yaw = lerpf(_look_yaw, -look_in * PI * 0.8, 1.0 - exp(-swivel_speed * delta))
 	var heading := _heading.rotated(Vector3.UP, _look_yaw)

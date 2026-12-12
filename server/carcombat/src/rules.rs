@@ -327,6 +327,12 @@ pub trait ModeRules: Sync {
         let _ = (killer_team, victim_team);
         (1, 0)
     }
+    /// A mode may need pre-elimination scores. Fetch them lazily so standard
+    /// deathmatch and team modes still need no extra database reads.
+    fn score_elimination(&self, killer_team: Option<u8>, victim_team: u8, _victim: u64,
+                         _living: &dyn Fn() -> Vec<(u64, i32)>) -> (i32, i32) {
+        self.on_kill(killer_team, victim_team)
+    }
     /// Checked after every kill: Some(winner) ends the match.
     fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome>;
     /// Called when the clock runs out.
@@ -383,12 +389,40 @@ impl ModeRules for TeamDeathmatch {
     }
 }
 
+/// Mark the living driver with the highest positive score. The smaller
+/// match_player id wins ties so row order and reconnects never move the mark.
+pub struct Bounty;
+
+impl ModeRules for Bounty {
+    fn id(&self) -> &'static str { "bounty" }
+    fn teams(&self) -> u8 { 0 }
+    fn friendly_fire(&self) -> bool { true }
+    fn score_elimination(&self, killer_team: Option<u8>, _victim_team: u8, victim: u64,
+                         living: &dyn Fn() -> Vec<(u64, i32)>) -> (i32, i32) {
+        if killer_team.is_none() { return (0, 0); }
+        let mark = living().into_iter()
+            .filter(|&(_, score)| score > 0)
+            .max_by_key(|&(id, score)| (score, std::cmp::Reverse(id)));
+        if mark.map(|(id, _)| id) == Some(victim) { (3, 0) } else { (1, 0) }
+    }
+    fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome> {
+        Deathmatch.check_win(standings, kill_target)
+    }
+    fn time_up(&self, standings: &[Standing]) -> Outcome {
+        standings.iter()
+            .min_by_key(|s| (std::cmp::Reverse(s.score), s.deaths, s.mp_id))
+            .map_or(Outcome::Draw, |s| Outcome::Player(s.mp_id))
+    }
+}
+
+static BOUNTY: Bounty = Bounty;
 static DEATHMATCH: Deathmatch = Deathmatch;
 static TEAM_DEATHMATCH: TeamDeathmatch = TeamDeathmatch;
 
 pub fn mode(id: &str) -> Option<&'static dyn ModeRules> {
     match id {
         "deathmatch" => Some(&DEATHMATCH),
+        "bounty" => Some(&BOUNTY),
         "team_deathmatch" => Some(&TEAM_DEATHMATCH),
         _ => None,
     }
@@ -580,6 +614,39 @@ mod tests {
         assert_eq!(pick_team(2, &[1, 1]), 1);
         assert_eq!(pick_team(0, &[]), 0);
         assert!(mode("car_soccer").is_none());
+    }
+
+    #[test]
+    fn bounty_award_uses_living_leader_before_knockout() {
+        let mode = mode("bounty").unwrap();
+        assert_eq!(mode.teams(), 0);
+        assert_eq!(mode.spawn_group(0), "ffa");
+        let live = || vec![(9, 5), (3, 5), (1, 2)];
+        assert_eq!(mode.score_elimination(Some(0), 0, 3, &live), (3, 0));
+        assert_eq!(mode.score_elimination(Some(0), 0, 9, &live), (1, 0));
+        assert_eq!(mode.score_elimination(None, 0, 3, &live), (0, 0));
+        assert_eq!(mode.score_elimination(Some(0), 0, 2, &|| vec![(2, 0), (4, 0)]), (1, 0));
+        assert_eq!(mode.score_elimination(Some(0), 0, 9, &|| vec![(1, 2), (9, 5)]), (3, 0));
+        assert_eq!(Deathmatch.score_elimination(None, 0, 3, &|| unreachable!()), (0, -1));
+        assert_eq!(TeamDeathmatch.score_elimination(Some(2), 1, 3, &|| unreachable!()), (1, 0));
+    }
+
+    #[test]
+    fn bounty_orders_by_points_then_deaths_then_id() {
+        let mut s = [
+            Standing { mp_id: 2, team: 0, kills: 4, deaths: 2, score: 10 },
+            Standing { mp_id: 1, team: 0, kills: 8, deaths: 1, score: 8 },
+        ];
+        assert_eq!(Bounty.check_win(&s, 9), Some(Outcome::Player(2)));
+        assert_eq!(Bounty.time_up(&s), Outcome::Player(2));
+        assert_eq!(Bounty.check_win(&s, 11), None);
+        s[1].score = 10;
+        assert_eq!(Bounty.time_up(&s), Outcome::Player(1));
+        s[1].deaths = 3;
+        assert_eq!(Bounty.time_up(&s), Outcome::Player(2));
+        s[1].deaths = 2;
+        assert_eq!(Bounty.time_up(&s), Outcome::Player(1));
+        assert_eq!(Bounty.time_up(&[]), Outcome::Draw);
     }
 
     #[test]

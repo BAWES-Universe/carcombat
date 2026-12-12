@@ -12,6 +12,8 @@ extends MapDef
 ##    Lamp green = ready, red = recharging (12 s).
 ##  - Kickers on both banks jump the channel; four evaporator tanks are the only big cover.
 
+const BRIDGE := preload("res://scripts/world/retro_bridge.gd")
+const DECK := Vector3(9, 4.1, 0)
 const REFINERY := preload("res://scripts/world/desal_refinery.gd")
 const SEG_HALF := 58.0          ## channel centre line x in [-SEG_HALF, SEG_HALF], z = 0
 const FLOOR_HALF := 8.0
@@ -38,7 +40,7 @@ static func height(x: float, z: float) -> float:
 func _init() -> void:
 	id = "desal"
 	display_name = "Desal Works"
-	description = "A storm rolls over the desalination plant. The power missile sits in the brine channel. Hit a surge switch and the whole channel is electrified."
+	description = "A storm rolls over the desalination plant. The power missile sits in the brine channel. Trip a surge switch. Escape the current on the intake bridge."
 	thumbnail = "res://assets/maps/desal_thumb.jpg"
 	seed = 1961
 	bounds_radius = 94.0
@@ -75,6 +77,7 @@ func _init() -> void:
 	]
 	for a in [45.0, 135.0, 225.0, 315.0]:
 		spots.append(["heat", ArenaKit.at(a, 44.0)])
+	spots.append(["shield", DECK])
 	var n := {}
 	for s in spots:
 		n[s[0]] = int(n.get(s[0], 0)) + 1
@@ -85,6 +88,7 @@ func _init() -> void:
 		wp.append(ArenaKit.at(a + 30.0, 36.0))
 	for a in [20.0, 90.0, 160.0, 200.0, 270.0, 340.0]:
 		wp.append(ArenaKit.at(a, 72.0))
+	wp.append(DECK + Vector3.UP * 1.6)
 	for i in wp.size():
 		waypoints.append({"id": "wp_%02d" % i, "pos": wp[i]})
 
@@ -124,10 +128,15 @@ func build(parent: Node3D) -> void:
 		Junkyard._ramp(parent, kk[0], kk[1], 16.0, 12.0, 2.8)
 	_surge(parent)
 	plant.build(parent)
+	BRIDGE.new().build(parent, DECK.x, DECK.y, true)
 
 
 ## Bots: go around the tanks; the channel itself is open ground.
 func route(pos: Vector3, goal: Vector3) -> Vector3:
+	if goal.y > DECK.y - 0.5 and absf(goal.x - DECK.x) < 5.0:
+		if absf(pos.x - DECK.x) < 3.8 and (absf(pos.z) > BRIDGE.DEPTH or pos.y > DECK.y - 1.0):
+			return goal
+		goal = Vector3(DECK.x, 0, 52.0 if pos.z >= 0 else -52.0)
 	var obs: Array = []
 	for i in 4:
 		obs.append([ArenaKit.at(45.0 + 90.0 * i, TANK_R), TANK_RAD])
@@ -197,7 +206,7 @@ func _surge(parent: Node3D) -> void:
 		var ring := ArenaKit.mesh_cyl(parent, sp + Vector3(0.0, 0.03, 0.0), 3.3, 3.3, 0.06, Junkyard._hazard_mat(), 28)
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var side := 1.0 if sp.z > 0.0 else -1.0
-		var pylon := ArenaKit.box_body(parent, "SurgePylon", sp + Vector3(5.0, 1.75, side * 2.0), Vector3(1.2, 3.5, 1.2), ArenaKit.mat(Color(0.25, 0.27, 0.3), 0.5, 0.7))
+		var pylon := ArenaKit.box_body(parent, "SurgePylon", sp + Vector3(-5.0, 1.75, side * 2.0), Vector3(1.2, 3.5, 1.2), ArenaKit.mat(Color(0.25, 0.27, 0.3), 0.5, 0.7))
 		ArenaKit.mesh_box(pylon, Vector3(0.0, 0.4, -side * 0.62), Vector3(0.8, 0.8, 0.06), Junkyard._hazard_mat())
 		var lamp := ArenaKit.mesh_cyl(pylon, Vector3(0.0, 1.75, 0.0), 0.45, 0.45, 0.6, ArenaKit.glow(Color(0.2, 1.0, 0.35), 4.0), 16)
 		lamps.append(lamp)

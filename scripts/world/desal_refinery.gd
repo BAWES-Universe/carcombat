@@ -78,7 +78,7 @@ func _telegraph() -> void:
 			var p := Vector3(-58 + j * (116.0 / 14.0), 0.036, side * 19.8)
 			box(p, Vector3(2.0, 0.048, 0.76), INK)
 			box(p + Vector3.UP * 0.03, Vector3(1.58, 0.034, 0.24), DANGER)
-		var center := Vector3(5, 0, side * 28)
+		var center := Vector3(-5, 0, side * 28)
 		for k in 6:
 			box(center + Vector3.UP * (0.3 + k * 0.44), Vector3(1.25, 0.067, 1.25), STEEL)
 		box(center + Vector3.UP * 3.51, Vector3(1.42, 0.13, 1.42), CITRUS)

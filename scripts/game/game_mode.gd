@@ -23,6 +23,9 @@ const ENDED := MatchState.RESULTS
 
 ## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
 const MODES := {
+	"rush": "res://scripts/game/modes/rush_mode.gd",
+	"bounty": "res://scripts/game/modes/bounty_mode.gd",
+	"clash": "res://scripts/game/modes/clash_mode.gd",
 	"heatball": "res://scripts/game/modes/heatball_mode.gd",
 	"deathmatch": "res://scripts/game/modes/deathmatch_mode.gd",
 	"online": "res://scripts/game/modes/online_mode.gd",   ## online deathmatch (SpacetimeDB)

@@ -6,12 +6,13 @@ extends MapDef
 ##  - Open paved plaza; the sea beyond the south wall.
 ##  - THE SOUQ ROOF: a 68 m long rooftop deck along the north edge, 5 m up, with the power
 ##    missile, repair and shield on it. Two ramps up its south face, at its ends.
+##  - PEARL PASSAGE: a street hidden beneath the roof, with six entrances and a freeze pad.
 ##  - THE SEA TOWER: a needle-and-sphere water tower in front of the roof. Shoot it down (4
 ##    rockets) and it falls onto the roof, crushing whoever is under it, and lies there as a
 ##    third ramp straight up to the power missile. Rebuilt after 60 s.
 ##  - A dhow on stands as cover in the south, kickers flying toward the sea wall.
 
-const DISTRICT := preload("res://scripts/world/corniche_district.gd")
+const DISTRICT := preload("res://scripts/world/retro_souq.gd")
 const DECK_HALF_X := 34.0
 const DECK_Z0 := -66.0          ## south face
 const DECK_Z1 := -82.0          ## north face
@@ -30,7 +31,7 @@ var tower_ramp_up := false      ## true while the fallen tower lies on the roof
 func _init() -> void:
 	id = "corniche"
 	display_name = "Corniche"
-	description = "Gulf seafront at sunset. The power missile is on the souq roof. Shoot down the Sea Tower and it falls onto the roof as a ramp, crushing anyone underneath."
+	description = "Gulf seafront at sunset. The power missile is on the souq roof. Shoot down the Sea Tower to make a ramp or slip under the roof through Pearl Passage."
 	thumbnail = "res://assets/maps/corniche_thumb.jpg"
 	seed = 965
 	bounds_radius = 94.0
@@ -62,6 +63,7 @@ func _init() -> void:
 		["heat", Vector3(46.0, 0.0, 62.0)],
 		["mines", Vector3(0.0, 0.0, 76.0)],          # behind the dhow
 		["repair", Vector3(74.0, 0.0, 30.0)],
+		["freeze", Vector3(12.0, 0.0, -74.0)],
 	]
 	var n := {}
 	for s in spots:
@@ -128,9 +130,18 @@ func route(pos: Vector3, goal: Vector3) -> Vector3:
 		if lined:
 			return Vector3(sx * RAMP_X, DECK_H, DECK_Z0 - 6.0)
 		return ArenaKit.detour(pos, foot, _obstacles(), 2.0)
-	# Under-roof: never aim through the roof block from the ground.
-	if not on_deck.call(pos, 0.8) and goal.z < DECK_Z0 + 1.0 and absf(goal.x) < DECK_HALF_X + 2.0 and goal.y < 1.0:
-		goal = Vector3(goal.x, 0.0, DECK_Z0 + 4.0)
+	# Enter and leave the gallery through the nearest gate before turning.
+	var inside := pos.y < DECK_H - 1.0 and pos.z < DECK_Z0 and absf(pos.x) < DECK_HALF_X
+	var under := goal.y < DECK_H - 1.0 and goal.z < DECK_Z0 and absf(goal.x) < DECK_HALF_X
+	if inside and under:
+		return goal
+	if inside:
+		var door := 12.0 if pos.x > 0.0 else -12.0
+		return Vector3(door, 0, DECK_Z0 + 6.0 if absf(pos.x - door) < 4.0 else -74.0)
+	if under:
+		var door := 12.0 if goal.x > 0.0 else -12.0
+		if absf(pos.x - door) > 4.0:
+			goal = Vector3(door, 0, DECK_Z0 + 8.0)
 	return ArenaKit.detour(pos, goal, _obstacles(), 2.0)
 
 
@@ -158,9 +169,15 @@ func _souq(parent: Node3D) -> void:
 	parent.add_child(g)
 	var plaster := Junkyard._pbr("concrete", Vector3(0.2, 0.2, 0.2), true, Color(0.90, 0.78, 0.60), 1.0)
 	var depth := DECK_Z0 - DECK_Z1
-	var deck := ArenaKit.box_body(g, "SouqRoof", Vector3(0.0, DECK_H * 0.5, (DECK_Z0 + DECK_Z1) * 0.5),
-		Vector3(DECK_HALF_X * 2.0, DECK_H, depth), plaster)
-	ArenaKit.mesh_box(deck, Vector3(0.0, DECK_H * 0.5 + 0.06, depth * 0.5 - 0.3), Vector3(DECK_HALF_X * 2.0, 0.14, 0.6), Junkyard._hazard_mat())
+	# The entire deck has 4.32 m of clearance above the cross street.
+	const THICK := 0.68
+	var deck := ArenaKit.box_body(g, "SouqRoof", Vector3(0, DECK_H - THICK * 0.5, (DECK_Z0 + DECK_Z1) * 0.5),
+		Vector3(DECK_HALF_X * 2, THICK, depth), plaster)
+	ArenaKit.mesh_box(deck, Vector3(0, THICK * 0.5 + 0.06, depth * 0.5 - 0.3),
+		Vector3(DECK_HALF_X * 2, 0.14, 0.6), Junkyard._hazard_mat())
+	for z in [-67.42, -80.58]:
+		for x in [-26, 0, 26]:
+			ArenaKit.box_body(g, "Shop", Vector3(x, 2.16, z), Vector3(12 if x == 0 else 16, 4.32, 2.84), plaster)
 	# Wind towers (barjeel) at the back corners: silhouette, on the roof's north edge.
 	for sx in [-1.0, 1.0]:
 		ArenaKit.box_body(g, "WindTower", Vector3(sx * (DECK_HALF_X - 3.0), DECK_H + 4.0, DECK_Z1 + 2.5), Vector3(4.0, 8.0, 4.0), plaster)

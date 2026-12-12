@@ -284,7 +284,32 @@ func _make_icon(kind: String, col: Color) -> Node3D:
 	return root
 
 
+## Stop the marker at the underside of the next road. The pad itself is
+## authoritative. This is a one-time visual query once physics has synced.
+func _clip_beams() -> void:
+	var exclude: Array[RID] = []
+	for c in get_tree().get_nodes_in_group("car"):
+		if c is CollisionObject3D:
+			exclude.append(c.get_rid())
+	var space := get_world_3d().direct_space_state
+	for slot in slots:
+		var beam: MeshInstance3D = slot.node.get_node_or_null("Beam")
+		if beam == null:
+			continue
+		var base: Vector3 = slot.node.global_position
+		var top := base + Vector3.UP * float(beam.mesh.height)
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.4, top, 1, exclude)
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty():
+			var height := maxf(0.2, hit.position.y - base.y - 0.1)
+			beam.mesh.height = height
+			beam.position.y = height * 0.5
+			beam.material_override.set_shader_parameter("height", height)
+
+
 func _physics_process(delta: float) -> void:
+	if _clock == 0.0:
+		_clip_beams()
 	_clock += delta
 	var alive_cars := get_tree().get_nodes_in_group("car")
 	for s in slots:
@@ -309,7 +334,7 @@ func _physics_process(delta: float) -> void:
 func _car_on_pad(pos: Vector3, cars: Array) -> RigidBody3D:
 	for c in cars:
 		if c is RigidBody3D and c.global_position.distance_to(pos) < RADIUS \
-				and absf(c.global_position.y - pos.y) < MIN_Y:
+				and c.global_position.y >= pos.y - 1.0 and c.global_position.y - pos.y < MIN_Y:
 			var combat = c.get_node_or_null("Combat")
 			if combat != null and combat.alive:
 				return c

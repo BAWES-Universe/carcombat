@@ -131,7 +131,10 @@ func _park() -> void:
 		"corniche": Vector3(-31, 0, 7),
 		"desal": Vector3(-32, 0, -46),
 		"flare_field": Vector3(-42, 0, 14),
-		"furnace": Vector3(-16, 0, -10)
+		"furnace": Vector3(-16, 0, -10),
+		"souq": Vector3(0,0,29),
+		"shuwaikh": Vector3(-18,0,-41),
+		"mutla": Vector3(-5,0,51)
 	}
 	var map_id := game.map.id if game.map else MapRegistry.active().id
 	_showroom.position = spots.get(map_id, Vector3.ZERO)
@@ -294,7 +297,8 @@ func _close_playlist() -> void:
 
 func _choose_match(opts: Dictionary) -> void:
 	_match_options = opts
-	if opts.mode == "heatball":
+	if opts.mode in ["heatball","clash","rush"]:
+		opts.autostart = true
 		MatchMenu.launch(get_tree(),opts)
 		return
 	_playlist.hide()
@@ -330,7 +334,7 @@ func _close_select() -> void:
 
 
 func _on_car_chosen(v: String) -> void:
-	if not _match_options.is_empty() and _match_options.map != game.map.id:
+	if not _match_options.is_empty() and (_match_options.map != game.map.id or _match_options.mode != "deathmatch"):
 		_match_options.merge({"variant":v,"autostart":true})
 		MatchMenu.launch(get_tree(),_match_options)
 		return
@@ -454,7 +458,7 @@ var _arenas: OptionButton
 
 
 func _on_online() -> void:
-	var box := _open_panel("ONLINE DEATHMATCH")
+	var box := _open_panel("ONLINE COMBAT")
 	_caption(box,"SERVER")
 	_host_edit = LineEdit.new()
 	_host_edit.custom_minimum_size = Vector2(490,40)
@@ -477,8 +481,9 @@ func _on_online() -> void:
 	box.add_child(_arenas)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	_panel_button(row,"CREATE",_go_online.bind(true)).grab_focus()
+	_panel_button(row,"FFA",_go_online.bind(true)).grab_focus()
 	_panel_button(row,"TEAMS",_go_online.bind(true, "team_deathmatch"))
+	_panel_button(row,"BOUNTY",_go_online.bind(true, "bounty"))
 	_panel_button(row,"JOIN",_go_online.bind(false))
 	_panel_button(row,"BACK",_close_panel)
 

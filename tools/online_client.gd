@@ -170,6 +170,16 @@ func _process(delta: float) -> bool:
 		_check("server spawned the chosen %s car with %.0f HP" % [_car, want.health], absf(_live_hp - want.health) < 0.1)
 		_check("local car uses the chosen car's stats", absf(_game.player.max_health - want.health) < 0.1 and me != null and me.car_variant == _car)
 		_check("lobby hidden once the match starts", not _game.lobby.visible)
+		if _mode == "bounty" or (s.game_match() != null and s.game_match().mode_id == "bounty"):
+			var gm = s.game_match()
+			_check("Bounty negotiated for both roles", gm != null and gm.mode_id == "bounty" and _game.mode_id() == "bounty")
+			var synced: bool = me != null and _game.score_for(_game.player) == me.score
+			for id in _game.remotes:
+				var row = s.player(id)
+				synced = synced and row != null and _game.score_for(_game.remotes[id]) == row.score
+			_check("Bounty scoreboard follows server points after reconnect", synced)
+			if me:
+				print("BOUNTY_SCORE ", _role, " points=", me.score, " kills=", me.kills)
 		if _mode == "team_deathmatch" or (s.game_match() != null and s.game_match().mode_id == "team_deathmatch"):
 			var gmt = s.game_match()
 			_check("team deathmatch match with a team each", gmt != null and gmt.mode_id == "team_deathmatch" \

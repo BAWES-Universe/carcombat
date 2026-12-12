@@ -2,6 +2,27 @@ extends RefCounted
 ## Palette, solar direction and reflections are authored as a unit. Key angles in
 ## degrees clockwise from -Z. Sky colours below are scene-linear radiances.
 const PROFILES := {
+	"souq": {
+		"source": "industrial_sunset_02_puresky", "key": Vector2(-40, 32), "elev": 2.5,
+		"tint": Vector3(0.144, 0.38, 1.17), "horizon": Vector3(0.47, 0.21, 0.59),
+		"power": 0.21, "warmth": 0.0, "haze": 0.82,
+		"sun": Color("abd9ff"), "energy": 1.1, "fill": Color("9a9bed"),
+		"bounce": 0.38, "fog": Color("706aa1"), "density": 0.002,
+	},
+	"shuwaikh": {
+		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(46, 28), "elev": 48,
+		"tint": Vector3(0.56, 1.18, 1.26), "horizon": Vector3(0.58, 0.94, 0.99),
+		"power": 1.3, "warmth": 0.58, "haze": 0.49,
+		"sun": Color("ffe4b7"), "energy": 2.25, "fill": Color("a3d5fd"),
+		"bounce": 0.79, "fog": Color("89b8cf"), "density": 0.0018,
+	},
+	"mutla": {
+		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(137, 26), "elev": 48,
+		"tint": Vector3(0.7, 1.03, 1.22), "horizon": Vector3(1.45, 1.1, 0.65),
+		"power": 1.1, "warmth": 0.69, "haze": 0.54,
+		"sun": Color("ffdfb5"), "energy": 1.8, "fill": Color("bae6ff"),
+		"bounce": 0.71, "fog": Color("dfb789"), "density": 0.0023,
+	},
 	"junkyard":
 	{
 		"source": "wasteland_clouds_puresky",

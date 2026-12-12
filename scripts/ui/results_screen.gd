@@ -17,6 +17,7 @@ var _rows: Array = []
 var _headline := "ROUND OVER"
 var _accent := D.IVORY
 var _map_name := ""
+var _bounty := false
 
 
 func _ready() -> void:
@@ -64,6 +65,9 @@ func _build_podium() -> void:
 		return
 	if game.map:
 		_map_name = game.map.display_name.to_upper()
+	_bounty = game.mode_id() == "bounty"
+	if _bounty:
+		_map_name = "BOUNTY   /   " + _map_name
 	if game.winner:
 		var won: bool = game.winner == game.player
 		_headline = "VICTORY" if won else str(game.winner.display_name).left(16) + " WINS"
@@ -77,7 +81,8 @@ func _build_podium() -> void:
 	for c in game.standings():
 		var i := _rows.size()
 		_rows.append({"driver": str(c.display_name), "color": c.color,
-			"kills": c.kills, "deaths": c.deaths, "local": c == game.player})
+			"score": game.score_for(c) if _bounty else c.kills,
+			"deaths": game.bounty.deaths_for(c) if _bounty else c.deaths, "local": c == game.player})
 		if i >= SLOTS.size():
 			continue
 		var x: float = SLOTS[i].x
@@ -218,8 +223,8 @@ func _draw_plate(i: int, p: Vector2, width: float) -> void:
 	var px := mini(22 if i < 3 else 16, int((width - 65) / maxf(1, label.length() * 0.82)))
 	D.label(ci, p + Vector2(21, -height * 0.2), label, px, row.color.lightened(0.48))
 	var stats := p + Vector2(21, height * 0.22)
-	HudIcons.draw(ci, "skull", stats - Vector2(44, 0), 10, D.GOLD)
-	D.label(ci, stats - Vector2(20, 0), str(row.kills), 17, D.IVORY)
+	HudIcons.draw(ci, "crown" if _bounty else "skull", stats - Vector2(44, 0), 10, D.GOLD)
+	D.label(ci, stats - Vector2(20, 0), str(row.score), 17, D.IVORY)
 	HudIcons.draw(ci, "wreck", stats + Vector2(15, 0), 10, D.STEEL)
 	D.label(ci, stats + Vector2(40, 0), str(row.deaths), 17, D.STEEL)
 	if row.local:

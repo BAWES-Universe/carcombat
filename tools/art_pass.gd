@@ -3,11 +3,14 @@ extends SceneTree
 ## Contact sheet source frames at repeatable positions, without editing any maps.
 ## Run with --fixed-fps 10 -s tools/art_pass.gd -- /tmp/art [map ids ...]
 var views := {
+	"mutla": [Vector3(32, 10, 49), Vector3(0, 6, -18)],
+	"souq": [Vector3(0, 4.6, 39), Vector3(0, 7, -8)],
+	"shuwaikh": [Vector3(36, 15, 55), Vector3(0, 11, -12)],
 	"junkyard": [Vector3(34, 6.5, 30), Vector3(0, 3, -8)],
 	"canyon": [Vector3(46, 6, 22), Vector3(-3, 5, -4)],
-	"flare_field": [Vector3(24, 6, 30), Vector3(-8, 5, -6)],
-	"corniche": [Vector3(30, 5, 10), Vector3(-2, 8, -50)],
-	"desal": [Vector3(48, 6, 30), Vector3(0, 4, 0)],
+	"flare_field": [Vector3(53, 5, 60), Vector3(53, 6, -5)],
+	"corniche": [Vector3(-46, 4, -71), Vector3(0, 1, -75)],
+	"desal": [Vector3(13, 6, -62), Vector3(12, 6, 0)],
 	"furnace": [Vector3(22, 6, 0), Vector3(-5, 8, -52)]
 }
 var directory: String

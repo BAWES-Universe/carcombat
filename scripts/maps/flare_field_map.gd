@@ -13,6 +13,8 @@ extends MapDef
 ##  - Kickers north and south throw you onto the freeze and mines pads.
 
 const WORKS := preload("res://scripts/world/oilworks.gd")
+const BRIDGE := preload("res://scripts/world/retro_bridge.gd")
+const DECK := Vector3(53, 6.25, 0)
 const REFINERY := preload("res://scripts/world/flare_refinery.gd")
 const BERM_R := 80.0
 const BERM_H := 6.0
@@ -47,7 +49,7 @@ static func height(x: float, z: float) -> float:
 func _init() -> void:
 	id = "flare_field"
 	display_name = "Flare Field"
-	description = "Desert oil field at last light. The power missile sits between four wellheads: shoot one and it blows up and burns. Hills to jump, a berm to wall-ride."
+	description = "Desert oil field at last light. The power missile sits between four wellheads: shoot one and it blows up and burns. Ride over the pipe rack or dive under it."
 	thumbnail = "res://assets/maps/flare_field_thumb.jpg"
 	seed = 4113
 	bounds_radius = 96.0
@@ -81,6 +83,7 @@ func _init() -> void:
 	]
 	for a in [45.0, 135.0, 225.0, 315.0]:          # turbo on every hill top
 		spots.append(["heat", at(a, HILL_R, HILL_H)])
+	spots.append(["freeze", DECK])
 	var n := {}
 	for s in spots:
 		n[s[0]] = int(n.get(s[0], 0)) + 1
@@ -90,7 +93,8 @@ func _init() -> void:
 	for a in [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0]:
 		wp.append(at(a + 22.5, 40.0))
 	for a in [30.0, 90.0, 150.0, 210.0, 270.0, 330.0]:
-		wp.append(at(a, 70.0))
+		wp.append(at(a, 73.0 if a in [30.0, 330.0] else 70.0))
+	wp.append(DECK + Vector3.UP * 1.6)
 	for i in wp.size():
 		waypoints.append({"id": "wp_%02d" % i, "pos": wp[i]})
 
@@ -130,10 +134,15 @@ func build(parent: Node3D) -> void:
 	Junkyard._ramp(parent, Vector3(0.0, 0.0, 36.0), 180.0, 16.0, 12.0, 2.8)
 	_pipes(parent)
 	_dressing(parent)
+	BRIDGE.new().build(parent, DECK.x, DECK.y, false)
 
 
 ## Bots: go around the wellheads and flare stacks; hills and the berm are drivable.
 func route(pos: Vector3, goal: Vector3) -> Vector3:
+	if goal.y > DECK.y - 0.5 and absf(goal.x - DECK.x) < 5.0:
+		if absf(pos.x - DECK.x) < 3.8 and (absf(pos.z) > BRIDGE.DEPTH or pos.y > DECK.y - 1.0):
+			return goal
+		goal = Vector3(DECK.x, 0, 52.0 if pos.z >= 0 else -52.0)
 	var obs: Array = []
 	for a in WELL_ANGLES:
 		obs.append([at(a, WELL_R), 1.6])

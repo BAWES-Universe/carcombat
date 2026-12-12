@@ -7,6 +7,7 @@ const RADAR_RADIUS := 72.0
 const ARROW := [Vector2(0, -1.3), Vector2(0.9, 0.95), Vector2(0, 0.5), Vector2(-0.9, 0.95)]
 const RESULTS := preload("res://scripts/ui/results_screen.gd")
 const RADAR_RANGE := 95.0
+const ROUTES := {"shuwaikh": "Hoist", "souq": "SpiceGate", "mutla": "ServiceGate"}
 
 var game
 
@@ -37,9 +38,21 @@ var _lock_at := -1.0
 var _lock_id := 0
 var _last_ko := -10.0
 var _chain := 0
+var _crown
+var _marked
+var _bounty_score := 0
+var _claim_time := -10.0
+var _route: Destructible
+var _route_open := false
+var _route_check := 0.0
+var _route_visible := false
+var _route_start := -1.0
 
 
 func _ready() -> void:
+	if game and game.map and ROUTES.has(game.map.id):
+		_route = game.main.get_node_or_null("%s/%s" % [game.map.world_node_name, ROUTES[game.map.id]])
+	set_physics_process(_route != null)
 	layer = 5
 	_big = HudIcons.display_font()
 	_root = Control.new()
@@ -72,6 +85,8 @@ func _process(delta: float) -> void:
 	_update_portrait()
 	_update_tags()
 	_update_results()
+	if game.mode_id() == "bounty":
+		_update_bounty()
 	if game.player != null:
 		var h: float = game.player.health
 		if _health_prev >= 0.0 and h < _health_prev - 0.5:
@@ -85,6 +100,22 @@ func _process(delta: float) -> void:
 		if id != _lock_id:
 			_lock_id = id
 			_lock_at = _clock
+
+
+func _update_bounty() -> void:
+	if _crown == null:
+		_crown = preload("res://scripts/ui/bounty_crown.gd").new()
+		game.main.add_child(_crown)
+	var live: bool = game.state == game.PLAYING
+	_marked = game.bounty.marked(game.combatants) if live else null
+	# Show the leader a gold HUD badge to keep their chase view clear.
+	_crown.place(_marked if _marked != game.player else null, _clock)
+	var points: int = game.score_for(game.player)
+	if live and points - _bounty_score >= 3:
+		_claim_time = _clock
+	if not live or points < _bounty_score:
+		_claim_time = -10.0
+	_bounty_score = points
 
 
 func _update_portrait() -> void:
@@ -222,6 +253,8 @@ func _draw_overlay() -> void:
 	var live: bool = game.state == game.PLAYING
 	_draw_edges(vp, p)
 	if p.alive and live and cam:
+		if _route_visible and not cam.is_position_behind(_route.centre()):
+			_draw_route(cam.unproject_position(_route.centre()) / scale_ui)
 		_draw_world_markers(cam, p, vp, scale_ui)
 		_draw_damage_arcs(cam, c)
 		_draw_sight(c + Vector2(0, 27))
@@ -391,6 +424,61 @@ func _slot(c: Vector2, radius: float, kind: String, n: int, active: bool) -> voi
 		D.label(_overlay, c + Vector2(0, 49), str(n), 23, D.IVORY)
 
 
+# One short hint per approach or state change. Only check sightlines while
+# the hint can appear. Both local breaks and server snapshots update is_broken.
+func _physics_process(_delta: float) -> void:
+	if _clock < _route_check:
+		return
+	_route_check = _clock + 0.15
+	_route_visible = false
+	var wp := _route.centre()
+	var car: Node3D = game.player_car
+	var distance := car.global_position.distance_to(wp)
+	if _route.is_broken != _route_open or distance > 68 or game.state != game.PLAYING:
+		_route_open = _route.is_broken
+		_route_start = -1.0
+	if distance > 53 or game.state != game.PLAYING or not game.player.alive:
+		return
+	if _route_start >= 0.0 and _clock - _route_start >= 2.8:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if not cam or not cam.is_position_in_frustum(wp):
+		return
+	var query := PhysicsRayQueryParameters3D.create(cam.global_position, wp, 1, [game.player_car.get_rid()])
+	var hit := cam.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit and not _route.is_ancestor_of(hit.collider):
+		return
+	_route_visible = true
+	if _route_start < 0.0:
+		_route_start = _clock
+
+
+func _route_icon(at: Vector2, alpha := 1.0) -> void:
+	var col := Color(D.CYAN if _route.is_broken else D.GOLD, alpha)
+	var ink := Color(D.INK, alpha)
+	HudIcons._shape(_overlay, [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT], at, 10, col)
+	for side: int in [-1, 1]:
+		var x := (1.5 if _route.is_broken else 3.0) * side
+		var tip := at + Vector2(5 * side if _route.is_broken else 0, 0)
+		var path := PackedVector2Array([at + Vector2(x, -3), tip, at + Vector2(x if _route.is_broken else -x, 3)])
+		_overlay.draw_polyline(path, ink, 2, true)
+
+
+func _draw_route(point: Vector2) -> void:
+	var age := _clock - _route_start
+	var alpha := smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(2.35, 2.8, age))
+	var label := "ROUTE OPEN" if _route.is_broken else "SHOOT TO OPEN"
+	if _route.name == &"Hoist":
+		label = "BRIDGE DOWN" if _route.is_broken else "SHOOT TO DROP BRIDGE"
+	var at := point - Vector2(0, 58)
+	var width := _big.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 47
+	var color := Color(D.CYAN if _route.is_broken else D.GOLD, alpha)
+	_overlay.draw_line(at, point - Vector2(0, 10), color, 1.5, true)
+	D.field(_overlay, Rect2(at - Vector2(width / 2, 13), Vector2(width, 26)), Color(D.INK, 0.9 * alpha))
+	_route_icon(at - Vector2(width / 2 - 19, 0), alpha)
+	D.label(_overlay, at + Vector2(11, 0), label, 14, color)
+
+
 # ---------------------------------------------------------------- heading-up radar
 
 func _radar_point(world: Vector3, origin: Vector3, yaw: float) -> Vector2:
@@ -435,13 +523,21 @@ func _draw_radar(vp: Vector2, p) -> void:
 				ci.draw_circle(c + offset, 2, Color(D.STEEL, 0.3))
 				continue
 			var col := HudIcons.color_for(s.kind)
-			HudIcons.draw(ci, "crown" if power else s.kind, c + offset, 9 if power else 5, col)
+			HudIcons.draw(ci, "crown" if power and _crown == null else s.kind, c + offset, 9 if power else 5, col)
+	if _route:
+		var delta := _radar_point(_route.centre(), origin, yaw)
+		_route_icon(c + delta.limit_length(r - 9))
 	# Facing arrows clamp to the rim outside radar range, and friendly cars get a ring.
 	for e in game.combatants:
 		if e == p or not e.alive:
 			continue
 		var offset := _radar_point(e.car.global_position, origin, yaw)
 		var point := c + offset.limit_length(r - 6)
+		if e == _marked:
+			ci.draw_circle(point, 11, D.INK)
+			ci.draw_arc(point, 11 + 2 * sin(_clock * 5), 0, TAU, 24, D.GOLD, 1.5, true)
+			HudIcons.draw(ci, "crown", point, 8, D.GOLD)
+			continue
 		var ef: Vector3 = -e.car.global_basis.z
 		var eyaw := atan2(ef.x, -ef.z) - yaw
 		var friendly := Combatant.allied(e, p)
@@ -467,7 +563,8 @@ func _draw_round_info(vp: Vector2, p) -> void:
 	var seconds := ceili(maxf(game.time_left, 0))
 	var clock := "%d:%02d" % [seconds / 60, seconds % 60]
 	var target := _kill_target()
-	var left: int = p.kills
+	var bounty := _crown != null
+	var left: int = game.score_for(p) if bounty else p.kills
 	var right := 0
 	var ours := D.HOT
 	var rival := D.CYAN
@@ -485,12 +582,12 @@ func _draw_round_info(vp: Vector2, p) -> void:
 		# A single scan avoids sorting the entire standings every rendered frame.
 		var best := -1
 		for opponent in game.combatants:
-			if opponent != p and opponent.kills > best:
-				best = opponent.kills
+			var points: int = game.score_for(opponent) if bounty else opponent.kills
+			if opponent != p and points > best:
+				best = points
 				right = best
 				rival = opponent.color.lightened(0.16)
-	# One mirrored pair of score wings for both modes. Each lower line fills
-	# from the clock outward toward the current kill target.
+	# Each lower line fills from the clock outward toward the current target.
 	for i in 2:
 		var dir := -1 if i == 0 else 1
 		var color := ours if i == 0 else rival
@@ -501,7 +598,8 @@ func _draw_round_info(vp: Vector2, p) -> void:
 		var cap := Rect2(box.position + Vector2(0 if i == 0 else 78, 0), Vector2(16, 38))
 		D.plate(_overlay, cap, color, color.darkened(0.25), -dir * 11)
 		var leading := tally > (right if i == 0 else left)
-		HudIcons.draw(_overlay, "crown" if leading else "skull", center + Vector2(dir * 13, 0), 10, color)
+		var glyph := "crown" if bounty or leading else "skull"
+		HudIcons.draw(_overlay, glyph, center + Vector2(dir * 13, 0), 10, color)
 		D.label(_overlay, center - Vector2(dir * 11, 0), str(tally), 24, D.IVORY)
 		var progress := clampf(tally / float(target), 0, 1)
 		var start := center + Vector2(-dir * 29, 22)
@@ -515,6 +613,26 @@ func _draw_round_info(vp: Vector2, p) -> void:
 	_overlay.draw_line(pts[0], pts[1], Color(D.IVORY, 0.4), 1)
 	var tc := D.IVORY if seconds > 30 else D.ALERT.lerp(D.IVORY, 0.25 + 0.25 * sin(_clock * TAU))
 	D.label(_overlay, c, clock, 30, tc)
+	if bounty:
+		_draw_bounty(c + Vector2(0, 44), target)
+
+
+func _draw_bounty(at: Vector2, target: int) -> void:
+	var ci := _overlay
+	var marked := is_instance_valid(_marked)
+	var label := "BOUNTY  %d PTS" % target
+	var claim := _clock - _claim_time
+	var gold: bool = marked and _marked == game.player
+	if marked:
+		label = "YOU" if gold else str(_marked.display_name).left(12).to_upper()
+	if claim < 1.25:
+		label = "CLAIMED"
+		gold = true
+	D.field(ci, Rect2(at - Vector2(113, 14), Vector2(226, 28)), D.GOLD if gold else D.INK, 8)
+	HudIcons.draw(ci, "crown", at - Vector2(87, 0), 11, D.INK if gold else D.GOLD)
+	D.label(ci, at - Vector2(12, 0), label, 14, D.INK if gold else D.IVORY)
+	D.field(ci, Rect2(at + Vector2(64, -14), Vector2(52, 28)), D.INK if gold else D.GOLD, 8)
+	D.label(ci, at + Vector2(89, 0), "+3", 18, D.GOLD if gold else D.INK)
 
 
 func _draw_feed() -> void:
@@ -621,7 +739,7 @@ func _draw_world_markers(cam: Camera3D, p, vp: Vector2, scale_ui: float) -> void
 		if cam.is_position_behind(wp):
 			continue
 		var distance := cam.global_position.distance_to(wp)
-		if distance > 120.0 and e != p.target:
+		if distance > 120.0 and e != p.target and e != _marked:
 			continue
 		var point := cam.unproject_position(wp) / scale_ui
 		if not bounds.has_point(point):
@@ -632,6 +750,8 @@ func _draw_world_markers(cam: Camera3D, p, vp: Vector2, scale_ui: float) -> void
 			continue
 		var friendly := Combatant.allied(e, p)
 		var color := D.CYAN if friendly else (e.color as Color).lightened(0.24)
+		if e == _marked:
+			color = D.GOLD
 		var w := clampf(1060 / maxf(distance, 1), 22, 54)
 		var top := cam.unproject_position(wp + Vector3.UP * 1.7) / scale_ui
 		if not bounds.has_point(top):
@@ -653,18 +773,23 @@ func _draw_lock(point: Vector2, distance: float, pct: float, target) -> void:
 	var flash := clampf(1.0 - (_clock - _lock_at) / 0.20, 0, 1)
 	var size := clampf(1250.0 / maxf(distance, 1), 27.0, 98.0) * (1 + 0.4 * flash * flash)
 	var half := Vector2(size, size * 0.63)
-	var col := D.HOT.lerp(D.IVORY, flash)
+	var col := (D.GOLD if target == _marked else D.HOT).lerp(D.IVORY, flash)
 	D.brackets(_overlay, point, half, clampf(size * 0.34, 10, 18), col)
+	# Keep the space above a marked car free for its floating 3D crown.
+	var marked: bool = target == _marked
 	var driver: String = target.display_name.left(12)
+	if marked:
+		driver += "   %d M" % roundi(distance)
 	var width := maxf(95, _big.get_string_size(driver, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 22)
-	var at := point - Vector2(0, half.y + 27)
+	var at := point + Vector2(0, half.y + 23) if marked else point - Vector2(0, half.y + 27)
 	D.field(_overlay, Rect2(at - Vector2(width * 0.5, 13), Vector2(width, 32)), Color(D.INK, 0.83))
-	D.label(_overlay, at, driver, 15, D.IVORY)
+	D.label(_overlay, at, driver, 15, D.GOLD if marked else D.IVORY)
 	var step := (width - 19) / 10
 	for i in 10:
 		_overlay.draw_rect(Rect2(at + Vector2(-width / 2 + i * step + 8, 10), Vector2(step - 1.5, 5)),
 			(D.ALERT if pct < 0.3 else D.HOT) if pct * 10 > i else Color(D.STEEL, 0.3))
-	D.label(_overlay, point + Vector2(0, half.y + 14), "%d M" % roundi(distance), 13, D.IVORY, D.SMALL, 4)
+	if not marked:
+		D.label(_overlay, point + Vector2(0, half.y + 14), "%d M" % roundi(distance), 13, D.IVORY, D.SMALL, 4)
 
 
 func _draw_damage_arcs(cam: Camera3D, center: Vector2) -> void:

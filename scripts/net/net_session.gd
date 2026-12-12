@@ -60,7 +60,7 @@ var match_state := -1
 var identity := PackedByteArray()
 var _subscribed := false
 var match_sub: SpacetimeDBSubscription
-var mode_id := "deathmatch"   ## for create: "deathmatch" or "team_deathmatch"
+var mode_id := "deathmatch"   ## for create: "deathmatch", "team_deathmatch" or "bounty"
 
 
 static func saved_host() -> String:
@@ -183,7 +183,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		while best == null and waited <= join_wait_s:   # a host may still be creating its match
 			for m in client.db.game_match.iter():
 				# Only lobbies on the arena this client loaded, in an online playlist the host can run.
-				if m.map_id != MapRegistry.active().id or m.mode_id not in ["deathmatch", "team_deathmatch"]:
+				if m.map_id != MapRegistry.active().id or m.mode_id not in ["deathmatch", "team_deathmatch", "bounty"]:
 					continue
 				if m.state == CarcombatTypes.MatchState.Lobby and (best == null or m.id > best.id):
 					best = m

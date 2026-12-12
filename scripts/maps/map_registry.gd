@@ -25,6 +25,9 @@ const MAPS := [
 	"res://scripts/maps/corniche_map.gd",
 	"res://scripts/maps/desal_map.gd",
 	"res://scripts/maps/furnace_map.gd",
+	"res://scripts/maps/shuwaikh_map.gd",
+	"res://scripts/maps/souq_map.gd",
+	"res://scripts/maps/mutla_map.gd",
 ]
 
 static var current: MapDef = null
@@ -36,6 +39,10 @@ static func list() -> Array:
 	if _defs.is_empty():
 		for path in MAPS:
 			var d: MapDef = load(path).new()
+			if d.supports("deathmatch"):
+				d.modes.append_array(PackedStringArray(["bounty", "clash"]))
+			if d.id in preload("res://scripts/game/rush_records.gd").COURSES:
+				d.modes.append("rush")
 			_defs.append(d)
 	return _defs
 

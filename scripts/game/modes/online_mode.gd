@@ -1,7 +1,7 @@
 extends DeathmatchMode
 class_name OnlineMode
 
-## Online deathmatch against the SpacetimeDB module (multiplayer plan step 3).
+## Online matches against the SpacetimeDB module (multiplayer plan step 3).
 ## - The local car is simulated here and sent with update_car_state at SEND_HZ. When the server
 ##   bumps spawn_seq (respawn) or correction_seq (clamped / rejected move) the car snaps to it.
 ## - Remote cars are kinematic copies placed INTERP_DELAY_S behind the newest car_state rows
@@ -20,6 +20,7 @@ const EXTRAPOLATE_MAX_S := 0.25
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
 const PROJ := preload("res://scripts/combat/projectile.gd")
 
+var bounty: RefCounted
 var session: NetSession
 var authority: NetworkAuthority
 var remotes := {}            ## mp_id -> Combatant
@@ -40,7 +41,15 @@ var sent := 0                ## car updates sent
 
 
 func mode_id() -> String:
-	return "deathmatch"
+	return "bounty" if bounty != null else "deathmatch"
+
+
+func score_for(c) -> int:
+	return bounty.score_for(c) if bounty else c.kills
+
+
+func _ranks_before(a, b) -> bool:
+	return bounty.ranks_before(a, b) if bounty else super._ranks_before(a, b)
 
 
 func _ready() -> void:
@@ -157,6 +166,10 @@ func _on_joined(_mid: int, mp: int) -> void:
 	NetIds.unregister(player.net_id)
 	player.net_id = mp
 	NetIds.register(mp, player)
+	# Joiners discover the playlist from the subscribed match, never a local hint.
+	var gm = session.game_match()
+	if gm and gm.mode_id == "bounty":
+		bounty = preload("res://scripts/game/bounty_board.gd").new()
 	lobby.visible = session.match_state == CarcombatTypes.MatchState.Lobby
 
 
@@ -319,6 +332,8 @@ func _physics_process(delta: float) -> void:
 # --- rows --------------------------------------------------------------------------------------
 
 func _on_player_row(row) -> void:
+	if bounty:
+		bounty.observe(row)
 	var c = player if row.id == session.mp_id else _remote_for(row)
 	if c == null:
 		return
@@ -401,6 +416,8 @@ func _remote_for(row):
 
 
 func _on_player_left(row) -> void:
+	if bounty:
+		bounty.forget(row.id)
 	var c = remotes.get(row.id)
 	if c:
 		combatants.erase(c)

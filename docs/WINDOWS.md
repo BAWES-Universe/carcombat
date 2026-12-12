@@ -9,6 +9,10 @@
 
 You need neither Godot nor a SpacetimeDB login to play. **Play** works offline. **Online** requires a running module. The Windows game starts fullscreen. Switch to windowed in **Settings** and try **Performance** for split-screen or a slower GPU. Update your graphics driver if startup fails.
 
+![PlayStation settings, seat assignments, playlists and Heatball kickoff](evidence/windows/controls.jpg)
+
+The top row uses the PlayStation prompt override. The lower row shows the installed Windows game under Wine.
+
 ## Play with controllers
 
 1. Connect each DualSense with a data-capable USB cable. For Bluetooth, disconnect the cable, hold Create and PS until the lights flash, then choose **Settings → Bluetooth & devices → Add device → Bluetooth** in Windows and select the controller. Repeat for the other pad.
@@ -37,6 +41,10 @@ You need neither Godot nor a SpacetimeDB login to play. **Play** works offline. 
 5. Choose cars using left/right. Both players select **Ready** with Cross or Enter. Wait for the countdown. Online is one driver per PC. Heatball, Couch Clash and 965 Rush are local playlists.
 
 **Find Open Game** searches the selected arena without a code. A wrong code never sends you to a different room. If a match already started, ask for a fresh lobby. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.
+
+![Installed Windows game from the title screen to a two-driver match](evidence/windows/room.jpg)
+
+These are screenshots from the installed game under Wine. The Online screen shows its shipped defaults. The lobby and match used a temporary local SpacetimeDB server with a second game client.
 
 ## Database owner only
 

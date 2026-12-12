@@ -113,6 +113,18 @@ A pass to a teammate who scores within six seconds earns an assist if the other 
 The results show goals, assists, touches and each driver's fastest ball hit in km/h.
 Press **Enter** to rematch and keep the series score. **Esc** or **Start** opens the match menu.
 
+## Afterburn and Safat Flight School
+
+From the title, press **H** or **Square / X** and choose **Safat Flight School**.
+Try five live drills with instant retries, from a level takeoff to dodging an incoming rocket.
+The [combat guide](docs/AFTERBURN.md) includes gameplay clips and the weapon rack.
+
+- Hold **W** through a jump to keep driving level. Release and press **W** in the air for pitch.
+- Tap **Space** again with **W** held for a front flip, with a side direction for a dodge, or with no direction for a double jump.
+- Turn at speed with **Ctrl** to earn Heat. Hold **Shift** to boost. Rockets spend the same Heat.
+- The big weapon is on **E**. **Q** selects the first reserve. Look for the check mark or the cooldown in seconds.
+- Choose **Motion Low** in Settings to turn off camera shake, speed zoom and screen streaks.
+
 ## Deathmatch
 
 Pick an arena and car. First to 10 kills wins the local round, or lead the score after three minutes.

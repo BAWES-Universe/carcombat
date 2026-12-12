@@ -7,6 +7,9 @@ class_name Projectile
 
 const FX := preload("res://scripts/fx/combat_fx.gd")
 
+const ART := preload("res://scripts/fx/shot_art.gd")
+const WAKE := preload("res://scripts/fx/missile_wake.gd")
+
 const KIND_MG := 0
 const KIND_ROCKET := 1
 
@@ -31,6 +34,8 @@ var fx_scale := 1.0
 var weapon_name := "ROCKET"
 
 var _trail: CPUParticles3D
+var _wake: WAKE
+var _dodger: Combatant
 var _light: OmniLight3D
 var _exclude: Array[RID] = []
 var _done := false
@@ -50,39 +55,28 @@ func _ready() -> void:
 		var t := FX.tracer_mesh(color, 3.2)
 		add_child(t)
 	else:
-		var body := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.09
-		cyl.bottom_radius = 0.12
-		cyl.height = 0.9
-		body.mesh = cyl
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.2, 0.2, 0.2)
-		m.metallic = 0.6
-		body.material_override = m
-		body.rotation_degrees.x = 90.0
+		var body := ART.missile(weapon_name, glow_color)
+		body.scale = Vector3.ONE * body_scale
 		add_child(body)
-		var glow := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.22
-		sp.height = 0.44
-		glow.mesh = sp
-		glow.material_override = FX.glow_mat(glow_color, 8.0)
-		glow.position = Vector3(0, 0, 0.5)
+		var jet := ART.lens(ART.Shape.TAIL, glow_color, 0.92 * body_scale, 2.65 * body_scale)
+		jet.position.z = 1.56 * body_scale
+		add_child(jet)
+		var glow := ART.lens(ART.Shape.FLASH, glow_color, 1.48 * body_scale)
+		glow.position.z = 0.61 * body_scale
 		add_child(glow)
 		_light = OmniLight3D.new()
 		_light.light_color = glow_color
 		_light.light_energy = 2.5
 		_light.omni_range = 7.0
-		_light.position = Vector3(0, 0, 0.6)
+		_light.position = glow.position
 		add_child(_light)
-		_trail = FX.trail("rocket")
-		_trail.position = Vector3(0, 0, 0.6)
+		_orient()
+		_trail = FX.trail("rocket", glow_color)
+		_trail.position = glow.position
 		add_child(_trail)
-		if body_scale != 1.0:
-			body.scale = Vector3.ONE * body_scale
-			glow.scale = Vector3.ONE * body_scale
-			glow.position.z *= body_scale
+		_wake = WAKE.new()
+		_wake.ignite(self, _trail.global_position, glow_color, body_scale, FX._field)
+		return
 	_orient()
 
 
@@ -112,8 +106,19 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position = to
 	_orient()
-	if kind == KIND_ROCKET and _proximity_fuse():
-		return
+	if kind == KIND_ROCKET:
+		_wake.advance(_trail.global_position)
+		if _proximity_fuse():
+			return
+		if is_instance_valid(_dodger):
+			# Only call out a miss once the round has actually gone past.
+			# A close turn can still trigger its proximity fuse after lock loss.
+			var to_car := _dodger.car.global_position - global_position
+			if to_car.length_squared() > 144.0 or not _dodger.alive:
+				_dodger = null
+			elif to_car.dot(velocity) <= 0.0:
+				AudioDirector.play_sfx("flyby", global_position)
+				_dodger = null
 	if life <= 0.0:
 		if kind == KIND_ROCKET:
 			_explode(global_position, null, Vector3.UP)
@@ -128,6 +133,8 @@ func _steer(delta: float) -> void:
 	var cur := velocity.normalized()
 	var want := aim.normalized()
 	if cur.dot(want) < 0.5:   # beyond ~60°: lock lost, the target dodged
+		if target.is_player and aim.length_squared() <= 144.0:
+			_dodger = target
 		target = null
 		return
 	var ang := cur.angle_to(want)
@@ -187,7 +194,7 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 		return
 	_done = true
 	var parent := get_parent()
-	FX.explosion(parent, pos, fx_scale)
+	FX.explosion(parent, pos, fx_scale, glow_color)
 	AudioDirector.play_explosion(pos, fx_scale > 1.5)   # also shakes the camera (GameMode doesn't, no double)
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if not c.alive or Combatant.allied(c, shooter):
@@ -216,6 +223,9 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 
 func _finish() -> void:
 	_done = true
+	if is_instance_valid(_wake):
+		_wake.reparent(get_parent())
+		_wake.dissipate()
 	if _trail and is_instance_valid(_trail):
 		# Leave the smoke trail hanging in the air: it is the telegraph of where the shot came from.
 		var tpos := _trail.global_position

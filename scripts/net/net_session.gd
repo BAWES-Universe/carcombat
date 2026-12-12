@@ -16,6 +16,8 @@ signal player_row(row)                            ## CarcombatMatchPlayer insert
 signal player_left(row)
 signal car_row(row)                               ## CarcombatCarState insert/update
 signal pad_row(row)                               ## CarcombatPickupPad insert/update
+signal damage_row(row)                            ## Authoritative feedback only
+signal fire_refused(shot_id: int, weapon: String)
 signal fire_row(row)                              ## CarcombatFireEvent insert
 signal kill_row(row)                              ## CarcombatKillEvent insert
 signal object_row(row)                            ## CarcombatMapObject insert/update
@@ -433,6 +435,9 @@ func _on_row(table: StringName, row, _inserted: bool) -> void:
 			pad_row.emit(row)
 		&"map_object":
 			object_row.emit(row)
+		&"damage_event":
+			if _inserted and not resyncing and match_state == CarcombatTypes.MatchState.Live:
+				damage_row.emit(row)
 		&"fire_event":
 			if _inserted and not resyncing:
 				fire_row.emit(row)
@@ -488,6 +493,8 @@ func _track_fire(c: SpacetimeDBReducerCall, shot_id: int, weapon: String) -> voi
 		return
 	if _link_failed(c):
 		_lost_shots[shot_id] = true
+	else:
+		fire_refused.emit(shot_id, weapon)
 	print("NET fire refused: ", weapon, " ", c.error_message)
 
 

@@ -13,6 +13,13 @@ var _last_sand := true
 var _paved := false
 
 
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless" and get_parent() is CarController:
+		var afterburn := preload("res://scripts/fx/afterburn.gd").new()
+		afterburn.setup(get_parent())
+		add_child(afterburn)
+
+
 func _surface_is_sand() -> bool:
 	if _paved:
 		return false
@@ -111,4 +118,4 @@ func update(state: Dictionary) -> void:
 	for p in _rear:
 		p.emitting = drift
 	if _dust:
-		_dust.emitting = sand and speed > 95.0
+		_dust.emitting = sand and speed > 95.0 and get_parent().grounded_wheels > 0

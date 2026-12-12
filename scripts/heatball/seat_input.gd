@@ -62,13 +62,24 @@ func _pressed(id: int, action: String) -> bool:
 	return button >= 0 and Input.is_joy_button_pressed(id, button)
 
 
+func on_takeoff() -> void:
+	if not split:
+		super.on_takeoff()
+		return
+	var key := KEY_W if seat == 0 else KEY_UP
+	_takeoff_key = key if Input.is_physical_key_pressed(key) else KEY_NONE
+
+
 func drive(car) -> Dictionary:
 	if not split:
 		return super.drive(car)
 	var first := seat == 0
-	var gas := _key(KEY_W) - _key(KEY_S) if first else _key(KEY_UP) - _key(KEY_DOWN)
+	var throttle := _key(KEY_W if first else KEY_UP)
+	var reverse_key := _key(KEY_S if first else KEY_DOWN)
+	var gas := throttle - reverse_key
 	var turn := _key(KEY_A) - _key(KEY_D) if first else _key(KEY_LEFT) - _key(KEY_RIGHT)
-	var pitch := gas
+	var carried := _carried_forward(car)
+	var pitch := -reverse_key if carried else gas
 	var boost := Input.is_physical_key_pressed(KEY_SHIFT if first else KEY_K)
 	var jump := Input.is_physical_key_pressed(KEY_SPACE if first else KEY_L)
 	var brake := Input.is_physical_key_pressed(KEY_CTRL if first else KEY_J)
@@ -85,6 +96,7 @@ func drive(car) -> Dictionary:
 		jump = jump or _pressed(id, "jump")
 		brake = brake or _pressed(id, "powerslide")
 	return {
+		"carried_forward": carried,
 		"throttle": clampf(gas, -1, 1),
 		"steer": clampf(turn * UserSettings.sensitivity, -1, 1),
 		"pitch": clampf(-pitch if UserSettings.invert_y else pitch, -1, 1),

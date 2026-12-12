@@ -96,6 +96,8 @@ func _ready() -> void:
 	session.car_row.connect(_on_car_row)
 	session.pad_row.connect(_on_pad_row)
 	session.fire_row.connect(_on_fire_row)
+	session.fire_refused.connect(_on_fire_refused)
+	session.damage_row.connect(_on_damage_row)
 	session.kill_row.connect(_on_kill_row)
 	session.object_row.connect(_on_object_row)
 	session.connection_lost.connect(_on_connection_lost)
@@ -432,6 +434,28 @@ func _physics_process(delta: float) -> void:
 
 # --- rows --------------------------------------------------------------------------------------
 
+## The server owns quantities. Keep a valid local selection across health/score
+## updates. First pickup and reconnect snapshots must also put a round on the trigger.
+static func sync_inventory(sp: SpecialWeapons, row) -> void:
+	var had_power := sp.count("power")
+	var before := sp.ammo.duplicate()
+	for k in SpecialWeapons.ORDER:
+		if not SpecialWeapons.is_weapon(k):
+			continue
+		var n: int = row.get("ammo_" + k)
+		if n > 0:
+			sp.ammo[k] = n
+		else:
+			sp.ammo.erase(k)
+	var old := sp.current
+	if sp.count("power") > had_power:
+		sp.current = "power"
+	elif not sp.ammo.has(old):
+		sp.current = sp.held_list().front() if sp.has_any() else ""
+	if before != sp.ammo or old != sp.current:
+		sp.changed.emit()
+
+
 func _on_player_row(row) -> void:
 	if storm:
 		_placements[row.id] = maxi(0, -int(row.score))
@@ -455,16 +479,7 @@ func _on_player_row(row) -> void:
 	if c == player:
 		var sp = SpecialWeapons.of(player)
 		if sp:
-			for k in ["homing", "napalm", "power", "mines", "freeze"]:
-				var key: String = k if SpecialWeapons.is_weapon(k) else k.trim_suffix("s")
-				var n: int = row.get("ammo_" + k)
-				if n > 0:
-					sp.ammo[key] = n
-				else:
-					sp.ammo.erase(key)
-			if sp.current != "" and not sp.ammo.has(sp.current):
-				sp.current = sp.ammo.keys()[0] if sp.ammo.size() > 0 else ""
-			sp.changed.emit()
+			sync_inventory(sp, row)
 	if row.alive and not c.alive and c != player:
 		if storm:
 			# Transition from an unspawned seat, never leave a stack of
@@ -473,6 +488,9 @@ func _on_player_row(row) -> void:
 			c._tag_visible(true)
 		else:
 			c.respawn()   # remote revived: wreck left behind, pose follows its car_state
+	if row.alive and row.frozen_until > now_us:
+		var left := clampf((row.frozen_until - now_us) / 1_000_000.0, 0.0, ORD.FREEZE_SECONDS)
+		SpecialWeapons.of(c).apply_freeze(left)
 	c._update_tag()
 
 
@@ -539,8 +557,7 @@ func _on_player_left(row) -> void:
 
 
 func _on_car_row(row) -> void:
-	if storm:
-		_sync_time(row.updated_at)
+	_sync_time(row.updated_at)
 	var p := Vector3(row.x, row.y, row.z)
 	var q := Quaternion(row.qx, row.qy, row.qz, row.qw).normalized()
 	if row.mp_id == session.mp_id:
@@ -618,14 +635,25 @@ func _on_pad_row(row) -> void:
 	var left := 0.0
 	if row.respawn_at.is_some():
 		left = maxf(0.0, (int(row.respawn_at.unwrap()) - _now_us()) / 1_000_000.0)
-	var was: bool = _pad_ready.get(row.pad_id, true)
+	var was: bool = _pad_ready.get(row.pad_id, false)
 	_pad_ready[row.pad_id] = row.ready
 	pickups.set_pad_ready(row.pad_id, row.ready, left)
 	if was and not row.ready and row.last_taken_by.is_some() and int(row.last_taken_by.unwrap()) == session.mp_id:
 		# Ours. Ammo, health and shield arrive on our match_player row; Heat is client-side.
 		if row.kind == "heat":
 			player.car.add_heat(45.0)
-		AudioDirector.play_sfx("pickup_power" if row.kind == "power" else "pickup", Vector3(row.x, row.y, row.z), 2.0)
+		var pos := Vector3(row.x, row.y, row.z)
+		pickups.celebrate(row.kind, pos, player.car, 2.0)
+		pickups.picked.emit(row.kind, player, pos)
+
+
+func _on_fire_refused(_shot_id: int, weapon: String) -> void:
+	# A refused launch won't produce a new ammo row. Undo the predicted
+	# consumption from the last authoritative inventory.
+	if SpecialWeapons.is_weapon(weapon) and player.alive:
+		var row = session.player(session.mp_id)
+		if row and row.alive:
+			sync_inventory(SpecialWeapons.of(player), row)
 
 
 func _on_fire_row(row) -> void:
@@ -639,7 +667,9 @@ func _on_fire_row(row) -> void:
 	var tgt = null
 	if row.target_mp.is_some():
 		tgt = combatant_by_net_id(int(row.target_mp.unwrap()))
-	match str(row.weapon):
+	var weapon := str(row.weapon)
+	AudioDirector.play_remote_launch(weapon, origin)
+	match weapon:
 		"mg":
 			_cosmetic_projectile(c, PROJ.KIND_MG, origin, dir * c.mg_speed, null)
 		"napalm":
@@ -649,10 +679,11 @@ func _on_fire_row(row) -> void:
 		"freeze":
 			main.add_child(ORD.spawn(ORD.FREEZE, c, origin, dir * ORD.FREEZE_SPEED, tgt))
 		_:
-			_cosmetic_projectile(c, PROJ.KIND_ROCKET, origin, dir * c.rocket_speed, tgt)
+			var speed: float = SpecialWeapons.WEAPONS[weapon].speed if weapon in ["power", "homing"] else c.rocket_speed
+			_cosmetic_projectile(c, PROJ.KIND_ROCKET, origin, dir * speed, tgt, weapon)
 
 
-func _cosmetic_projectile(c, kind: int, origin: Vector3, vel: Vector3, tgt) -> void:
+func _cosmetic_projectile(c, kind: int, origin: Vector3, vel: Vector3, tgt, weapon := "mg") -> void:
 	var p = PROJ.new()
 	p.setup(kind, c, origin, vel)
 	p.damage = 0.0
@@ -660,7 +691,33 @@ func _cosmetic_projectile(c, kind: int, origin: Vector3, vel: Vector3, tgt) -> v
 	p.target = tgt
 	if kind == PROJ.KIND_ROCKET:
 		p.life = 3.0
+		if weapon in ["power", "homing"]:
+			SpecialWeapons.dress_missile(p, weapon)
 	main.add_child(p)
+	if kind == PROJ.KIND_ROCKET:
+		on_rocket_fired(c, p)
+
+
+## Drive the existing directional warning and local reticle from accepted hits.
+## match_player owns HP. Never apply damage, impulse, Heat or hit rewards here.
+func _on_damage_row(row) -> void:
+	if row.amount <= 0.0 or not row.attacker_mp.is_some():
+		return
+	var attacker_id := int(row.attacker_mp.unwrap())
+	if attacker_id == row.victim_mp:
+		return
+	var victim = combatant_by_net_id(row.victim_mp)
+	if row.weapon == "napalm" and victim and victim.alive:
+		ORD.SKIN.burn_wake(victim.car)
+	if session.mp_id not in [attacker_id, row.victim_mp]:
+		return
+	var attacker = combatant_by_net_id(attacker_id)
+	if victim == null or attacker == null:
+		return
+	if attacker == player:
+		AudioDirector.play_confirm(player.car, row.amount)
+	_on_hit({"victim": victim, "attacker": attacker, "amount": row.amount,
+		"weapon": str(row.weapon).to_upper(), "point": victim.car.global_position}, victim)
 
 
 func _on_kill_row(row) -> void:

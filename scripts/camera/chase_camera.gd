@@ -33,6 +33,8 @@ var _look_yaw := 0.0
 @export var collide := true
 @export var collide_margin := 0.35
 
+var _wake := preload("res://scripts/camera/speed_wake.gd").new()
+var _speed_fov := 0.0
 var shake := 0.0
 var _hold_until := 0
 var _look := Vector3.ZERO
@@ -50,6 +52,8 @@ var _kc_base := 0.0            ## bearing (radians) of the camera around the bla
 
 func _ready() -> void:
 	top_level = true
+	add_child(_wake)
+	_speed_fov = fov_base
 	fov = fov_base
 	near = 0.1
 	far = 400.0
@@ -69,6 +73,7 @@ func _physics_process(delta: float) -> void:
 	if Time.get_ticks_msec() < _hold_until:
 		return
 	if target == null:
+		_wake.clear()
 		return
 
 	if kc_active:
@@ -143,7 +148,10 @@ func _physics_process(delta: float) -> void:
 		shake = maxf(shake - shake_decay * delta, 0.0)
 
 	look_at(_look, Vector3.UP)
-	fov = lerpf(fov, minf(fov_base + speed * fov_per_ms, fov_max), 1.0 - exp(-3.0 * delta))
+	var extra := _wake.advance(self, target as CarController, delta)
+	var gain := 0.0 if UserSettings.reduced_motion else speed * fov_per_ms
+	_speed_fov = lerpf(_speed_fov, minf(fov_base + gain, fov_max), 1.0 - exp(-3.0 * delta))
+	fov = minf(fov_max, _speed_fov + extra * (0.7 if seat_controls else 1.0))
 
 
 func _nearest_enemy() -> Node3D:
@@ -189,13 +197,15 @@ func _resolve_collision(pivot: Vector3, delta: float) -> void:
 
 
 func add_shake(amount: float) -> void:
-	shake = minf(shake + amount, 1.5)
+	if not UserSettings.reduced_motion:
+		shake = minf(shake + amount, 1.5)
 
 
 ## Start the death shot: orbit the blast from the far side so the fireball sits in front of the
 ## killer. `killer` may be null (fell out of the world / self-inflicted): then it just orbits.
 func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
 	kc_active = true
+	_wake.clear()
 	_kc_t = 0.0
 	_kc_center = center
 	_kc_killer = killer if (killer != null and is_instance_valid(killer)) else null
@@ -215,6 +225,7 @@ func end_kill_cam(snap := true) -> void:
 	if not kc_active:
 		return
 	kc_active = false
+	_speed_fov = fov
 	_kc_killer = null
 	if snap:
 		snap_to_target()
@@ -222,6 +233,7 @@ func end_kill_cam(snap := true) -> void:
 
 ## A broadcast cut between survivors must not fly through the arena.
 func snap_to_target() -> void:
+	_wake.clear()
 	if target:
 		var t := target.global_transform
 		var f := Vector3(-t.basis.z.x, 0.0, -t.basis.z.z)

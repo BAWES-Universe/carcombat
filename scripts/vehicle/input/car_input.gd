@@ -20,9 +20,16 @@ static func neutral_weapons() -> Dictionary:
 	return {"mg": false, "rocket": false, "special": false, "special_next": false, "special_prev": false}
 
 
-## Drive frame for `car` this tick. Missing keys read as neutral.
+## Drive frame for `car` this tick. Missing keys read as neutral. Keyboard sources
+## can additionally flag carried_forward to preserve a forward flip without air pitch.
 func drive(_car) -> Dictionary:
 	return neutral_drive()
+
+
+## Fired only for an accepted jump off a surface. A local keyboard can distinguish
+## carried throttle from fresh pitch. Remote and scripted frames are already resolved.
+func on_takeoff() -> void:
+	pass
 
 
 ## Weapons frame for the car's Combatant / SpecialWeapons this tick.

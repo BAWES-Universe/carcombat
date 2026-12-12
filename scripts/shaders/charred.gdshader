@@ -26,7 +26,11 @@ void fragment() {
 			smoothstep(0.46, 0.97, flake));
 	METALLIC = 0.5;
 	ROUGHNESS = 0.42 + ash * 0.47;
-	// Pinpricks of residual heat in the engine bay.
-	float ember = smoothstep(0.9, 1.09, flake) * smoothstep(0.15, 0.5, point.y);
-	EMISSION = vec3(2.7, 0.27, 0.027) * ember * (0.8 + 0.2 * sin(TIME * 7.0 + point.z * 6.0));
+	// Hot metal shows through the broken scale and along the seam of
+	// the crumpled engine bay. Flicker out of phase across the shell.
+	float pulse = 0.76 + 0.24 * sin(TIME * 6.3 + point.z * 6.0 + scale * 5.0);
+	float fractures = 1.0 - smoothstep(0.0, 0.053, abs(flake - 0.96));
+	float ember = smoothstep(0.83, 1.10, flake) + fractures * 0.86;
+	float heat = smoothstep(-0.27, 0.63, point.y) * (0.48 + 0.52 * smoothstep(0.56, 1.3, -point.z));
+	EMISSION = vec3(3.9, 0.43, 0.032) * ember * pulse * heat;
 }

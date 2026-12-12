@@ -84,6 +84,8 @@ func _ready() -> void:
 		menu.name = "MatchMenu"
 		menu.game = game
 		add_child(menu)
+		if opts.get("drills", false) and game.mode_id() == "deathmatch" and not opts.has("online"):
+			add_child(preload("res://scripts/game/runway_drills.gd").new(game))
 		# Front door (Muse lane): the title screen owns the menu state. Shown when
 		# running as the real game, or when a tool asks for it explicitly.
 		if game_options == null or opts.get("title_screen", false):

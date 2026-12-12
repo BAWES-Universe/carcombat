@@ -271,7 +271,7 @@ func _begin_fight() -> void:
 	flow.go(PLAYING)
 	_set_frozen(false, true)
 	player.read_player_input = not options.get("player_autopilot", false)
-	if hud:
+	if hud and not options.get("drills", false):
 		hud.flash_message("FIGHT!", Color(1.0, 0.6, 0.15), 1.0)
 
 

@@ -3,6 +3,8 @@ extends Node3D
 ## Read-only powertrain telemetry. Director assigns a full non-positional mix
 ## to local seats, a single spatial motor to each nearby rival and silence to
 ## distant cars. This sound model never edits the simulation or any input.
+# Each drift-earned fifth of the meter adds a step from the score's D octave.
+const BANK_NOTES := [0, 0, 1, 4, 7, 12]
 const GEARS := [0.0, 42.0, 73.0, 105.0, 136.0, 168.0, 230.0]
 const RPM_IDLE := 960.0
 const RPM_HIGH := 6550.0
@@ -32,6 +34,13 @@ var _shift := 0.0
 var _fall := 0.0
 var _flight := 0.0
 var _boosting := false
+var _spool := 0.0
+var _release_cd := 0.0
+var _readout: AudioStreamPlayer
+var _hit: AudioStreamPlayer
+var _hit_delay := 0.0
+var _last_heat := 0.0
+var _bank := 0
 var _surface := 0.0
 var _scraping := 0.0
 var _last_speed := 0.0
@@ -81,6 +90,11 @@ func set_listener(director, seat: int) -> void:
 	_director = director
 	set_physics_process(role != -2)
 	_last_pos = car.global_position
+	_spool = 0.0
+	_boosting = false
+	if _readout:
+		_readout.stop()
+		_hit.stop()
 	if _pass_by:
 		_pass_by.stop()
 	for p in _layers:
@@ -100,6 +114,13 @@ func set_listener(director, seat: int) -> void:
 			add_child(_pass_by)
 		return
 	if _layers.is_empty():
+		_readout = AudioStreamPlayer.new()
+		_hit = AudioStreamPlayer.new()
+		add_child(_readout)
+		add_child(_hit)
+		var combat = car.get_node_or_null("Combat")
+		if combat:
+			combat.hit_dealt.connect(_on_hit_dealt)
 		for id in LAYERS:
 			var p := AudioStreamPlayer.new()
 			p.name = id
@@ -109,11 +130,62 @@ func set_listener(director, seat: int) -> void:
 			_layers.append(p)
 	for i in _layers.size():
 		_layers[i].bus = _seat_bus("Engine" if i < 4 else "SFX", role)
+	_readout.bus = _seat_bus("SFX", role)
+	_hit.bus = _readout.bus
+	_last_heat = car.heat
+	_bank = _heat_bank()
 	_cabin = AudioServer.get_bus_index(_layers[0].bus)
 	_reflection = AudioServer.get_bus_effect(_cabin, 0)
 	cover = 0.0
 	_reflection.wet = 0.0
 	AudioServer.set_bus_effect_enabled(_cabin, 0, false)
+
+
+func play_readout(id: String, volume_db: float, pitch := 1.0) -> void:
+	_readout.stream = _director._streams[id]
+	_readout.volume_db = volume_db
+	_readout.pitch_scale = pitch
+	_readout.play()
+	_director.sound_played.emit(id, car.global_position)
+
+
+func _on_hit_dealt(info: Dictionary) -> void:
+	confirm(float(info.get("amount", 0.0)))
+
+
+## A blocked hit, an online prediction, or several victims in one blast
+## must never stack pings.
+func confirm(damage: float) -> void:
+	if role < 0 or damage <= 0.0 or _hit_delay > 0.0 or not is_instance_valid(_director):
+		return
+	_hit_delay = .096
+	var strength := clampf(damage / 38.0, .0, 1.0)
+	_hit.stream = _director._streams.confirm
+	_hit.pitch_scale = 1.07 - .24 * strength
+	_hit.volume_db = -13.0 + 5.0 * strength
+	_hit.play()
+	_director.sound_played.emit("confirm", car.global_position)
+
+
+func _heat_bank() -> int:
+	# The meter bleeds a fraction of a point immediately on reaching full.
+	if car.heat >= car.heat_max - .15:
+		return 5
+	return floori(car.heat * 5.0 / car.heat_max)
+
+
+func _heat_feedback(boost: bool, delta: float) -> void:
+	_hit_delay = maxf(0, _hit_delay - delta)
+	var reached := _heat_bank()
+	if reached > _bank:
+		# A drift tops out below one Heat per tick. Larger changes like pads
+		# have their own cues. A weapon switch takes priority over a meter step.
+		if car.drifting and not boost and car.heat - _last_heat < 2.0 and not _readout.playing:
+			play_readout("heat_tick", -11.0, pow(2.0, BANK_NOTES[reached] / 12.0))
+		_bank = reached
+	elif car.heat < car.heat_max * _bank * .2 - 3.0:
+		_bank = reached
+	_last_heat = car.heat
 
 
 ## Gear changes have a dead band. The next gear starts at the revs reached
@@ -180,6 +252,12 @@ func _physics_process(delta: float) -> void:
 	if boost and not _boosting and combat == null:
 		# Combatant already emits the ignition cue in combat playlists.
 		AudioDirector.play_boost(car.global_position)
+	_heat_feedback(boost, delta)
+	_release_cd = maxf(0, _release_cd - delta)
+	if not boost and _boosting and _spool > .25 and _release_cd == 0.0 and alive:
+		_director.play("boost_release", car.global_position, -3.0, .78 + .37 * _spool)
+		_release_cd = .34
+	_spool = move_toward(_spool, float(boost), delta * (2.6 if boost else 4.7))
 	_boosting = boost
 	# Three firing rates reduce pitch stretching. Blend weights sum to one.
 	var idle := 1.0 - smoothstep(990.0, 1880.0, rpm)
@@ -193,7 +271,8 @@ func _physics_process(delta: float) -> void:
 	_mix(0, idle * gain * .49, rev / RPM_IDLE, delta)
 	_mix(1, (1.0 - idle - high) * motor, rev / 2400.0, delta)
 	_mix(2, high * motor * tone[1], rev / 4800.0, delta)
-	_mix(3, gain * .99 if boost else 0.0, 0.73 + speed / 366.0, delta)
+	var boost_pitch := .61 + .22 * _spool + speed / 431.0
+	_mix(3, gain * (.68 + .37 * _spool) if boost else 0.0, boost_pitch, delta)
 	_contact(delta, gain)
 
 

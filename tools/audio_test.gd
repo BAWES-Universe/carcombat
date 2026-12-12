@@ -37,6 +37,11 @@ func _run() -> void:
 		quit(failures)
 		return
 	ad.sound_played.connect(func(id, _pos): cues[id] = true)
+	_check(ad._streams.values().all(func(s): return s != null and s.get_length() > 0.0), "all cues imported")
+	var slots := {}
+	for kind in SpecialWeapons.ORDER:
+		slots[ad._streams["rack_" + kind]] = true
+	_check(slots.size() == SpecialWeapons.ORDER.size(), "unique selector per slot")
 	var car: CarController = scene.car
 	var motor = car.get_node("CarAudio")
 	car.use_override = true
@@ -53,6 +58,7 @@ func _run() -> void:
 	car.override_in = {"throttle": 1.0, "steer": 1.0, "handbrake": true}
 	await _frames(38)
 	_check(motor.get_node("tire_squeal").playing, "tyres respond to powersliding")
+	_check(cues.has("boost_release"), "sustained boost vents on release")
 	car.override_in = {"jump": true}
 	await _frames(13)
 	car.override_in = {}
@@ -75,6 +81,33 @@ func _run() -> void:
 	for i in 40:
 		AudioDirector.play_mg(car.global_position)
 	_check(ad._pool[0].stream == ad._streams.explosion and ad._duck > 0, "blast survives burst and ducks score")
+	# An online launch is a spatial cue. A distant burst must leave it intact.
+	AudioDirector.play_remote_launch("freeze", car.global_position)
+	for i in 40:
+		AudioDirector.play_mg(car.global_position + Vector3.RIGHT * 50)
+	_check(ad._pool.any(func(p): return p.stream == ad._streams.freeze_fire), "near shot survives distant bursts")
+	var variants := {}
+	for p in ad._pool:
+		if p.stream in [ad._streams.mg_shot, ad._streams.mg_shot_b, ad._streams.mg_shot_c]:
+			variants[p.stream] = true
+	_check(variants.size() == 3, "three alternate MG takes")
+	# Simulate a drift crossing readiness, jittering, then banking a second charge.
+	car.drifting = true
+	car.heat = 19.9
+	motor._heat_feedback(false, 1.0 / 60)
+	_check(motor._bank == 0, "no premature Heat indication")
+	car.heat = 20
+	motor._heat_feedback(false, 1.0 / 60)
+	_check(motor._readout.stream == ad._streams.heat_tick, "drifting across 20 plays a cue")
+	car.heat = 19.8
+	motor._heat_feedback(false, 1.0 / 60)
+	_check(motor._bank == 1, "meter hysteresis")
+	motor._readout.stop()
+	car.heat = 39.5
+	motor._heat_feedback(false, 1.0 / 60)
+	car.heat = 40
+	motor._heat_feedback(false, 1.0 / 60)
+	_check(motor._readout.pitch_scale > 1.0, "higher banks raise the pitch")
 	scene.queue_free()
 	await process_frame
 	await process_frame
@@ -97,6 +130,14 @@ func _run() -> void:
 	var point := mixer.listener_position(second_position)
 	_check(point.distance_to(split.game.cameras[0].global_position) < 24, "player two hears nearby action")
 	_check(mixer._rain_amount == 0 and mixer._gust == 0, "scene change clears weather")
+	AudioDirector.play_selector(mixer._locals[1], "rack_freeze")
+	var second = mixer._locals[1].get_node("CarAudio")._readout
+	_check(second.bus == "SFX P2" and second.stream == mixer._streams.rack_freeze, "P2 selector stays in seat")
+	_check(mixer._locals[0].get_node("CarAudio")._readout.stream == null, "no selector bleed to P1")
+	AudioDirector.play_confirm(mixer._locals[1], 24.0)
+	var ping = mixer._locals[1].get_node("CarAudio")._hit
+	_check(ping.bus == "SFX P2" and ping.stream == mixer._streams.confirm, "server cue uses seat's hit voice")
+	_check(second.stream == mixer._streams.rack_freeze, "damage cue leaves selector intact")
 	# An actual roof over just P1 must leave P2's engine dry.
 	var roof := StaticBody3D.new()
 	var box := CollisionShape3D.new()
@@ -124,6 +165,16 @@ func _run() -> void:
 	var battle: AudioDirector = royale.get_node("AudioDirector")
 	var game = royale.game
 	await _frames(19)
+	var pings := []
+	battle.sound_played.connect(func(id, _pos):
+		if id == "confirm":
+			pings.append(id)
+	)
+	game.player.hit_dealt.emit({"amount": 0.0})
+	_check(pings.is_empty(), "blocked hit stays quiet")
+	game.player.hit_dealt.emit({"amount": 2.0})
+	game.player.hit_dealt.emit({"amount": 2.0})
+	_check(pings.size() == 1, "simultaneous hits confirm once")
 	game.time_left = 128.0
 	await _frames(10)
 	_check(battle._warning and battle._ui.stream == battle._streams.warning, "storm has a non-spatial warning")

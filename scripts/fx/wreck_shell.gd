@@ -4,14 +4,32 @@ extends RefCounted
 ## All surviving surfaces and wheel positions are baked once into a single
 ## shared mesh. The game still uses its original simple cover collision.
 const CHAR := preload("res://scripts/shaders/charred.gdshader")
+const CINDERS := preload("res://scripts/shaders/cinder_bed.gdshader")
 static var _shell: ArrayMesh
+static var _scorch: PlaneMesh
 
 
 static func create(field: Texture2D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	if _shell == null:
 		_shell = _bake(field)
+		_scorch = PlaneMesh.new()
+		_scorch.size = Vector2(5.3, 7.35)
+		var mat := ShaderMaterial.new()
+		mat.shader = CINDERS
+		mat.set_shader_parameter("field", field)
+		_scorch.material = mat
 	mi.mesh = _shell
+	# The collision husk settles 35 cm above the ground. Keep the
+	# contact burn level even when the shell tips on its axle.
+	var bed := MeshInstance3D.new()
+	bed.mesh = _scorch
+	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_child(bed)
+	bed.ready.connect(func():
+		bed.global_transform = Transform3D(Basis(Vector3.UP, mi.global_rotation.y),
+			mi.global_position - Vector3.UP * 0.323)
+	, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	return mi
 
 

@@ -49,6 +49,7 @@ var handbrake := false     ## powerslide on the ground, free air roll in the air
 var nitro := false
 var jump := false          ## held state; presses are edge-detected
 var pitch_in := 0.0        ## stick forward/back: +1 = nose down / forward dodge
+var _carried_forward := false  ## keyboard throttle carried through takeoff, available for a flip
 var roll_in := 0.0         ## directional air roll: +1 = roll left
 ## False while wrecked / frozen by the round: every input (keys and override) reads as zero.
 var input_enabled := true
@@ -237,6 +238,8 @@ static func ensure_actions() -> void:
 		"steer_left": [KEY_A, KEY_LEFT, ["joy_axis", JOY_AXIS_LEFT_X, -1.0]],
 		"steer_right": [KEY_D, KEY_RIGHT, ["joy_axis", JOY_AXIS_LEFT_X, 1.0]],
 		"air_pitch_down": [KEY_W, KEY_UP, ["joy_axis", JOY_AXIS_LEFT_Y, -1.0]],
+		# The stick still works even while assisted takeoff filters a held key.
+		"stick_pitch_down": [["joy_axis", JOY_AXIS_LEFT_Y, -1.0]],
 		"air_pitch_up": [KEY_S, KEY_DOWN, ["joy_axis", JOY_AXIS_LEFT_Y, 1.0]],
 		"jump": [KEY_SPACE, ["joy_btn", JOY_BUTTON_A]],
 		"boost": [KEY_SHIFT, ["joy_btn", JOY_BUTTON_B]],
@@ -273,6 +276,7 @@ static func ensure_actions() -> void:
 
 func _read_input() -> void:
 	if not input_enabled:
+		_carried_forward = false
 		throttle = 0.0
 		steer = 0.0
 		handbrake = false
@@ -288,6 +292,7 @@ func _read_input() -> void:
 	nitro = f.get("nitro", false)
 	jump = f.get("jump", false)
 	pitch_in = f.get("pitch", 0.0)
+	_carried_forward = f.get("carried_forward", false)
 	roll_in = f.get("roll", 0.0)
 
 
@@ -421,6 +426,7 @@ func _update_jump(delta: float, up: Vector3, fwd: Vector3, right: Vector3) -> vo
 		_recover()
 		return
 	if grounded_wheels > 0 and not jumped:
+		active_input().on_takeoff()
 		linear_velocity += up * hp.jump_impulse
 		jumped = true
 		has_flip = true
@@ -434,6 +440,10 @@ func _update_jump(delta: float, up: Vector3, fwd: Vector3, right: Vector3) -> vo
 		jumps_done = 2
 		_since_jump = 0.0
 		var stick := Vector2(steer, pitch_in)
+		# The second tap still flips forward on held throttle. An explicit direction
+		# wins, so A/D dodges sideways and re-pressing forward enables diagonals.
+		if _carried_forward and stick.length() < hp.dodge_deadzone:
+			stick = Vector2(0.0, 1.0)
 		if stick.length() >= hp.dodge_deadzone:
 			_start_dodge(stick, fwd, right)
 		else:

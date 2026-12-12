@@ -108,14 +108,14 @@ func _make_pad(kind: String) -> Node3D:
 	pad.add_child(base)
 	var rim := MeshInstance3D.new()
 	rim.name = "Rim"
-	var tm := TorusMesh.new()
-	tm.inner_radius = bm.top_radius - 0.22
-	tm.outer_radius = bm.top_radius
-	tm.rings = 32
-	tm.ring_segments = 6
-	rim.mesh = tm
-	rim.scale = Vector3(1.0, 0.5, 1.0)
-	rim.material_override = _glow(col, 2.5)
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * bm.top_radius * 2.15
+	rim.mesh = disc
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var weave := ShaderMaterial.new()
+	weave.shader = preload("res://scripts/shaders/pickup_ring.gdshader")
+	weave.set_shader_parameter("tint", col)
+	rim.material_override = weave
 	rim.position.y = 0.13
 	pad.add_child(rim)
 
@@ -368,8 +368,19 @@ func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 		return
 	s.ready_at = _clock + float(def.get("respawn", RESPAWN_S))
 	_set_armed(s, false)
-	AudioDirector.play_sfx("pickup_power" if s.kind == "power" else "pickup", s.position, 2.0 if combat.is_player else -3.0)
+	celebrate(s.kind, s.position, car, 2.0 if combat.is_player else -3.0)
 	picked.emit(s.kind, combat, s.position)
+
+
+## Called only for a successful claim. A snapshot of a spent pad is silent.
+func celebrate(kind: String, pos: Vector3, car: Node3D, volume: float) -> void:
+	var sound: String = {"heat": "heat_pickup", "power": "pickup_power"}.get(kind, "pickup")
+	AudioDirector.play_sfx(sound, pos, volume)
+	if DisplayServer.get_name() == "headless" or not KINDS.has(kind):
+		return
+	var surge := preload("res://scripts/fx/pickup_surge.gd").new()
+	add_child(surge)
+	surge.start(car, pos, KINDS[kind].color)
 
 
 ## Armed: icon, beam, light and name visible. Re-arming: just the dimmed base and a countdown.
@@ -386,7 +397,7 @@ func _set_armed(s: Dictionary, on: bool) -> void:
 		t.visible = not on
 	var rim = node.get_node_or_null("Rim")
 	if rim and rim.material_override:
-		rim.material_override.emission_energy_multiplier = 2.5 if on else 0.35
+		rim.material_override.set_shader_parameter("ready", on)
 
 
 ## Re-arm every pad (new round, or a tool setting up a deterministic test).

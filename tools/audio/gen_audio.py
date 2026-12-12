@@ -132,8 +132,12 @@ def surfaces(out):
           + scatter(t, 350, 940, 5200) * .14)
     metal = sum(band(n, f, f + 63) for f in [521, 823, 1241, 2422, 3710])
     write(out, "scrape", metal + scatter(t, 215, 1130, 5400) * .72)
-    write(out, "boost_hold", band(n, 48, 980) * 1.4 + band(n, 580, 4100) * .64
-          + .014 * wave(1517, t, 1.1 * wave(3, t)) + .05 * wave(122, t))
+    # A modulated turbine over uneven afterburner pulses. Keep the intake
+    # below tyre noise and vary playback speed with the local driver's spool.
+    jet = band(n, 53, 540) * 1.91 + band(n, 813, 3710) * .47
+    jet *= .94 + .16 * wave(16, t, .6 * wave(3, t)) + .08 * wave(31, t)
+    fan = .046 * wave(734, t, 1.08 * wave(3, t)) + .026 * wave(1102, t, .53 * wave(5, t))
+    write(out, "boost_hold", np.tanh(jet + fan + .137 * wave(94, t) + .08 * wave(143, t)), .74)
     t = time(6.5)
     gust = .77 + .17 * wave(.33, t) + .08 * wave(.83, t)
     write(out, "wind_loop", (band(noise(t), 67, 450) + .25 * band(noise(t), 860, 1810)) * gust)
@@ -165,26 +169,61 @@ def echo(x):
     return y
 
 
+def shell(length, pitch):
+    # Drop the upper partials quickly so the pressure wave reads through
+    # the music on small speakers. Later fragments scatter in the gaps.
+    t = time(length)
+    y = blast(length, pitch)
+    ring = sum(wave(f * pitch, t) * env(t, decay, .004) for f, decay in [
+        (112, .14), (173, .12), (321, .09), (453, .12)])
+    put(y, .046, .38 * ring)
+    put(y, .151 / pitch, .49 * np.tanh(1.42 * sweep(t, 146, 39 * pitch, .064) * env(t, .339, .009)))
+    shrapnel = np.random.default_rng(round(pitch * 965))
+    for at in shrapnel.uniform(.117, .81 * length, 31):
+        k = time(.231)
+        hz = shrapnel.uniform(344, 2200)
+        clang = (wave(hz, k) + .42 * wave(1.64 * hz, k)) * env(k, .027)
+        clang += band(shrapnel.normal(size=len(k)), 970, 6200) * env(k, .009)
+        put(y, at, clang * shrapnel.uniform(.12, .38) * (1 - at / length))
+    return echo(np.tanh(1.1 * y))
+
+
+def rapid(out, suffix, ratio):
+    t = time(.39)
+    mech = band(noise(t), 1820, 6300) * (env(t, .006) + env(abs(t - .068), .005))
+    kick = sweep(t, 301 * ratio, 83, .012) * env(t, .052)
+    brass = sum(.17 * wave(f * ratio, t) for f in [311, 697, 1440, 2311])
+    pop = band(noise(t), 285, 2200) * env(t, .031)
+    write(out, "mg_shot" + suffix, echo(np.tanh(kick * 1.23 + mech * 1.16
+          + pop * 2.75 + brass * env(t, .043))), .88)
+    strike = band(noise(t), 1550, 9000) * env(t, .019, .00025)
+    write(out, "bullet_hit" + suffix, np.tanh(strike + .38 * sweep(t, 3411 * ratio, 1320, .027)
+          * env(t, .038) + brass * env(t, .087) + .73 * kick), .78)
+
+
 def transients(out):
     for name, length, pitch in [("explosion", 2.8, 1), ("explosion_small", 1.52, 1.36)]:
-        write(out, name, echo(blast(length, pitch)), .91)
-    t = time(.39)
-    mech = band(noise(t), 1820, 6300) * (env(t, .006) + env(abs(t - .076), .005))
-    kick = sweep(t, 301, 78, .012) * env(t, .057)
-    write(out, "mg_shot", echo(np.tanh(kick * 1.36 + mech * .94
-          + band(noise(t), 285, 2200) * env(t, .031) * 2.75)), .88)
-    write(out, "bullet_hit", band(noise(t), 1550, 9000) * env(t, .019, .00025)
-          + .26 * sweep(t, 3800, 1850, .043) * env(t, .049), .74)
+        write(out, name, shell(length, pitch), .91)
+    rapid(out, "", 1.0)
     t = time(1.4)
     pressure = sweep(t, 227, 64, .028) * env(t, .19)
     air = band(noise(t), 60, 940) * env(t, .35, .04)
     trail = band(noise(t), 1420, 8300) * env(t, .18, .02)
     write(out, "rocket_launch", echo(np.tanh(.65 * blast(1.4, 1.18)
-          + pressure + 2.8 * air + .92 * trail + .052 * sweep(t, 1660, 260, .29) * env(t, .3, .1))))
+          + pressure + 2.8 * air + .92 * trail + .13 * sweep(t, 1660, 260, .29) * env(t, .3, .1)
+          + .32 * sweep(t, 417, 78, .073) * env(t, .177, .024))))
     t = time(.52)
     woosh = band(noise(t), 173, 5400) * env(t, .116, .009)
-    write(out, "boost", sweep(t, 108, 44, .026) * env(t, .117)
-          + woosh + sweep(t, 374, 1660, .13) * env(t, .094, .048) * .17)
+    fuel = sweep(t, 111, 47, .026) * env(t, .124)
+    turbine = sweep(t, 154, 734, .129) * env(t, .142, .029)
+    write(out, "boost", echo(np.tanh(fuel + 1.52 * woosh + .33 * turbine
+          + .47 * sweep(t, 409, 99, .038) * env(t, .057))))
+    # Turbo bypass flutter slows as pressure falls. The release is a separate
+    # one-shot so repeated short boost taps stay responsive.
+    flutter = .65 + .34 * sweep(t, 25, 6, .112)
+    hiss = (band(woosh, 736, 4630) * 1.32 + .18 * sweep(t, 1028, 136, .117)
+            * env(t, .103, .035)) * flutter
+    write(out, "boost_release", hiss + .31 * sweep(t, 292, 70, .044) * env(t, .053), .72)
     write(out, "gear", .45 * woosh + band(noise(t), 251, 1190) * env(t, .024)
           + .59 * sweep(t, 159, 70, .018) * env(t, .053)
           + .18 * sweep(t, 2140, 1020, .062) * env(t, .07, .037))
@@ -206,6 +245,9 @@ def transients(out):
     warn = sum(wave(f, t) * env(t, .24, .024) for f in [233, 349, 468])
     put(warn, .245, .74 * warn.copy())
     write(out, "warning", echo(warn))
+    # Keep extra takes last so the original seeded ambience is stable.
+    rapid(out, "_b", .91)
+    rapid(out, "_c", 1.09)
 
 
 if __name__ == "__main__":

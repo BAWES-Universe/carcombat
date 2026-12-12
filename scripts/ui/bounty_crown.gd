@@ -46,8 +46,41 @@ func _strip(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col
 		st.add_vertex(p)
 
 
+## Hover this far above the crowned car's roof (crown base), plus a small bob.
+const ROOF_GAP := 0.32
+var _roof_of := {}   ## car instance id -> roof height above the car origin (m)
+
+
 func place(driver, clock: float) -> void:
 	visible = is_instance_valid(driver)
 	if visible:
-		global_position = driver.car.global_position + Vector3.UP * (3.3 + 0.14 * sin(clock * 3.5))
-		rotation.y = clock * 1.25
+		var car: Node3D = driver.car
+		var roof := _roof(car)
+		# Ride the roof in the car's own up axis so the crown stays on it over bumps and ramps,
+		# but keep the crown itself upright.
+		var up := car.global_transform.basis.y.normalized()
+		if up.y < 0.3:
+			up = Vector3.UP   # tumbling or upside down: hover straight above instead
+		global_position = car.global_position + up * roof + Vector3.UP * (ROOF_GAP + 0.08 * sin(clock * 3.5))
+		rotation = Vector3(0, clock * 1.25, 0)
+
+
+## Highest point of the car's visible body in its local frame, measured once per car.
+func _roof(car: Node3D) -> float:
+	var id := car.get_instance_id()
+	if _roof_of.has(id):
+		return _roof_of[id]
+	var top := -INF
+	var inv := car.global_transform.affine_inverse()
+	for m in car.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null or not mi.is_visible_in_tree() or mi.mesh == null:
+			continue
+		var bb: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		if bb.size.length() > 12.0:   # skip effect / shadow helpers
+			continue
+		top = maxf(top, bb.end.y)
+	if not is_finite(top) or top < 0.4 or top > 3.5:
+		top = 1.5
+	_roof_of[id] = top
+	return top

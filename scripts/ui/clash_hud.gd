@@ -8,6 +8,8 @@ var _ui := Control.new()
 var _voice := AudioStreamPlayer.new()
 var _banners := [{}, {}]
 var _visible_rival := [false, false]
+var _reticles: Array = [null, null]
+var _lock_voices: Array = []
 
 
 func _ready() -> void:
@@ -26,8 +28,17 @@ func cue(id: String) -> void:
 	_voice.play()
 
 
+## Seat damage dealt (from ClashMode._on_hit): feeds the seat's reticle numbers and kicks.
+func on_hit_dealt(seat: int, victim, info: Dictionary) -> void:
+	if seat >= 0 and _reticles[seat] != null:
+		_reticles[seat].on_hit_dealt(victim, float(info.get("amount", 0.0)),
+			info.get("point", victim.car.global_position))
+
+
 func on_kill(victim, killer) -> void:
 	var i: int = game.seats.find(killer)
+	if i >= 0 and killer != victim and _reticles[i] != null:
+		_reticles[i].on_kill(victim)
 	if i >= 0 and killer != victim:
 		_banners[i] = {"icon": "skull", "color": D.GOLD, "label": victim.display_name, "life": 1.4}
 
@@ -47,6 +58,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_reticles(delta)
 	for i in 2:
 		damage[i] = maxf(0, damage[i] - delta)
 		confirm[i] = maxf(0, confirm[i] - delta)
@@ -55,6 +67,27 @@ func _process(delta: float) -> void:
 			if _banners[i].life <= 0:
 				_banners[i].clear()
 	_ui.queue_redraw()
+
+
+func _update_reticles(delta: float) -> void:
+	if game == null or game.get("seats") == null or game.seats.size() < 2:
+		return
+	while _lock_voices.size() < 2:
+		var v := AudioStreamPlayer.new()
+		v.bus = "SFX"
+		v.volume_db = -11.0
+		v.pitch_scale = 1.0 + 0.08 * _lock_voices.size()   # tell the two seats' tones apart
+		add_child(v)
+		_lock_voices.append(v)
+	for i in 2:
+		if _reticles[i] == null or _reticles[i].viewer != game.seats[i]:
+			_reticles[i] = TargetReticle.new(game.seats[i])
+		var event: String = _reticles[i].update(delta)
+		if event != "" and game.state == GameMode.PLAYING:
+			var s := AudioDirector.load_stream("lock_on" if event == "locked" else "lock_acquire")
+			if s != null:
+				_lock_voices[i].stream = s
+				_lock_voices[i].play()
 
 
 func _draw() -> void:
@@ -205,7 +238,8 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 	var separation := [0, 0]
 	var seat: int = game.seats.find(player)
 	for c in game.combatants:
-		if c == player or not c.alive:
+		# The seat's lock (on or off screen) belongs to its reticle.
+		if c == player or not c.alive or c == player.target:
 			continue
 		var pos: Vector3 = c.car.global_position
 		var local := camera.to_local(pos)
@@ -220,10 +254,6 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 			_ui.draw_polyline(path, c.color, 4, true)
 			continue
 		var extent := clampf(870.0 / local.length(), 17.0, 47.0)
-		if player.target == c:
-			var pulse: float = confirm[seat] / 0.15
-			var rim: Color = c.color.lightened(0.2).lerp(D.GOLD, pulse)
-			D.brackets(_ui, p, Vector2(extent, extent * 0.74), 9 + 6 * pulse, rim)
 		# Only bots have a 3D nameplate. A player's tag belongs on the other screen.
 		if c.is_player and _visible_rival[seat]:
 			var bar := p - Vector2(0, extent * 0.74 + 9)
@@ -231,6 +261,13 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 			_ui.draw_rect(Rect2(bar - Vector2(32, 4), Vector2(64, 8)), D.INK)
 			var life: float = clampf(c.health / c.max_health, 0, 1)
 			_ui.draw_rect(Rect2(bar - Vector2(30, 2), Vector2(60 * life, 4)), D.CYAN if c.shield > 0 else c.color)
+	var r: TargetReticle = _reticles[seat] if seat >= 0 else null
+	if r != null:
+		var xf := Transform2D.IDENTITY.scaled(size / camera.get_viewport().get_visible_rect().size)
+		var view := Rect2(Vector2(42, 71), size - Vector2(84, 159))
+		r.draw(_ui, camera, xf, view, null, 0.8)
+		var sight := size * 0.5 + Vector2(0, size.y * 0.05)
+		r.draw_sight_meter(_ui, sight)
 
 
 func _results(mid: Vector2) -> void:

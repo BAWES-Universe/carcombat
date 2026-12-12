@@ -34,8 +34,8 @@ var _stage: CarStage
 var _portrait_variant := ""
 var _results = null
 var _hp_lag := 1.0
-var _lock_at := -1.0
-var _lock_id := 0
+var _reticle: TargetReticle
+var _lock_voice: AudioStreamPlayer
 var _last_ko := -10.0
 var _chain := 0
 var _crown
@@ -95,11 +95,23 @@ func _process(delta: float) -> void:
 		var pct := clampf(h / game.player.max_health, 0, 1)
 		if pct >= _hp_lag or _clock - _hurt_t > 0.23:
 			_hp_lag = maxf(pct, _hp_lag - delta * 0.65)
-		var target = game.player.target
-		var id: int = target.get_instance_id() if is_instance_valid(target) else 0
-		if id != _lock_id:
-			_lock_id = id
-			_lock_at = _clock
+		_update_reticle(delta)
+
+
+func _update_reticle(delta: float) -> void:
+	if _reticle == null or _reticle.viewer != game.player:
+		_reticle = TargetReticle.new(game.player)
+	if _lock_voice == null:
+		_lock_voice = AudioStreamPlayer.new()
+		_lock_voice.bus = "SFX"
+		_lock_voice.volume_db = -9.0
+		add_child(_lock_voice)
+	var event := _reticle.update(delta)
+	if event != "" and game.state == game.PLAYING:
+		var s := AudioDirector.load_stream("lock_on" if event == "locked" else "lock_acquire")
+		if s != null:
+			_lock_voice.stream = s
+			_lock_voice.play()
 
 
 func _update_bounty() -> void:
@@ -172,6 +184,8 @@ func on_hit(info: Dictionary) -> void:
 	elif attacker == p and p != null and info.get("amount", 0.0) > 0.0:
 		_hitmark_t = _clock
 		_hitmark_kill = false
+		if _reticle != null and victim != null:
+			_reticle.on_hit_dealt(victim, float(info.get("amount", 0.0)), info.get("point", victim.car.global_position))
 
 
 func on_kill(victim, killer, weapon: String) -> void:
@@ -185,6 +199,8 @@ func on_kill(victim, killer, weapon: String) -> void:
 	if killer == p and p != null and killer != victim:
 		_hitmark_t = _clock
 		_hitmark_kill = true
+		if _reticle != null:
+			_reticle.on_kill(victim)
 		_chain = _chain + 1 if _clock - _last_ko <= 4.0 else 1
 		_last_ko = _clock
 		var sub := "KNOCKOUT" if _chain == 1 else "%d  IN A ROW" % _chain
@@ -715,8 +731,10 @@ func _draw_sight(c: Vector2) -> void:
 	var age := _clock - _hitmark_t
 	var response := clampf(1 - age / (0.45 if _hitmark_kill else 0.18), 0, 1)
 	var size := 1 + 0.6 * response
+	if _reticle != null:
+		_reticle.draw_sight_meter(_overlay, c)
 	_overlay.draw_circle(c, 3, D.INK)
-	_overlay.draw_circle(c, 1.7, D.IVORY)
+	_overlay.draw_circle(c, 1.7, _reticle.lock_color() if _reticle != null and game.player.target != null else D.IVORY)
 	for side in [-1, 1]:
 		var offset := Vector2(9 * side * size, 0)
 		_overlay.draw_line(c + offset, c + offset * 1.65, Color(D.INK, 0.8), 4)
@@ -733,21 +751,19 @@ func _draw_sight(c: Vector2) -> void:
 func _draw_world_markers(cam: Camera3D, p, vp: Vector2, scale_ui: float) -> void:
 	var bounds := Rect2(Vector2.ZERO, vp).grow(-5)
 	for e in game.combatants:
-		if e == p or not e.alive:
+		# The lock is drawn by the reticle (it also handles the lock going off-screen).
+		if e == p or not e.alive or e == p.target:
 			continue
 		var wp: Vector3 = e.car.global_position + Vector3.UP * 0.6
 		if cam.is_position_behind(wp):
 			continue
 		var distance := cam.global_position.distance_to(wp)
-		if distance > 120.0 and e != p.target and e != _marked:
+		if distance > 120.0 and e != _marked:
 			continue
 		var point := cam.unproject_position(wp) / scale_ui
 		if not bounds.has_point(point):
 			continue
 		var pct := clampf(e.health / e.max_health, 0, 1)
-		if e == p.target:
-			_draw_lock(point, distance, pct, e)
-			continue
 		var friendly := Combatant.allied(e, p)
 		var color := D.CYAN if friendly else (e.color as Color).lightened(0.24)
 		if e == _marked:
@@ -767,29 +783,8 @@ func _draw_world_markers(cam: Camera3D, p, vp: Vector2, scale_ui: float) -> void
 		if e == p.last_attacker and _clock - p.last_hit_time < 4:
 			_overlay.draw_polyline(PackedVector2Array([top + Vector2(-7, -18), top + Vector2(0, -12),
 				top + Vector2(7, -18)]), Color(D.ALERT, 0.75 + 0.25 * sin(_clock * 12)), 4, true)
-
-
-func _draw_lock(point: Vector2, distance: float, pct: float, target) -> void:
-	var flash := clampf(1.0 - (_clock - _lock_at) / 0.20, 0, 1)
-	var size := clampf(1250.0 / maxf(distance, 1), 27.0, 98.0) * (1 + 0.4 * flash * flash)
-	var half := Vector2(size, size * 0.63)
-	var col := (D.GOLD if target == _marked else D.HOT).lerp(D.IVORY, flash)
-	D.brackets(_overlay, point, half, clampf(size * 0.34, 10, 18), col)
-	# Keep the space above a marked car free for its floating 3D crown.
-	var marked: bool = target == _marked
-	var driver: String = target.display_name.left(12)
-	if marked:
-		driver += "   %d M" % roundi(distance)
-	var width := maxf(95, _big.get_string_size(driver, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 22)
-	var at := point + Vector2(0, half.y + 23) if marked else point - Vector2(0, half.y + 27)
-	D.field(_overlay, Rect2(at - Vector2(width * 0.5, 13), Vector2(width, 32)), Color(D.INK, 0.83))
-	D.label(_overlay, at, driver, 15, D.GOLD if marked else D.IVORY)
-	var step := (width - 19) / 10
-	for i in 10:
-		_overlay.draw_rect(Rect2(at + Vector2(-width / 2 + i * step + 8, 10), Vector2(step - 1.5, 5)),
-			(D.ALERT if pct < 0.3 else D.HOT) if pct * 10 > i else Color(D.STEEL, 0.3))
-	if not marked:
-		D.label(_overlay, point + Vector2(0, half.y + 14), "%d M" % roundi(distance), 13, D.IVORY, D.SMALL, 4)
+	if _reticle != null:
+		_reticle.draw(_overlay, cam, Transform2D.IDENTITY.scaled(Vector2.ONE / scale_ui), bounds, _marked)
 
 
 func _draw_damage_arcs(cam: Camera3D, center: Vector2) -> void:

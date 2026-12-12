@@ -337,6 +337,21 @@ func _controls_panel(ci: CanvasItem, p: Vector2, h: float, sp: SpecialWeapons, i
 		D.label(ci, base + Vector2(width * 0.64, half), "TARGET CAM", 14, D.IVORY)
 
 
+# Reuse one set of positions and resolved prompts per seat. Keeping all
+# backgrounds, atlas regions and font runs together lets the renderer batch
+# them even when the two drivers carry completely different inventories.
+class Slot:
+	var kind: String
+	var key: String
+	var icon: Vector2
+	var radius: float
+	var number: Vector2
+	var ammo: Vector2
+	var size: int
+
+var _slots: Array[Slot] = []
+
+
 # Stable numbers, contiguous carried items. The highlighted tile is raised
 # and outlined so colour is never the sole indication of the active weapon.
 func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
@@ -349,6 +364,8 @@ func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
 		_key(ci, chip + Vector2(27, 16), label("weapon_last"), D.IVORY, 21, 43)
 		D.label(ci, chip + Vector2(67, 16), "LAST", 17, D.IVORY)
 		_glyph(ci, _controls.loadout.last, chip + Vector2(101, 16), 13)
+	while _slots.size() < belt.size():
+		_slots.append(Slot.new())
 	for j in belt.size():
 		var kind: String = belt[j]
 		var current := kind == selected
@@ -366,23 +383,43 @@ func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
 			var at := tile.position + Vector2(tile.size.x * 0.5, tile.size.y + 1)
 			ci.draw_colored_polygon([at + Vector2(-8, 0), at + Vector2(8, 0), at + Vector2(0, 7)], color)
 		D.plate(ci, tile, body, PLATE, 5)
-		var key := slot_label(kind)
+		var slot := _slots[j]
+		slot.kind = kind
+		slot.key = slot_label(kind)
 		var cap := D.IVORY if current else D.STEEL
-		if key.length() == 1 and key != "—":
+		if slot.key.length() == 1 and slot.key != "—":
 			D.plate(ci, Rect2(base + Vector2(4, h - 21), Vector2(17, 18)), cap, cap, 2)
-			D.label(ci, base + Vector2(12, h - 12), key, 16, D.INK)
-			_glyph(ci, kind, base + Vector2(span * 0.54, h * 0.33), h * 0.25)
-			_ammo_label(ci, kind, base + Vector2(span - 13, h - 12), 19, D.IVORY)
-		elif key not in ["", "—"]:
+			slot.number = base + Vector2(12, h - 12)
+			slot.icon = base + Vector2(span * 0.54, h * 0.33)
+			slot.radius = h * 0.25
+			slot.ammo = base + Vector2(span - 13, h - 12)
+			slot.size = 19
+		elif slot.key not in ["", "—"]:
 			# A custom mouse, stick or multi-character binding gets the full row.
-			_glyph(ci, kind, base + Vector2(16, 13), 10)
-			_ammo_label(ci, kind, base + Vector2(span - 12, 13), 18, D.IVORY)
-			_key(ci, base + Vector2(span * 0.48, h - 12), key, cap, 18, span - 9)
+			_key(ci, base + Vector2(span * 0.48, h - 12), slot.key, cap, 18, span - 9)
+			slot.number = Vector2.INF
+			slot.icon = base + Vector2(16, 13)
+			slot.radius = 10
+			slot.ammo = base + Vector2(span - 12, 13)
+			slot.size = 18
 		else:
-			_glyph(ci, kind, base + Vector2(15, h * 0.5), 11)
-			_ammo_label(ci, kind, base + Vector2(span - 11, h * 0.5), 18, D.IVORY)
+			slot.number = Vector2.INF
+			slot.icon = base + Vector2(15, h * 0.5)
+			slot.radius = 11
+			slot.ammo = base + Vector2(span - 11, h * 0.5)
+			slot.size = 18
 		if kind == "rocket" and not rocket_ready:
 			_track(ci, base + Vector2(5, h - 4), span - 11, _rocket_fill(driver), D.HOT)
+	for j in belt.size():
+		var slot := _slots[j]
+		_glyph(ci, slot.kind, slot.icon, slot.radius)
+	for j in belt.size():
+		var slot := _slots[j]
+		if slot.number.is_finite():
+			D.label(ci, slot.number, slot.key, 16, D.INK)
+	for j in belt.size():
+		var slot := _slots[j]
+		_ammo_label(ci, slot.kind, slot.ammo, slot.size, D.IVORY)
 
 
 ## Prefer a direct slot. Otherwise teach the shortest *bound* direction

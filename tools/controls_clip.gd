@@ -9,6 +9,7 @@ var scene
 var frame := 0
 var take := "duel"
 var modern := false
+var calls := 0
 
 
 func _initialize() -> void:
@@ -172,6 +173,11 @@ func _process(_dt: float) -> bool:
 	var last := 156 if take in ["duel", "orbit"] else (96 if take == "couch" else 20)
 	if frame > last:
 		return true
+	# Compare the same approach and first selection before camera paths diverge.
+	if take in ["duel", "couch"] and frame >= 13 and frame <= 52:
+		calls += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		if frame == 52:
+			print("DRAW_CALLS ", take, " mean_40_frames=", calls / 40.0)
 	if frame == 3:
 		_stage()
 	if frame >= 3:

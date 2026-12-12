@@ -302,6 +302,8 @@ pub static MAPS: &[MapInfo] = &[
             PadInfo { id: "freeze_1", kind: "freeze", pos: [-29.000, 0.000, 0.000], respawn_s: 18.000 },
             PadInfo { id: "napalm_1", kind: "napalm", pos: [29.000, 0.000, 0.000], respawn_s: 16.000 },
         ],
+        objects: &[
+        ],
     },
 ];
 

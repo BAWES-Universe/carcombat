@@ -31,9 +31,14 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "ONLINE" if game is OnlineMode else "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", UITheme.IVORY)
 	title.add_theme_font_override("font", HudIcons.display_font())
 	title.add_theme_font_size_override("font_size", 54)
 	col.add_child(title)
+	var rule := ColorRect.new()
+	rule.custom_minimum_size.y = 4
+	rule.color = UITheme.HOT
+	col.add_child(rule)
 	_first = _button(col, "RESUME", resume)
 	if not game is OnlineMode:
 		_button(
@@ -51,7 +56,7 @@ func _button(parent: Node, label: String, action: Callable) -> Button:
 	b.text = label
 	b.custom_minimum_size = Vector2(320, 60)
 	b.pressed.connect(action)
-	b.mouse_entered.connect(b.grab_focus)
+	UITheme.style_button(b)
 	parent.add_child(b)
 	return b
 

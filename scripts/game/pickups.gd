@@ -135,15 +135,10 @@ func _make_pad(kind: String) -> Node3D:
 	cm.height = 10.0 if not big else 22.0
 	cm.radial_segments = 10
 	beam.mesh = cm
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(col.r, col.g, col.b, 0.18)
-	bmat.emission_enabled = true
-	bmat.emission = col
-	bmat.emission_energy_multiplier = 1.3
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var bmat := ShaderMaterial.new()
+	bmat.shader = preload("res://scripts/shaders/beacon.gdshader")
+	bmat.set_shader_parameter("signal_color", col)
+	bmat.set_shader_parameter("height", cm.height)
 	beam.material_override = bmat
 	beam.position = Vector3(0.0, cm.height * 0.5, 0.0)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -155,6 +150,9 @@ func _make_pad(kind: String) -> Node3D:
 	light.light_energy = 1.8 if not big else 3.0
 	light.omni_range = 7.0 if not big else 11.0
 	light.position = Vector3(0.0, 1.4, 0.0)
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 21.0
+	light.distance_fade_length = 14.0
 	pad.add_child(light)
 
 	# No floating name tag (#32): the spinning icon and its colour say what the pad is, and the
@@ -178,6 +176,11 @@ func _make_pad(kind: String) -> Node3D:
 
 func _part(root: Node3D, m: Material, mesh: Mesh, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> void:
 	var mi := MeshInstance3D.new()
+	if mesh is CylinderMesh:
+		mesh.radial_segments = 12
+	elif mesh is SphereMesh:
+		mesh.radial_segments = 14
+		mesh.rings = 7
 	mi.mesh = mesh
 	mi.material_override = m
 	mi.position = pos
@@ -270,6 +273,14 @@ func _make_icon(kind: String, col: Color) -> Node3D:
 				var y := float(k) * 0.35 - 0.15
 				_part(root, m, chev, Vector3(-0.2, y, 0.0), Vector3(0.0, 0.0, 40.0))
 				_part(root, m, chev, Vector3(0.2, y, 0.0), Vector3(0.0, 0.0, -40.0))
+	# Icons rotate as one unit. Merge the pieces into a single surface.
+	if root.get_child_count() > 1:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for part in root.get_children():
+			st.append_from(part.mesh, 0, part.transform)
+			part.free()
+		_part(root, m, st.commit(), Vector3.ZERO)
 	return root
 
 

@@ -56,7 +56,7 @@ static func build(parent: Node3D, seed_value: int = 1234) -> void:
 	_ramps(parent)
 	_props(parent)
 	_dunes(parent, rng)
-	# Visual-only dressing (no collision): pad, fence, floodlights, tyre walls, drifts, sign.
+	# Includes the original tyre-wall colliders. The remaining dressing is visual only.
 	ArenaDressing.build(parent, rng, _sand_mat(),
 		_pbr("concrete", Vector3(1.0, 1.0, 1.0), true, Color(0.85, 0.82, 0.76), 1.0))
 
@@ -153,7 +153,7 @@ static func _ground(parent: Node3D) -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(1200.0, 0.6, 1200.0)
 	mesh.mesh = box
-	mesh.material_override = _sand_mat()
+	mesh.material_override = _haul_surface()
 	mesh.position = Vector3(0.0, -0.3, 0.0)
 	body.add_child(mesh)
 	var cs := CollisionShape3D.new()
@@ -196,18 +196,7 @@ static func _tire_stack(parent: Node3D, pos: Vector3) -> void:
 	# Real CC0 tyre models, stacked, with one cheap cylinder collider for all three.
 	var body := StaticBody3D.new()
 	body.position = pos
-	for i in 3:
-		var tyre := _model(body, "old_tyre", Vector3(0.0, float(i) * 0.30, 0.0), float(i) * 37.0, 0.34)
-		if tyre == null:
-			var mesh := MeshInstance3D.new()
-			var torus := TorusMesh.new()
-			torus.inner_radius = 0.36
-			torus.outer_radius = 0.62
-			mesh.mesh = torus
-			mesh.material_override = _mat(Color(0.09, 0.09, 0.10), 0.95)
-			mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-			mesh.position = Vector3(0.0, 0.16 + float(i) * 0.32, 0.0)
-			body.add_child(mesh)
+	ArenaDressing.tyre_stack(body)
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = 0.60
@@ -462,32 +451,7 @@ static func _crown(parent: Node3D) -> void:
 		skirt.position = out * (CROWN_HALF + 0.06) + Vector3(0.0, -CROWN_H * 0.2, 0.0)
 		skirt.rotation.y = yaw
 		body.add_child(skirt)
-	# Corner beacons: tall orange lamps so the Crown reads from anywhere in the arena.
-	for cx in [-1.0, 1.0]:
-		for cz in [-1.0, 1.0]:
-			var post := MeshInstance3D.new()
-			var pm := CylinderMesh.new()
-			pm.top_radius = 0.12
-			pm.bottom_radius = 0.16
-			pm.height = 3.2
-			pm.radial_segments = 6
-			post.mesh = pm
-			post.material_override = steel
-			post.position = Vector3(cx * (CROWN_HALF - 0.4), CROWN_H * 0.5 + 1.6, cz * (CROWN_HALF - 0.4))
-			body.add_child(post)
-			var lamp := MeshInstance3D.new()
-			var lm := SphereMesh.new()
-			lm.radius = 0.28
-			lm.height = 0.56
-			lamp.mesh = lm
-			var em := StandardMaterial3D.new()
-			em.albedo_color = Color(1.0, 0.55, 0.12)
-			em.emission_enabled = true
-			em.emission = Color(1.0, 0.5, 0.1)
-			em.emission_energy_multiplier = 5.0
-			lamp.material_override = em
-			lamp.position = post.position + Vector3(0.0, 1.7, 0.0)
-			body.add_child(lamp)
+	# Corner beacons and steel corner plates share the yard batches in salvage_yard.gd.
 	g.add_child(body)
 	var d := CROWN_HALF + CROWN_RAMP_LEN * 0.5
 	for k in 4:
@@ -585,23 +549,36 @@ static func route(pos: Vector3, goal: Vector3) -> Vector3:
 static func _dunes(parent: Node3D, rng: RandomNumberGenerator) -> void:
 	# Rounded crests, half-buried, far out. Boxes read as flat plates on the horizon at
 	# this angle; scaled spheres read as dunes.
-	var g := Node3D.new()
-	g.name = "Dunes"
-	parent.add_child(g)
-	var mat := _mat(Color(0.48, 0.38, 0.25), 1.0)
-	for i in 34:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	sphere.material = _mat(Color(0.48, 0.38, 0.25), 1.0)
+	var dunes := MultiMesh.new()
+	dunes.transform_format = MultiMesh.TRANSFORM_3D
+	dunes.mesh = sphere
+	dunes.instance_count = 34
+	for i in dunes.instance_count:
 		var a := TAU * float(i) / 34.0 + rng.randf_range(-0.09, 0.09)
 		var r := rng.randf_range(210.0, 460.0)
-		var mesh := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
 		var rad := rng.randf_range(45.0, 115.0)
-		sphere.radius = rad
-		sphere.height = rad * 2.0
-		sphere.radial_segments = 10
-		sphere.rings = 6
-		mesh.mesh = sphere
-		mesh.material_override = mat
 		var yscale := rng.randf_range(0.10, 0.22)
-		mesh.scale = Vector3(1.0, yscale, rng.randf_range(0.6, 1.1))
-		mesh.position = Vector3(cos(a) * r, -rad * yscale * 0.45, sin(a) * r)
-		g.add_child(mesh)
+		var scale := Vector3(1.0, yscale, rng.randf_range(0.6, 1.1)) * rad
+		var pos := Vector3(cos(a) * r, -rad * yscale * 0.45, sin(a) * r)
+		dunes.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(scale), pos))
+	var g := MultiMeshInstance3D.new()
+	g.name = "Dunes"
+	g.multimesh = dunes
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(g)
+
+
+static func _haul_surface() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/shaders/haul_road.gdshader")
+	m.set_shader_parameter("sand",preload("res://assets/textures/sand/diffuse.jpg"))
+	m.set_shader_parameter("normal_sand",preload("res://assets/textures/sand/normal.jpg"))
+	m.set_shader_parameter("aggregate",preload("res://assets/textures/concrete/diffuse.jpg"))
+	m.set_shader_parameter("stone",preload("res://assets/textures/concrete/normal.jpg"))
+	return m

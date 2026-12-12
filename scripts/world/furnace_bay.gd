@@ -97,7 +97,13 @@ func _flush() -> void:
 			mat.albedo_color = Color(1.65, 1.65, 1.65)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = m
-		node.material_override = mat
+		if glow:
+			node.material_override = mat
+		else:
+			var steel := ShaderMaterial.new()
+			steel.shader = preload("res://scripts/shaders/harbour_steel.gdshader")
+			steel.set_shader_parameter("grit", preload("res://assets/textures/concrete/diffuse.jpg"))
+			node.material_override = steel
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(node)
 
@@ -191,12 +197,26 @@ func _stands(s: int) -> void:
 			var col: Color = COLORS[0 if j > 60 else 1]
 			var lit := _rng.randf() < 0.11
 			var seat := p + Vector3(0, 0.68, (j - 60) * 0.82)
-			_box(
-				seat,
-				Vector3(0.55, _rng.randf_range(0.55, 1.85), 0.64),
-				WHITE if lit else col.darkened(_rng.randf_range(0.12, 0.85)),
-				lit
-			)
+			var h := _rng.randf_range(0.62, 1.12)
+			var shirt := col.darkened(_rng.randf_range(0.10, 0.72))
+			_box(seat + Vector3.UP * h * 0.4, Vector3(0.42, h, 0.56), shirt)
+			_box(seat + Vector3.UP * (h * 0.9 + 0.13), Vector3(0.31, 0.32, 0.31), SILVER)
+			if lit:
+				_box(seat + Vector3(0, 1.82, 0.29), Vector3(0.14, 0.41, 0.18), WHITE, true)
+	# Two banks of roof trusses with team-coloured leading edges.
+	for side in [-1, 1]:
+		var light: Color = COLORS[0 if side == 1 else 1]
+		_box(Vector3(54 * s, 18, side * 25), Vector3(15, 0.36, 50), STEEL)
+		_box(Vector3(46 * s, 17.95, side * 25), Vector3(0.36, 0.45, 50), light, true)
+		_box(Vector3(46 * s, 16.3, side * 25), Vector3(0.36, 0.14, 50), SILVER)
+		for i in 20:
+			var p := Vector3(46 * s, 16.3, side * 2.5 * i)
+			var q := p + Vector3(0, 1.7, 1.25 * side)
+			_beam(p, q, 0.16, SILVER)
+			_beam(q, p + Vector3(0, 0, side * 2.5), 0.16, SILVER)
+			if i % 4 == 0:
+				_beam(p, p + Vector3(15 * s, 1.7, 0), 0.29, STEEL)
+				_beam(p + Vector3(15 * s, 1.7, 0), p + Vector3(15 * s, -6, 0), 0.44, STEEL)
 	for y in [12, 16]:
 		_box(Vector3(59 * s, y, 0), Vector3(1, 0.24, 104), WHITE, true)
 	_box(Vector3(59 * s, 14, 0), Vector3(0.8, 4, 104), STEEL)
@@ -242,9 +262,9 @@ func _port(s: int) -> void:
 		if i % 4 == 0:
 			_box(p + Vector3.UP * (h + 8), Vector3(0.3, 6, 0.3), SILVER)
 			_box(p + Vector3.UP * (h + 11), Vector3(0.6, 0.6, 0.6), Color.ORANGE_RED, true)
-		for j in int(h / 3):
+		for j in int(h / 12):
 			if _rng.randf() < 0.6:
-				_box(p + Vector3.UP * (3 * j + 1), Vector3(12.1, 0.31, 11.1), WHITE.darkened(0.4), true)
+				_box(p + Vector3.UP * (12 * j + 2), Vector3(12.1, 0.20, 11.1), WHITE.darkened(0.4), true)
 	for i in 6:
 		var p := Vector3(79 * s, 0, (i - 3) * 19)
 		var h := _rng.randf_range(29, 58)

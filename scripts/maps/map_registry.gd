@@ -104,6 +104,10 @@ static func load_map(map_id: String, parent: Node3D) -> Node3D:
 	world.set_meta("map_id", def.id)
 	parent.add_child(world)
 	def.build(world)
+	if parent.has_node("Sun") and def.id != "corniche":
+		var air := preload("res://scripts/world/airborne.gd").new()
+		air.setup(def.id, parent.get_node("Sun"))
+		world.add_child(air)
 	if not def.env.get("enclosed", false):
 		ArenaBounds.build(world)
 	_markers(def, world)
@@ -145,7 +149,11 @@ static func build_environment(def: MapDef, parent: Node3D) -> WorldEnvironment:
 	var e: Dictionary = def.env
 	var sky := Sky.new()
 	var hdri_path: String = e.get("hdri", "res://assets/hdri/sunset_puresky_2k.hdr")
-	if e.has("sky_shader"):
+	var lighting := preload("res://scripts/world/gulf_light.gd")
+	if def.id in lighting.PROFILES:
+		sky.sky_material = lighting.sky_material(def.id)
+		sky.radiance_size = Sky.RADIANCE_SIZE_128
+	elif e.has("sky_shader"):
 		var mat := ShaderMaterial.new()
 		mat.shader = e.sky_shader
 		sky.sky_material = mat
@@ -206,4 +214,5 @@ static func build_environment(def: MapDef, parent: Node3D) -> WorldEnvironment:
 	fill.light_energy = e.get("fill_energy", 0.45)
 	fill.shadow_enabled = false
 	parent.add_child(fill)
+	lighting.light(def.id, env, sun, fill)
 	return we

@@ -39,6 +39,7 @@ var _paint_mat: ShaderMaterial
 var _tail_mat: StandardMaterial3D
 var _head_mat: StandardMaterial3D
 var _markers := {}
+static var _flake_noise: NoiseTexture2D
 
 
 static func is_available() -> bool:
@@ -58,15 +59,17 @@ func _build() -> void:
 	if ResourceLoader.exists("res://assets/textures/rust_iron/diffuse.jpg"):
 		_paint_mat.set_shader_parameter("rust_tex", load("res://assets/textures/rust_iron/diffuse.jpg"))
 		_paint_mat.set_shader_parameter("rust_normal", load("res://assets/textures/rust_iron/normal.jpg"))
-	var nt := NoiseTexture2D.new()
-	nt.width = 256
-	nt.height = 256
-	nt.seamless = true
-	var fn := FastNoiseLite.new()
-	fn.frequency = 0.02
-	fn.fractal_octaves = 4
-	nt.noise = fn
-	_paint_mat.set_shader_parameter("noise_tex", nt)
+	# Reuse the same noise field for every car, including lobby portraits.
+	if not _flake_noise:
+		_flake_noise = NoiseTexture2D.new()
+		_flake_noise.width = 256
+		_flake_noise.height = 256
+		_flake_noise.seamless = true
+		var fn := FastNoiseLite.new()
+		fn.frequency = 0.02
+		fn.fractal_octaves = 4
+		_flake_noise.noise = fn
+	_paint_mat.set_shader_parameter("noise_tex", _flake_noise)
 
 	body = (load(BODY_PATH) as PackedScene).instantiate()
 	body.name = "Body"
@@ -134,8 +137,7 @@ func _material_for(mname: String) -> Material:
 		"Rim":
 			m.albedo_color = Color(0.42, 0.42, 0.44); m.roughness = 0.35; m.metallic = 0.9
 		"Glass":
-			m.albedo_color = Color(0.03, 0.04, 0.05, 0.92); m.roughness = 0.05; m.metallic = 0.6
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_color = Color(0.045, 0.085, 0.11); m.roughness = 0.16; m.metallic = 0.72
 		"LightHead":
 			m.albedo_color = Color(1.0, 0.95, 0.82); m.emission_enabled = true
 			m.emission = Color(1.0, 0.9, 0.7); m.emission_energy_multiplier = 3.0
@@ -167,6 +169,8 @@ func apply_variant(name: String) -> void:
 	_paint_mat.set_shader_parameter("stripe_width", v["stripe"])
 	_paint_mat.set_shader_parameter("stripe_color", v["stripe_color"])
 	_paint_mat.set_shader_parameter("wear", v["wear"])
+	var number: int = {"hero": 27, "raider": 13, "scrap": 64, "desert": 81, "police": 5, "toxic": 39}[variant]
+	_paint_mat.set_shader_parameter("race_number", number)
 	var trim: StandardMaterial3D = _material_for("Trim")
 	if trim:
 		trim.albedo_color = v["trim"]

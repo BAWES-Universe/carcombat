@@ -7,11 +7,7 @@ signal cancelled
 
 const SEATS := ["solo", "duel", "coop"]
 const LABELS := ["SOLO", "VERSUS", "CO-OP"]
-const INK := Color("070c19")
-const BONE := HudIcons.BONE
-const GOLD := Color("ffcd55")
-const CYAN := Color("42dfff")
-const HOT := Color("ff7031")
+const D := preload("res://scripts/ui/ui_theme.gd")
 var index := 0
 var _maps := MapRegistry.maps_for_mode("deathmatch")
 var _textures: Array[Texture2D] = []
@@ -24,7 +20,7 @@ var _time := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for m in _maps:
-		_textures.append(load(m.thumbnail))
+		_textures.append(load(m.thumbnail) if ResourceLoader.exists(m.thumbnail) else null)
 
 
 func _process(delta: float) -> void:
@@ -35,18 +31,18 @@ func _process(delta: float) -> void:
 
 func _tile(i: int) -> Rect2:
 	if i < 3:
-		return Rect2(72 + i * 204, 295, 191, 65)
-	var w := 1152.0 / _maps.size()
-	return Rect2(72 + w * (i - 3), 453, w - 16, 159)
+		return Rect2(78 + i * 184, 296, 174, 61)
+	var w := 1190.0 / _maps.size()
+	return Rect2(50 + w * (i - 3), 450, w - 12, 165)
 
 
 func _over(pos: Vector2) -> int:
 	for i in 3 + _maps.size():
 		if _tile(i).has_point(pos):
 			return i
-	if Rect2(72, 643, 152, 47).has_point(pos):
+	if Rect2(50, 644, 163, 62).has_point(pos):
 		return -1
-	if Rect2(993, 641, 180, 55).has_point(pos):
+	if Rect2(1010, 644, 221, 62).has_point(pos):
 		return index
 	return -2
 
@@ -95,64 +91,58 @@ func confirm() -> void:
 		selected.emit({"mode": "deathmatch", "map": _maps[index - 3].id})
 
 
-func _label(at: Vector2, msg: String, px: int, col: Color, font: Font = _big) -> void:
-	HudIcons.text(self, font, at, msg, px, col, HORIZONTAL_ALIGNMENT_LEFT, -1, 0)
-
-
-func _fade(r: Rect2, horizontal: bool) -> void:
-	var clear := Color(INK, 0)
-	var colors := [INK, clear, clear, INK] if horizontal else [clear, clear, INK, INK]
-	draw_polygon(
-		PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
-		PackedColorArray(colors)
-	)
-
-
-func _focus(i: int) -> void:
-	if index == i:
-		var r := _tile(i)
-		draw_rect(r.grow(4), Color(GOLD, 0.85 + 0.15 * sin(6 * _time)), false, 4)
-		draw_rect(Rect2(r.position.x - 5, r.position.y - 5, 7, r.size.y + 10), GOLD)
-
-
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("060c1bf7"))
-	_label(Vector2(70, 78), "PLAYLISTS", 50, BONE)
-	_label(Vector2(1020, 70), "LOCAL PLAY", 18, GOLD, _small)
-	draw_rect(Rect2(72, 99, 1136, 2), Color("354357"))
-	# Rendered in-game on the actual pitch, cropped to a panoramic card.
-	var hero := Rect2(604, 120, 604, 264)
-	draw_texture_rect_region(_poster, hero, Rect2(0, 78, 1280, 560))
-	_fade(Rect2(604, 120, 160, 264), true)
-	_label(Vector2(72, 150), "FURNACE BAY    /    2 V 2", 19, CYAN, _small)
-	_label(Vector2(70, 228), "HEATBALL", 82, BONE)
-	_label(Vector2(75, 262), "CAR SOCCER     /     5 GOALS     /     3 MIN", 17, GOLD, _small)
+	D.backdrop(self)
+	D.heading(self, "PLAYLISTS", "LOCAL PLAY")
+	# A cinematic crop of the real pitch. A gentle push-in still leaves the ball in frame.
+	var c := Rect2(482, 109, 746, 272)
+	var ratio := c.size.y / c.size.x
+	var w := 1230.0 + 50.0 * cos(_time * 0.27)
+	draw_rect(Rect2(50, 109, 434, 272), Color("09192a"))
+	draw_texture_rect_region(_poster, c, Rect2((1280 - w) * 0.5, 350 - w * ratio * 0.5, w, w * ratio))
+	D.fade(self, Rect2(482, 109, 255, 272), Color("09192a"), Color(D.INK, 0))
+	D.fade(self, Rect2(50, 109, 376, 272), Color("155773a3"), Color(D.INK, 0))
+	draw_rect(Rect2(50, 109, 6, 272), D.ICE)
+	D.type(self, Vector2(80, 151), "FURNACE BAY    /    2 V 2", 18, D.ICE)
+	D.type(self, Vector2(73, 238), "HEATBALL", 91, D.IVORY, true)
+	D.type(self, Vector2(80, 269), "CAR SOCCER     /     5 GOALS     /     3 MIN", 16, D.IVORY)
 	for i in 3:
 		var r := _tile(i)
-		draw_rect(r, Color("192c42") if index != i else Color("26506b"))
-		HudIcons.draw(self, "car", r.position + Vector2(26, 32), 14, CYAN)
+		var sel := index == i
+		var col := D.INK if sel else D.IVORY
+		D.plate(self, r, D.GOLD if sel else Color("233c53"))
+		HudIcons.draw(self, "car", r.position + Vector2(24, 31), 13, D.ICE)
 		if i > 0:
-			HudIcons.draw(self, "car", r.position + Vector2(62, 32), 14, HOT if i == 1 else CYAN)
-		_label(r.position + Vector2(55 if i == 0 else 82, 40), LABELS[i], 23, BONE)
-		_focus(i)
-	_label(Vector2(72, 429), "DEATHMATCH", 29, BONE)
-	_label(Vector2(350, 426), "5 CARS     /     10 KILLS     /     3 MIN", 15, HOT, _small)
+			HudIcons.draw(self, "car", r.position + Vector2(55, 31), 13, D.HOT if i == 1 else D.ICE)
+		D.type(self, r.position + Vector2(53 if i == 0 else 77, 38), LABELS[i], 21, col, true)
+	D.type(self, Vector2(50, 427), "DEATHMATCH", 35, D.IVORY, true)
+	D.type(self, Vector2(365, 423), "5 CARS     /     10 KILLS     /     3 MIN", 16, D.HOT)
 	for i in _maps.size():
 		var r := _tile(3 + i)
-		var crop := 270 * r.size.x / r.size.y
-		draw_texture_rect_region(_textures[i], r, Rect2((480 - crop) / 2, 0, crop, 270))
-		_fade(Rect2(r.position + Vector2(0, 42), r.size - Vector2(0, 42)), false)
+		var sel := index == i + 3
+		if sel:
+			r = r.grow(2)
+			draw_rect(r.grow(3), D.GOLD)
+		var tex := _textures[i]
+		if tex:
+			var crop := tex.get_height() * r.size.x / r.size.y
+			var src := Rect2((tex.get_width() - crop) / 2, 0, crop, tex.get_height())
+			draw_texture_rect_region(tex, r, src)
+		D.fade(self, r, Color(D.INK, 0.02), D.INK, false)
+		var serial := r.position + Vector2(12, 12)
+		D.plate(self, Rect2(serial, Vector2(44, 25)), D.GOLD if sel else D.INK, 6)
+		D.type(self, serial + Vector2(8, 18), "%02d" % (i + 1), 15, D.INK if sel else D.IVORY)
 		var label: String = _maps[i].display_name.to_upper()
-		HudIcons.text(
-			self, _big, r.position + Vector2(0, 140), label, 18, BONE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 3
-		)
-		_focus(3 + i)
-	_label(Vector2(72, 675), "ESC   BACK", 16, BONE, _small)
-	var hint := "CAR SELECT"
+		if sel:
+			draw_rect(Rect2(r.position.x, r.end.y - 41, r.size.x, 41), D.GOLD)
+		draw_string(_big, Vector2(r.position.x, r.end.y - 14), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 19, D.INK if sel else D.IVORY)
+	draw_rect(Rect2(50, 642, 1178, 1), Color(D.IVORY, 0.22))
+	var pad := not Input.get_connected_joypads().is_empty()
+	D.prompt(self, Vector2(50, 678), "B" if pad else "ESC", "BACK")
+	var hint := "PICK YOUR CAR"
 	if index == 0:
-		hint = "1 DRIVER  +  3 BOTS"
+		hint = "1 DRIVER   +   3 BOTS"
 	elif index < 3:
-		hint = "SPLIT SCREEN   /   P1  WASD      P2  ARROWS OR PAD"
-	_label(Vector2(294, 675), hint, 16, CYAN if index < 3 else HOT, _small)
-	HudIcons.draw(self, "play", Vector2(1027, 668), 13, GOLD)
-	_label(Vector2(1056, 675), "ENTER", 19, GOLD, _small)
+		hint = "SPLIT SCREEN    /    P1  WASD     P2  ARROWS OR PAD"
+	draw_string(_small, Vector2(210, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 815, 15, D.ICE if index < 3 else D.SOFT)
+	D.prompt(self, Vector2(1033, 678), "A" if pad else "ENTER", "SELECT", D.GOLD)

@@ -7,6 +7,10 @@ project owner.
 
 | Asset | Type | Used for |
 |---|---|---|
+| [`wasteland_clouds_puresky`](https://polyhaven.com/a/wasteland_clouds_puresky) by Sergej Majboroda and Jarod Guest | 2k HDRI | Junkyard sky and reflections |
+| [`industrial_sunset_02_puresky`](https://polyhaven.com/a/industrial_sunset_02_puresky) by Sergej Majboroda and Jarod Guest | 2k HDRI | Corniche and Flare Field sky and reflections |
+| [`kloofendal_overcast_puresky`](https://polyhaven.com/a/kloofendal_overcast_puresky) by Greg Zaal | 2k HDRI | Desal sky and reflections |
+| [`kloofendal_48d_partly_cloudy_puresky`](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest | 2k HDRI | Canyon sky and reflections |
 | `sunset_puresky` (2k HDR) | HDRI | Sky + image-based lighting |
 | `rogland_sunset` (2k HDR) | HDRI | Alternative sky (unused) |
 | `rusty_corrugated_iron` (2k) | PBR | Shipping containers, wrecks, car body |
@@ -46,6 +50,11 @@ Every file below is produced by a script in this repo — rerun the script to re
 | `assets/maps/heatball.jpg`, `assets/maps/furnace_thumb.jpg` | `tools/heatball_shots.gd --fixed-fps 10 -- --poster` and `tools/map_shots.gd -- --map=furnace --thumb` | Godot renders using the project's cars, arena, fonts and materials. The screenshots in `docs/evidence/` use the same assets. |
 | Ribbed containers, jersey barriers, ramp wedges | `scripts/world/arena_mesh.gd` (runtime) | Procedural ArrayMeshes, textured with the Poly Haven PBR sets above |
 | Fence, floodlights, centre pad, sand drifts, sign, hazard stripes, chain-link texture | `scripts/world/arena_dressing.gd`, `scripts/world/junkyard.gd` (runtime) | Visual only, no collision |
+| Arena districts, refinery, cranes, rock strata, plant life and animated spectators | `scripts/world/{salvage_yard,canyon_geology,flare_refinery,oilworks,coastal_kit,corniche_district,desal_refinery,furnace_bay}.gd` | Original procedural geometry and instanced detail. Reuses the textures and fonts credited above. |
+| Sun and weather, ground, glass, fabric, steel, water, lava-coloured flare plumes and pickup beacons | `scripts/world/{gulf_light,airborne}.gd` and `scripts/shaders/` | Original shaders using the skies, sand and concrete credited above. |
+| Fleet markings, combustion, debris and wreck shells | `scripts/vehicle/car_visual.gd`, `scripts/fx/`, `scripts/shaders/{car_paint,combustion,charred}.gdshader` | Original procedural effects on the existing project car. |
+| Cockpit instruments, menus, vehicle stage and podium | `scripts/ui/` and `scripts/heatball/scoreboard.gd` | Original vector art and scene geometry, existing project fonts and vehicles. |
+| Updated arena thumbnails | `tools/art_pass.gd` | In-engine renders of all six locations. |
 
 ## Code dependencies
 

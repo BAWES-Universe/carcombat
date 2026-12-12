@@ -14,6 +14,8 @@ class_name Canyon
 ## Data the game reads (spawns, pads, zones, waypoints) lives in scripts/maps/canyon_map.gd.
 ## Deterministic: all jitter comes from the seed passed to build().
 
+const WORKS := preload("res://scripts/world/oilworks.gd")
+const GEOLOGY := preload("res://scripts/world/canyon_geology.gd")
 const SPINE_HALF_L := 18.0       ## half-length of the deck along X
 const SPINE_HALF_W := 4.0        ## half-width along Z
 const SPINE_H := 2.6
@@ -45,13 +47,9 @@ static func obstacles() -> Array:
 
 
 static func build(parent: Node3D, seed_value: int) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
 	_ground(parent)
-	_roads(parent)
 	_spine(parent)
-	for m in MESAS:
-		_rock(parent, at(m[0], m[1]), m[2], m[3], m[4] == "hoodoo", rng, true)
+	GEOLOGY.new().build(parent, seed_value, MESAS)
 	for t in TANK_FARMS:
 		_tank_farm(parent, at(t[0], t[1]), float(t[0]), t[2])
 	for p in PIPELINES:
@@ -61,53 +59,9 @@ static func build(parent: Node3D, seed_value: int) -> void:
 	for k in KICKERS:
 		Junkyard._ramp(parent, k[0], k[1], 16.0, 12.0, 2.8)
 	_scatter(parent)
-	_canyon_walls(parent, rng)
 
 
 # --- materials --------------------------------------------------------------------------------
-
-static var _rock_cache := {}
-static func rock_mat(tint: Color) -> StandardMaterial3D:
-	var key := tint.to_html()
-	if _rock_cache.has(key):
-		return _rock_cache[key]
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-	noise.frequency = 0.035
-	noise.seed = 7
-	noise.fractal_octaves = 3
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	ramp.colors = PackedColorArray([tint.darkened(0.45), tint, tint.lightened(0.25)])
-	var alb := NoiseTexture2D.new()
-	alb.width = 256
-	alb.height = 256
-	alb.seamless = true
-	alb.noise = noise
-	alb.color_ramp = ramp
-	var nrm := NoiseTexture2D.new()
-	nrm.width = 256
-	nrm.height = 256
-	nrm.seamless = true
-	nrm.as_normal_map = true
-	nrm.bump_strength = 6.0
-	nrm.noise = noise
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = alb
-	m.normal_enabled = true
-	m.normal_texture = nrm
-	m.normal_scale = 0.8
-	m.roughness = 0.95
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(0.12, 0.12, 0.12)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_rock_cache[key] = m
-	return m
-
-
-static func _ground_mat() -> StandardMaterial3D:
-	return Junkyard._pbr("sand", Vector3(240.0, 240.0, 1.0), false, Color(0.92, 0.52, 0.36), 1.0)
-
 
 static func _glow(col: Color, energy: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -141,42 +95,8 @@ static func _box_body(parent: Node3D, body_name: String, pos: Vector3, size: Vec
 
 
 static func _ground(parent: Node3D) -> void:
-	var body := _box_body(parent, "Ground", Vector3(0.0, -0.3, 0.0), Vector3(1200.0, 0.6, 1200.0), _ground_mat())
+	var body := _box_body(parent, "Ground", Vector3(0.0, -0.3, 0.0), Vector3(1200.0, 0.6, 1200.0), WORKS.floor_mat(false))
 	body.get_child(0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-static func _roads(parent: Node3D) -> void:
-	# Visual only: a packed-dirt ring road (r 64-72) and the east-west service road under the
-	# Spine. Reads as "lanes" from the driver's seat; no collision, so no lips to catch on.
-	var mat := Junkyard._pbr("concrete", Vector3(0.25, 0.25, 0.25), true, Color(0.42, 0.30, 0.24), 1.0)
-	var g := Node3D.new()
-	g.name = "Roads"
-	parent.add_child(g)
-	var segs := 40
-	var r := 68.0
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var bm := BoxMesh.new()
-	bm.size = Vector3(8.0, 0.04, 2.0 * r * sin(PI / segs) + 0.3)
-	mm.mesh = bm
-	mm.instance_count = segs
-	for i in segs:
-		var a := TAU * (float(i) + 0.5) / float(segs)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * r, 0.02, sin(a) * r)))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(mmi)
-	for k in 2:
-		var road := MeshInstance3D.new()
-		var rb := BoxMesh.new()
-		rb.size = Vector3(180.0, 0.04, 7.0) if k == 0 else Vector3(7.0, 0.04, 180.0)
-		road.mesh = rb
-		road.material_override = mat
-		road.position = Vector3(0.0, 0.015 + 0.002 * k, 0.0)
-		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.add_child(road)
 
 
 static func _spine(parent: Node3D) -> void:
@@ -241,74 +161,37 @@ static func _spine(parent: Node3D) -> void:
 	beam.material_override = steel
 	beam.position = Vector3(0.0, SPINE_H + 6.4, 0.0)
 	g.add_child(beam)
+	var sign := WORKS.new()
+	for side in [-1, 1]:
+		sign.frame = Transform3D(Basis(Vector3.UP, side * PI * 0.5), Vector3.UP * (SPINE_H + 6.4))
+		sign.box(Vector3(0, 0, 0.31), Vector3(10.1, 2.14, 0.22), Color("175150"))
+		for edge in [-1, 1]:
+			sign.box(Vector3(0, edge, 0.43), Vector3(9.94, 0.11, 0.07), WORKS.GOLD)
+			sign.box(Vector3(edge*4.9, 0, 0.43), Vector3(0.11, 2.04, 0.07), WORKS.GOLD)
+			for i in 2:
+				var x: float = edge*(3.81 + i*0.52)
+				for y in [-1, 1]:
+					sign.beam(Vector3(x, 0, 0.48), Vector3(x+edge*0.4, y*0.65, 0.48), 0.17, WORKS.GOLD)
+			for i in 3:
+				var x: float = edge*(0.97 + i*1.41)
+				sign.box(Vector3(x, 1.18, 0.37), Vector3(0.94, 0.23, 0.6), WORKS.STEEL)
+				sign.box(Vector3(x, 1.1, 0.65), Vector3(0.74, 0.093, 0.15), WORKS.LIGHT, true)
+			var leg := Vector3(edge*4.6, -3.66, 0.36)
+			sign.box(leg, Vector3(0.16, 5.26, 0.14), WORKS.RUST)
+			for i in 7:
+				sign.box(leg+Vector3.UP*(i*0.7-2.14), Vector3(0.18, 0.12, 0.84), WORKS.STEEL)
+	sign.flush(g, true)
 	for sgn in [-1.0, 1.0]:
 		var lbl := Label3D.new()
 		lbl.text = "THE SPINE"
-		lbl.font_size = 120
+		lbl.font = HudIcons.display_font()
+		lbl.font_size = 150
 		lbl.pixel_size = 0.008
-		lbl.modulate = Color(1.0, 0.55, 0.15)
+		lbl.modulate = Color("ffeecc")
 		lbl.outline_size = 0
-		lbl.position = Vector3(sgn * 0.32, SPINE_H + 6.4, 0.0)
+		lbl.position = Vector3(sgn * 0.47, SPINE_H + 6.4, 0.0)
 		lbl.rotation.y = sgn * PI * 0.5
 		g.add_child(lbl)
-
-
-## Layered rock: a cylinder collider and stacked, faceted bands (sedimentary strata look).
-static func _rock(parent: Node3D, pos: Vector3, radius: float, height: float, hoodoo: bool,
-		rng: RandomNumberGenerator, collide: bool) -> void:
-	var body := StaticBody3D.new()
-	body.name = "Hoodoo" if hoodoo else "Mesa"
-	body.position = pos
-	parent.add_child(body)
-	var bands := 6 if not hoodoo else 5
-	var tints := [Color(0.52, 0.20, 0.12), Color(0.72, 0.38, 0.20), Color(0.40, 0.16, 0.12), Color(0.86, 0.66, 0.46),
-		Color(0.60, 0.26, 0.16)]
-	var y := 0.0
-	for b in bands:
-		var h := height / float(bands) * rng.randf_range(0.8, 1.2)
-		if b == bands - 1:
-			h = maxf(height - y, 1.0)
-		var t := float(b) / float(bands)
-		var r0 := radius * (1.06 - 0.12 * t) * rng.randf_range(0.95, 1.05)
-		if hoodoo:   # thin waist, a wider cap on top
-			r0 = radius * ((0.8 - 0.25 * sin(t * PI)) if b < bands - 1 else 1.25)
-		var cm := CylinderMesh.new()
-		cm.bottom_radius = r0
-		cm.top_radius = r0 * rng.randf_range(0.88, 0.97)
-		cm.height = h
-		cm.radial_segments = 13 if not hoodoo else 9
-		cm.rings = 1
-		var mi := MeshInstance3D.new()
-		mi.mesh = cm
-		mi.material_override = rock_mat(tints[(b + absi(int(pos.x))) % tints.size()])
-		mi.position = Vector3(rng.randf_range(-0.04, 0.04) * radius, y + h * 0.5, rng.randf_range(-0.04, 0.04) * radius)
-		mi.rotation.y = rng.randf_range(0.0, TAU)
-		# Irregular footprint: stretch each band a little so the stack doesn't read as a pancake pile.
-		mi.scale = Vector3(rng.randf_range(0.9, 1.1), 1.0, rng.randf_range(0.9, 1.1))
-		body.add_child(mi)
-		y += h
-	# Boulders at the foot (inside the collider footprint, so they never snag a car).
-	for k in (5 if not hoodoo else 2):
-		var a := rng.randf_range(0.0, TAU)
-		var br := rng.randf_range(1.2, 2.4) * (1.0 if not hoodoo else 0.6)
-		var sm := SphereMesh.new()
-		sm.radius = br
-		sm.height = br * 1.6
-		sm.radial_segments = 7
-		sm.rings = 4
-		var bmi := MeshInstance3D.new()
-		bmi.mesh = sm
-		bmi.material_override = rock_mat(tints[k % tints.size()])
-		bmi.position = Vector3(cos(a), 0.0, sin(a)) * (radius * 0.95) + Vector3(0.0, br * 0.4, 0.0)
-		body.add_child(bmi)
-	if collide:
-		var cs := CollisionShape3D.new()
-		var sh := CylinderShape3D.new()
-		sh.radius = radius * 1.08 if not hoodoo else radius * 0.85
-		sh.height = height
-		cs.shape = sh
-		cs.position = Vector3(0.0, height * 0.5, 0.0)
-		body.add_child(cs)
 
 
 static func _tank(parent: Node3D, pos: Vector3, radius: float, height: float, col: Color) -> void:
@@ -371,33 +254,13 @@ static func _tank_farm(parent: Node3D, centre: Vector3, angle_deg: float, burnin
 		var fire := Node3D.new()
 		fire.position = centre - tang * 4.5 + radial * 1.0 + Vector3(0.0, 6.6, 0.0)
 		g.add_child(fire)
-		var flame := MeshInstance3D.new()
-		var fm := SphereMesh.new()
-		fm.radius = 2.6
-		fm.height = 3.6
-		flame.mesh = fm
-		flame.material_override = _glow(Color(1.0, 0.42, 0.08), 7.0)
-		flame.scale = Vector3(1.0, 1.4, 1.0)
-		fire.add_child(flame)
+		WORKS.flame(fire, Vector3.ZERO, 5.5, 14.0)
 		var light := OmniLight3D.new()
 		light.light_color = Color(1.0, 0.5, 0.18)
 		light.light_energy = 6.0
 		light.omni_range = 26.0
 		light.position = Vector3(0.0, 2.0, 0.0)
 		fire.add_child(light)
-		var smoke := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 4.0
-		sm.height = 10.0
-		smoke.mesh = sm
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.08, 0.07, 0.07, 0.55)
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smoke.material_override = smat
-		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		smoke.position = Vector3(1.5, 8.0, 0.0)
-		fire.add_child(smoke)
 
 
 static func _pipeline(parent: Node3D, centre: Vector3, angle_deg: float) -> void:
@@ -442,24 +305,37 @@ static func _derrick(parent: Node3D, pos: Vector3) -> void:
 	body.name = "Derrick"
 	body.position = pos
 	parent.add_child(body)
-	var steel := Junkyard._mat(Color(0.30, 0.16, 0.10), 0.7, 0.6)
+	var kit := WORKS.new()
 	var h := 22.0
 	var base := 2.4
-	var top := 0.5
-	for cx in [-1.0, 1.0]:
-		for cz in [-1.0, 1.0]:
-			var a := Vector3(cx * base, 0.0, cz * base)
-			var b := Vector3(cx * top, h, cz * top)
-			body.add_child(_strut(a, b, 0.22, steel))
-	for k in 6:   # cross braces
-		var y0 := h * float(k) / 6.0
-		var y1 := h * float(k + 1) / 6.0
-		var w0 := lerpf(base, top, y0 / h)
-		var w1 := lerpf(base, top, y1 / h)
-		for side in 4:
-			var r := deg_to_rad(90.0 * side)
-			var bs := Basis(Vector3.UP, r)
-			body.add_child(_strut(bs * Vector3(-w0, y0, w0), bs * Vector3(w1, y1, w1), 0.1, steel))
+	var top := 0.65
+	# Paired truss braces, grated inspection decks, safety rails, winch and drill pipe.
+	kit.stack(Vector3.UP*0.35, 0.51, h-0.8, WORKS.STEEL)
+	kit.stack(Vector3.UP*0.4, 1.08, 1.52, WORKS.EMERALD)
+	for s in [-1, 1]:
+		kit.stack(Vector3(s*0.77, 1.7, 0), 0.12, h-1.9, WORKS.STEEL)
+	for side in 4:
+		kit.frame.basis = Basis(Vector3.UP, PI*0.5*side)
+		kit.beam(Vector3(base, 0, base), Vector3(top, h, top), 0.38, WORKS.RUST)
+		for k in 8:
+			var y0 := h * float(k) / 8.0
+			var y1 := h * float(k + 1) / 8.0
+			var w0 := lerpf(base, top, y0 / h)
+			var w1 := lerpf(base, top, y1 / h)
+			kit.beam(Vector3(-w0, y0, w0), Vector3(w1, y1, w1), 0.14, WORKS.STEEL)
+			kit.beam(Vector3(w0, y0, w0), Vector3(-w1, y1, w1), 0.14, WORKS.STEEL)
+			kit.box(Vector3(0, y1, w1), Vector3(w1*2.0, 0.22, 0.16), WORKS.RUST)
+			if k in [0, 4, 7]:
+				var outer := w1+0.63
+				kit.box(Vector3(0, y1, outer), Vector3(outer*2.0+0.36, 0.35, 0.98), WORKS.STEEL)
+				kit.box(Vector3(0, y1+0.97, outer), Vector3(outer*2.0, 0.08, 0.08), WORKS.GOLD)
+				kit.box(Vector3(0, y1+0.5, outer), Vector3(0.08, 0.92, 0.08), WORKS.GOLD)
+				kit.box(Vector3(outer, y1+0.5, outer), Vector3(0.08, 0.92, 0.08), WORKS.GOLD)
+				kit.box(Vector3(0, y1-0.18, outer), Vector3(1.25, 0.18, 1.01), WORKS.LIGHT, true)
+		kit.box(Vector3(0, 1.6, 1.95), Vector3(3.1, 1.7, 0.38), WORKS.EMERALD)
+		for j in 5:
+			kit.box(Vector3(0, 1.15+j*0.22, 2.15), Vector3(2.52, 0.09, 0.11), WORKS.STEEL)
+	kit.flush(body, true)
 	var lamp := MeshInstance3D.new()
 	var lm := SphereMesh.new()
 	lm.radius = 0.5
@@ -483,20 +359,6 @@ static func _derrick(parent: Node3D, pos: Vector3) -> void:
 	body.add_child(cs)
 
 
-static func _strut(a: Vector3, b: Vector3, thick: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	var len := a.distance_to(b)
-	bm.size = Vector3(thick, len, thick)
-	mi.mesh = bm
-	mi.material_override = mat
-	var up := (b - a).normalized()
-	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-	var fwd := side.cross(up).normalized()
-	mi.transform = Transform3D(Basis(side, up, fwd), (a + b) * 0.5)
-	return mi
-
-
 static func _scatter(parent: Node3D) -> void:
 	# A few props tucked against cover, never in a lane.
 	var g := Node3D.new()
@@ -516,39 +378,3 @@ static func _scatter(parent: Node3D) -> void:
 		var c := at(t[0], t[1])
 		Junkyard._drum(g, c * 0.86 + Vector3(2.0, 0.0, 0.0))
 		Junkyard._drum(g, c * 0.86 + Vector3(2.7, 0.0, 0.6), true)
-
-
-static func _canyon_walls(parent: Node3D, rng: RandomNumberGenerator) -> void:
-	# Visual only, outside the containment wall: towering layered cliffs that close the canyon,
-	# then low far ridges on the horizon.
-	var g := Node3D.new()
-	g.name = "CanyonWalls"
-	parent.add_child(g)
-	var n := 30
-	for i in n:
-		var a := TAU * float(i) / float(n) + rng.randf_range(-0.05, 0.05)
-		var r := rng.randf_range(116.0, 134.0)
-		var rad := rng.randf_range(15.0, 24.0)
-		var h := rng.randf_range(22.0, 44.0)
-		# The east-west axis opens up a little (the canyon runs that way).
-		if absf(cos(a)) > 0.93:
-			h *= 0.55
-		_rock(g, Vector3(cos(a) * r, 0.0, sin(a) * r), rad, h, false, rng, false)
-	var mat := rock_mat(Color(0.52, 0.26, 0.17))
-	for i in 24:
-		var a := TAU * float(i) / 24.0 + rng.randf_range(-0.1, 0.1)
-		var r := rng.randf_range(230.0, 420.0)
-		var mi := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var rad := rng.randf_range(50.0, 110.0)
-		sm.radius = rad
-		sm.height = rad * 2.0
-		sm.radial_segments = 10
-		sm.rings = 6
-		mi.mesh = sm
-		mi.material_override = mat
-		var ys := rng.randf_range(0.18, 0.4)
-		mi.scale = Vector3(1.0, ys, rng.randf_range(0.6, 1.1))
-		mi.position = Vector3(cos(a) * r, -rad * ys * 0.3, sin(a) * r)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.add_child(mi)

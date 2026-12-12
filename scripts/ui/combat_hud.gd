@@ -1,28 +1,17 @@
 extends CanvasLayer
 
-## Combat HUD, visual-first (#32, docs/ui-design-brief.md). Twisted Metal-style layout:
-##  - bottom-left: live portrait of your car inside a segmented health ring, Heat arc (turbo +
-##    rocket fuel, one tick per rocket), shield arc, speed
-##  - bottom-right: special-weapon carousel (big current icon, ammo pips, prev/next smaller) and
-##    the always-on sidearms (MG, Heat rockets as pips)
-##  - top-right: heading-up radar (enemies as coloured arrows, pads by icon, the Crown)
-##  - top-centre: clock slab, your kill pips vs the target, leader chip
-##  - top-left: icon kill feed (attacker, weapon glyph, victim)
-##  - world: lock-on reticle with target name + health, health bars over on-screen enemies,
-##    directional damage arcs, last-attacker marker, incoming-missile warning
-##  - pickups pop as icons with a flash; results hand over to ResultsScreen (3D podium)
-## Event API is unchanged: on_hit / on_kill / on_pickup / on_rocket / flash_message.
-
+## The portrait viewport is refreshed only when the car variant changes.
+## Game events enqueue short-lived feedback. Screen-space markers never change simulation.
+const D := preload("res://scripts/ui/race_instruments.gd")
+const RADAR_RADIUS := 72.0
+const ARROW := [Vector2(0, -1.3), Vector2(0.9, 0.95), Vector2(0, 0.5), Vector2(-0.9, 0.95)]
 const RESULTS := preload("res://scripts/ui/results_screen.gd")
-const ORANGE := Color(1.0, 0.55, 0.15)
-const INK := HudIcons.INK
 const RADAR_RANGE := 95.0
 
 var game
 
 var _root: Control
 var _overlay: Control
-var _font: Font
 var _big: Font
 var _arcs: Array = []        ## [{attacker, src, t, strength}]
 var _feed: Array = []        ## [{killer, kcol, victim, vcol, weapon, t}]
@@ -43,12 +32,15 @@ var _health_prev := -1.0
 var _stage: CarStage
 var _portrait_variant := ""
 var _results = null
-var u := 1.0                 ## UI scale: 1.0 at 1080p, 0.667 at 720p
+var _hp_lag := 1.0
+var _lock_at := -1.0
+var _lock_id := 0
+var _last_ko := -10.0
+var _chain := 0
 
 
 func _ready() -> void:
 	layer = 5
-	_font = ThemeDB.fallback_font
 	_big = HudIcons.display_font()
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -62,7 +54,7 @@ func _ready() -> void:
 	_stage = CarStage.new()
 	_stage.name = "PortraitStage"
 	_stage.size = Vector2i(256, 256)
-	_stage.look(Vector3(3.6, 1.55, -4.4), Vector3(0, 0.25, 0))
+	_stage.look(Vector3(-6, 2.2, -6), Vector3(0, 0.3, 0))
 	add_child(_stage)
 
 
@@ -85,6 +77,14 @@ func _process(delta: float) -> void:
 		if _health_prev >= 0.0 and h < _health_prev - 0.5:
 			_hurt_t = _clock
 		_health_prev = h
+		var pct := clampf(h / game.player.max_health, 0, 1)
+		if pct >= _hp_lag or _clock - _hurt_t > 0.23:
+			_hp_lag = maxf(pct, _hp_lag - delta * 0.65)
+		var target = game.player.target
+		var id: int = target.get_instance_id() if is_instance_valid(target) else 0
+		if id != _lock_id:
+			_lock_id = id
+			_lock_at = _clock
 
 
 func _update_portrait() -> void:
@@ -151,12 +151,17 @@ func on_kill(victim, killer, weapon: String) -> void:
 	if _feed.size() > 5:
 		_feed.pop_back()
 	var p = game.player if game else null
-	if killer == p and p != null:
+	if killer == p and p != null and killer != victim:
 		_hitmark_t = _clock
 		_hitmark_kill = true
-		flash_message(victim.display_name, victim.color.lightened(0.3), 1.6, "", "skull")
+		_chain = _chain + 1 if _clock - _last_ko <= 4.0 else 1
+		_last_ko = _clock
+		var sub := "KNOCKOUT" if _chain == 1 else "%d  IN A ROW" % _chain
+		flash_message(victim.display_name, victim.color.lightened(0.3), 1.6, sub, "skull")
 	elif victim == p and p != null:
-		flash_message(kname if kname != "" else "WRECKED", kcol.lightened(0.3), 2.0, "", "wreck")
+		_chain = 0
+		var other: bool = killer != victim and not kname.is_empty()
+		flash_message(kname if other else "WRECKED", kcol.lightened(0.3), 2.0, "WRECKED BY" if other else "", "wreck")
 
 
 func _wire_pickups() -> void:
@@ -195,513 +200,522 @@ func flash_message(text: String, color: Color, dur: float, sub: String = "", ico
 
 # ---------------------------------------------------------------- drawing
 
-func _txt(pos: Vector2, text: String, size: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT,
-		width := -1.0, font: Font = null) -> void:
-	HudIcons.text(_overlay, font if font else _font, pos, text, int(size), color, align, width, maxi(3, int(size * 0.22)))
-
-
 func _draw_overlay() -> void:
-	if game == null or game.player == null:
+	if game == null or game.player == null or game.state == game.ENDED:
 		return
-	var vp := _overlay.size
-	u = clampf(vp.y / 1080.0, 0.5, 2.0)
-	var center := vp * 0.5
+	var size := _overlay.size
+	var scale_ui := clampf(size.y / 720.0, 0.5, 3.0)
+	var vp := size / scale_ui
+	_overlay.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
+	var c := vp * 0.5
 	var p = game.player
-	var cam := _overlay.get_viewport().get_camera_3d()
-
 	if game.state == game.MENU:
-		if game is OnlineMode:
-			_overlay.draw_rect(Rect2(Vector2.ZERO,vp),Color("060812ac"))
-			_txt(Vector2(0,center.y),game.lobby_status,58*u,HudIcons.BONE,HORIZONTAL_ALIGNMENT_CENTER,vp.x,_big)
-			_txt(Vector2(0,center.y+60*u),game.map.display_name.to_upper()+"     /     ESC   MENU",28*u,ORANGE,HORIZONTAL_ALIGNMENT_CENTER,vp.x,_big)
-			return
-		if game.main == null or game.main.get_node_or_null("TitleScreen") == null:
-			_draw_menu_fallback(vp)
+		if game is OnlineMode or game.main == null or not game.main.has_node("TitleScreen"):
+			_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color("060812ac"))
+			var online := game is OnlineMode
+			var title: String = game.lobby_status if online else "JUNKYARD HEAT"
+			var hint: String = game.map.display_name.to_upper() + "   /   ESC   MENU" if online else "ENTER   PLAY"
+			D.label(_overlay, c, title, 44, D.IVORY)
+			D.label(_overlay, c + Vector2(0, 50), hint, 20, D.GOLD, D.SMALL)
 		return
-	if game.state == game.ENDED:
-		return   # ResultsScreen owns the screen
-
-	_draw_low_health(vp, p)
-	_draw_world_markers(cam, p)
-	_draw_damage_arcs(cam, center, p)
-	_draw_cluster(vp, p)
-	_draw_carousel(vp, p)
-	_draw_radar(vp, p)
+	var cam := _overlay.get_viewport().get_camera_3d()
+	var live: bool = game.state == game.PLAYING
+	_draw_edges(vp, p)
+	if p.alive and live and cam:
+		_draw_world_markers(cam, p, vp, scale_ui)
+		_draw_damage_arcs(cam, c)
+		_draw_sight(c + Vector2(0, 27))
+		_draw_incoming(c, p)
 	_draw_round_info(vp, p)
-	_draw_feed(vp)
-	_draw_incoming(vp, p)
-	_draw_pops(vp)
-
-	# Crosshair + hit marker.
-	var cpos := center + Vector2(0, 40) * u
-	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		_overlay.draw_line(cpos + d * 7.0 * u, cpos + d * 16.0 * u, Color(INK, 0.6), 4.0 * u)
-		_overlay.draw_line(cpos + d * 7.0 * u, cpos + d * 16.0 * u, Color(1, 1, 1, 0.8), 2.0 * u)
-	var hm := _clock - _hitmark_t
-	if hm < 0.18 or (_hitmark_kill and hm < 0.5):
-		var hc := Color(1, 0.25, 0.2) if _hitmark_kill else Color(1, 1, 1)
-		var s := (10.0 if not _hitmark_kill else 18.0) * u
-		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			_overlay.draw_line(cpos + d * 5.0 * u, cpos + d * s, hc, 3.0 * u)
-
-	if game.state == game.COUNTDOWN:
-		var n := int(ceil(game.countdown_left))
-		var frac: float = game.countdown_left - floor(game.countdown_left)
-		var sc: float = 1.0 + 0.35 * frac
-		_overlay.draw_circle(center + Vector2(0, -60) * u, 120.0 * u, Color(INK, 0.55))
-		HudIcons.ring(_overlay, center + Vector2(0, -60) * u, 120.0 * u, 10.0 * u, 3, float(n) / 3.0,
-			ORANGE, Color(1, 1, 1, 0.12))
-		_txt(Vector2(0, center.y - 60.0 * u + 62.0 * u * sc), str(n), 170.0 * u * sc, ORANGE,
-			HORIZONTAL_ALIGNMENT_CENTER, vp.x, _big)
-		var kx := center.x - 70.0 * u
-		HudIcons.draw(_overlay, "skull", Vector2(kx, center.y + 110.0 * u), 18.0 * u, HudIcons.BONE)
-		_txt(Vector2(kx + 30.0 * u, center.y + 124.0 * u), "x %d" % game.kill_target, 38.0 * u, HudIcons.BONE,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
-	var mt := _clock - _msg_t
-	if mt < _msg_dur:
-		var a := clampf((_msg_dur - mt) / 0.3, 0.0, 1.0)
-		var pop := 1.0 + 0.5 * clampf(1.0 - mt / 0.15, 0.0, 1.0)
-		var c := _msg_color
-		c.a = a
-		var y := center.y - 150.0 * u
-		if _msg_icon != "":
-			HudIcons.draw(_overlay, _msg_icon, Vector2(center.x, y - 40.0 * u), 34.0 * u * pop,
-				Color(HudIcons.BONE if _msg_icon == "skull" else Color(1, 0.35, 0.25), a))
-			y += 18.0 * u
-		_txt(Vector2(0, y + 20.0 * u), _msg, 52.0 * u * pop, c, HORIZONTAL_ALIGNMENT_CENTER, vp.x, _big)
-		if _sub != "":
-			_txt(Vector2(0, y + 52.0 * u), _sub, 20.0 * u, Color(1, 1, 1, 0.8 * a), HORIZONTAL_ALIGNMENT_CENTER, vp.x)
-	if p.stunned > 0.0:
-		HudIcons.draw(_overlay, "freeze", center + Vector2(0, 150) * u, (40.0 + 6.0 * sin(_clock * 10.0)) * u,
-			Color(0.6, 0.95, 1.0, 0.9))
+	_draw_feed()
+	if not live:
+		_chain = 0
+		_draw_countdown(c)
+	else:
+		if p.alive:
+			_draw_cluster(vp, p)
+			_draw_carousel(vp, p)
+			_draw_radar(vp, p)
+			_draw_pops(vp)
+		_draw_message(c)
+		if p.stunned > 0.0:
+			HudIcons.draw(_overlay, "freeze", c + Vector2(0, 102), 28 + 4 * sin(_clock * 10), D.CYAN)
 
 
-func _draw_low_health(vp: Vector2, p) -> void:
-	var frac: float = clampf(p.health / p.max_health, 0.0, 1.0)
-	var hurt := clampf(1.0 - (_clock - _hurt_t) / 0.35, 0.0, 1.0)
-	var low := clampf((0.35 - frac) / 0.35, 0.0, 1.0) * (0.55 + 0.45 * sin(_clock * 6.0))
-	var a := maxf(hurt * 0.35, low * 0.38)
-	if a <= 0.01 or not p.alive:
+func _draw_edges(vp: Vector2, p) -> void:
+	# Ground the instruments on bright surfaces without a solid full-width bottom bar.
+	D.plate(_overlay, Rect2(0, vp.y - 140, vp.x, 140), Color(D.INK, 0), Color(D.INK, 0.38), 0)
+	D.plate(_overlay, Rect2(0, 0, vp.x, 90), Color(D.INK, 0.28), Color(D.INK, 0), 0)
+	if not p.alive:
+		_overlay.draw_rect(Rect2(0, 0, vp.x, 32), D.INK)
+		_overlay.draw_rect(Rect2(0, vp.y - 32, vp.x, 32), D.INK)
 		return
-	var e := 90.0 * u
-	var red := Color(0.7, 0.02, 0.0, a)
-	var clear := Color(0.7, 0.02, 0.0, 0.0)
-	var cols := PackedColorArray([red, red, clear, clear])
-	_overlay.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(vp.x, 0), Vector2(vp.x - e, e), Vector2(e, e)]), cols)
-	_overlay.draw_polygon(PackedVector2Array([Vector2(0, vp.y), Vector2(vp.x, vp.y), Vector2(vp.x - e, vp.y - e), Vector2(e, vp.y - e)]), cols)
-	_overlay.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(0, vp.y), Vector2(e, vp.y - e), Vector2(e, e)]), cols)
-	_overlay.draw_polygon(PackedVector2Array([Vector2(vp.x, 0), Vector2(vp.x, vp.y), Vector2(vp.x - e, vp.y - e), Vector2(vp.x - e, e)]), cols)
+	var pct := clampf(p.health / p.max_health, 0, 1)
+	var hurt := clampf(1.0 - (_clock - _hurt_t) / 0.35, 0.0, 1.0)
+	var low := clampf(1.0 - pct / 0.35, 0, 1) * (0.55 + 0.45 * sin(_clock * 6.0))
+	var alpha := maxf(hurt * 0.48, low * 0.5)
+	if alpha < 0.005:
+		return
+	var red := Color(D.ALERT, alpha)
+	var corners := [Vector2.ZERO, Vector2(vp.x, 0), vp, Vector2(0, vp.y)]
+	var inner := Rect2(Vector2.ZERO, vp).grow(-70)
+	var safe := [inner.position, Vector2(inner.end.x, 70), inner.end, Vector2(70, inner.end.y)]
+	var clear := Color(D.ALERT, 0)
+	for i in 4:
+		_overlay.draw_polygon(PackedVector2Array([corners[i - 1], corners[i], safe[i], safe[i - 1]]),
+			PackedColorArray([red, red, clear, clear]))
 
 
-# --------------------------------------------------------- bottom-left cluster
+# ---------------------------------------------------------------- driver instruments
 
 func _draw_cluster(vp: Vector2, p) -> void:
-	var c := Vector2(200.0 * u, vp.y - 196.0 * u)
-	var frac: float = clampf(p.health / p.max_health, 0.0, 1.0)
-	var a0 := PI * 0.75
-	var sweep := PI * 1.5
-	# Backplate: dark torn disc + ring tracks.
-	_overlay.draw_circle(c, 168.0 * u, Color(INK, 0.55))
-	_overlay.draw_arc(c, 168.0 * u, 0, TAU, 48, Color(ORANGE, 0.35), 2.0 * u, true)
-	# Portrait clipped to a circle.
-	var pr := 96.0 * u
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	for i in 40:
-		var d := Vector2.from_angle(TAU * i / 40.0)
-		pts.append(c + d * pr)
-		uvs.append(Vector2(0.5, 0.5) + d * 0.5)
-	_overlay.draw_colored_polygon(pts, Color(0.16, 0.09, 0.06, 0.95))
-	var tint := Color(1, 1, 1)
-	if not p.alive:
-		tint = Color(0.35, 0.3, 0.3)
-	elif _clock - _hurt_t < 0.12:
-		tint = Color(1.6, 0.6, 0.5)
-	elif p.stunned > 0.0:
-		tint = Color(0.6, 0.9, 1.4)
-	_overlay.draw_colored_polygon(pts, tint, uvs, _stage.get_texture())
-	_overlay.draw_arc(c, pr, 0, TAU, 48, Color(INK, 0.9), 5.0 * u, true)
-	# Health ring: 24 segments green -> amber -> red; flashes white on a hit.
-	var hcol := Color(0.35, 0.95, 0.35)
-	if frac < 0.6:
-		hcol = Color(1.0, 0.8, 0.15).lerp(Color(0.35, 0.95, 0.35), (frac - 0.3) / 0.3) if frac >= 0.3 else Color(1, 0.2, 0.1).lerp(Color(1.0, 0.8, 0.15), frac / 0.3)
-	if _clock - _hurt_t < 0.1:
-		hcol = Color(1, 1, 1)
-	if frac < 0.3:
-		hcol.a = 0.65 + 0.35 * sin(_clock * 9.0)
-	HudIcons.ring(_overlay, c, 116.0 * u, 22.0 * u, 24, 1.0, Color(INK, 0.9), Color(INK, 0.9), a0, sweep, 1.0)
-	HudIcons.ring(_overlay, c, 116.0 * u, 16.0 * u, 24, frac, hcol, Color(1, 1, 1, 0.08), a0, sweep, 2.6)
-	# Shield: cyan ring hugging the portrait.
-	if p.shield > 0.0:
-		var sf := clampf(p.shield / 3.0, 0.0, 1.0)
-		var sc := Color(0.35, 0.85, 1.0, 0.75 + 0.25 * sin(_clock * 8.0))
-		_overlay.draw_arc(c, 101.0 * u, -PI * 0.5, -PI * 0.5 + TAU * sf, 48, sc, 6.0 * u, true)
-		HudIcons.draw(_overlay, "shield", c + Vector2(-78, -78) * u, 16.0 * u, sc)
-	# Heat arc (turbo + rocket fuel), one tick per rocket's worth.
+	var ci := _overlay
 	var car = p.car
-	var heat: float = car.heat
-	var hmax: float = car.heat_max
-	var hf := clampf(heat / hmax, 0.0, 1.0)
-	var heat_col := Color(1.0, 0.5, 0.08)
-	if car.nitro_active:
-		heat_col = Color(0.55, 0.85, 1.0).lerp(Color.WHITE, 0.5 + 0.5 * sin(_clock * 20.0))
-	_overlay.draw_arc(c, 143.0 * u, a0, a0 + sweep, 48, Color(INK, 0.9), 14.0 * u, true)
-	_overlay.draw_arc(c, 143.0 * u, a0, a0 + sweep, 48, Color(1, 1, 1, 0.07), 9.0 * u, true)
-	if hf > 0.005:
-		_overlay.draw_arc(c, 143.0 * u, a0, a0 + sweep * hf, 48, heat_col, 9.0 * u, true)
-	var cost: float = p.rocket_heat_cost
-	var t := cost
-	while t < hmax - 0.1:
-		var ang := a0 + sweep * (t / hmax)
-		var d := Vector2.from_angle(ang)
-		_overlay.draw_line(c + d * 135.0 * u, c + d * 151.0 * u, Color(INK, 0.95), 3.0 * u)
-		t += cost
-	var bolt_at := c + Vector2.from_angle(a0 + sweep * hf) * 143.0 * u
-	var bolt_s := 13.0 * u * (1.25 if car.drifting else 1.0) * (1.0 + 0.12 * sin(_clock * 14.0) if car.drifting else 1.0)
-	HudIcons.draw(_overlay, "heat", bolt_at, bolt_s, Color(1, 0.85, 0.3) if hf > 0.0 else Color(1, 1, 1, 0.4))
-	# Speed in the ring's open bottom.
-	var kmh := int(round(absf(car.speed_kmh)))
-	_txt(Vector2(c.x - 100.0 * u, c.y + 150.0 * u), str(kmh), 46.0 * u, HudIcons.BONE, HORIZONTAL_ALIGNMENT_CENTER,
-		200.0 * u, _big)
-	_txt(Vector2(c.x - 100.0 * u, c.y + 170.0 * u), "KM/H", 14.0 * u, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_CENTER, 200.0 * u)
-	# Emblem badge.
-	var info := CarRoster.info(_portrait_variant)
-	HudIcons.draw_emblem(_overlay, info.emblem, c + Vector2(84, -84) * u, 24.0 * u, info.accent)
-	if not p.alive:
-		HudIcons.draw(_overlay, "wreck", c, 46.0 * u, Color(1, 1, 1, 0.85))
+	var c := Vector2(100, vp.y - 94)
+	var speed := absf(car.speed_kmh)
+	var speed_fraction := clampf(speed / 240.0, 0, 1)
+	var tach := D.CYAN if car.nitro_active else D.HOT
+	var pct := clampf(p.health / p.max_health, 0, 1)
+	var armor := D.CYAN if pct > 0.5 else (D.GOLD if pct > 0.25 else D.ALERT)
+	var heat := clampf(car.heat / car.heat_max, 0, 1)
+	var heat_color := D.CYAN if car.nitro_active else D.HOT
+	if pct <= 0.25:
+		armor = armor.lerp(D.IVORY, 0.25 + 0.25 * sin(_clock * 10))
+	if _clock - _hurt_t < 0.10:
+		armor = Color.WHITE
+	# Fixed footprint for all armor classes. The number shows absolute health.
+	D.field(ci, Rect2(c + Vector2(28, -30), Vector2(231, 71)), Color(D.INK, 0.85), 15)
+	_meter(c + Vector2(87, -16), "armor", armor, pct, _hp_lag, ceili(maxf(0, p.health)), 10)
+	_meter(c + Vector2(83, 13), "heat", heat_color, heat, heat, roundi(car.heat), 5)
+	# One texture rendered on variant change, then reused until another car is selected.
+	var tint := Color(1.5, 0.68, 0.57) if _clock - _hurt_t < 0.14 else Color.WHITE
+	ci.draw_texture_rect(_stage.get_texture(), Rect2(c + Vector2(114, -121), Vector2(118, 118)), false, tint)
+	var begin := PI * 0.72
+	var span := PI * 1.56
+	ci.draw_circle(c, 78, Color(D.INK, 0.8), true, -1, true)
+	ci.draw_circle(c, 62, Color(D.PANEL, 0.86), true, -1, true)
+	ci.draw_arc(c, 78, begin, begin + span, 64, Color(D.IVORY, 0.2), 1.4, true)
+	ci.draw_arc(c, 70, begin, begin + span, 64, Color(D.STEEL, 0.26), 5, true)
+	if speed_fraction > 0.002:
+		var end := begin + span * speed_fraction
+		ci.draw_arc(c, 70, begin, end, 64, Color(tach, 0.16), 11, true)
+		ci.draw_arc(c, 70, begin, end, 64, tach, 5, true)
+		var needle := Vector2.from_angle(end)
+		ci.draw_line(c + needle * 61, c + needle * 79, D.IVORY, 3, true)
+	for i in 25:
+		var dir := Vector2.from_angle(begin + span * i / 24)
+		var major := i % 4 == 0
+		var col := D.HOT if i >= 20 else D.IVORY
+		ci.draw_line(c + dir * (56 if major else 60), c + dir * 64, Color(col, 0.8 if major else 0.4),
+			2 if major else 1, true)
+	D.label(ci, c - Vector2(0, 2), str(roundi(speed)), 44, D.IVORY)
+	D.label(ci, c + Vector2(0, 28), "KM/H", 13, D.STEEL, D.SMALL)
+	if p.shield > 0:
+		ci.draw_arc(c, 81, begin, begin + span * clampf(p.shield / 3, 0, 1), 48, D.CYAN, 3, true)
+		HudIcons.draw(ci, "shield", c + Vector2(0, 60), 11, D.CYAN)
+	elif car.nitro_active or car.drifting:
+		D.label(ci, c + Vector2(0, 59), "BOOST" if car.nitro_active else "DRIFT", 14, tach, D.SMALL, 3)
+	else:
+		var info := CarRoster.info(_portrait_variant)
+		HudIcons.draw_emblem(ci, info.emblem, c + Vector2(0, 60), 14, info.accent)
 
 
-# --------------------------------------------------------- bottom-right carousel
+func _meter(at: Vector2, glyph: String, col: Color, fraction: float, lag: float, value: int, count: int) -> void:
+	HudIcons.draw(_overlay, glyph, at, 10, col)
+	var pitch := 108.0 / count
+	for i in count:
+		var box := Rect2(at + Vector2(13 + i * pitch, -5), Vector2(pitch - 2, 10))
+		var level := clampf(fraction * count - i, 0, 1)
+		var fill := Color(D.STEEL, 0.23)
+		if lag * count - i > level:
+			fill = fill.lerp(D.ALERT, clampf(lag * count - i, 0, 1))
+		var face := fill.lerp(col, level)
+		D.plate(_overlay, box, face.lightened(0.12), face, 2.5)
+	D.label(_overlay, at + Vector2(141, 0), str(value), 17, D.IVORY)
+
+
+# ---------------------------------------------------------------- inventory
 
 func _draw_carousel(vp: Vector2, p) -> void:
+	var ci := _overlay
 	var sp = p.car.get_node_or_null("Specials")
-	var c := Vector2(vp.x - 270.0 * u, vp.y - 150.0 * u)
-	var held: Array = sp.held_list() if sp != null else []
-	var cur: String = sp.current if sp != null else ""
-	# Backplate.
-	HudIcons.torn_rect(_overlay, Rect2(c - Vector2(240, 92) * u, Vector2(480, 200) * u), Color(INK, 0.5), 31, 7.0 * u)
-	var idx := held.find(cur)
+	var held: Array = sp.held_list() if sp else []
+	var cur: String = sp.current if sp else ""
+	var c := vp - Vector2(86, 93)
+	var armed := SpecialWeapons.WEAPONS.has(cur)
+	var accent := HudIcons.color_for(cur) if armed else D.STEEL
+	var device := not Input.get_connected_joypads().is_empty()
+	# Always-on sidearms. Each lamp represents one available rocket.
+	D.field(ci, Rect2(c - Vector2(206, 5), Vector2(182, 78)), Color(D.INK, 0.85), 14)
+	var gun := c + Vector2(-176, 14)
+	HudIcons.draw(ci, "mg", gun, 12, D.IVORY)
+	for offset in [21, 31]:
+		ci.draw_arc(gun + Vector2(offset, 0), 5, 0, TAU, 16, D.IVORY, 2, true)
+	var missile := gun + Vector2(-5, 37)
+	var cost := maxf(1, p.rocket_heat_cost)
+	var count := clampi(floori(p.car.heat_max / cost), 1, 10)
+	var have := clampf(p.car.heat / cost, 0, count)
+	HudIcons.draw(ci, "rocket", missile, 11, D.HOT if have >= 1 else D.STEEL)
+	for i in count:
+		var cell := Rect2(missile + Vector2(15 + 105.0 * i / count, -6), Vector2(105.0 / count - 3, 12))
+		var fill := D.HOT if i < floori(have) else Color(D.STEEL, 0.24)
+		D.plate(ci, cell, fill.lightened(0.17), fill, 3)
+	# Show each distinct reserve once, even with exactly two weapons.
+	for i in maxi(0, held.size() - 1):
+		var kind: String = held[(held.find(cur) + i + 1) % held.size()]
+		var pos := c - Vector2(85 + 43 * i, 33)
+		_slot(pos, 19, kind, sp.count(kind), false)
 	if held.size() > 1:
-		var prev: String = held[(idx - 1 + held.size()) % held.size()]
-		var nxt: String = held[(idx + 1) % held.size()]
-		_slot(c + Vector2(-150, 6) * u, 46.0 * u, prev, sp.count(prev), 0.5)
-		_slot(c + Vector2(150, 6) * u, 46.0 * u, nxt, sp.count(nxt), 0.5)
-		_txt(c + Vector2(-206, 66) * u, "Q", 16.0 * u, Color(1, 1, 1, 0.5))
-	if cur != "":
-		_slot(c, 74.0 * u, cur, sp.count(cur), 1.0)
+		D.label(ci, c - Vector2(85, 65), "D-PAD" if device else "Q", 13, D.IVORY, D.SMALL, 3)
+	if armed:
+		_slot(c, 53, cur, sp.count(cur), true)
+		D.label(ci, c - Vector2(0, 69), "RB" if device else "E", 15, D.IVORY, D.SMALL, 3)
 	else:
-		# Empty slot: dashed ring + faint pad glyph -> "go get one".
+		ci.draw_circle(c, 51, Color(D.INK, 0.85), true, -1, true)
 		for i in 12:
-			var a := TAU * i / 12.0 + _clock * 0.4
-			_overlay.draw_arc(c, 66.0 * u, a, a + TAU / 24.0, 4, Color(1, 1, 1, 0.3), 4.0 * u, true)
-		HudIcons.draw(_overlay, "target", c, 30.0 * u, Color(1, 1, 1, 0.25))
-	# Sidearms above: MG (infinite) + Heat rockets as pips.
-	var y := c.y - 118.0 * u
-	var x := c.x - 150.0 * u
-	HudIcons.draw(_overlay, "mg", Vector2(x, y), 15.0 * u, HudIcons.color_for("mg"))
-	_overlay.draw_arc(Vector2(x + 30.0 * u, y), 6.0 * u, 0, TAU, 12, HudIcons.BONE, 2.5 * u, true)
-	_overlay.draw_arc(Vector2(x + 42.0 * u, y), 6.0 * u, 0, TAU, 12, HudIcons.BONE, 2.5 * u, true)
-	var cost: float = p.rocket_heat_cost
-	var maxr := int(floor(p.car.heat_max / cost))
-	var have := int(p.car.heat / cost)
-	var rx := x + 110.0 * u
-	HudIcons.draw(_overlay, "rocket", Vector2(rx, y), 15.0 * u,
-		HudIcons.color_for("rocket") if have > 0 else Color(0.5, 0.5, 0.5, 0.7))
-	HudIcons.pips(_overlay, Vector2(rx + 26.0 * u, y - 7.0 * u), have, maxr, Vector2(12, 14) * u, 4.0 * u,
-		HudIcons.color_for("rocket"), Color(1, 1, 1, 0.12))
+			var a := TAU * i / 12 + _clock * 0.18
+			ci.draw_arc(c, 44, a, a + 0.36, 6, Color(accent, 0.46), 2, true)
+		HudIcons.draw(ci, "special", c, 19, Color(accent, 0.55))
 
 
-func _slot(c: Vector2, r: float, kind: String, n: int, alpha: float) -> void:
+func _slot(c: Vector2, radius: float, kind: String, n: int, active: bool) -> void:
 	var col := HudIcons.color_for(kind)
-	var pulse := 1.0 if alpha < 1.0 else 0.9 + 0.1 * sin(_clock * 5.0)
-	var hexp := PackedVector2Array()
-	for i in 6:
-		hexp.append(c + Vector2.from_angle(i * TAU / 6.0) * r)
-	_overlay.draw_colored_polygon(hexp, Color(INK, 0.85 * alpha))
-	var glow := Color(col, 0.22 * alpha * pulse)
-	_overlay.draw_circle(c, r * 0.8, glow)
-	hexp.append(hexp[0])
-	_overlay.draw_polyline(hexp, Color(col, 0.9 * alpha), maxf(2.0, r * 0.06), true)
-	HudIcons.draw(_overlay, kind, c, r * 0.58, Color(col, alpha))
-	# Ammo pips under the slot.
-	var cap: int = SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT if SpecialWeapons.WEAPONS.has(kind) else n
-	var pw := r * 0.2
-	var total_w := cap * pw + (cap - 1) * pw * 0.35
-	HudIcons.pips(_overlay, Vector2(c.x - total_w * 0.5, c.y + r + 8.0 * u), n, cap, Vector2(pw, pw * 0.7),
-		pw * 0.35, Color(col, alpha), Color(1, 1, 1, 0.1 * alpha))
+	_overlay.draw_circle(c, radius, Color(D.INK, 0.92), true, -1, true)
+	_overlay.draw_circle(c, radius * 0.85, Color(col, 0.14 if active else 0.07), true, -1, true)
+	HudIcons.draw(_overlay, kind, c, radius * 0.54, col)
+	var cap: int = SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT
+	HudIcons.ring(_overlay, c, radius * 0.91, 4 if active else 2, cap, n / float(cap), col,
+		Color(col, 0.18), PI * 0.69, PI * 1.62, 5 if active else 8)
+	if active:
+		D.field(_overlay, Rect2(c + Vector2(-20, 35), Vector2(40, 29)), D.PANEL)
+		D.label(_overlay, c + Vector2(0, 49), str(n), 23, D.IVORY)
 
 
-# --------------------------------------------------------- radar
+# ---------------------------------------------------------------- heading-up radar
+
+func _radar_point(world: Vector3, origin: Vector3, yaw: float) -> Vector2:
+	return Vector2(world.x - origin.x, world.z - origin.z).rotated(-yaw) * (RADAR_RADIUS / RADAR_RANGE)
+
 
 func _draw_radar(vp: Vector2, p) -> void:
-	var r := 118.0 * u
-	var c := Vector2(vp.x - r - 34.0 * u, r + 34.0 * u)
+	var ci := _overlay
+	var r := RADAR_RADIUS
+	var c := Vector2(vp.x - r - 28, r + 28)
 	var car: Node3D = p.car
-	var fwd := -car.global_transform.basis.z
-	var yaw := atan2(fwd.x, -fwd.z)     # 0 = world -Z (north)
-	_overlay.draw_circle(c, r + 8.0 * u, Color(INK, 0.7))
-	_overlay.draw_circle(c, r, Color(0.12, 0.07, 0.04, 0.55))
-	for k in [0.33, 0.66]:
-		_overlay.draw_arc(c, r * k, 0, TAU, 40, Color(ORANGE, 0.16), 1.5 * u, true)
-	_overlay.draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(ORANGE, 0.12), 1.0)
-	_overlay.draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(ORANGE, 0.12), 1.0)
-	# Sweep.
-	var sw := fmod(_clock * 2.2, TAU)
-	for i in 10:
-		var a := sw - i * 0.06
-		_overlay.draw_line(c, c + Vector2.from_angle(a) * r, Color(ORANGE, 0.16 * (1.0 - i / 10.0)), 3.0 * u)
-	_overlay.draw_arc(c, r, 0, TAU, 56, Color(ORANGE, 0.75), 3.0 * u, true)
 	var origin := car.global_position
-	var to_screen := func(w: Vector3) -> Vector2:
-		var d := Vector2(w.x - origin.x, w.z - origin.z)
-		var rot := d.rotated(-yaw)
-		return rot / RADAR_RANGE * r
-	# Crown (arena centre platform).
-	var cp: Vector2 = to_screen.call(Vector3.ZERO)
-	if cp.length() < r - 10.0 * u:
-		HudIcons.draw(_overlay, "crown", c + cp, 11.0 * u, Color(1, 0.8, 0.2, 0.95))
-	# Pads.
-	if game.pickups != null:
+	var fwd := -car.global_basis.z
+	var yaw := atan2(fwd.x, -fwd.z)
+	ci.draw_circle(c, r + 7, Color(D.INK, 0.80), true, -1, true)
+	ci.draw_circle(c, r, Color(D.PANEL, 0.46), true, -1, true)
+	# Field-of-view sector and heading marks. Arena north rotates around the rim.
+	var fan := PackedVector2Array([c])
+	var colors := PackedColorArray([Color(D.CYAN, 0.29)])
+	for i in 17:
+		fan.append(c + Vector2.UP.rotated(-0.84 + 1.68 * i / 16) * r)
+		colors.append(Color(D.CYAN, 0.02))
+	ci.draw_polygon(fan, colors)
+	for i in 3:
+		ci.draw_arc(c, r * ((i + 1) / 3.0), 0, TAU, 48, Color(D.STEEL, 0.4 if i == 2 else 0.13), 1, true)
+	for i in 32:
+		var dir := Vector2.UP.rotated(TAU * i / 32 - yaw)
+		var major := i % 8 == 0
+		ci.draw_line(c + dir * (r + 1), c + dir * (r + (7 if major else 4)),
+			D.HOT if i == 0 else Color(D.STEEL, 0.7 if major else 0.34), 2 if major else 1, true)
+	ci.draw_arc(c, r + 4, -PI * 0.59, -PI * 0.41, 14, D.CYAN, 2, true)
+	var north := c + Vector2.UP.rotated(-yaw) * (r + 15)
+	D.label(ci, north, "N", 12, D.IVORY, D.SMALL, 4)
+	# Use the actual pad for power, which isn't always at the arena centre.
+	if game.pickups:
 		for s in game.pickups.slots:
-			if s.kind == "power":
-				continue   # the Crown icon marks it
-			var pp: Vector2 = to_screen.call(s.position)
-			if pp.length() > r - 8.0 * u:
+			var offset := _radar_point(s.position, origin, yaw)
+			var power: bool = s.kind == "power"
+			if offset.length() > r - 5:
+				continue
+			if not s.ready:
+				ci.draw_circle(c + offset, 2, Color(D.STEEL, 0.3))
 				continue
 			var col := HudIcons.color_for(s.kind)
-			col.a = 0.95 if s.ready else 0.25
-			HudIcons.draw(_overlay, s.kind, c + pp, 7.0 * u, col)
-	# Enemies: arrows in their colour, clamped to the rim when out of range.
+			HudIcons.draw(ci, "crown" if power else s.kind, c + offset, 9 if power else 5, col)
+	# Facing arrows clamp to the rim outside radar range, and friendly cars get a ring.
 	for e in game.combatants:
 		if e == p or not e.alive:
 			continue
-		var ep: Vector2 = to_screen.call(e.car.global_position)
-		var edge := false
-		if ep.length() > r - 9.0 * u:
-			ep = ep.normalized() * (r - 9.0 * u)
-			edge = true
-		var ef: Vector3 = -e.car.global_transform.basis.z
+		var offset := _radar_point(e.car.global_position, origin, yaw)
+		var point := c + offset.limit_length(r - 6)
+		var ef: Vector3 = -e.car.global_basis.z
 		var eyaw := atan2(ef.x, -ef.z) - yaw
-		var s := (7.0 if edge else 10.0) * u
-		var arrow := [Vector2(0, -1.3), Vector2(0.85, 0.9), Vector2(0, 0.45), Vector2(-0.85, 0.9)]
-		HudIcons._shape(_overlay, arrow, c + ep, s, e.color.lightened(0.15), eyaw)
-		if e == p.target:
-			_overlay.draw_arc(c + ep, s * 1.8, 0, TAU, 16, Color(1, 0.85, 0.2), 2.0 * u, true)
-	# You.
-	HudIcons._shape(_overlay, [Vector2(0, -1.3), Vector2(0.85, 0.9), Vector2(0, 0.45), Vector2(-0.85, 0.9)],
-		c, 11.0 * u, Color(1, 1, 1))
+		var friendly := Combatant.allied(e, p)
+		var ink: Color = D.CYAN if friendly else e.color.lightened(0.20)
+		HudIcons._shape(ci, ARROW, point, 5 if offset.length() > r else 7, ink, eyaw)
+		if e == p.target or friendly:
+			ci.draw_arc(point, 10, 0, TAU, 18, D.GOLD if e == p.target else D.CYAN, 1.5, true)
+	HudIcons._shape(ci, ARROW, c, 8, Color.WHITE)
 
 
-# --------------------------------------------------------- top centre
+# ---------------------------------------------------------------- clock and standings
+
+func _kill_target() -> int:
+	if game is OnlineMode and game.session:
+		var gm = game.session.game_match()
+		if gm:
+			return maxi(gm.kill_target, 1)
+	return maxi(game.kill_target, 1)
+
 
 func _draw_round_info(vp: Vector2, p) -> void:
-	var tl: float = maxf(game.time_left, 0.0)
-	var clock := "%d:%02d" % [int(tl) / 60, int(tl) % 60]
-	var cx := vp.x * 0.5
-	var w := 420.0 * u
-	HudIcons.banner(_overlay, Rect2(cx - w * 0.5, 14.0 * u, w, 74.0 * u), Color(INK, 0.72), 3, 0.35)
-	var urgent := tl < 30.0
-	var ccol := Color(1, 0.3, 0.2) if urgent and fmod(_clock, 1.0) < 0.5 else HudIcons.BONE
-	_txt(Vector2(cx - 80.0 * u, 70.0 * u), clock, 48.0 * u, ccol, HORIZONTAL_ALIGNMENT_CENTER, 160.0 * u, _big)
-	# You (left): skull + kills.
-	HudIcons.draw(_overlay, "skull", Vector2(cx - 150.0 * u, 50.0 * u), 15.0 * u, p.color)
-	_txt(Vector2(cx - 128.0 * u, 66.0 * u), str(p.kills), 40.0 * u, p.color.lightened(0.2), HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
-	# Leader (right): crown + their colour + kills (or you, if you lead).
-	var st: Array = game.standings()
-	var lead = st[0] if st.size() > 0 else null
-	if lead != null:
-		var other = lead if lead != p else (st[1] if st.size() > 1 else null)
-		if other != null:
-			var oc: Color = other.color.lightened(0.2)
-			HudIcons.draw(_overlay, "crown" if other == lead else "skull", Vector2(cx + 112.0 * u, 50.0 * u), 15.0 * u, oc)
-			_txt(Vector2(cx + 132.0 * u, 66.0 * u), str(other.kills), 40.0 * u, oc, HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
-	if lead == p and p.kills > 0:
-		HudIcons.draw(_overlay, "crown", Vector2(cx - 150.0 * u, 26.0 * u), 11.0 * u, Color(1, 0.8, 0.2))
-	# Kill-target pips under the slab.
-	var n: int = game.kill_target
-	var pw := 18.0 * u
-	var gap := 6.0 * u
-	var total := n * pw + (n - 1) * gap
-	HudIcons.pips(_overlay, Vector2(cx - total * 0.5, 96.0 * u), p.kills, n, Vector2(pw, 7.0 * u), gap,
-		p.color, Color(1, 1, 1, 0.14))
+	var c := Vector2(vp.x * 0.5, 40)
+	var seconds := ceili(maxf(game.time_left, 0))
+	var clock := "%d:%02d" % [seconds / 60, seconds % 60]
+	var target := _kill_target()
+	var left: int = p.kills
+	var right := 0
+	var ours := D.HOT
+	var rival := D.CYAN
+	var team_game: bool = game is OnlineMode and game.session and p.team in [1, 2]
+	if team_game and game.session.match_id:
+		ours = OnlineMode.TEAM_COLORS[p.team]
+		rival = OnlineMode.TEAM_COLORS[3 - p.team]
+		left = 0
+		for row in game.session.client.db.match_player.find_by_match_id(game.session.match_id):
+			if row.team == p.team:
+				left += row.kills
+			elif row.team == 3 - p.team:
+				right += row.kills
+	else:
+		# A single scan avoids sorting the entire standings every rendered frame.
+		var best := -1
+		for opponent in game.combatants:
+			if opponent != p and opponent.kills > best:
+				best = opponent.kills
+				right = best
+				rival = opponent.color.lightened(0.16)
+	# One mirrored pair of score wings for both modes. Each lower line fills
+	# from the clock outward toward the current kill target.
+	for i in 2:
+		var dir := -1 if i == 0 else 1
+		var color := ours if i == 0 else rival
+		var tally := left if i == 0 else right
+		var center := c + Vector2(dir * 92, 0)
+		var box := Rect2(center - Vector2(47, 19), Vector2(94, 38))
+		D.field(_overlay, box, Color(D.INK, 0.90), -dir * 11)
+		var cap := Rect2(box.position + Vector2(0 if i == 0 else 78, 0), Vector2(16, 38))
+		D.plate(_overlay, cap, color, color.darkened(0.25), -dir * 11)
+		var leading := tally > (right if i == 0 else left)
+		HudIcons.draw(_overlay, "crown" if leading else "skull", center + Vector2(dir * 13, 0), 10, color)
+		D.label(_overlay, center - Vector2(dir * 11, 0), str(tally), 24, D.IVORY)
+		var progress := clampf(tally / float(target), 0, 1)
+		var start := center + Vector2(-dir * 29, 22)
+		_overlay.draw_line(start, start + Vector2(dir * 60, 0), Color(D.INK, 0.8), 4)
+		if progress > 0:
+			_overlay.draw_line(start, start + Vector2(dir * 60 * progress, 0), color, 3)
+	var pts := PackedVector2Array([
+		c + Vector2(-61, -24), c + Vector2(61, -24), c + Vector2(49, 24), c + Vector2(-49, 24)
+	])
+	_overlay.draw_polygon(pts, PackedColorArray([D.PANEL, D.PANEL, D.INK, D.INK]))
+	_overlay.draw_line(pts[0], pts[1], Color(D.IVORY, 0.4), 1)
+	var tc := D.IVORY if seconds > 30 else D.ALERT.lerp(D.IVORY, 0.25 + 0.25 * sin(_clock * TAU))
+	D.label(_overlay, c, clock, 30, tc)
 
 
-# --------------------------------------------------------- kill feed (top-left)
-
-func _draw_feed(_vp: Vector2) -> void:
-	var y := 30.0 * u
-	var x := 26.0 * u
-	var fs := 22.0 * u
-	for e in _feed:
-		var age: float = _clock - e.t
-		if age > 6.0:
+func _draw_feed() -> void:
+	var y := 34.0
+	for item in _feed:
+		var age: float = _clock - item.t
+		if age > 5:
 			continue
-		var a := clampf((6.0 - age) / 0.6, 0.0, 1.0)
-		var slide := clampf(age / 0.18, 0.0, 1.0)
-		var ox := (1.0 - slide) * -60.0 * u
-		var kw := _big.get_string_size(e.killer, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x if e.killer != "" else 22.0 * u
-		var vw := _big.get_string_size(e.victim, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
-		var total := 14.0 * u + kw + 56.0 * u + vw + 14.0 * u
-		HudIcons.banner(_overlay, Rect2(x + ox - 6.0 * u, y - 4.0 * u, total + 20.0 * u, 40.0 * u), Color(INK, 0.6 * a), int(e.t * 10.0), 0.3)
-		var cx := x + ox + 14.0 * u
-		_overlay.draw_rect(Rect2(cx - 10.0 * u, y + 3.0 * u, 5.0 * u, 26.0 * u), Color(e.kcol, a))
-		if e.killer != "":
-			_txt(Vector2(cx, y + 26.0 * u), e.killer, fs, Color(e.kcol.lightened(0.3), a), HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
+		var alpha := clampf((5 - age) / 0.4, 0, 1)
+		var x := 28.0 - 85 * pow(clampf(1 - age / 0.24, 0, 1), 3)
+		var killer := str(item.killer).left(11)
+		var victim := str(item.victim).left(11)
+		var kw := _big.get_string_size(killer, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x if killer else 16.0
+		var vw := _big.get_string_size(victim, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var box := Rect2(x, y - 13, kw + 65 + vw, 27)
+		D.field(_overlay, box, Color(D.INK, 0.78 * alpha))
+		D.plate(_overlay, Rect2(box.position, Vector2(11, 27)), Color(item.kcol, alpha), Color(item.kcol, alpha))
+		var at := Vector2(x + 19, y)
+		if killer:
+			D.label(_overlay, at + Vector2(kw * 0.5, 0), killer, 15, Color(item.kcol.lightened(0.35), alpha))
 		else:
-			HudIcons.draw(_overlay, "skull", Vector2(cx + 10.0 * u, y + 16.0 * u), 11.0 * u, Color(0.8, 0.8, 0.8, a))
-		cx += kw + 28.0 * u
-		var wk: String = e.weapon
-		HudIcons.draw(_overlay, wk, Vector2(cx, y + 16.0 * u), 14.0 * u, Color(HudIcons.color_for(wk), a))
-		cx += 28.0 * u
-		if e.victim != "":
-			var vc: Color = e.vcol.lightened(0.2)
-			vc = vc.lerp(Color(0.6, 0.6, 0.6), 0.35)
-			vc.a = a
-			_txt(Vector2(cx, y + 26.0 * u), e.victim, fs, vc, HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
-			_overlay.draw_line(Vector2(cx - 2.0 * u, y + 17.0 * u), Vector2(cx + vw + 2.0 * u, y + 17.0 * u), Color(0.85, 0.1, 0.05, a), 3.0 * u)
-		y += 46.0 * u
+			HudIcons.draw(_overlay, "skull", at + Vector2(8, 0), 8, Color(D.STEEL, alpha))
+		HudIcons.draw(_overlay, item.weapon, at + Vector2(kw + 16, 0), 9, Color(HudIcons.color_for(item.weapon), alpha))
+		if victim:
+			D.label(_overlay, at + Vector2(kw + 31 + vw * 0.5, 0), victim, 15, Color(item.vcol.lightened(0.45), alpha))
+		y += 30
 
 
-# --------------------------------------------------------- world markers
+func _draw_countdown(center: Vector2) -> void:
+	var c := center - Vector2(0, 86)
+	var count := maxi(1, ceili(game.countdown_left))
+	var phase := clampf(count - game.countdown_left, 0, 1)
+	var col := D.HOT if count > 1 else D.GOLD
+	var scale := 1.0 + 0.36 * pow(1 - phase, 5)
+	_overlay.draw_circle(c, 58, Color(D.INK, 0.8), true, -1, true)
+	_overlay.draw_arc(c, 65, 0, TAU, 64, Color(D.INK, 0.65), 7, true)
+	_overlay.draw_arc(c, 65, -PI / 2, TAU * (1 - phase) - PI / 2, 64, col, 4, true)
+	for side in [-1, 1]:
+		for i in 3:
+			var x: float = side * (80 + i * 17 + 95 * pow(1 - phase, 4))
+			var points := PackedVector2Array([c + Vector2(x + side * 9, -22), c + Vector2(x, 0),
+				c + Vector2(x + side * 9, 22)])
+			_overlay.draw_polyline(points, Color(D.INK, 0.7), 11, true)
+			_overlay.draw_polyline(points, col if i < count else Color(D.STEEL, 0.3), 7, true)
+	D.label(_overlay, c, str(count), roundi(87 * scale), D.IVORY)
+	D.field(_overlay, Rect2(c + Vector2(-56, 78), Vector2(112, 33)))
+	HudIcons.draw(_overlay, "skull", c + Vector2(-26, 94), 11, D.IVORY)
+	D.label(_overlay, c + Vector2(13, 94), "× %d" % _kill_target(), 21, col)
 
-func _draw_world_markers(cam: Camera3D, p) -> void:
-	if cam == null:
+
+func _draw_message(center: Vector2) -> void:
+	var elapsed := _clock - _msg_t
+	if elapsed >= _msg_dur or _msg.is_empty():
 		return
-	var t = p.target
-	# Health bars over every on-screen enemy (replaces the 3D text tags).
+	var alpha := clampf((_msg_dur - elapsed) / 0.25, 0, 1)
+	var entrance := pow(clampf(1 - elapsed / 0.18, 0, 1), 3)
+	var c := center - Vector2(0, 198 - 28 * entrance)
+	var scored := _msg_icon == "skull"
+	var wreck := _msg_icon == "wreck"
+	var label := _msg.left(18)
+	var tint := Color(D.GOLD if scored else (D.ALERT if wreck else _msg_color), alpha)
+	var scale := 1.0 + entrance * 0.25
+	var size := roundi(32 * scale)
+	var w := _big.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var offset := 23.0 if _msg_icon else 0.0
+	var rect := Rect2(c - Vector2(w * 0.5 + offset + 26, 24), Vector2(w + offset * 2 + 52, 49))
+	D.field(_overlay, rect, Color(D.INK, 0.88 * alpha), 13)
+	D.plate(_overlay, Rect2(rect.position, Vector2(19, 49)), tint, tint, 13)
+	if _msg_icon:
+		HudIcons.draw(_overlay, _msg_icon, c - Vector2(w * 0.5, 0), 17 * scale, tint)
+	D.label(_overlay, c + Vector2(offset, 0), label, size, Color(D.IVORY, alpha))
+	if not _sub.is_empty():
+		var y := -39 if wreck else 39
+		D.label(_overlay, c + Vector2(0, y), _sub, 15, tint, D.SMALL, 4)
+
+
+# ---------------------------------------------------------------- target and danger cues
+
+func _draw_sight(c: Vector2) -> void:
+	var age := _clock - _hitmark_t
+	var response := clampf(1 - age / (0.45 if _hitmark_kill else 0.18), 0, 1)
+	var size := 1 + 0.6 * response
+	_overlay.draw_circle(c, 3, D.INK)
+	_overlay.draw_circle(c, 1.7, D.IVORY)
+	for side in [-1, 1]:
+		var offset := Vector2(9 * side * size, 0)
+		_overlay.draw_line(c + offset, c + offset * 1.65, Color(D.INK, 0.8), 4)
+		_overlay.draw_line(c + offset, c + offset * 1.65, D.IVORY, 2)
+	if response <= 0:
+		return
+	var col := D.ALERT if _hitmark_kill else D.GOLD
+	for dir in [Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+		var tip: Vector2 = c + dir * (5 + 4 * response)
+		_overlay.draw_line(tip, tip + dir * 8, Color(D.INK, response), 5, true)
+		_overlay.draw_line(tip, tip + dir * 8, Color(col, response), 3, true)
+
+
+func _draw_world_markers(cam: Camera3D, p, vp: Vector2, scale_ui: float) -> void:
+	var bounds := Rect2(Vector2.ZERO, vp).grow(-5)
 	for e in game.combatants:
 		if e == p or not e.alive:
 			continue
-		var wp: Vector3 = e.car.global_position + Vector3.UP * 2.0
+		var wp: Vector3 = e.car.global_position + Vector3.UP * 0.6
 		if cam.is_position_behind(wp):
 			continue
-		var d := cam.global_position.distance_to(wp)
-		if d > 120.0 or e == t:
+		var distance := cam.global_position.distance_to(wp)
+		if distance > 120.0 and e != p.target:
 			continue
-		var sp := cam.unproject_position(wp)
-		if not Rect2(Vector2.ZERO, _overlay.size).grow(64).has_point(sp):
+		var point := cam.unproject_position(wp) / scale_ui
+		if not bounds.has_point(point):
 			continue
-		var w := clampf(1400.0 / maxf(d, 1.0), 26.0, 64.0) * u
-		var hf: float = clampf(e.health / e.max_health, 0.0, 1.0)
-		_overlay.draw_rect(Rect2(sp.x - w * 0.5 - 2.0, sp.y - 2.0, w + 4.0, 9.0 * u + 4.0), Color(INK, 0.8))
-		_overlay.draw_rect(Rect2(sp.x - w * 0.5, sp.y, w * hf, 9.0 * u), e.color.lightened(0.2))
-		_overlay.draw_colored_polygon(PackedVector2Array([sp + Vector2(-6, 13) * u, sp + Vector2(6, 13) * u,
-			sp + Vector2(0, 20) * u]), e.color.lightened(0.2))
-	# Lock-on reticle on the current target.
-	if t != null and is_instance_valid(t) and t.alive:
-		var wp: Vector3 = t.car.global_position + Vector3.UP * 0.5
-		if not cam.is_position_behind(wp):
-			var sp := cam.unproject_position(wp)
-			var d := cam.global_position.distance_to(wp)
-			var r := clampf(1100.0 / maxf(d, 1.0), 30.0, 90.0) * u
-			var col := Color(1.0, 0.25, 0.15)
-			var rot := _clock * 1.6
-			for i in 4:
-				var a := rot + i * PI * 0.5
-				var dir := Vector2.from_angle(a)
-				var tip := sp + dir * r * 0.72
-				var base := sp + dir * r * 1.05
-				var side := dir.orthogonal() * r * 0.16
-				_overlay.draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(INK, 0.6))
-				_overlay.draw_colored_polygon(PackedVector2Array([tip + dir * 3.0, base + side * 0.7, base - side * 0.7]), col)
-			_overlay.draw_arc(sp, r * 1.12, rot * -0.7, rot * -0.7 + PI * 1.4, 32, Color(col, 0.6), 2.5 * u, true)
-			# Name chip + segmented health over the target.
-			var hf: float = clampf(t.health / t.max_health, 0.0, 1.0)
-			var top := sp + Vector2(0, -r * 1.25 - 36.0 * u)
-			var nm: String = t.display_name
-			var nw := _big.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, int(22.0 * u)).x
-			var bw := maxf(nw, 120.0 * u) + 24.0 * u
-			HudIcons.banner(_overlay, Rect2(top.x - bw * 0.5, top.y - 26.0 * u, bw, 50.0 * u), Color(INK, 0.75), 11, 0.3)
-			_overlay.draw_rect(Rect2(top.x - bw * 0.5 + 8.0 * u, top.y - 20.0 * u, 5.0 * u, 38.0 * u), t.color)
-			_txt(Vector2(top.x - nw * 0.5, top.y - 1.0 * u), nm, 22.0 * u, t.color.lightened(0.35), HORIZONTAL_ALIGNMENT_LEFT, -1, _big)
-			var segw := (bw - 40.0 * u) / 10.0
-			for i in 10:
-				var on := float(i) < hf * 10.0
-				var hc := Color(1, 0.25, 0.15) if hf < 0.3 else Color(1, 0.85, 0.2) if hf < 0.6 else Color(0.4, 0.95, 0.35)
-				_overlay.draw_rect(Rect2(top.x - bw * 0.5 + 22.0 * u + i * segw, top.y + 8.0 * u, segw - 3.0 * u, 9.0 * u),
-					hc if on else Color(1, 1, 1, 0.12))
-			# Distance as a small tag under the reticle (number only).
-			_txt(Vector2(sp.x - 40.0 * u, sp.y + r * 1.15 + 22.0 * u), "%dm" % int(d), 16.0 * u, Color(col, 0.9),
-				HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u)
-	# Last attacker: pulsing red diamond while they are on screen.
-	var la = p.last_attacker
-	if la != null and is_instance_valid(la) and la.alive and _clock - p.last_hit_time < 4.0 and la != t:
-		var wp2: Vector3 = la.car.global_position + Vector3.UP * 3.2
-		if not cam.is_position_behind(wp2):
-			var sp2 := cam.unproject_position(wp2)
-			var pulse := 0.6 + 0.4 * sin(_clock * 12.0)
-			var s := 13.0 * u
-			_overlay.draw_colored_polygon(PackedVector2Array([sp2 + Vector2(0, -s), sp2 + Vector2(s * 0.8, 0),
-				sp2 + Vector2(0, s), sp2 + Vector2(-s * 0.8, 0)]), Color(1.0, 0.2, 0.15, pulse))
+		var pct := clampf(e.health / e.max_health, 0, 1)
+		if e == p.target:
+			_draw_lock(point, distance, pct, e)
+			continue
+		var friendly := Combatant.allied(e, p)
+		var color := D.CYAN if friendly else (e.color as Color).lightened(0.24)
+		var w := clampf(1060 / maxf(distance, 1), 22, 54)
+		var top := cam.unproject_position(wp + Vector3.UP * 1.7) / scale_ui
+		if not bounds.has_point(top):
+			continue
+		var origin := top + Vector2(-w * 0.5, -5)
+		_overlay.draw_rect(Rect2(origin - Vector2(2, 2), Vector2(w + 4, 8)), Color(D.INK, 0.83))
+		_overlay.draw_rect(Rect2(origin, Vector2(w * pct, 4)), color)
+		# The chevron over an ally points upwards. A recent attacker gets an extra red chevron.
+		var vertical := -1 if friendly else 1
+		var mark := PackedVector2Array([top + Vector2(-5, 4), top + Vector2(0, 4 + 4 * vertical), top + Vector2(5, 4)])
+		_overlay.draw_polyline(mark, D.INK, 5, true)
+		_overlay.draw_polyline(mark, color, 2.5, true)
+		if e == p.last_attacker and _clock - p.last_hit_time < 4:
+			_overlay.draw_polyline(PackedVector2Array([top + Vector2(-7, -18), top + Vector2(0, -12),
+				top + Vector2(7, -18)]), Color(D.ALERT, 0.75 + 0.25 * sin(_clock * 12)), 4, true)
 
 
-func _draw_damage_arcs(cam: Camera3D, center: Vector2, _p) -> void:
-	if cam == null:
-		return
+func _draw_lock(point: Vector2, distance: float, pct: float, target) -> void:
+	var flash := clampf(1.0 - (_clock - _lock_at) / 0.20, 0, 1)
+	var size := clampf(1250.0 / maxf(distance, 1), 27.0, 98.0) * (1 + 0.4 * flash * flash)
+	var half := Vector2(size, size * 0.63)
+	var col := D.HOT.lerp(D.IVORY, flash)
+	D.brackets(_overlay, point, half, clampf(size * 0.34, 10, 18), col)
+	var driver: String = target.display_name.left(12)
+	var width := maxf(95, _big.get_string_size(driver, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 22)
+	var at := point - Vector2(0, half.y + 27)
+	D.field(_overlay, Rect2(at - Vector2(width * 0.5, 13), Vector2(width, 32)), Color(D.INK, 0.83))
+	D.label(_overlay, at, driver, 15, D.IVORY)
+	var step := (width - 19) / 10
+	for i in 10:
+		_overlay.draw_rect(Rect2(at + Vector2(-width / 2 + i * step + 8, 10), Vector2(step - 1.5, 5)),
+			(D.ALERT if pct < 0.3 else D.HOT) if pct * 10 > i else Color(D.STEEL, 0.3))
+	D.label(_overlay, point + Vector2(0, half.y + 14), "%d M" % roundi(distance), 13, D.IVORY, D.SMALL, 4)
+
+
+func _draw_damage_arcs(cam: Camera3D, center: Vector2) -> void:
 	var keep: Array = []
 	for a in _arcs:
 		var age: float = _clock - a.t
 		if age > 1.3:
 			continue
 		keep.append(a)
-		var local: Vector3 = cam.global_transform.affine_inverse() * (a.src as Vector3)
-		var ang := atan2(local.x, -local.z)
-		var alpha: float = clampf(1.0 - age / 1.3, 0.0, 1.0) * (0.55 + 0.45 * a.strength)
-		var rad := 190.0 * u
-		var base := ang - PI * 0.5
-		var spread := deg_to_rad(22.0 + 14.0 * a.strength)
-		_overlay.draw_arc(center, rad, base - spread, base + spread, 24, Color(1, 0.15, 0.1, alpha), 12.0 * u, true)
-		var tip := center + Vector2(cos(base), sin(base)) * (rad + 22.0 * u)
-		var side := Vector2(cos(base + PI * 0.5), sin(base + PI * 0.5)) * 13.0 * u
-		var inner := center + Vector2(cos(base), sin(base)) * (rad + 5.0 * u)
-		_overlay.draw_colored_polygon(PackedVector2Array([tip, inner + side, inner - side]), Color(1, 0.2, 0.1, alpha))
+		var local: Vector3 = cam.to_local(a.src)
+		var alpha: float = (1 - age / 1.3) * (0.55 + 0.45 * a.strength)
+		var base := atan2(local.x, -local.z) - PI * 0.5
+		var spread := deg_to_rad(18.0 + 12.0 * a.strength)
+		var radius := 113 + 17 * minf(1, age * 7)
+		var color := Color(D.ALERT, alpha)
+		_overlay.draw_arc(center, radius, base - spread, base + spread, 24, Color(D.INK, alpha * 0.73), 8, true)
+		_overlay.draw_arc(center, radius, base - spread, base + spread, 24, color, 5, true)
+		var dir := Vector2.from_angle(base)
+		var tip := center + dir * (radius + 14)
+		var side := dir.orthogonal() * 8
+		var inner := center + dir * (radius + 3)
+		_overlay.draw_colored_polygon(PackedVector2Array([tip, inner + side, inner - side]), color)
 	_arcs = keep
 
 
-func _draw_incoming(vp: Vector2, p) -> void:
+func _draw_incoming(center: Vector2, p) -> void:
 	var keep: Array = []
 	var warn := false
 	for r in _rockets:
 		if not is_instance_valid(r) or r.is_queued_for_deletion():
 			continue
 		keep.append(r)
-		if r.get("target") == p and r.global_position.distance_to(p.car.global_position) < 55.0:
+		if r.get("target") == p and r.global_position.distance_to(p.car.global_position) < 55:
 			warn = true
 	_rockets = keep
-	if warn and fmod(_clock, 0.3) < 0.2:
-		var c := Vector2(vp.x * 0.5, vp.y * 0.5 + 140.0 * u)
-		var s := 34.0 * u
-		_overlay.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s * 1.1, s * 0.8),
-			c + Vector2(-s * 1.1, s * 0.8)]), Color(1, 0.2, 0.1, 0.9))
-		HudIcons.draw(_overlay, "rocket", c + Vector2(0, 6) * u, 15.0 * u, HudIcons.BONE)
+	if warn:
+		var c := center + Vector2(0, 97)
+		var col := D.ALERT.lerp(D.IVORY, 0.35 + 0.35 * sin(_clock * 20))
+		_overlay.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -24), c + Vector2(26, 18),
+			c + Vector2(-26, 18)]), col)
+		HudIcons.draw(_overlay, "rocket", c + Vector2(0, 3), 11, D.INK)
 
 
 func _draw_pops(vp: Vector2) -> void:
 	for pop in _pops:
 		var age: float = _clock - pop.t
-		if age > 1.0:
+		if age > 0.8:
 			continue
-		var c := Vector2(200.0 * u, vp.y - 196.0 * u) if pop.at_cluster else Vector2(vp.x - 270.0 * u, vp.y - 150.0 * u)
+		var c := Vector2(100, vp.y - 94) if pop.at_cluster else vp - Vector2(86, 93)
 		var col := HudIcons.color_for(pop.kind)
-		var k := clampf(age / 0.25, 0.0, 1.0)
-		var a := clampf((1.0 - age) / 0.4, 0.0, 1.0)
-		# Burst lines + white flash, then the icon settles.
-		for i in 12:
-			var d := Vector2.from_angle(i * TAU / 12.0 + 0.1)
-			_overlay.draw_line(c + d * (60.0 + 90.0 * k) * u, c + d * (80.0 + 140.0 * k) * u, Color(col, a * 0.8), 5.0 * u)
-		if age < 0.12:
-			_overlay.draw_circle(c, 110.0 * u, Color(1, 1, 1, 0.5 * (1.0 - age / 0.12)))
-		var s := lerpf(120.0, 60.0, k) * u
-		HudIcons.draw(_overlay, pop.kind, c + Vector2(0, -150.0 * u * k), s * 0.6, Color(col, a))
-
-
-func _draw_menu_fallback(vp: Vector2) -> void:
-	# Tools/tests that run the deathmatch without the front end: logo + ENTER keycap.
-	_overlay.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.03, 0.02, 0.015, 0.45))
-	var cy := vp.y * 0.42
-	HudIcons.banner(_overlay, Rect2(vp.x * 0.5 - 420.0 * u, cy - 80.0 * u, 840.0 * u, 120.0 * u), Color(HudIcons.BLOOD, 0.9), 5, 0.3)
-	_txt(Vector2(0, cy + 6.0 * u), "JUNKYARD HEAT", 92.0 * u, HudIcons.BONE, HORIZONTAL_ALIGNMENT_CENTER, vp.x, _big)
-	var pulse := 0.6 + 0.4 * sin(_clock * 4.0)
-	var k := Rect2(vp.x * 0.5 - 70.0 * u, cy + 80.0 * u, 140.0 * u, 50.0 * u)
-	_overlay.draw_rect(k, Color(HudIcons.BONE, pulse))
-	_txt(Vector2(k.position.x, k.position.y + 36.0 * u), "ENTER", 26.0 * u, INK, HORIZONTAL_ALIGNMENT_CENTER, k.size.x, null)
+		var k := clampf(age / 0.25, 0, 1)
+		var a := clampf((0.8 - age) / 0.45, 0, 1)
+		_overlay.draw_arc(c, 43 + 54 * k, 0, TAU, 40, Color(col, a * (1 - k)), 4, true)
+		HudIcons.draw(_overlay, pop.kind, c + Vector2(0, -119 * k), 34 - 13 * k, Color(col, a))

@@ -58,6 +58,11 @@ static func build(parent: Node3D) -> Node3D:
 	var col := BoxShape3D.new()
 	col.size = Vector3(THICKNESS, COLLIDER_HEIGHT, seg_len)
 
+	# The physical barrier is still 52 independent shapes. All faces and
+	# reflectors share two batches, even in the forward renderer.
+	var walls := _batch(root, wall_mesh, concrete)
+	var strips := _batch(root, stripe_mesh, stripe)
+	strips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in SEGMENTS:
 		var a := TAU * (float(i) + 0.5) / float(SEGMENTS)
 		var pos := Vector3(cos(a) * radius, 0.0, sin(a) * radius)
@@ -68,19 +73,20 @@ static func build(parent: Node3D) -> Node3D:
 		cs.transform = xf.translated_local(Vector3(0.0, COLLIDER_HEIGHT * 0.5 - 0.5, 0.0))
 		root.add_child(cs)
 
-		var mi := MeshInstance3D.new()
-		mi.mesh = wall_mesh
-		mi.material_override = concrete
-		mi.transform = xf.translated_local(Vector3(0.0, WALL_HEIGHT * 0.5, 0.0))
-		root.add_child(mi)
-
-		var st := MeshInstance3D.new()
-		st.mesh = stripe_mesh
-		st.material_override = stripe
-		st.transform = xf.translated_local(Vector3(0.0, WALL_HEIGHT - 0.08, 0.0))
-		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(st)
+		walls.multimesh.set_instance_transform(i, xf.translated_local(Vector3.UP * WALL_HEIGHT * 0.5))
+		strips.multimesh.set_instance_transform(i, xf.translated_local(Vector3.UP * (WALL_HEIGHT - 0.08)))
 	return root
+
+
+static func _batch(root: Node3D, mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.mesh = mesh
+	node.multimesh.instance_count = SEGMENTS
+	node.material_override = mat
+	root.add_child(node)
+	return node
 
 
 ## True when a point is inside the playable arena (XZ distance from the centre).

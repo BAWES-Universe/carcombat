@@ -5,6 +5,7 @@ const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
 const TITLE_SCREEN := preload("res://scripts/ui/front_end.gd")   # FrontEnd extends Muse's TitleScreen (#32)
+const PAUSE_MENU := preload("res://scripts/ui/pause_menu.gd")   # #26: Esc/P/Start in a round
 
 var car: RigidBody3D
 var cam
@@ -72,6 +73,10 @@ func _ready() -> void:
 		menu.name = "MatchMenu"
 		menu.game = game
 		add_child(menu)
+		var pause = PAUSE_MENU.new()
+		pause.name = "PauseMenu"
+		pause.game = game
+		add_child(pause)
 		# Front door (Muse lane): the title screen owns the menu state. Shown when
 		# running as the real game, or when a tool asks for it explicitly.
 		if game_options == null or opts.get("title_screen", false):

@@ -16,6 +16,18 @@ const BODY_PATH := "res://assets/models/car_hero/car_hero_body.glb"
 const WHEEL_PATH := "res://assets/models/car_hero/car_hero_wheel.glb"
 const PAINT_SHADER := preload("res://scripts/shaders/car_paint.gdshader")
 
+const NIGHT_SHADER := preload("res://scripts/shaders/night_paint.gdshader")
+# Foil trim and anodized wheel accents. The original mesh never changes.
+const NIGHT := {
+	"hero": [Color("ff9742"), Color("cc8350")],
+	"raider": [Color("2dfbff"), Color("fe5791")],
+	"scrap": [Color("ff6a17"), Color("eab653")],
+	"desert": [Color("ffa723"), Color("f0e1bf")],
+	"police": [Color("22c1ea"), Color("68d6f9")],
+	"toxic": [Color("baff2d"), Color("8de940")],
+}
+const FACTORY_RIM := Color(0.42, 0.42, 0.44)
+
 const VARIANTS := {
 	"hero":   {"paint": Color(0.62, 0.12, 0.04), "stripe": 0.32, "stripe_color": Color(0.95, 0.90, 0.80), "wear": 0.35, "trim": Color(0.06, 0.06, 0.065)},
 	"raider": {"paint": Color("251c33"), "stripe": 0.32, "stripe_color": Color(0.85, 0.55, 0.05), "wear": 0.45, "trim": Color(0.04, 0.04, 0.04)},
@@ -34,10 +46,12 @@ var variant := "hero"
 var body: Node3D
 var _loaded_style := ""
 var pearl := false
+var night := false
 var wheels: Array[Node3D] = []    ## steer pivots
 var _spinners: Array[Node3D] = []
 var _spin := 0.0
 var _paint_mat: ShaderMaterial
+var _wrap_mat: ShaderMaterial
 var _tail_mat: StandardMaterial3D
 var _head_mat: StandardMaterial3D
 var _markers := {}
@@ -156,7 +170,7 @@ func _material_for(mname: String) -> Material:
 		"Rubber":
 			m.albedo_color = Color(0.035, 0.035, 0.035); m.roughness = 0.92
 		"Rim":
-			m.albedo_color = Color(0.42, 0.42, 0.44); m.roughness = 0.35; m.metallic = 0.9
+			m.albedo_color = FACTORY_RIM; m.roughness = 0.35; m.metallic = 0.9
 		"Glass":
 			m.albedo_color = Color(0.045, 0.085, 0.11); m.roughness = 0.16; m.metallic = 0.72
 		"LightHead":
@@ -184,6 +198,8 @@ func _material_for(mname: String) -> Material:
 
 ## Switch the whole look. Unknown names fall back to "hero".
 func apply_variant(name: String) -> void:
+	if night:
+		_night_off()
 	variant = name if VARIANTS.has(name) else "hero"
 	_load_skin()
 	var v: Dictionary = VARIANTS[variant]
@@ -196,7 +212,7 @@ func apply_variant(name: String) -> void:
 	var beacon: StandardMaterial3D = _material_for("Beacon")
 	beacon.emission = {"police": Color("148dff"), "toxic": Color("a1ff00")}.get(variant, Color("ff7b02"))
 	beacon.albedo_color = beacon.emission
-	set_paint(v["paint"])
+	_paint_mat.set_shader_parameter("paint_color", v["paint"])
 	_paint_mat.set_shader_parameter("stripe_width", v["stripe"])
 	_paint_mat.set_shader_parameter("stripe_color", v["stripe_color"])
 	_paint_mat.set_shader_parameter("wear", v["wear"])
@@ -213,6 +229,8 @@ func set_pearl(enabled: bool) -> void:
 	if not enabled:
 		apply_variant(variant)
 		return
+	if night:
+		_night_off()
 	pearl = true
 	set_paint(Color("e8e6d6"))
 	_paint_mat.set_shader_parameter("pearl", true)
@@ -222,7 +240,48 @@ func set_pearl(enabled: bool) -> void:
 	_material_for("Livery").albedo_color = Color("e9bb64")
 
 
+## Use only the driver's own unlocked finish. Like Pearl, this is a local
+## cosmetic. The garage, in-match miniature and podium share this code.
+func set_night(enabled: bool) -> void:
+	if not enabled:
+		apply_variant(variant)
+		return
+	if night:
+		return
+	var sheet := load("res://assets/livery/%s.png" % variant) as Texture2D
+	if not sheet:
+		return
+	if pearl:
+		apply_variant(variant)
+	_wrap_mat = ShaderMaterial.new()
+	_wrap_mat.shader = NIGHT_SHADER
+	_wrap_mat.set_shader_parameter("wrap_tex", sheet)
+	_wrap_mat.set_shader_parameter("foil", NIGHT[variant][0])
+	_body_paint(_wrap_mat)
+	_material_for("Rim").albedo_color = NIGHT[variant][1]
+	_material_for("Livery").albedo_color = NIGHT[variant][0]
+	night = true
+
+
+func _night_off() -> void:
+	_body_paint(_paint_mat)
+	_wrap_mat = null
+	_material_for("Rim").albedo_color = FACTORY_RIM
+	night = false
+
+
+func _body_paint(material: ShaderMaterial) -> void:
+	for node in _all(body):
+		if node is MeshInstance3D and node.mesh:
+			for i in node.mesh.get_surface_count():
+				var surface: Material = node.mesh.surface_get_material(i)
+				if surface and surface.resource_name == "Paint":
+					node.set_surface_override_material(i, material)
+
+
 func set_paint(c: Color) -> void:
+	if night:
+		apply_variant(variant)
 	_paint_mat.set_shader_parameter("paint_color", c)
 
 

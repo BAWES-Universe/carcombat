@@ -45,7 +45,13 @@ func finish() -> Dictionary:
 				if gm and gm.winner_team.is_some():
 					won = gm.winner_team.unwrap() == game.player.team
 	var save: bool = bool(game.options.get("career", false)) and not game.options.get("player_autopilot", false)
-	receipt = PASS.settle(place, kills, won, game.options, save)
+	var result := {}
+	if game.options.get("night_duel", false):
+		result.ms = roundi(1000.0 * (game.round_time - maxf(0, game.time_left)))
+		result.clean = game.player.deaths == 0 and kills >= game.kill_target
+	if game.player and game.player.get_meta("pearl_run", false):
+		result.pearl_run = true
+	receipt = PASS.settle(place, kills, won, game.options, save, result)
 	return receipt
 
 

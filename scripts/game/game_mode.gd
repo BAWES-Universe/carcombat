@@ -25,6 +25,7 @@ const ENDED := MatchState.RESULTS
 
 ## Registered modes: id -> script path. A map lists the ids it supports (MapDef.modes).
 const MODES := {
+	"night_duel": "res://scripts/game/modes/night_duel.gd",
 	"royale": "res://scripts/game/modes/royale_mode.gd",
 	"rush": "res://scripts/game/modes/rush_mode.gd",
 	"bounty": "res://scripts/game/modes/bounty_mode.gd",
@@ -86,6 +87,7 @@ var _rolling := false
 var _deployment_hud: CanvasLayer
 var _clock := 0.0
 var _enter_was := false
+var reading_chapter := false
 var _spawn_points: Array[Vector3] = []
 ## The loaded MapDef (spawns, pads, zones, bounds). Set from MapRegistry when not given.
 var map: MapDef = null
@@ -131,9 +133,26 @@ func _ready() -> void:
 	else:
 		player.read_player_input = true
 
-	var n: int = options.get("bots", 4)
+	# In Final Call the same opponents race all three stages, led by the
+	# chosen driver's rival. Extra Dust Crown entrants keep their callsigns.
+	var field := []
+	if options.get("tour") is int and options.get("variant") in CarRoster.ORDER:
+		var stories := preload("res://scripts/game/night_shift.gd")
+		var rival: String = stories.CASES[options.variant].rival
+		field = [rival]
+		for id in CarRoster.ORDER:
+			if id != options.variant and id != rival:
+				field.append(id)
+		options.player_name = CarRoster.info(options.variant).driver
+		player.display_name = options.player_name
+	var n: int = options.get("bots", 4 if field.is_empty() else field.size())
 	for i in n:
-		_spawn_bot(BOT_DEFS[i % BOT_DEFS.size()], i)
+		var model: Dictionary = BOT_DEFS[i % BOT_DEFS.size()]
+		if i < field.size():
+			model = preload("res://scripts/game/night_shift.gd").rival(field[i], model)
+		_spawn_bot(model, i)
+		if i < field.size():
+			CarRoster.equip_signature(bots.back(), field[i])
 
 	hud = HUD.new()
 	hud.name = "CombatHUD"
@@ -353,7 +372,7 @@ func _process(delta: float) -> void:
 	_enter_was = enter
 
 	if state == MENU or state == ENDED:
-		if enter_pressed and (state == ENDED or menu_enter_starts):
+		if enter_pressed and not reading_chapter and (state == ENDED or menu_enter_starts):
 			start_round()
 		return
 	if state == COUNTDOWN:

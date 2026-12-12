@@ -59,6 +59,7 @@ var requested_id := 0
 ## Only in memory. An invite string can never supply this identity or a URL.
 var rematch_host := PackedByteArray()
 var rematch_after := 0
+var series := preload("res://scripts/net/online_series.gd").new()
 var filter_mode := false
 var error_message := ""
 var _connect_deadline := 0
@@ -309,6 +310,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 			else:
 				_fail("Room not found. Check the code with your friend." if requested_id else "No open match on this arena.")
 			return
+		if rematch_after > 0 and not _follows_host(target):
+			_fail("This lobby does not belong to the previous host.")
+			return
 		var reason := lobby_error(target)
 		if reason != "":
 			_fail(reason)
@@ -316,6 +320,10 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		if target.map_id != arena_id:
 			# Never join a match in the wrong physics world. Reload first and
 			# recheck the exact ID on the new connection before taking a seat.
+			# Pin a rematch to this exact room through the scene load. A new
+			# lobby appearing in the interim cannot redirect this connection.
+			if rematch_after > 0:
+				requested_id = target.id
 			arena_required.emit(target.map_id)
 			return
 		mode_id = target.mode_id
@@ -359,6 +367,8 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if gm == null or gm.map_id != arena_id:
 		_fail("The arena could not be loaded. Check your game version.")
 		return
+	if not series.continues(gm.host, identity):
+		series = preload("res://scripts/net/online_series.gd").new()
 	mode_id = gm.mode_id
 	match_state = gm.state
 	print("NET joined match=", match_id, " mp=", mp_id)
@@ -384,19 +394,34 @@ static func lobby_error(room: CarcombatGameMatch) -> String:
 
 ## Explicit opt-in from the podium. Keep the last choice, clear Ready and
 ## join a fresh match to reset salvage, steering corrections and stale scores.
-func rematch_options() -> Dictionary:
+func rematch_options(next_arena := "") -> Dictionary:
 	var gm = game_match()
 	var mine = player(mp_id)
 	if not gm or not mine or gm.state not in [CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished]:
 		return {}
+	record_series()
+	var arena := arena_id
+	if gm.host == identity and next_arena != "" and MapRegistry.get_def(next_arena) in series.venues(gm.mode_id):
+		arena = next_arena
 	var opts := {
 		"host": host, "database": database, "mode": gm.mode_id, "name": player_name,
 		"one_time_token": one_time_token, "create": gm.host == identity, "car": mine.car_variant
 	}
+	if not series.complete:
+		opts.series = series
 	if not opts.create:
 		opts.rematch_host = gm.host
 		opts.rematch_after = gm.id
-	return {"map": arena_id, "online": opts}
+	return {"map": arena, "online": opts}
+
+
+func record_series() -> void:
+	if match_id and client:
+		series.record(game_match(), client.db.match_player.find_by_match_id(match_id))
+
+
+func _follows_host(m: CarcombatGameMatch) -> bool:
+	return m.id > rematch_after and m.host == rematch_host and m.mode_id == mode_id
 
 
 ## Retain the old direct-join API for tools. Code-based joining never falls back here.
@@ -405,11 +430,12 @@ func _latest_lobby() -> CarcombatGameMatch:
 	while waited <= join_wait_s and not _leaving and error_message == "":
 		var best: CarcombatGameMatch
 		for m in client.db.game_match.iter():
-			if rematch_after > 0 and (m.id <= rematch_after or m.host != rematch_host):
+			if rematch_after > 0:
+				if not _follows_host(m):
+					continue
+			elif m.map_id != arena_id or (filter_mode and m.mode_id != mode_id):
 				continue
-			if (filter_mode or rematch_after > 0) and m.mode_id != mode_id:
-				continue
-			if m.map_id == arena_id and lobby_error(m) == "" and (best == null or m.id > best.id):
+			if lobby_error(m) == "" and (best == null or m.id > best.id):
 				best = m
 		if best:
 			return best

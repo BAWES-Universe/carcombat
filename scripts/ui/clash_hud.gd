@@ -177,6 +177,10 @@ func _view(i: int, size: Vector2) -> void:
 		rack.draw(_ui, size, player, true)
 		rack.draw_heat(_ui, Vector2(160, y - 47), car, rack.label("powerslide" if rack.needs_heat else "boost"))
 	if game.state == GameMode.COUNTDOWN:
+		if game.options.has("rivals"):
+			var bio := CarRoster.info(game.options.rivals[i])
+			D.field(_ui, Rect2(22, 40, 285, 44))
+			D.label(_ui, Vector2(164, 62), bio.driver + "    /    " + bio.signature, 20, accent)
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
 		D.field(_ui, Rect2(center - Vector2(280, -32), Vector2(560, 68)))
 		UITheme.hint_row(_ui, center + Vector2(0, 52),

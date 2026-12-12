@@ -79,6 +79,33 @@ static func speed_mult(variant: String) -> float:
 	return 1.0 + 0.025 * float(int(info(variant).speed) - 3)
 
 
+static func use_night(id: String) -> bool:
+	return PASS.has_wrap(id) and bool(PASS.record(id, "wrap"))
+
+
+static func finish(id: String) -> String:
+	return "NIGHT" if use_night(id) else ("PEARL" if use_pearl() else "FACTORY")
+
+
+static func cycle_finish(id: String) -> void:
+	var options := ["FACTORY"]
+	if pearl_unlocked():
+		options.append("PEARL")
+	if PASS.has_wrap(id):
+		options.append("NIGHT")
+	var chosen: String = options[(options.find(finish(id)) + 1) % options.size()]
+	PASS.book().set_value("driver_" + id, "wrap", chosen == "NIGHT")
+	PASS.book().set_value("garage", "pearl", chosen == "PEARL")
+	PASS.book().save(PASS.save_path)
+
+
+static func paint_driver(visual, id: String) -> void:
+	if use_night(id):
+		visual.set_night(true)
+	elif use_pearl():
+		visual.set_pearl(true)
+
+
 ## Apply the chosen look + small stat modifiers to the player's car. Safe to call repeatedly:
 ## the base values are stored as metadata the first time.
 static func apply(car: RigidBody3D, combatant, variant: String) -> void:
@@ -88,8 +115,8 @@ static func apply(car: RigidBody3D, combatant, variant: String) -> void:
 	var vis = car.get_node_or_null("Visual")
 	if vis != null and vis.has_method("apply_variant"):
 		vis.apply_variant(variant)
-		if use_pearl() and not MatchAuthority.current().is_networked():
-			vis.set_pearl(true)
+		if not MatchAuthority.current().is_networked():
+			paint_driver(vis, variant)
 	if not car.has_meta("base_max_speed"):
 		car.set_meta("base_max_speed", car.max_speed)
 	car.max_speed = float(car.get_meta("base_max_speed")) * speed_mult(variant)

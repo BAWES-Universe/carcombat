@@ -3,6 +3,20 @@
 All third-party assets are CC0 (public domain) unless noted. Generated assets are owned by the
 project owner.
 
+## Night Shift 0.11.0
+
+The team made the following artwork, geometry, music and sounds for Junkyard Heat and dedicates them to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The scripts ship under the repository code license. No external recordings, typefaces, textures, character art or vehicle meshes were added.
+
+| Asset | Origin and reproduction |
+|---|---|
+| Six driver scenes, `assets/night/*.webp` | Original vector compositions with procedural paper grain. Run `python3 tools/branding/night_prints.py`. Uses Inkscape (GPL), NumPy (BSD-3-Clause), Pillow (HPND) and libwebp (BSD). |
+| Six Night finishes, `assets/livery/*.png` | Original hand-plotted racing numerals, lettering and motifs. Ghalia carries Sadu diamonds, Mishal a courier zigzag, Rashed a quay anchor, Hessa a hawk, Bader the towers and Noor a molecular lattice. Run `python3 tools/branding/wraps.py` with Inkscape (GPL). The shader applies the finish to existing body panels. |
+| Lights of the Boom, `assets/audio/boom_{lights,pulse,home}.ogg` | Original synthesized composition with two synchronized 60 s parts and a 9.375 s coda. [Sound design, references and render steps](../tools/audio/README.md#lights-of-the-boom). |
+| `assets/audio/cabin_{hero,raider,scrap,desert,police,toxic}.wav` | Six original synthesized signature sounds. Both score and effects use `tools/audio/night_shift_score.py` with Python (PSF), NumPy and SciPy (BSD), FFmpeg and libvorbis (BSD). |
+| Kuwait Towers, sailing boom, Pearl Run and fireworks | Original stylized Godot geometry, route markers and shader in `scripts/world/corniche_*`, using the existing coastal palette. Architectural reference for the silhouettes and mosaic colors comes from [Kuwait's UNESCO submission](https://whc.unesco.org/en/tentativelists/5933/) and [Kuwait Towers](https://en.wikipedia.org/wiki/Kuwait_Towers). |
+
+The screenshots and clip under `docs/evidence/night/` come from the game using Godot 4.6.3, Mesa and FFmpeg. The score preview combines the new stems. These files stay out of the game export. Existing fonts, driver portraits and underlying artwork retain the notices below.
+
 ## Poly Haven (CC0 — https://polyhaven.com/license)
 
 | Asset | Type | Used for |

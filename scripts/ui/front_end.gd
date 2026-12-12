@@ -9,6 +9,8 @@ const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
+const ALBUM := preload("res://scripts/ui/night_album.gd")
+var _faces := ALBUM.portraits()
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const HELP_RECT := Rect2(804, 658, 310, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
@@ -144,6 +146,9 @@ func _park() -> void:
 	var hero := CarVisual.new()
 	hero.position.y = 0.54
 	_showroom.add_child(hero)
+	var id: String = CarRoster.ORDER[clampi(PASS.value("last_driver"), 0, CarRoster.ORDER.size() - 1)]
+	hero.apply_variant(id)
+	CarRoster.paint_driver(hero, id)
 	for side in [-1, 1]:
 		var lamp := OmniLight3D.new()
 		lamp.position = Vector3(2.6 * side, 2.5, -1.6 * side)
@@ -179,6 +184,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_panel.go_back()
 			get_viewport().set_input_as_handled()
+		return
+	if (
+		(event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N)
+		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y)
+		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+			and ALBUM.FEATURE.has_point(event.position))
+	):
+		get_viewport().set_input_as_handled()
+		_open_desk(ALBUM.new(), _play_button)
 		return
 	if (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H) \
 			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X) \
@@ -240,6 +254,7 @@ func _draw_fx() -> void:
 		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
 	_draw_map_picker(ci)
 	_driver_card(ci)
+	ALBUM.feature(ci, _faces)
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
 	var pad := D.using_pad()

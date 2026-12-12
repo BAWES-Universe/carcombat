@@ -143,4 +143,4 @@ static func draw_key(ci: CanvasItem, p: Vector2, key: String, tint: Color, h := 
 		corner + Vector2(w - k, h), corner + Vector2(0, h), corner + Vector2(0, k)
 	]), tint)
 	ci.draw_string(ThemeDB.fallback_font, (corner + Vector2(0, h * 0.68)).round(), key,
-		HORIZONTAL_ALIGNMENT_CENTER, w, px, INK)
+		HORIZONTAL_ALIGNMENT_CENTER, w, px, Color("fff3de") if tint.get_luminance() < 0.35 else INK)

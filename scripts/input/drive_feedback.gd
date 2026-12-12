@@ -12,6 +12,19 @@ var _focused := true
 ## One controller, one motor mix. Feedback always has a short hardware timeout
 ## so it stops even when the game loses focus, stalls or changes scenes.
 class Channel:
+	# Each signature has a first impact, a measured gap, then a reply.
+	# Vector3 values are weak motor, strong motor and duration in seconds.
+	# Entry two is the reply onset in ms, aligned with the cabin audio.
+	const STRIKES := {
+		"hero": [Vector3(.74, .92, .115), 160, Vector3(.22, .66, .13)],
+		"raider": [Vector3(.78, .23, .064), 110, Vector3(.92, .33, .09)],
+		"scrap": [Vector3(.25, .90, .13), 210, Vector3(.39, .82, .09)],
+		"desert": [Vector3(.49, .69, .18), 240, Vector3(.58, .91, .14)],
+		"police": [Vector3(.92, .21, .045), 100, Vector3(.75, .26, .064)],
+		"toxic": [Vector3(.85, .31, .14), 220, Vector3(.23, .84, .135)],
+	}
+	var _reply_at := 0
+	var _reply := Vector3.ZERO
 	var car: CarController
 	var combat: Combatant
 	var device := -1
@@ -37,8 +50,32 @@ class Channel:
 		if node is SpecialWeapons and not node.fired.is_connected(_special):
 			node.fired.connect(_special)
 
-	func _special(_kind: String) -> void:
-		pulse(0.74, 0.42, 0.16)
+	func _special(kind: String) -> void:
+		if kind != "special":
+			pulse(0.74, 0.42, 0.16)
+			return
+		# SpecialWeapons.fired only arrives after a successful activation.
+		var rack := car.get_node_or_null("Specials") as SpecialWeapons
+		if not rack or not rack.signature or not STRIKES.has(rack.signature.variant):
+			return
+		var variant: String = rack.signature.variant
+		var audio = car.get_node_or_null("CarAudio")
+		if audio:
+			audio.play_signature(variant)
+		var strike: Array = STRIKES[variant]
+		var attack: Vector3 = strike[0]
+		var now := Time.get_ticks_msec()
+		if pulse(attack.x, attack.y, attack.z, now):
+			_reply_at = now + int(strike[1])
+			_reply = strike[2]
+
+	func _reply_if_due(now: int) -> void:
+		if not _reply_at or now < _reply_at:
+			return
+		# Drop stale beats after a long frame, focus loss or device change.
+		if now - _reply_at < 90:
+			pulse(_reply.x, _reply.y, _reply.z, now)
+		_reply_at = 0
 
 	func _hit(info: Dictionary) -> void:
 		var amount := float(info.get("amount", 0))
@@ -46,6 +83,7 @@ class Channel:
 			pulse(0.32, clampf(amount / 40.0, 0.16, 0.9), 0.13)
 
 	func _wrecked(_victim, _killer, _kind: String) -> void:
+		_reply_at = 0
 		pulse(0.65, 1.0, 0.33)
 
 	func assign(id: int) -> void:
@@ -72,23 +110,26 @@ class Channel:
 			_shown = color
 
 	func stop() -> void:
+		_reply_at = 0
 		if device >= 0 and _until > 0:
 			Input.stop_joy_vibration(device)
 		_until = 0
 
-	func pulse(weak: float, strong: float, duration: float) -> void:
+	func pulse(weak: float, strong: float, duration: float, now := Time.get_ticks_msec()) -> bool:
 		if device < 0 or UserSettings.rumble <= 0:
-			return
-		var now := Time.get_ticks_msec()
+			return false
 		var strength := maxf(weak, strong)
 		# A rapid fire tick should never drown out a collision or goal.
 		if now < _until and strength < _strength:
-			return
+			return false
 		_strength = strength
 		_until = now + roundi(duration * 1000)
 		Input.start_joy_vibration(device, weak * UserSettings.rumble, strong * UserSettings.rumble, duration)
+		return true
 
 	func drive() -> void:
+		if _reply_at:
+			_reply_if_due(Time.get_ticks_msec())
 		if car.nitro_active and not _boost:
 			pulse(0.32, 0.39, 0.18)
 		_boost = car.nitro_active

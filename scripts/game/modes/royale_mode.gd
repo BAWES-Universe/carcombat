@@ -51,7 +51,9 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 		var variant: String = CarRoster.ORDER[slot % CarRoster.ORDER.size()]
 		var info := CarRoster.info(variant)
 		var driver: String = info.get("driver", info.name)
-		if slot >= CarRoster.ORDER.size():
+		if options.get("tour") is int:
+			driver = BOT_DEFS[slot].name if slot < BOT_DEFS.size() else "FALCON"
+		elif slot >= CarRoster.ORDER.size():
 			driver = EXTRA_DRIVERS[slot - CarRoster.ORDER.size()]
 		def.merge(
 			{

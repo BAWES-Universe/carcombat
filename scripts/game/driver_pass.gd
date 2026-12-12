@@ -70,14 +70,21 @@ static func goal() -> String:
 	return ["SCORE 2 KNOCKOUTS", "FINISH ON THE PODIUM", "WIN A ROUND"][value("contracts") % 3]
 
 
-static func settle(placement: int, kills: int, won: bool, opts: Dictionary, commit: bool) -> Dictionary:
+static func settle(placement: int, kills: int, won: bool, opts: Dictionary, commit: bool, result := {}) -> Dictionary:
 	var tour := int(opts.get("tour", -1)) if opts.get("tour") is int else -1
 	var points := int(opts.get("points", 0)) + points_for(placement)
 	var cup := tour == 2 and points >= TROPHY
 	var goal_id := value("contracts") % 3
 	var award: bool = [kills >= 2, placement <= 3, won][goal_id]
 	var gain := 75 + mini(5, kills) * 10 + (75 if won else 0) + (40 if award else 0) + (100 if cup else 0)
+	var pearl_run := bool(result.get("pearl_run", false)) and value("pearl_run") == 0
+	if pearl_run:
+		gain += 100
+	var id := str(opts.get("variant", ""))
+	var duel := bool(opts.get("night_duel", false))
 	var receipt := {
+		"duel": duel, "variant": id, "chapter": "", "wrap": false, "pearl_run": pearl_run,
+		"clean": false, "personal_best": false, "ms": int(result.get("ms", 0)),
 		"before": value("xp"),
 		"gain": gain,
 		"goal": goal(),
@@ -89,9 +96,57 @@ static func settle(placement: int, kills: int, won: bool, opts: Dictionary, comm
 		"saved": false
 	}
 	if commit:
+		if pearl_run:
+			book().set_value("career", "pearl_run", 1)
+		if (duel or tour >= 0) and id in CarRoster.ORDER:
+			book().set_value("career", "last_driver", CarRoster.ORDER.find(id))
+			_save_chapter(id, receipt, won, result)
 		for pair in [["xp", gain], ["finishes", 1], ["wins", int(won)], ["contracts", int(award)], ["cups", int(cup)]]:
 			book().set_value("career", pair[0], value(pair[0]) + pair[1])
 		if tour == 2:
 			book().set_value("career", "personal_best", maxi(points, value("personal_best")))
 		receipt.saved = book().save(save_path) == OK
 	return receipt
+
+
+## One line in the book per local driver. Old profiles keep their rank, cups,
+## settings and Pearl paint. No new keys are necessary until a result is earned.
+static func record(id: String, field: String) -> int:
+	return maxi(0, int(book().get_value("driver_" + id, field, 0)))
+
+
+static func has_wrap(id: String) -> bool:
+	return record(id, "wins") > 0 or record(id, "cups") > 0
+
+
+static func checkpoint(id: String) -> Dictionary:
+	var stop := clampi(record(id, "stage"), 0, 2)
+	var pts := clampi(record(id, "points"), stop, stop * 10)
+	return stage(stop, pts, id)
+
+
+static func _save_chapter(id: String, receipt: Dictionary, won: bool, result: Dictionary) -> void:
+	var section := "driver_" + id
+	var had_wrap := has_wrap(id)
+	if receipt.tour >= 0:
+		var next: int = (receipt.tour + 1) % CUP.size()
+		book().set_value(section, "stage", next)
+		book().set_value(section, "points", receipt.points if next else 0)
+		if receipt.cup:
+			receipt.chapter = "end"
+			book().set_value(section, "cups", record(id, "cups") + 1)
+	if receipt.duel and won:
+		receipt.chapter = "win"
+		book().set_value(section, "wins", record(id, "wins") + 1)
+		if result.get("clean", false):
+			receipt.clean = true
+			book().set_value(section, "clean", 1)
+		var ms := int(result.get("ms", 0))
+		var best := record(id, "fastest")
+		if ms > 0 and (not best or ms < best):
+			book().set_value(section, "fastest", ms)
+			receipt.personal_best = true
+	if not had_wrap and has_wrap(id):
+		receipt.wrap = true
+		if not book().get_value("garage", "pearl", false):
+			book().set_value(section, "wrap", true)

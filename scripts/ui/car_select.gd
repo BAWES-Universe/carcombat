@@ -81,18 +81,15 @@ func _show_car() -> void:
 		_car.queue_free()
 	_car = _stage.add_car(variant(), Vector3(0, 0.54, 0), _yaw)
 	_stage.cars.erase(_car)
-	_stage.set_bay(variant(), CarRoster.use_pearl())
-	if CarRoster.use_pearl() and _car.has_method("set_pearl"):
-		_car.set_pearl(true)
+	_stage.set_bay(variant(), CarRoster.finish(variant()) == "PEARL")
+	CarRoster.paint_driver(_car, variant())
 
 
 func _toggle_pearl() -> void:
-	if not CarRoster.pearl_unlocked():
+	if not CarRoster.pearl_unlocked() and not CarRoster.PASS.has_wrap(variant()):
 		return
-	CarRoster.choose_pearl(not CarRoster.use_pearl())
-	_stage.set_bay(variant(), CarRoster.use_pearl())
-	if _car.has_method("set_pearl"):
-		_car.set_pearl(CarRoster.use_pearl())
+	CarRoster.cycle_finish(variant())
+	_show_car()
 
 
 func _process(delta: float) -> void:
@@ -202,9 +199,9 @@ func _draw_overlay() -> void:
 	var pad := D.using_pad()
 	D.prompt(ci, Vector2(55, 681), "B" if pad else "ESC", "BACK")
 	D.prompt(ci, Vector2(252, 681), "R-STICK" if pad else "DRAG", "ROTATE")
-	if CarRoster.pearl_unlocked():
+	if CarRoster.pearl_unlocked() or CarRoster.PASS.has_wrap(variant()):
 		_hits.pearl = Rect2(478, 650, 344, 65)
-		var finish := "PEARL" if CarRoster.use_pearl() else "FACTORY"
+		var finish := CarRoster.finish(variant())
 		D.prompt(ci, Vector2(493, 681), "Y" if pad else "V", "CHANGE FINISH    /    " + finish, Color("88e5ee"))
 	else:
 		D.type(ci, Vector2(493, 686), "PEARL FINISH   /   UNLOCK AT RANK 02", 16, D.SOFT)

@@ -5,6 +5,16 @@ Play works offline. Press H, Square or Xbox X on the title screen for
 Controls. Pick Safat Flight School for five drills or Pickup Guide for
 the symbols. Use Settings to change your bindings and look sensitivity.
 
+NIGHT SHIFT
+Press N, Triangle or Xbox Y at the title. Choose a driver with left and
+right. Enter, Cross or Xbox A starts the home duel. First to two KOs wins.
+Damage breaks a tie at the buzzer. Win Night paint, then change the finish
+in the garage with V, Triangle or Xbox Y.
+C, Square or Xbox X starts or resumes Final Call. Earn 20 points in three
+stages for an ending. R, Triangle or Xbox Y replays your unlocked stories.
+F, R1 or RB opens Couch Rivals. Each player picks a driver and locks in.
+On Corniche, find the shell under the souq and jump through a seafront ring.
+
 FIRE BOTH WEAPONS AT ONCE
 Hold left click or L1 / LB for the machine gun, even with zero Heat.
 Keep firing as you scroll or tap D-pad right / left to cycle weapons.
@@ -44,6 +54,9 @@ Online needs a published SpacetimeDB database. Both players should use the
 same game version. One player hosts an arena in Online and shares the
 room code (C, Square or Xbox X copies it). The friend enters or pastes
 the code in Online and chooses Join Room. Pick your cars and press Ready.
+At results, Tab, Triangle or Xbox Y opens Diwaniya. First to three wins
+takes the set. The host can pick the next arena. Everyone should choose
+rematch. Your scorecard tracks the rounds you see until you leave.
 Anyone with the room code can find the public lobby.
 Never share account or server credentials.
 

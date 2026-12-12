@@ -190,8 +190,18 @@ func _draw_overlay() -> void:
 	D.label(ci, Vector2(151, y), "MENU", 16, D.IVORY, D.SMALL)
 	if not game is OnlineMode:
 		D.field(ci, Rect2(vp.x - 234, y - 14, 79, 28), D.GOLD.lerp(D.IVORY, 0.3 + 0.3 * sin(_clock * 4)))
-		D.label(ci, Vector2(vp.x - 195, y), "ENTER", 14, D.INK, D.SMALL)
+		D.label(ci, Vector2(vp.x - 195, y), "ENTER / A", 12, D.INK, D.SMALL)
 		D.label(ci, Vector2(vp.x - 99, y), "REMATCH", 16, D.IVORY, D.SMALL)
+
+
+## Pad A rematches (#27, from PR #59 by Muse) so a pad-only player is never stuck on the podium.
+## Keyboard Enter already goes through GameMode's own poll, so only joypad events are taken here.
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null or game is OnlineMode or game.state != GameMode.ENDED:
+		return
+	if event is InputEventJoypadButton and event.is_action_pressed("ui_accept"):
+		game.start_round()
+		get_viewport().set_input_as_handled()
 
 
 func _draw_plate(i: int, p: Vector2, width: float) -> void:

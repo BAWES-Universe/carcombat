@@ -11,6 +11,8 @@ const D := preload("res://scripts/ui/race_instruments.gd")
 const STATS := ["armor", "speed", "firepower"]
 const ICONS := {"armor": "armor", "speed": "speed", "firepower": "mg"}
 const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2), "firepower": Color(1.0, 0.4, 0.15)}
+## Pad buttons for armor / speed / firepower. Must not overlap the weapon buttons (rocket is Y, #27).
+const PAD_BUTTONS := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_LEFT_STICK]
 const MAX_LEVEL := 3          ## rules::UPGRADE_MAX_LEVEL
 
 var field    ## Offline SalvageField, mutually exclusive with a network session.
@@ -78,7 +80,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey:
 		i = [KEY_1, KEY_2, KEY_3].find(ev.physical_keycode)
 	elif ev is InputEventJoypadButton:
-		i = [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_Y].find(ev.button_index)
+		i = PAD_BUTTONS.find(ev.button_index)
 	if i >= 0:
 		buy(STATS[i])
 		get_viewport().set_input_as_handled()
@@ -126,7 +128,7 @@ func _draw() -> void:
 			var border := Color(col, 0.82 + 0.18 * sin(_clock * 5))
 			ci.draw_line(r.position + Vector2(10, 0), r.position + Vector2(slot.x, 0), border, 2)
 		# Input, icon and next cost. Keep level pips separate from the price.
-		var key: String = str(i + 1) if not pad else ["UP", "DN", "Y"][i]
+		var key: String = str(i + 1) if not pad else ["UP", "DN", "L3"][i]
 		D.label(ci, at + Vector2(-20, -5), key, 11, D.IVORY if affordable else D.STEEL, D.SMALL)
 		HudIcons.draw(ci, ICONS[stat], at + Vector2(0, -5), 11, col if affordable or tier else Color(col, 0.55))
 		var price := str(cost(tier)) if tier < MAX_LEVEL else "×"

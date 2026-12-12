@@ -55,6 +55,7 @@ run "ui_test"       logs.ui.txt       "$GODOT" --headless --path . -s tools/ui_t
 run "map_test"      logs.maps.txt     "$GODOT" --headless --path . -s tools/map_test.gd
 run "net_test"      logs.net.txt      "$GODOT" --headless --path . -s tools/net_test.gd
 run "playlist_test" logs.playlist.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/playlist_test.gd
+run "pause_test"    logs.pause.txt    "$GODOT" --headless --path . -s tools/pause_test.gd
 
 # 5. flaky soak — reported only, matching CI
 echo "=== brawl_test (informational) ==="

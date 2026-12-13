@@ -16,3 +16,16 @@ kill_cam.png
 
 # Local release tooling
 __pycache__/
+
+# Local Steamworks SDK, native extension staging and SteamPipe credentials
+steam_appid.txt
+/addons/godotsteam*/
+/steamworks_sdk*/
+/sdk/
+steam_api*.dll
+libsteam_api.*
+*.ssfn
+ssfn*
+config.vdf
+loginusers.vdf
+*.sentry

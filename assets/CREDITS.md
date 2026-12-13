@@ -1,18 +1,29 @@
 # Asset credits
 
-All third-party assets are CC0 (public domain) unless noted. Generated assets are owned by the
-project owner.
+These credits cover the listed works. CC0 dedications apply only to rights held by the
+contributors making them. They grant no rights in trademarks, identities, voice models or
+other third-party material. See [Steam editions and disclosure](../docs/STEAM_RIGHTS.md).
+
+## Steam artwork
+
+- `tools/steam_badges.gd` contains original geometric achievement icon artwork for Junkyard Heat, released under CC0 1.0. Godot rasterizes the artwork locally with no external fonts or images.
+- The project captures in `docs/evidence/steam-store` use the game's own scenes in Godot 4.6.3 with Mesa llvmpipe, Xvfb and FFmpeg. Existing artwork, music and typefaces retain their credits below.
 
 ## The Six · 0.12.0
 
-- The six transparent illustrations under `assets/drivers/` were created for this project with OpenAI image generation from original character descriptions. The art direction uses Night Shift's fictional biographies, race numbers and objects. No reference images, real driver likenesses, brand art or other game assets were supplied. The project releases these illustrations under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The checked-in PNGs are the masters. The editor imports them at 768 px with mipmaps. The old helmet tool now writes only to `build/legacy-helmets`.
 - The keepsake meshes, motion, atlas shapes, typography layouts and marker artwork (including `assets/ui/navigation.svg`) are original work for Junkyard Heat. The visual assets are CC0 1.0. Godot 4.6.3 (MIT) rasterizes local map geometry and authored survey features with its SVG loader. There are no tile providers, map downloads or asset packs.
-- `assets/audio/drivers/*.ogg` contains 30 original Arabic lines generated on the owner's commercial ElevenLabs plan with Eleven v4. [Script, voice credits and mix details](../docs/THE-SIX.md#recording-sheet). The project offers its rights in the finished recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), subject to the [ElevenLabs terms, section 4](https://elevenlabs.io/terms-of-use) and [commercial use guidance](https://help.elevenlabs.io/hc/en-us/articles/13313564601361-Can-I-publish-the-content-I-generate-on-the-platform). This covers the audio output only. Voice models, performers' identities and rights of publicity are excluded. No voice was cloned for the game. Playback is local, with no subscription, service, credentials or attribution callback needed by players.
-- Audio preparation used FFmpeg with libvorbis (BSD). Godot Movie Maker, Xvfb and Mesa llvmpipe produced the project captures in `docs/evidence/six`. FFmpeg and x264 (GPL) encoded the demonstration clips. Existing artwork, music and typefaces retain their credits below.
+- Audio preparation used FFmpeg with libvorbis (BSD). Godot Movie Maker, Xvfb and Mesa llvmpipe produced the project captures in `docs/evidence/six`. FFmpeg and x264 (GPL) encoded the demonstration clips. Artwork, music and typefaces retain their existing credits.
+
+### Studio cast
+
+- The six transparent illustrations under `assets/drivers/` were created with OpenAI image generation from the project's fictional Kuwaiti drivers, race numbers and objects. No reference photos, real driver likenesses, brand art or other game assets were supplied.
+- The 30 prerecorded Arabic lines under `assets/audio/drivers/` used ElevenLabs on the owner's reported commercial plan. See the [script and voice library credits](../docs/THE-SIX.md#recording-sheet). The project did not clone a voice. Playback is local.
+- ElevenLabs voice library profile names by driver are Ghalia (Reem), Mishal (Jassim Almathkour), Rashed (احمد النعيمي), Hessa (Maryam Essa), Bader (ابو صقر) and Noor (Nouf). These are catalog credits. No endorsement is implied.
+- The original [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) dedications for these finished outputs extend only to rights the project can dedicate. A paid plan alone does not establish unrestricted downstream reuse. Check the applicable [OpenAI terms](https://openai.com/policies/terms-of-use/), [ElevenLabs terms](https://elevenlabs.io/terms-of-use) and [commercial use guidance](https://help.elevenlabs.io/hc/en-us/articles/13313564601361-Can-I-publish-the-content-I-generate-on-the-platform).
 
 ## Night Shift 0.11.0
 
-The team made the following artwork, geometry, music and sounds for Junkyard Heat and dedicates them to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The scripts ship under the repository code license. No external recordings, typefaces, textures, character art or vehicle meshes were added.
+The team made the following artwork, geometry, music and sounds for Junkyard Heat and dedicates them to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The dedication covers those assets only. No external recordings, typefaces, textures, character art or vehicle meshes were added.
 
 | Asset | Origin and reproduction |
 |---|---|
@@ -58,7 +69,7 @@ The screenshots and clip under `docs/evidence/night/` come from the game using G
 
 UI icons (weapons, pickups, emblems, stat glyphs) are drawn procedurally in `scripts/ui/hud_icons.gd`; no icon files are imported.
 
-## Generated by the project (owned by the project owner, no third-party licence)
+## Project-generated artwork and audio
 
 Every file below is produced by a script in this repo — rerun the script to regenerate it.
 
@@ -68,7 +79,7 @@ Every file below is produced by a script in this repo — rerun the script to re
 | `assets/audio/*.wav`, `assets/audio/music_{loop,pursuit}.ogg` | [Audio notes](../tools/audio/README.md), `tools/audio/{gen_audio,dust_crown_score}.py` | Original CC0 synthesis including engine, tyres, combat, rain, thunder and the two layers of *After the Ferry*. No recordings. |
 | `assets/models/car_hero/car_{raider,scrap,desert,police,toxic}_body.glb` | `tools/blender/{build_hero_car,crown_bodykits}.py` with Blender 4.3 | Five original CC0 body kits on the same chassis. |
 | `assets/fonts/Safat{Text,Display}.ttf` | `python3 tools/branding/safat_type.py` with Shapely 2 and fontTools | Original CC0 typefaces drawn from scratch on a 12-unit grid. No source fonts. |
-| Legacy helmet portraits through 0.11.0 | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
+| Helmet portraits through 0.11.0 and Steam field cast (`tools/release/content_audit_helmets/`, commit `8f00854`) | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
 | Safat Airfield and its thumbnail | `scripts/world/safat_{airfield,freighter}.gd`, `scripts/shaders/safat_runway.gdshader`, `tools/map_shots.gd` | Fictional airport, marks and freighter built in Godot using original geometry and project materials. |
 | Weather, sand wall, puddles and shield | `scripts/shaders/` | Original procedural effects using generated noise and existing concrete. |
 | `assets/audio/heatball_{tick,kickoff,goal}.wav` | `python3 tools/audio/gen_heatball.py` | Original CC0 synthesis from oscillators and seeded noise. No recorded samples. |
@@ -86,6 +97,8 @@ Every file below is produced by a script in this repo — rerun the script to re
 
 | Path | Source | License |
 |---|---|---|
+| Game runtime | [Godot Engine](https://godotengine.org/license/) | MIT. Engine and third-party notices are included in packaged `NOTICES.txt`. |
+| Steam builds only | [GodotSteam](https://codeberg.org/godotsteam/godotsteam), GP Garcia, Chris Ridenour and contributors | MIT. Full license in Steam `NOTICES.txt`. The separate Steamworks redistributable is subject to Valve's terms. |
 | `addons/SpacetimeDB/` | [plaught-armor/Godot-SpacetimeDB-SDK](https://github.com/plaught-armor/Godot-SpacetimeDB-SDK) v3.0.0, unmodified copy of `godot-client/addons/SpacetimeDB` (plugin not enabled; only its runtime classes are used) | MIT (`addons/SpacetimeDB/LICENSE`) |
 | `spacetime_bindings/` | Generated by that SDK's `cli.gd` from `server/carcombat` (do not edit; regenerate) | project |
 
@@ -158,3 +171,7 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 
 - The short tracer and white-yellow flare restore the project's original procedural artwork from `1ba1852`. The batched impact sparks and shared flash shader are original work released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The gun and impact sounds are the existing Fire and Tracers cues.
 - The comparison in `docs/evidence/short-streak` uses two in-game recordings from Godot 4.6.3 (MIT), Mesa llvmpipe and Xvfb, Safat Display for the labels, and FFmpeg with x264 (GPL) for encoding. The real-time section uses the restored build's audio.
+
+## Steam store illustrations
+
+- The original skyline, racing effects and composition in `tools/steam_capsules.gd` are CC0 1.0. Godot 4.6.3 renders the existing Inferno car, coachwork and credited materials with Black Ops One (SIL OFL 1.1). See [Steam art](../docs/STEAM_ART.md) for the source and sizes. ImageMagick assembles the review sheet.

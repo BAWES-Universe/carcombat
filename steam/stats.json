@@ -1,0 +1,25 @@
+{
+  "stats": {
+    "JH_FINISHES": "Driver Pass finishes",
+    "JH_WINS": "Driver Pass victories",
+    "JH_CONTRACTS": "Contracts completed",
+    "JH_CUPS": "Cups won",
+    "JH_XP": "Driver Pass XP"
+  },
+  "achievements": {
+    "JH_GRID": ["On the Grid", "Log your first result in the Driver Pass."],
+    "JH_FIRST_WIN": ["Take the Flag", "Earn a Driver Pass victory. A new best in 965 Rush counts."],
+    "JH_NIGHT_SHIFT": ["After Hours", "Unlock your first Night wrap."],
+    "JH_CLEAN": ["Untouchable", "Reach the knockout target in a Night duel without getting wrecked."],
+    "JH_THE_SIX": ["The Whole Crew", "Unlock all six Night wraps."],
+    "JH_FINAL_CALL": ["Last Flight", "Finish the three-stage Cup with at least 20 points."],
+    "JH_PEARL_RUN": ["Pearl Diver", "Complete the hidden Pearl Run and finish the round."],
+    "JH_CONTRACTOR": ["Ten on the Clock", "Complete ten Driver Pass contracts."],
+    "JH_TRIPLE_GOLD": ["Kuwait in Gold", "Earn gold on all three 965 Rush courses."]
+  },
+  "boards": {
+    "shuwaikh": "JH_RUSH_PORT_V1",
+    "souq": "JH_RUSH_SOUQ_V1",
+    "mutla": "JH_RUSH_MUTLA_V1"
+  }
+}

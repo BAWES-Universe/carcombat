@@ -100,6 +100,9 @@ func _ready() -> void:
 		_button(_main, key, Rect2(714 + 153 * (i % 3), 269 + 49 * (i / 3), 144, 43), _press.bind(key))
 	_join = _button(_main, "JOIN ROOM", Rect2(714, 482, 450, 61), _go.bind(false))
 	_button(_main, "BACK", Rect2(79, 621, 162, 51), func(): cancelled.emit())
+	var hub = get_node_or_null("/root/SteamHub")
+	if hub and hub.connected:
+		_button(_main, "STEAM FRIENDS", Rect2(754, 621, 248, 51), hub.open_friends).name = "SteamLink"
 	_button(_main, "SERVER", Rect2(1020, 621, 180, 51), _edit_server)
 	_field(_advanced, _server, Rect2(301, 238, 678, 50), 240)
 	_field(_advanced, _database, Rect2(301, 343, 678, 50), 128)
@@ -355,4 +358,4 @@ func _draw() -> void:
 	)
 	_note(Vector2(714, 571), "The host picks the arena and mode.")
 	var server := "MAINCLOUD" if _host == RELEASE.HOST else "CUSTOM SERVER"
-	_note(Vector2(270, 653), _error if _error else server + "   /   " + _db, D.GOLD if _error else D.IVORY, 730)
+	_note(Vector2(270, 653), _error if _error else server + "   /   " + _db, D.GOLD if _error else D.IVORY, 470 if _main.has_node("SteamLink") else 730)

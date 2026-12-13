@@ -35,7 +35,6 @@ const SETTINGS := "user://settings.cfg"
 const LOBBY_QUERIES := [
 	"SELECT * FROM player WHERE identity = :sender",
 	"SELECT * FROM unlock WHERE owner = :sender",
-	"SELECT * FROM match_player WHERE identity = :sender",
 ]
 const MATCH_QUERIES := [
 	"SELECT * FROM match_player WHERE match_id = %d",
@@ -55,6 +54,7 @@ var create := true
 var arena_id := ""
 ## 0 = legacy arena matchmaking, positive = a specific lobby, -1 = invalid code.
 var requested_id := 0
+var allow_live := false  ## Exact Steam invitations only. No drop-in during deployment countdown.
 ## A rematch guest follows the last host, even when a newer public lobby exists.
 ## Only in memory. An invite string can never supply this identity or a URL.
 var rematch_host := PackedByteArray()
@@ -99,10 +99,10 @@ static func parse_code(text: String) -> int:
 	return id if room_code(id) == code else 0
 
 
-static func token_path(endpoint: String, db: String) -> String:
+static func token_path(endpoint: String, db: String, account := "") -> String:
 	# The SDK keys credentials by generated module, which is identical on every
 	# deployment. Isolate the store so switching hosts cannot forward a token.
-	return "user://online/%s.dat" % (endpoint.rstrip("/") + "/" + db.to_lower()).sha256_text()
+	return "user://online/%s.dat" % (endpoint.rstrip("/") + "/" + db.to_lower() + account).sha256_text()
 
 
 static func saved_host() -> String:
@@ -172,7 +172,9 @@ func _ready() -> void:
 func _begin_connection() -> void:
 	if _leaving or not is_inside_tree() or error_message != "" or _subscribed:
 		return
-	client.token_save_path = token_path(host, database)
+	var hub = get_node_or_null("/root/SteamHub")
+	var account := "/steam/%d" % hub.social.user if hub and hub.connected else ""
+	client.token_save_path = token_path(host, database, account)
 	var o := SpacetimeDBConnectionOptions.new()
 	o.one_time_token = one_time_token or _expired_token()
 	o.save_token = not one_time_token
@@ -313,7 +315,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		if rematch_after > 0 and not _follows_host(target):
 			_fail("This lobby does not belong to the previous host.")
 			return
-		var reason := lobby_error(target)
+		var reason := lobby_error(target, allow_live and requested_id > 0)
 		if reason != "":
 			_fail(reason)
 			return
@@ -344,25 +346,34 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if not call.is_ok():
 		if "full" in call.error_message:
 			_fail("This room is full. Ask your friend to start a new room.")
+		elif "countdown in progress" in call.error_message:
+			_fail("The grid is locked. Retry once the race has started.")
+		elif "already left" in call.error_message:
+			_fail("You left this round. Join your friends again in the next lobby.")
 		elif "over" in call.error_message or "unknown match" in call.error_message:
 			_fail("This room has closed. Ask for a new code.")
 		else:
 			_fail("Cannot enter this room. Check the game version and try again.")
 		return
 	var seated := _current_match()
-	var me = _my_seat(seated)
-	if me == null or (not create and seated != target.id):
+	if not seated or (not create and seated != target.id):
 		_fail("No seat confirmed. Check your connection and try again.")
 		return
-	match_id = seated
-	mp_id = me.id
+	# Keep match_id unset while the initial snapshot arrives. Historic hits,
+	# kills and shots must not replay when a friend drops into a live round.
 	var match_qs := PackedStringArray()
 	for q in MATCH_QUERIES:
-		match_qs.append(q % match_id)
+		match_qs.append(q % seated)
 	match_sub = client.subscribe(match_qs)
 	if match_sub.error != OK or (await match_sub.wait_for_applied(10)) != OK:
 		_fail("Match data unavailable. Check the game version.")
 		return
+	var me = _my_seat(seated)
+	if me == null or seated != _current_match():
+		_fail("Your seat is no longer available.")
+		return
+	match_id = seated
+	mp_id = me.id
 	var gm = game_match()
 	if gm == null or gm.map_id != arena_id:
 		_fail("The arena could not be loaded. Check your game version.")
@@ -373,8 +384,13 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	match_state = gm.state
 	print("NET joined match=", match_id, " mp=", mp_id)
 	joined.emit(match_id, mp_id)
-	for row in client.db.match_player.find_by_match_id(match_id):
+	var roster := client.db.match_player.find_by_match_id(match_id)
+	for row in roster:
 		player_row.emit(row)
+	for row in roster:
+		var pose = car_state(row.id)
+		if pose:
+			car_row.emit(pose)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():
@@ -383,8 +399,13 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		match_state_changed.emit(match_state)
 
 
-static func lobby_error(room: CarcombatGameMatch) -> String:
-	if room.state != CarcombatTypes.MatchState.Lobby:
+static func lobby_error(room: CarcombatGameMatch, explicit_friend := false) -> String:
+	var live := explicit_friend and room.state == CarcombatTypes.MatchState.Live and room.mode_id != "royale"
+	if explicit_friend and room.mode_id == "royale" and room.state in [CarcombatTypes.MatchState.Live, CarcombatTypes.MatchState.Countdown]:
+		return "Dust Crown has started. Join the party for the next round."
+	if explicit_friend and room.state == CarcombatTypes.MatchState.Countdown:
+		return "The grid is locked. Retry once the fight starts."
+	if not live and room.state != CarcombatTypes.MatchState.Lobby:
 		return "Room already started or closed. Ask your friend for a new code."
 	var def = MapRegistry.get_def(room.map_id)
 	if not def or room.mode_id not in ONLINE_MODES or not def.supports(room.mode_id):

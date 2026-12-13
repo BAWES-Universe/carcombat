@@ -371,27 +371,15 @@ static func _flash(parent: Node, pos: Vector3, accent: Color, width: float, dura
 	tw.tween_callback(q.queue_free)
 
 
-## Persistent emitter (rocket trail, wreck fire, damage smoke). Caller owns it.
-static func trail(kind: String, accent := Color(1.0, 0.75, 0.4)) -> CPUParticles3D:
+## Persistent emitter (wreck fire, damage smoke). Caller owns it.
+static func trail(kind: String) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.local_coords = false
 	p.emitting = true
 	var quad := QuadMesh.new()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-	if kind == "rocket":
-		p.amount = 38
-		p.lifetime = 1.15
-		quad.size = Vector2(1.33, 1.33)
-		quad.material = cloud_mat()
-		p.initial_velocity_min = 0.3
-		p.initial_velocity_max = 1.2
-		p.spread = 180.0
-		p.gravity = Vector3(0, 0.8, 0)
-		p.scale_amount_curve = _curve([[0.0, 0.4], [1.0, 2.6]])
-		p.color_ramp = _ramp([[0.0, Color(accent, 0.43)], [0.14, Color(0.85, 0.82, 0.78, 0.55)],
-			[0.45, Color(0.64, 0.60, 0.56, 0.34)], [1.0, Color(0.8, 0.78, 0.74, 0)]])
-	elif kind == "fire":
+	if kind == "fire":
 		p.amount = 17
 		p.lifetime = 0.79
 		quad.size = Vector2(1.45, 2.78)

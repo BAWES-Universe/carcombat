@@ -63,12 +63,6 @@ static func canister(parent: Node3D) -> void:
 	_drum(parent, Vector3.ZERO, 0.245, 0.88).rotation.x = PI * 0.5
 	for z in [-0.25, 0.25, 0.44]:
 		_drum(parent, Vector3.BACK * z, 0.266, 0.123, EMBER).rotation.x = PI * 0.5
-	var t := FX.trail("fire")
-	t.amount = 16
-	t.lifetime = 0.38
-	t.preprocess = t.lifetime
-	t.emission_box_extents = Vector3(0.14, 0.14, 0.14)
-	parent.add_child(t)
 	_lamp(parent, EMBER, 2.0, 6.0)
 
 
@@ -87,8 +81,8 @@ static func beacon(parent: Node3D) -> MeshInstance3D:
 static func ice_bolt(parent: Node3D) -> void:
 	parent.add_child(FROST.lance())
 	_lamp(parent, FROST.COLD, 3.0, 8.0)
-	FX.burst(parent, parent.global_position, {"amount": 28, "lifetime": 0.2, "one_shot": false,
-		"explosiveness": 0.0, "vel_min": 1.8, "vel_max": 4.5, "radius": 0.17, "size": 1.17,
+	FX.burst(parent, parent.global_position, {"amount": 16, "lifetime": 0.16, "one_shot": false,
+		"explosiveness": 0.0, "vel_min": 1.8, "vel_max": 4.5, "radius": 0.21, "size": 0.41,
 		"scale_curve": FX._curve([[0.0, 1.0], [0.38, 0.62], [1.0, 0.13]]),
 		"ramp": FX._ramp([[0.0, Color.WHITE], [0.16, Color(0.02, 0.91, 1.0, 0.85)],
 			[1.0, Color(0.12, 0.32, 1.0, 0.0)]])})

@@ -15,7 +15,9 @@ var _candidate: Node3D
 var _candidate_kind := ""
 
 
-func update(camera: Camera3D, driver: Combatant, field, delta: float, split := false) -> void:
+func update(camera: Camera3D, driver: Combatant, field, delta: float, seat := -1) -> void:
+	if camera and field is PickupField:
+		field.set_sight(maxi(seat, 0), camera, driver)
 	if not camera or not driver.alive or not field:
 		_anchor = null
 		kind = ""
@@ -27,7 +29,7 @@ func update(camera: Camera3D, driver: Combatant, field, delta: float, split := f
 	_candidate = null
 	_score = INF
 	var pos := driver.car.global_position
-	var range_m := 39.0 if split else 54.0
+	var range_m := 39.0 if seat >= 0 else 54.0
 	for slot in field.slots:
 		if slot.ready and pos.distance_squared_to(slot.position) < range_m * range_m:
 			_consider(camera, slot.icon, slot.kind)
@@ -86,8 +88,21 @@ func draw(ci: CanvasItem, camera: Camera3D, size: Vector2, driver: Combatant, sp
 		return
 	# Float to the side of the driver's sight, tracking the badge every frame.
 	var width := 166 if split else 188
+	var target = driver.target
 	var side := _side
+	var avoid_target := false
+	if is_instance_valid(target) and target.alive and not camera.is_position_behind(target.car.global_position):
+		var aim := camera.unproject_position(target.car.global_position) * size / camera.get_viewport().get_visible_rect().size
+		if absf(p.x - aim.x) < 370 and absf(p.y - aim.y) < 156:
+			# Yield to the reticle inside the lock and put nearby tags
+			# on the opposite side of their pad.
+			if absf(p.x - aim.x) < 110:
+				return
+			avoid_target = true
+			side = signf(p.x - aim.x)
 	if p.x + side * (width + 55) < 10 or p.x + side * (width + 55) > size.x - 10:
+		if avoid_target:
+			return
 		side *= -1
 	var h := 42 if split else 48
 	var c := p + Vector2(side * (width * 0.5 + 43), -43 if split else -68)

@@ -6,6 +6,7 @@ class_name SpecialOrdnance
 ## missiles reuse Projectile. Every hit still goes through Combatant.take_hit (#4) as a force.
 
 const FX := preload("res://scripts/fx/combat_fx.gd")
+const WAKE := preload("res://scripts/fx/missile_wake.gd")
 const SKIN := preload("res://scripts/fx/special_fx.gd")
 
 const NAPALM := 0
@@ -45,6 +46,7 @@ var _exclude: Array[RID] = []
 var _done := false
 var _age := 0.0
 var _tick := 0.0
+var _wake: WAKE
 var _blink: MeshInstance3D
 var _light: OmniLight3D
 var _surface: ShaderMaterial
@@ -72,6 +74,8 @@ func _ready() -> void:
 		NAPALM:
 			life = 4.0
 			SKIN.canister(self)
+			_wake = WAKE.new()
+			_wake.ignite(self, global_position, WAKE.Style.EMBER)
 			FX.muzzle_flash(self, Vector3.ZERO, SKIN.EMBER, 1.35)
 		MINE:
 			life = MINE_LIFE
@@ -87,6 +91,8 @@ func _ready() -> void:
 		FREEZE:
 			life = 1.8
 			SKIN.ice_bolt(self)
+			_wake = WAKE.new()
+			_wake.ignite(self, global_position, WAKE.Style.ICE)
 			FX.muzzle_flash(self, Vector3.ZERO, SKIN.FROST.COLD, 1.55)
 		FIRE_POOL:
 			life = POOL_TIME
@@ -175,6 +181,7 @@ func _sweep(delta: float) -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		global_position = to
+		_wake.advance(to)
 		if velocity.length() > 0.1:
 			var up := Vector3.UP if absf(velocity.normalized().y) < 0.98 else Vector3.RIGHT
 			look_at(global_position + velocity, up)
@@ -270,4 +277,6 @@ func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon:
 
 func _finish() -> void:
 	_done = true
+	if is_instance_valid(_wake):
+		_wake.dissipate(get_parent())
 	queue_free()

@@ -55,6 +55,28 @@ func _throttle(value: float) -> void:
 	Input.flush_buffered_events()
 
 
+func _check_sights(field: PickupField, p1: Combatant, p2: Combatant, a: Camera3D, b: Camera3D) -> void:
+	# Both seats see the same world and badge material. Losing one lock
+	# must not make a pickup obscure the other seat's target.
+	var previous = p1.target
+	var other = p2.target
+	var badges: ShaderMaterial = field.slot_by_id("homing_1").icon.material_override
+	p1.target = p2
+	p2.target = p1
+	field.set_sight(0, a, p1)
+	field.set_sight(1, b, p2)
+	var focus: Vector4 = badges.get_shader_parameter("focus_b")
+	_check(focus.w == 1.0 and badges.get_shader_parameter("focus_a") != focus, "distinct pickup sightlines")
+	p1.target = null
+	field.set_sight(0, a, p1)
+	_check(badges.get_shader_parameter("focus_a") == Vector4.ZERO
+		and badges.get_shader_parameter("focus_b") == focus, "P1 losing lock preserves P2 sightline")
+	p1.target = previous
+	p2.target = other
+	field.set_sight(0, a, p1)
+	field.set_sight(1, b, p2)
+
+
 func _run() -> void:
 	var opts := {"mode": "clash", "map": "junkyard", "countdown": 3.0, "kill_target": 2, "bots": 0, "seed": 44}
 	MatchMenu.launch(self, opts)
@@ -68,6 +90,7 @@ func _run() -> void:
 	var cam1: Camera3D = g.cameras[0]
 	var cam2: Camera3D = g.cameras[1]
 	_check(cam1.get_viewport() != cam2.get_viewport() and cam1.get_world_3d() == cam2.get_world_3d(), "split world")
+	_check_sights(g.pickups, p1, p2, cam1, cam2)
 	_check(not p1.read_player_input and not p2.read_player_input, "countdown weapons")
 	g.countdown_left = 0.001
 	await _frames(4)

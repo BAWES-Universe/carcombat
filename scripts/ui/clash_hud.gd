@@ -63,7 +63,7 @@ func _physics_process(delta: float) -> void:
 	if game.state == GameMode.PLAYING:
 		for i in 2:
 			_racks[i].check_range(game.seats[i], delta)
-			_supplies[i].update(game.cameras[i], game.seats[i], game.pickups, delta, true)
+			_supplies[i].update(game.cameras[i], game.seats[i], game.pickups, delta, i)
 			_visible_rival[i] = game.seats[i].has_line_of_sight(game.seats[1 - i])
 
 

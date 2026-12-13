@@ -3,7 +3,7 @@ extends RefCounted
 ## per missile family. All effect geometry is visual, outside collision queries.
 const LENS := preload("res://scripts/shaders/shot_lens.gdshader")
 const WAVE := preload("res://scripts/shaders/pressure.gdshader")
-enum Shape { TRACER, TAIL, FLASH }
+enum Shape { TRACER, FLASH }
 static var _quad: QuadMesh
 static var _inks := {}
 static var _bodies := {}
@@ -66,7 +66,10 @@ static func pressure(parent: Node, pos: Vector3, size: float, accent: Color, noi
 static func missile(family: String, accent: Color) -> MeshInstance3D:
 	if not _bodies.has(family):
 		_bodies[family] = _dart(family, accent)
-	return _instance(_bodies[family])
+	var node := _instance(_bodies[family])
+	# Bounds include the view-dependent wing span.
+	node.custom_aabb = AABB(Vector3(-2, -2, -2.6), Vector3(4, 4, 3.6))
+	return node
 
 
 static func _facet(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
@@ -83,10 +86,10 @@ static func _dart(family: String, accent: Color) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
 	var power := family == "POWER"
-	var bands := [Vector2(0.0, -0.80), Vector2(0.15 if power else 0.10, -0.43),
-		Vector2(0.16, -0.32), Vector2(0.16, -0.22), Vector2(0.16, 0.29),
-		Vector2(0.16, 0.38), Vector2(0.11, 0.57), Vector2(0.0, 0.57)]
-	var metal := Color("404760")
+	var bands := [Vector2(0.0, -1.12), Vector2(0.22 if power else 0.12, -0.59),
+		Vector2(0.23, -0.32), Vector2(0.23, -0.22), Vector2(0.23, 0.29),
+		Vector2(0.23, 0.38), Vector2(0.11, 0.57), Vector2(0.0, 0.57)]
+	var metal := Color("202539")
 	var paint := [accent, Color("231e29"), accent, metal, accent, Color("191620"), Color.WHITE]
 	for i in 12:
 		var axis := Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / 12.0)
@@ -100,18 +103,30 @@ static func _dart(family: String, accent: Color) -> ArrayMesh:
 				_facet(st, from + axis * a.x, to + axis * b.x, from + next * a.x, paint[j])
 			if b.x > 0.0:
 				_facet(st, to + axis * b.x, to + next * b.x, from + next * a.x, paint[j])
-		if i % (4 if family == "HOMING" else 3) == 0:
-			var tip := Vector3.BACK * 0.62 + axis * (0.49 if power else 0.39)
-			var root := Vector3.FORWARD * 0.17 + axis * 0.15
-			var base := Vector3.BACK * 0.46 + axis * 0.12
-			_facet(st, root, base, tip, metal)
-			_facet(st, root, tip, tip - Vector3.BACK * 0.16, accent)
+	# The old paper-thin fins vanished when viewed from the back. Give
+	# them a dark trailing face and a strip of paint along the wing tip.
+	var vanes := 3 if family == "HOMING" else 4
+	for i in vanes:
+		var angle := TAU * i / vanes + (PI * 0.25 if family == "ROCKET" else 0.0)
+		var radial := Vector3.UP.rotated(Vector3.BACK, angle)
+		var side := radial.cross(Vector3.BACK)
+		var tip := radial * (0.66 if power else 0.86) + Vector3.BACK * 0.72
+		var base := radial * 0.19 + Vector3.BACK * 0.45
+		var root := base + Vector3.FORWARD * 0.72
+		for sign_x in [-1.0, 1.0]:
+			var edge := side * float(sign_x)
+			var a := base + edge * 0.14
+			var b := tip + edge * 0.075
+			var c := b + Vector3.FORWARD * 0.24
+			_facet(st, a, b, c, accent)
+			_facet(st, a, c, root, metal)
+			_facet(st, a, root, base, metal)
+			_facet(st, a, base, tip, metal)
+			_facet(st, a, tip, b, metal)
+			_facet(st, b, tip, c, accent)
+			_facet(st, c, tip, tip + Vector3.FORWARD * 0.24, accent)
 	st.generate_normals()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.34
-	mat.metallic = 0.31
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/shaders/arcade_dart.gdshader")
 	st.set_material(mat)
 	return st.commit()

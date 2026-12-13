@@ -60,6 +60,12 @@ func _run() -> void:
 	await _frames(2)
 	_check(chooser.visible and chooser._pad_alert > 0, "versus waits for a P2 controller")
 	chooser.confirm([8])
+	await _frames(2)
+	_check(title._select != null and title._select.split, "versus uses the two-seat Garage")
+	title._select.connect_pads([8])
+	title._select.confirm(0)
+	_check(title._select.locked == [true, false], "versus waits for player two")
+	title._select.confirm(1)
 	await _frames(5)
 	var g: HeatballMode = current_scene.game
 	_check(g.seats == [0, 1] and not current_scene.has_node("TitleScreen"), "versus in a fresh scene")

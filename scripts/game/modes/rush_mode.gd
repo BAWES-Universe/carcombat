@@ -30,6 +30,7 @@ func _ready() -> void:
 	NetIds.clear()
 	MatchRng.reseed(int(options.get("seed", 0)))
 	main.hud.hide()
+	dress_seat(player_car, 0)
 	var route: Dictionary = BOOK.COURSES[map.id]
 	gates = route.gates
 	start = route.start
@@ -74,6 +75,9 @@ func _reset_at(p: Vector3) -> void:
 	player_car.linear_velocity = Vector3.ZERO
 	player_car.angular_velocity = Vector3.ZERO
 	player_car.sleeping = false
+	# A leg can start far from the arena's default viewpoint. Frame
+	# the chosen car immediately on the grid and after a fall.
+	cam.snap_to_target()
 	_last = player_car.global_position
 
 
@@ -116,9 +120,9 @@ func advance() -> void:
 	var ids := BOOK.COURSES.keys()
 	var next = ids[(ids.find(map.id) + 1) % ids.size()]
 	var leg := {"id": map.id, "time": elapsed}
-	MatchMenu.launch(
-		get_tree(), {"mode": "rush", "map": next, "autostart": true, "tour": tour + [leg] if tour.size() < 2 else []}
-	)
+	var opts := options.duplicate()
+	opts.merge({"mode": "rush", "map": next, "autostart": true, "tour": tour + [leg] if tour.size() < 2 else []}, true)
+	MatchMenu.launch(get_tree(), opts)
 
 
 func _physics_process(delta: float) -> void:

@@ -102,6 +102,28 @@ static func create(id: String) -> GameMode:
 	return load(path).new()
 
 
+## Match options are a snapshot of the choices, independent of later
+## changes to the local profile. Legacy story and replay options still work.
+static func local_driver(opts: Dictionary, seat: int) -> String:
+	var ids: Array = opts.get("garage_ids", opts.get("rivals", []))
+	var id: String = ids[seat] if seat < ids.size() else (opts.get("variant", "") if seat == 0 else "")
+	return id if id in CarRoster.CARS else ""
+
+
+func local_finish(seat: int, id: String) -> String:
+	var finishes: Array = options.get("garage_finishes", [])
+	return finishes[seat] if seat < finishes.size() else preload("res://scripts/ui/garage_prefs.gd").paint(id, seat)
+
+
+## Match scenes that share a chassis also share the cosmetic-only path.
+## Do not call CarRoster.apply here. It changes armor, speed and signatures.
+func dress_seat(car: CarController, seat: int) -> void:
+	var id := local_driver(options, seat)
+	if id:
+		car.set_meta("visual_variant", id)
+		CarRoster.paint_finish(car.get_node_or_null("Visual"), id, local_finish(seat, id))
+
+
 ## Mode id this loop implements; a map lists the modes it supports (MapDef.modes). Override.
 func mode_id() -> String:
 	return "base"
@@ -162,6 +184,12 @@ func _ready() -> void:
 	pickups = PICKUP_FIELD.new()
 	main.add_child(pickups)
 	if not self is OnlineMode:
+		# Only solo combat uses the Garage stats. Flight School teaches
+		# handling on the same stock car as the time trial and Heatball.
+		if options.get("drills", false):
+			dress_seat(player_car, 0)
+		elif options.has("variant"):
+			CarRoster.apply(player_car, player, options.variant, local_finish(0, options.variant))
 		salvage = SalvageField.new()
 		salvage.game = self
 		main.add_child(salvage)

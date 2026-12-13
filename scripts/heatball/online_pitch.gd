@@ -19,6 +19,7 @@ var goals := []
 var score := [0, 0]
 var stats := []
 var names := []
+var finish_ids := []   ## Same team order as names, independent of car arrival order.
 var winner := -1
 var scoring_team := -1
 var scorer := ""
@@ -118,10 +119,6 @@ func participant(c: Combatant, row) -> void:
 			var pose = link.car_state(row.id)
 			if pose and pose.spawn_seq:
 				game._on_car_row(pose)
-	c.color = FurnaceBay.COLORS[row.team - 1]
-	var visual = c.car.get_node_or_null("Visual")
-	if visual:
-		visual.set_paint(c.color.darkened(0.18))
 	var weapons = c.car.get_node_or_null("Specials")
 	if weapons:
 		weapons.process_mode = Node.PROCESS_MODE_DISABLED
@@ -160,6 +157,7 @@ func _results() -> void:
 	for driver in game._drivers:
 		driver.person.car.input_enabled = false
 	names = ["-", "-", "-", "-"]
+	finish_ids = ["", "", "", ""]
 	stats.clear()
 	for i in 4:
 		stats.append({"goals": 0, "assists": 0, "touches": 0, "fastest": 0})
@@ -169,6 +167,7 @@ func _results() -> void:
 		var slot: int = indices[team]
 		indices[team] += 2
 		names[slot] = row.name.left(8)
+		finish_ids[slot] = NetSession.row_driver(row)
 		var line = link.client.db.heatball_stats.first_by_mp_id(row.id)
 		if line:
 			stats[slot] = {"goals": line.goals, "assists": line.assists, "touches": line.touches, "fastest": line.fastest}

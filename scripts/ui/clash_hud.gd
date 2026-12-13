@@ -187,8 +187,9 @@ func _view(i: int, size: Vector2) -> void:
 	D.field(_ui, Rect2(21, y - 28, 310, 56))
 	D.plate(_ui, Rect2(21, y - 28, 71, 56), accent.lightened(0.14), accent.darkened(0.2))
 	D.label(_ui, Vector2(56, y), player.display_name, 29, D.INK)
-	if game.options.has("rivals"):
-		FACES.badge(_ui, game.options.rivals[i], Rect2(334, y - 27, 54, 54))
+	var driver_id: String = car.get_meta("visual_variant", "") if game is OnlineMode else GameMode.local_driver(game.options, i)
+	if driver_id:
+		FACES.badge(_ui, driver_id, Rect2(334, y - 27, 54, 54))
 	_gauge(
 		Vector2(104, y - 11),
 		"armor",
@@ -208,10 +209,11 @@ func _view(i: int, size: Vector2) -> void:
 		rack.draw(_ui, size, player, true)
 		rack.draw_heat(_ui, Vector2(160, y - 47), car, rack.label("powerslide" if rack.needs_heat else "boost"))
 	if game.state == GameMode.COUNTDOWN:
-		if game.options.has("rivals"):
-			var bio := CarRoster.info(game.options.rivals[i])
+		if driver_id:
+			var bio := CarRoster.info(driver_id)
+			var detail: String = bio.signature if game.options.has("rivals") else bio.name
 			D.field(_ui, Rect2(22, 40, 285, 44))
-			D.label(_ui, Vector2(164, 62), bio.driver + "    /    " + bio.signature, 20, accent)
+			D.label(_ui, Vector2(164, 62), bio.driver + "    /    " + detail, 20, accent)
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)
 		D.field(_ui, Rect2(center - Vector2(280, -32), Vector2(560, 68)))
 		UITheme.hint_row(_ui, center + Vector2(0, 52),
@@ -310,8 +312,9 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 func _results(mid: Vector2) -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, mid * 2), Color("080e18e9"))
 	var win: Combatant = game.winner
-	if game.options.has("rivals") and win in game.seats and not game.coop:
-		var id: String = game.options.rivals[game.seats.find(win)]
+	var selected: bool = game.options.has("garage_ids") or game.options.has("rivals")
+	if selected and win in game.seats and not game.coop:
+		var id := GameMode.local_driver(game.options, game.seats.find(win))
 		var bio := CarRoster.info(id)
 		FACES.figure(_ui, id, Rect2(mid + Vector2(-461, -313), Vector2(239, 239)), game.flow.time_in_state)
 		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
@@ -334,7 +337,7 @@ func _results(mid: Vector2) -> void:
 		D.field(_ui, Rect2(pos - Vector2(350, 26), Vector2(700, 52)), c.color.darkened(0.6) if winning else D.PANEL)
 		D.plate(_ui, Rect2(pos - Vector2(350, 26), Vector2(70, 52)), c.color, c.color.darkened(0.25))
 		D.label(_ui, pos - Vector2(315, 0), str((rank / 2 if game.coop else rank) + 1), 29, D.INK)
-		if game.coop or (game.options.has("rivals") and c in game.seats):
+		if game.coop or (selected and c in game.seats):
 			var id: String = c.car.get_meta("visual_variant")
 			var driver: String = CarRoster.info(id).driver
 			var tag := c.display_name if c in game.seats else "AI"

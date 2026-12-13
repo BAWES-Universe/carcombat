@@ -2,6 +2,7 @@ extends Control
 ## A local record sleeve for each driver. The same chapter reader opens on
 ## the podium and in the archive. Only Intermission can award a result.
 signal cancelled
+signal garage_requested(opts: Dictionary)
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
@@ -9,10 +10,7 @@ const PASS := preload("res://scripts/game/driver_pass.gd")
 const FEATURE := Rect2(838, 145, 363, 84)
 const DUEL := Rect2(60, 402, 438, 65)
 const CUP := Rect2(60, 477, 438, 65)
-const COUCH := Rect2(905, 451, 313, 44)
-const RIVALS := preload("res://scripts/ui/couch_rivals.gd")
-var couch: RIVALS
-var _direct_duel := false
+const TWO_PLAYER := Rect2(905, 451, 313, 44)
 const REPLAY := Rect2(905, 506, 313, 40)
 const BACK := Rect2(42, 655, 150, 65)
 var index := 0
@@ -35,7 +33,7 @@ static func feature(ci: Control) -> void:
 	D.type(ci, Vector2(855, 178), "NIGHT SHIFT", 30, ink, true)
 	D.prompt(ci, Vector2(855, 205), "Y" if D.using_pad() else "N", "DRIVER STORIES", ink)
 	for i in 3:
-		var id: String = CarRoster.ORDER[posmod(PASS.value("last_driver") + i, 6)]
+		var id: String = CarRoster.ORDER[posmod(PASS.value("last_driver") + i, CarRoster.ORDER.size())]
 		FACES.badge(ci, id, Rect2(1034 + i * 53, 157, 59, 59))
 
 
@@ -49,24 +47,30 @@ func select(n: int) -> void:
 	if art:
 		AudioDirector.play_sfx("cycle", Vector3.ZERO, -5)
 	index = posmod(n, CarRoster.ORDER.size())
-	art = load("res://assets/night/%s.webp" % CarRoster.ORDER[index])
+	var sleeve := "res://assets/night/%s.webp" % CarRoster.ORDER[index]
+	art = load(sleeve) if ResourceLoader.exists(sleeve) else null
 	age = 0
 	RADIO.preview(self, CarRoster.ORDER[index])
 	queue_redraw()
 
 
-func open_duel(direct := false) -> void:
-	_direct_duel = direct
-	couch = RIVALS.new(index)
+## The album is a story browser. Only the Garage confirms a driver or finish.
+static func driver_duel(id: String) -> Dictionary:
+	var home: Dictionary = NIGHT.CASES.get(id, {})
+	var opponent: String = home.get("rival", CarRoster.ORDER[(CarRoster.ORDER.find(id) + 1) % CarRoster.ORDER.size()])
+	return {"mode": "clash", "driver_duel": true, "variant": id, "rivals": [id, opponent],
+		"map": home.get("map", MapRegistry.DEFAULT_ID), "kill_target": 3, "round_time": 120.0,
+		"autostart": true, "bots": 0, "career": false}
+
+
+func _open_garage(opts: Dictionary) -> void:
+	RADIO.preview(self, "")
+	_stick = false
+	garage_requested.emit(opts)
 
 
 func go_back() -> void:
-	if couch:
-		couch = null
-		RADIO.preview(self, "")
-		if _direct_duel:
-			cancelled.emit()
-	elif lineup:
+	if lineup:
 		lineup = false
 		RADIO.preview(self, "")
 	elif chapter.is_empty():
@@ -82,25 +86,11 @@ func _exit_tree() -> void:
 
 
 func _tab(i: int) -> Rect2:
-	return Rect2(60 + 195 * i, 572, 184, 76)
+	return Rect2(60 + 195 * (i - ROLL.start(index)), 572, 184, 76)
 
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
-		return
-	if couch:
-		couch.connect_pads(Input.get_connected_joypads())
-		var before: Array = couch.choices.duplicate()
-		match couch.handle(event):
-			"leave":
-				go_back()
-			"start":
-				MatchMenu.launch.call_deferred(get_tree(), couch.options())
-		if couch:
-			for i in 2:
-				if before[i] != couch.choices[i]:
-					RADIO.preview(self, CarRoster.ORDER[couch.choices[i]], i)
-		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X:
 		if absf(event.axis_value) < 0.35:
@@ -135,7 +125,7 @@ func _input(event: InputEvent) -> void:
 		RADIO.preview(self, id if lineup else "")
 	elif lineup:
 		if click and not BACK.has_point(event.position):
-			var n := ROLL.at(event.position)
+			var n := ROLL.at(event.position, index)
 			if n < 0:
 				return
 			if n != index:
@@ -147,14 +137,15 @@ func _input(event: InputEvent) -> void:
 		else:
 			return
 	elif event.is_action_pressed("ui_accept") or (click and DUEL.has_point(event.position)):
-		MatchMenu.launch.call_deferred(get_tree(), NIGHT.duel(id))
+		if NIGHT.CASES.has(id):
+			_open_garage(NIGHT.duel(id))
 	elif key == KEY_C or pad == JOY_BUTTON_X or (click and CUP.has_point(event.position)):
-		MatchMenu.launch.call_deferred(get_tree(), PASS.checkpoint(id))
-	elif key == KEY_F or pad == JOY_BUTTON_RIGHT_SHOULDER or (click and COUCH.has_point(event.position)):
-		RADIO.preview(self, "")
-		open_duel()
+		if NIGHT.CASES.has(id):
+			_open_garage(PASS.checkpoint(id))
+	elif key == KEY_F or pad == JOY_BUTTON_RIGHT_SHOULDER or (click and TWO_PLAYER.has_point(event.position)):
+		_open_garage(driver_duel(id))
 	elif key == KEY_R or pad == JOY_BUTTON_Y or (click and REPLAY.has_point(event.position)):
-		if PASS.has_wrap(id):
+		if NIGHT.CASES.has(id) and PASS.has_wrap(id):
 			RADIO.preview(self, "")
 			chapter = "win" if PASS.record(id, "wins") else "end"
 			age = 0
@@ -163,7 +154,7 @@ func _input(event: InputEvent) -> void:
 		if BACK.has_point(event.position):
 			go_back()
 		else:
-			for i in CarRoster.ORDER.size():
+			for i: int in ROLL.slots(index):
 				if _tab(i).has_point(event.position):
 					select(i)
 	else:
@@ -173,15 +164,15 @@ func _input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	age += dt
-	if couch:
-		for i in 2:
-			couch.ages[i] += dt
 	queue_redraw()
 
 
 static func spread(ci: Control, image: Texture2D, age_s: float) -> void:
 	var drift := 0.0 if UserSettings.reduced_motion else 12.0 * exp(-age_s * 0.65)
-	ci.draw_texture_rect(image, Rect2(-drift * 1.45, -drift * 0.5, 1280 + drift * 1.78, 720 + drift), false)
+	if image:
+		ci.draw_texture_rect(image, Rect2(-drift * 1.45, -drift * 0.5, 1280 + drift * 1.78, 720 + drift), false)
+	else:
+		D.backdrop(ci)
 	D.fade(ci, Rect2(0, 0, 388, 720), D.INK, Color("0a0d1bf5"))
 	D.fade(ci, Rect2(388, 0, 420, 720), Color("0a0d1bf5"), Color(D.INK, 0))
 	D.fade(ci, Rect2(0, 405, 1280, 315), Color(D.INK, 0), D.INK, false)
@@ -213,10 +204,6 @@ static func read(ci: Control, image: Texture2D, id: String, page: String, age_s:
 
 
 func _draw() -> void:
-	if couch:
-		couch.connect_pads(Input.get_connected_joypads())
-		couch.draw(self)
-		return
 	if lineup:
 		ROLL.draw(self, index, age)
 		return
@@ -225,7 +212,7 @@ func _draw() -> void:
 		read(self, art, id, chapter, age)
 		return
 	var bio := CarRoster.info(id)
-	var job: Dictionary = NIGHT.CASES[id]
+	var job: Dictionary = NIGHT.CASES.get(id, {})
 	var tint: Color = bio.accent
 	var pad := D.using_pad()
 	spread(self, art, age)
@@ -233,44 +220,48 @@ func _draw() -> void:
 	D.fade(self, Rect2(520, 394, 577, 178), Color(D.INK, 0), D.INK, false)
 	D.slashes(self, Vector2(60, 38), 27, 3, D.HOT)
 	D.type(self, Vector2(114, 63), "NIGHT SHIFT", 33, D.IVORY, true)
-	D.type(self, Vector2(312, 62), "DRIVER    %02d / 06" % (index + 1), 17, D.SOFT)
+	D.type(self, Vector2(312, 62), "DRIVER    %02d / %02d" % [index + 1, CarRoster.ORDER.size()], 17, D.SOFT)
 	D.plate(self, Rect2(60, 100, 109, 99), Color(tint, 0.16))
 	HudIcons.draw_emblem(self, bio.emblem, Vector2(114, 149), 38, tint)
 	D.type(self, Vector2(189, 154), bio.driver, 70, D.IVORY, true)
 	D.type(self, Vector2(192, 190), "#%02d   %s    /    %s" % [bio.number, bio.name, bio.district], 23, tint, true)
 	draw_rect(Rect2(60, 218, 438, 3), tint)
-	D.type(self, Vector2(60, 263), job.title, 33, tint, true)
-	_body(self, Vector2(60, 297), job.pitch, 446, 20)
-	var best := PASS.record(id, "fastest")
-	var duel: String = "DUEL    /    " + CarRoster.info(job.rival).driver
-	var arena := MapRegistry.get_def(job.map).display_name.to_upper()
-	var gift: String = SpecialWeapons.WEAPONS[job.gift].name
-	_action(DUEL, "A" if pad else "ENTER", duel, arena + "    +    " + gift, tint, true)
-	var resume := PASS.checkpoint(id)
-	var title := "FINAL CALL    /    %d OF 3" % (resume.tour + 1)
-	var task := "20 POINTS FOR THE ENDING" if not resume.tour else "RESUME    /    %d PTS    /    %s" % [resume.points, resume.place]
-	_action(CUP, "X" if pad else "C", title, task, tint, false)
-	var note := "WIN THE DUEL TO UNLOCK NIGHT PAINT"
-	if PASS.has_wrap(id):
-		note = "NIGHT PAINT UNLOCKED"
-	if best:
-		note = ("CLEAN    /    " if PASS.record(id, "clean") else "") + "BEST    " + NIGHT.time_label(best)
-	var banner := Rect2(848, 38, 370, 45)
-	D.plate(self, banner, Color("090f18ed"), 8)
-	draw_string(HudIcons.display_font(), Vector2(848, 68), note, HORIZONTAL_ALIGNMENT_CENTER, 370, 21, tint)
-	D.plate(self, COUCH, Color("172839f9"), 7)
-	D.prompt(self, COUCH.position + Vector2(28, 22), "RB" if pad else "F", "DRIVER DUEL    /    2P", D.IVORY)
-	if PASS.has_wrap(id):
+	if job.is_empty():
+		D.type(self, Vector2(60, 263), bio.district, 33, tint, true)
+		_body(self, Vector2(60, 297), bio.story, 446, 20)
+	else:
+		D.type(self, Vector2(60, 263), job.title, 33, tint, true)
+		_body(self, Vector2(60, 297), job.pitch, 446, 20)
+		var best := PASS.record(id, "fastest")
+		var duel: String = "DUEL    /    " + CarRoster.info(job.rival).driver
+		var arena := MapRegistry.get_def(job.map).display_name.to_upper()
+		var gift: String = SpecialWeapons.WEAPONS[job.gift].name
+		_action(DUEL, "A" if pad else "ENTER", duel, arena + "    +    " + gift, tint, true)
+		var resume := PASS.checkpoint(id)
+		var title := "FINAL CALL    /    %d OF 3" % (resume.tour + 1)
+		var task := "20 POINTS FOR THE ENDING" if not resume.tour else "RESUME    /    %d PTS    /    %s" % [resume.points, resume.place]
+		_action(CUP, "X" if pad else "C", title, task, tint, false)
+		var note := "WIN THE DUEL TO UNLOCK NIGHT PAINT"
+		if PASS.has_wrap(id):
+			note = "NIGHT PAINT UNLOCKED"
+		if best:
+			note = ("CLEAN    /    " if PASS.record(id, "clean") else "") + "BEST    " + NIGHT.time_label(best)
+		var banner := Rect2(848, 38, 370, 45)
+		D.plate(self, banner, Color("090f18ed"), 8)
+		draw_string(HudIcons.display_font(), Vector2(848, 68), note, HORIZONTAL_ALIGNMENT_CENTER, 370, 21, tint)
+	D.plate(self, TWO_PLAYER, Color("172839f9"), 7)
+	D.prompt(self, TWO_PLAYER.position + Vector2(28, 22), "RB" if pad else "F", "DRIVER DUEL    /    2P", D.IVORY)
+	if NIGHT.CASES.has(id) and PASS.has_wrap(id):
 		D.plate(self, REPLAY, Color("090f18ef"), 6)
 		var page := "REPLAY STORIES" if PASS.record(id, "cups") else "REPLAY DUEL STORY"
 		D.prompt(self, REPLAY.position + Vector2(28, 20), "Y" if pad else "R", page, D.GOLD)
 	D.plate(self, VIEW, Color("090f18ed"), 7)
-	D.prompt(self, VIEW.position + Vector2(23, 22), "LB" if pad else "TAB", "MEET THE SIX", D.GOLD)
+	D.prompt(self, VIEW.position + Vector2(23, 22), "LB" if pad else "TAB", "MEET THE DRIVERS", D.GOLD)
 	if id == "police":
 		var hint := "PEARL RUN    /    COMPLETE" if PASS.value("pearl_run") else "PEARL RUN    /    FIND THE SHELL UNDER THE SOUQ"
 		D.plate(self, Rect2(609, 400, 609, 37), D.INK)
 		D.type(self, Vector2(636, 425), hint, 18, D.ICE, true)
-	for i in CarRoster.ORDER.size():
+	for i: int in ROLL.slots(index):
 		var v: String = CarRoster.ORDER[i]
 		var b := CarRoster.info(v)
 		var box := _tab(i)

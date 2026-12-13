@@ -55,6 +55,8 @@ func _draw() -> void:
 	D.type(ui, Vector2(87, 63), "965 RUSH", 26, D.IVORY, true)
 	D.type(ui, Vector2(245, 60), "%d / 3" % (game.tour.size() + 1), 15, D.ICE)
 	D.type(ui, Vector2(48, 89), game.map.display_name.to_upper(), 17, D.GOLD)
+	if car.has_meta("visual_variant"):
+		preload("res://scripts/ui/driver_faces.gd").badge(ui, car.get_meta("visual_variant"), Rect2(332, 25, 80, 80))
 	D.plate(ui, Rect2(464, 21, 352, 83), PANEL)
 	_center(Vector2(640, 68), BOOK.stamp(game.elapsed), 44, D.IVORY)
 	var w := 305.0 / count

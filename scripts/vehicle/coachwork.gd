@@ -54,6 +54,7 @@ func _build(id: String) -> ArrayMesh:
 		"desert": _camp()
 		"police": _fishing()
 		"toxic": _motor()
+		_: _pistons()  # A new roster entry can ship before its custom keepsake.
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vertices

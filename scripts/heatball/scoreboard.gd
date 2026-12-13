@@ -2,6 +2,7 @@ extends CanvasLayer
 
 ## Broadcast overlay. Projections in a split view belong to that seat's camera.
 const COLORS := FurnaceBay.COLORS
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 const D := preload("res://scripts/ui/race_instruments.gd")
 const GOLD := D.GOLD
 const INK := D.PANEL
@@ -105,7 +106,15 @@ func _results(c: Vector2) -> void:
 			var line := mid + Vector2(0, y)
 			var st: Dictionary = game.stats[driver]
 			_ui.draw_rect(Rect2(line - Vector2(211, 30), Vector2(422, 60)), Color(col, 0.1))
-			_text(line + Vector2(-149, 0), game.names[driver], 23, col)
+			var id: String = game.finish_ids[driver]
+			if id:
+				FACES.badge(_ui, id, Rect2(line + Vector2(-207, -22), Vector2(44, 44)))
+				var name: String = game.names[driver]
+				var width := _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+				_text(line + Vector2(-124, -9), name, mini(21, int(1550.0 / maxf(width, 1.0))), col)
+				_text(line + Vector2(-124, 12), CarRoster.info(id).driver, 14, D.IVORY)
+			else:
+				_text(line + Vector2(-149, 0), game.names[driver], 23, col)
 			for i in 4:
 				var n: int = [st.goals, st.assists, st.touches, st.fastest][i]
 				_text(line + Vector2(-47 + 73 * i, 0), str(n), 27)
@@ -157,6 +166,8 @@ func _view(seat: int, size: Vector2) -> void:
 	D.field(_ui, Rect2(21, y - 16, w, 32), INK)
 	D.plate(_ui, Rect2(21, y - 16, 12, 32), col, col, 7)
 	D.label(_ui, Vector2(25 + w * 0.5, y), label, 19, col)
+	if car.has_meta("visual_variant"):
+		FACES.badge(_ui, car.get_meta("visual_variant"), Rect2(24 + w, y - 20, 40, 40))
 	_draw_gauge(car, size, split, col)
 	var key := cam.controls.label("cam_target")
 	var active := GOLD if cam.target_cam else D.STEEL

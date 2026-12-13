@@ -46,6 +46,7 @@ func record(room: CarcombatGameMatch, players: Array) -> void:
 		var driver: Dictionary = _drivers[key]
 		driver.name = row.name
 		driver.car = row.car_variant
+		driver.face = NetSession.row_driver(row)
 		driver.played += 1
 		driver.kos += row.kills
 		driver.last = rounds

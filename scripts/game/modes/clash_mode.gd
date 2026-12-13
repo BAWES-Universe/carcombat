@@ -23,10 +23,10 @@ func _ready() -> void:
 	NetIds.clear()
 	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
 	coop = options.get("coop", false)
-	if coop and not options.has("rivals"):
-		# The two split-screen chassis already correspond to these drivers.
-		# Give both seats their portraits and signatures, just like the AI.
-		options["rivals"] = ["hero", "raider"]
+	if coop or options.has("rivals"):
+		# Only these two formats equip signatures. In regular split-screen
+		# duels and FFA, a Garage pick changes the look alone.
+		options["rivals"] = options.get("garage_ids", options.get("rivals", ["hero", "raider"]))
 	kill_target = options.get("kill_target", 10 if coop else 5)
 	round_time = options.get("round_time", 180.0 if coop else 120.0)
 	series = options.get("series", {}).duplicate()
@@ -34,9 +34,10 @@ func _ready() -> void:
 	_build_spawn_points()
 	for i in 2:
 		var car: CarController = player_car if i == 0 else CAR_SCENE.instantiate()
+		var id := local_driver(options, i)
 		if i == 1:
 			car.name = "SecondCar"
-			car.set_meta("visual_variant", "raider")
+			car.set_meta("visual_variant", id if id else "raider")
 			main.add_child(car)
 		var person := COMBATANT.new()
 		person.display_name = "P%d" % (i + 1)
@@ -50,16 +51,11 @@ func _ready() -> void:
 		_wire(person)
 		seats.append(person)
 		var visual := car.get_node("Visual") as CarVisual
-		if options.has("rivals"):
-			# Equal chassis for both seats. Keep the P1/P2 identity even in mirror matches.
-			var id: String = options.rivals[i]
-			car.set_meta("visual_variant", id)
-			visual.apply_variant(id)
-			if coop or options.rivals[1-i] == id:
-				visual.set_paint(person.color.darkened(0.15))
-			else:
-				CarRoster.paint_driver(visual, id)
-			CarRoster.equip_signature(person, id)
+		if id:
+			dress_seat(car, i)
+			visual.set_team_accent(person.color)
+			if options.has("rivals"):
+				CarRoster.equip_signature(person, id)
 		else:
 			visual.set_paint(person.color.darkened(0.15))
 		car.input_source = SEAT.new(i, true, options.get("devices", []))

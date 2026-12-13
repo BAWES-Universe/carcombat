@@ -44,6 +44,8 @@ else
 	echo "PASS import gate"
 fi
 
+run "roster export" logs.roster.txt "$GODOT" --headless --path . -s server/tools/export_roster.gd -- --check
+
 # 2-4. enforced assertion suites (exit code = failures)
 run "logic_test"    logs.logic.txt    "$GODOT" --headless --path . -s tools/logic_test.gd
 run "devtools_test" logs.devtools.txt "$GODOT" --headless --path . -s tools/devtools_test.gd
@@ -62,7 +64,7 @@ run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path 
 run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
 # Desktop controls and room selection are testable without SDL hardware or a server.
-for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui find_game play_hub royale safat driver tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal supply fair_fight supply_run steam_diagnostics steam_progress steam_social; do
+for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui garage garage_local find_game play_hub royale safat driver tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal supply fair_fight supply_run steam_diagnostics steam_progress steam_social; do
 	run "${suite}_test" "logs.$suite.txt" "$GODOT" --headless --fixed-fps 60 --path . -s "tools/${suite}_test.gd"
 done
 

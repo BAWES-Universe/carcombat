@@ -12,8 +12,8 @@ Godot skips this folder (`.gdignore`). The online client uses the GDScript SDK
 |---|---|
 | SpacetimeDB | **2.18.0** (CLI + `spacetimedb` crate `2.18.*`). The SDK needs 2.10.2 or later |
 | Language | Rust (edition 2024), built to `wasm32-unknown-unknown` |
-| Modes | `deathmatch` (full), `team_deathmatch` (full), `bounty` (one point per KO or three for the marked living leader), `royale` (Dust Crown, 2–32 drivers on Wafra and 2–16 elsewhere). Other modes plug in through `rules::ModeRules` |
-| Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace`, `shuwaikh`, `souq`, `mutla`, `safat`, `wafra` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
+| Modes | `deathmatch`, `team_deathmatch`, `bounty`, `royale` (Dust Crown), `duos` (Dust Duos) and `heatball`. Wafra and Jal support up to 32 drivers in both survival modes. |
+| Maps | `junkyard`, `canyon`, `flare_field`, `corniche`, `desal`, `furnace`, `shuwaikh`, `souq`, `mutla`, `safat`, `wafra`, `jal` (`src/map_data.rs`, generated from the game's `MapRegistry`) |
 
 ## Run it locally
 
@@ -60,11 +60,40 @@ break existing data need a reviewed migration. Additive columns with `#[default]
 For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
 `spacetime server add`. See "Open decisions" below.
 
+## Shared Garage
+
+Republish this module once before updating players. It uses the same tables and reducer
+arguments as Ridge Run. No bindings or profile migration are needed for the Garage.
+Older clients only know the first three factory choices and can display the wrong driver.
+
+Each local player calls `choose_car` on their own session while the match is in the lobby.
+The server checks the complete identifier against [the generated roster](carcombat/src/roster.rs),
+writes it into `match_player.car_variant`, and clears that seat's ready flag.
+Old `balanced`, `speed` and `armor` identifiers still select Ghalia, Mishal and Rashed.
+The remaining factory identifiers are `desert`, `police` and `toxic`. Paint uses a driver
+ID with the finish suffix, e.g. `hero_pearl` or `police_night`. A finish grants no stats.
+Unlocks are local cosmetics. The module validates allowed combinations but cannot verify
+local progression. AI seats still use the original three chassis and identify their driver
+by slot.
+
+The server assigns the same three combat chassis to players and pilots. Heatball always
+uses the standard chassis for health and speed validation. A pickup or a revive in
+combat uses the selected chassis regardless of finish.
+
+Append a driver to [CarRoster.CARS](../scripts/ui/car_roster.gd) to preserve saved story
+indices. Regenerate the checked-in server roster after a driver or chassis change.
+Run both commands from the repository root with an imported Godot project.
+
+```sh
+godot --headless --path . -s server/tools/export_roster.gd
+godot --headless --path . -s server/tools/export_roster.gd -- --check
+```
+
 ## Opening and respawns
 
 The countdown lasts three seconds. Cars stay on the grid. The server distributes starts
 across the field, then turns each car away from easy locks. Once Live, drivers get 12 seconds
-to position, or 20 seconds in Dust Crown on Wafra. Use `game_match.state_changed_at` as
+to position, or 20 seconds in survival on Wafra or Jal. Use `game_match.state_changed_at` as
 the start of the rollout. The authoritative match clock includes this window.
 Movement is open. Fire, hit, ram, pickup, salvage and environment calls return `opening truce`.
 A fall or deliberate forfeit still counts. On custom test clocks shorter than the truce
@@ -78,17 +107,18 @@ of 1.5 seconds.
 ## Dust Crown online
 
 Choose **Online**, select Dust Crown and an arena, then share the lobby code before everyone
-readies up. Wafra Frontier has 32 dedicated FFA starts at least 192 m apart, 119 pickups and
-a 1,050 m radius. Smaller sprint arenas use up to 16 seats across all spawn groups.
+readies up. Wafra Frontier and Jal Al-Zor both support 32 seats. Wafra has 119 pickups
+across a 1,050 m radius. [Jal](../docs/JAL.md) has 118 across a 1,400 m radius.
+Smaller sprint arenas use up to 16 seats across all spawn groups.
 The roster locks at countdown. If a player explicitly leaves during countdown and only one
 driver remains, the server returns to the lobby and clears Ready. A dropped connection
 keeps the seat for reconnect. During play the parked car can still take hits and storm damage.
 Leaving a live match deliberately counts as a forfeit. A wreck cannot rejoin for a second life.
 
-The server checks accepted car positions once per second. The eye drifts toward a cardinal
-point chosen by the match seed. Its path and shrinking radius follow
+The server checks accepted car positions once per second. The seed picks a turn toward
+one of eight districts on Jal, or a cardinal direction elsewhere. The eye and radius follow
 [`royale.rs`](carcombat/src/royale.rs) and [the Godot storm curve](../scripts/game/storm_rules.gd).
-Wafra's seven-minute storm holds the full field until second 60, pauses at 72%, 42% and
+The seven-minute storm on both large maps holds until second 60, pauses at 72%, 42% and
 19% radius, then contracts through 4.5% at second 400 to zero at 420. Damage starts at
 2 HP/s, rising to 5 at second 165, 10 at 275 and 20 at 355. Smaller sprint arenas retain
 a 150-second timer, with 20 seconds before the first contraction and two pauses. Sprint
@@ -152,9 +182,9 @@ refuse to run unless the caller is the database itself.
 | `equip_cosmetic` | item_id | must be in your `unlock` rows |
 | `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 uses the default (10 kills / 300 s, or Dust Crown at 420 s on Wafra and 150 s elsewhere without a kill target). Creates the pads and seats the host |
 | `create_rival_match` | map_id, mode_id, bot_count, bot_skill, bot_coop | Default clock and kill target. Seats ready AI up to the total grid size. Co-op requires team_deathmatch and 4, 6 or 8 seats. |
-| `join_match` | match_id | Free seat in an open match, with no other active match. During Countdown only existing seats reconnect. Up to 8 players with team auto-balance and drop-in spawning, or 32 in Dust Crown on Wafra and 16 in sprints with seats locked at countdown |
+| `join_match` | match_id | Free seat in an open match, with no other active match. During Countdown only existing seats reconnect. Up to 8 players with team auto-balance and drop-in spawning, or 32 in survival on Wafra and Jal and 16 in sprints with seats locked at countdown |
 | `leave_match` | | In AI rooms, refill unless Dust Crown is live or the round is over. In human-only rooms retain the original live scoreboard seat. Close when everyone leaves and remove unplayed rooms. |
-| `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (server health and speed limits) |
+| `choose_car` | match_id, car_variant | [Shared Garage](#shared-garage) driver and finish, lobby only. The server owns health and speed limits. |
 | `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
 | `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
 | `fire_weapon` | match_id, shot_id, weapon, ox,oy,oz, dx,dy,dz, target_mp? | Live, alive, not frozen, unique shot_id, muzzle within 8 m of your car, cooldown, ammo (specials) / heat 20 (rocket) |
@@ -245,9 +275,9 @@ the seat (`connected=false` meanwhile), and `NetSession` resyncs without replayi
 events; a restarted client with a saved identity takes its open seat back.
 Salvage: wrecks drop glowing gears (`salvage_drop`); driving within 4 m calls `collect_salvage`.
 The upgrade bay (`OnlineUpgrades`, keys 1/2/3 or click) calls `buy_upgrade`.
-Lobby: `OnlineLobby` lists the seated drivers, `choose_car` (balanced / speed / armor; the server
-owns the stats in `rules::car_stats`: max health at spawn/repair, movement speed cap) and a READY
-button (`set_ready`); the countdown starts when all seated players (2+) are ready.
+The [Shared Garage](#shared-garage) lists the seated drivers, receives `choose_car` changes
+and sends `set_ready` for each local seat. The countdown starts when enough drivers have
+joined and every seat is ready.
 The client subscribes to its own player/unlock rows and a room query. Once seated, its gameplay
 subscription filters by match ID (`NetSession.LOBBY_QUERIES` / `MATCH_QUERIES`). MG rounds after the first in a
 burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,

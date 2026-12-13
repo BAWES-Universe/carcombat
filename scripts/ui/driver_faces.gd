@@ -15,19 +15,22 @@ static var _prints := {}
 
 
 static func print_for(id: String) -> Texture2D:
-	if not id in CROPS:
-		id = "hero"
+	if not id in CROPS and not ResourceLoader.exists("res://assets/drivers/%s.png" % id):
+		return null
 	if not _prints.has(id):
 		_prints[id] = load("res://assets/drivers/%s.png" % id)
 	return _prints[id]
 
 
 static func badge(ci: CanvasItem, id: String, box: Rect2) -> void:
-	if id not in CROPS:
+	var art := print_for(id)
+	if not art:
+		var driver := CarRoster.info(id)
+		D.plate(ci, box, driver.accent.darkened(0.7))
+		HudIcons.draw_emblem(ci, driver.emblem, box.get_center(), box.size.x * 0.36, driver.accent)
 		return
 	var ink: Color = CarRoster.info(id).accent
-	var art := print_for(id)
-	var crop: Rect2 = Rect2(0.075, 0.025, 0.85, 0.85) if field_cast else CROPS[id]
+	var crop: Rect2 = Rect2(0.075, 0.025, 0.85, 0.85) if field_cast or id not in CROPS else CROPS[id]
 	D.fade(ci, box, D.INK, ink.darkened(0.44))
 	ci.draw_texture_rect_region(art, box, Rect2(crop.position * art.get_size(), crop.size * art.get_size()))
 	ci.draw_rect(Rect2(box.position.x, box.end.y - 2, box.size.x, 2), ink)
@@ -36,9 +39,12 @@ static func badge(ci: CanvasItem, id: String, box: Rect2) -> void:
 ## The bust settles on its waist. Each performance has its own secondary
 ## motion and attachment points, all in normalized print coordinates.
 static func figure(ci: CanvasItem, id: String, box: Rect2, age: float) -> void:
-	if id not in CROPS:
-		return
 	var art := print_for(id)
+	if not art:
+		var driver := CarRoster.info(id)
+		D.plate(ci, box, driver.accent.darkened(0.7))
+		HudIcons.draw_emblem(ci, driver.emblem, box.get_center(), box.size.x * 0.36, driver.accent)
+		return
 	var moving := not UserSettings.reduced_motion
 	var t := maxf(0.0, age) if moving else 1.0
 	if moving:

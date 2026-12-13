@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 -s tools/flight_school_test.gd
 ## Play through the tutorial using the same events as solo combat.
 const SCHOOL := preload("res://scripts/game/runway_drills.gd")
+const PASS := preload("res://scripts/game/driver_pass.gd")
 var failed := 0
 var trial
 
@@ -81,9 +82,38 @@ func _reach(index: int) -> bool:
 
 
 func _run() -> void:
-	MatchMenu.launch(self, SCHOOL.options())
+	PASS.save_path = "user://school-test-%d.cfg" % OS.get_process_id()
+	change_scene_to_file("res://main.tscn")
 	await _step(6)
-	trial = current_scene.get_node("FlightSchool")
+	var title = current_scene.get_node("TitleScreen")
+	_key(KEY_H)
+	_key(KEY_H, false)
+	await _step(2)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER, false)
+	await _step(3)
+	_check(title._select is CarSelect, "Flight School opens the shared Garage")
+	if not title._select:
+		quit(1)
+		return
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE, false)
+	await _step(3)
+	_check(title._select == null and title._panel.visible and root.gui_get_focus_owner() != null,
+		"back to the guide restores Flight School focus")
+	_key(KEY_ENTER)
+	_key(KEY_ENTER, false)
+	await _step(3)
+	title._select.select(CarRoster.ORDER.find("scrap"))
+	_key(KEY_ENTER)
+	_key(KEY_ENTER, false)
+	await _step(6)
+	trial = current_scene.get_node_or_null("FlightSchool")
+	_check(trial and trial.car.get_meta("visual_variant") == "scrap" and trial.game.player.max_health == 100,
+		"Garage applies the selected car with stock training stats")
+	if not trial:
+		quit(1)
+		return
 	UserSettings.key_overrides.clear()
 	UserSettings.pad_overrides.clear()
 	UserSettings.invert_y = false
@@ -191,5 +221,7 @@ func _run() -> void:
 		_key(key, false)
 	await _step(105)
 	_check(trial.stage == 0 and trial._complete <= 0, "side flip does not pass level flight")
+	if FileAccess.file_exists(PASS.save_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PASS.save_path))
 	print("FLIGHT_SCHOOL failures=",failed)
 	quit(failed)

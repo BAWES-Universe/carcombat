@@ -133,11 +133,18 @@ func _initialize() -> void:
 	_check(manifest.achievements.size() == api.earned.size() and api.earned.has_all(manifest.achievements.keys())
 			and api.stats.has_all(manifest.stats.keys()) and manifest.boards == game.boards.BOARDS,
 			"partner worksheet matches real IDs")
+	var garage := preload("res://scripts/ui/garage_prefs.gd")
+	garage.remember(0, "police", "NIGHT")
+	garage.remember(1, "police", "PEARL")
+	_check(CLOUD._valid_book(PASS.save_path), "two seat finishes use the validated numeric career format")
+	CLOUD.checkpoint()
 	_write(PASS.save_path, "[career]\nxp=Object(Fake)\n")
 	_check(not CLOUD._valid_book(PASS.save_path) and CLOUD.activate(api.app, api.user, folder)
 			and PASS.value("finishes") == 10, "damaged cloud file recovered from local backup")
+	_check(garage.saved_wire(0) == "police_night" and garage.saved_wire(1) == "police_pearl", "Garage survives backup recovery")
 	_check(CLOUD.activate(api.app, api.user + 1, folder) and PASS.value("wins") == 0
 			and RUSH.best_time("souq") == 0, "second account cannot inherit the first account's career")
+	_check(garage.saved_wire(0).is_empty() and garage.saved_wire(1).is_empty(), "second account starts with no picks")
 	_check(CLOUD.activate(api.app, api.user, folder) and PASS.value("wins") == 10
 			and original == FileAccess.get_file_as_bytes(legacy), "synced career wins and legacy is unchanged")
 	_cleanup(folder)

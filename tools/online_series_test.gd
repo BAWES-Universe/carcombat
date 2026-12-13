@@ -4,6 +4,17 @@ const SERIES := preload("res://scripts/net/online_series.gd")
 var failures := 0
 
 
+class Room extends NetSession:
+	var result: CarcombatGameMatch
+	var seat: CarcombatMatchPlayer
+
+	func game_match():
+		return result
+
+	func player(id: int):
+		return seat if id == seat.id else null
+
+
 func _check(ok: bool, description: String) -> void:
 	print("PASS " if ok else "FAIL ", description)
 	if not ok:
@@ -54,11 +65,13 @@ func _initialize() -> void:
 		and not card.continues(rival, mine), "same host and signed-in driver to continue a card")
 	var renamed := _seat(12, 105, 2, 2)
 	renamed.name = "NEW NAME"
+	renamed.car_variant = "toxic_pearl"
 	card.record(_room(12), [renamed, _seat(12, 106, 1)])
 	var rows := card.standings(mine)
 	_check(rows[0].name == "NEW NAME" and rows[0].wins == 1 and rows[0].played == 2 and rows[0].kos == 6,
 		"rename, changed roster order and draw preserve identity and KO total")
 	_check(rows[1].mine and not rows[0].won, "draw has no false winner")
+	_check(rows[0].face == "toxic" and rows[1].face == "hero", "Diwaniya shows the latest drivers, including Pearl")
 	var foreign := _room(13, 110)
 	foreign.host = PackedByteArray([3])
 	card.record(foreign, [_seat(13, 110, 1), _seat(13, 111, 2)])
@@ -74,6 +87,23 @@ func _initialize() -> void:
 	team.record(match_team, [_seat(16, 122, 1), _seat(16, 123, 2), _seat(16, 124, 3)])
 	_check(team.wins_for(mine) == 1 and team.wins_for(PackedByteArray([3])) == 1 and team.wins_for(rival) == 0,
 		"credit the actual winning drivers in team matches")
+	var bots := SERIES.new()
+	var rival_driver := _seat(17, 127, 3)
+	rival_driver.identity = NetSession.rival_identity(4)
+	rival_driver.car_variant = "armor"
+	bots.record(_room(17, 127), [rival_driver, _seat(17, 126, 1)])
+	_check(bots.standings(mine)[0].face == "police", "AI Bader on the armor chassis keeps his real portrait")
+	var rematch := Room.new()
+	rematch.result = _room(18, 129)
+	rematch.seat = _seat(18, 129, 1)
+	rematch.mp_id = rematch.seat.id
+	rematch.identity = mine
+	rematch.seat.car_variant = "police_night"
+	_check(rematch.rematch_options().online.car == "police_night", "rematch preserves the exact finish token")
+	rematch.joined_live = true
+	rematch.seat.car_variant = "balanced"
+	_check(not rematch.rematch_options().online.has("car"), "live substitutes return to their own Garage on rematch")
+	rematch.free()
 	var full := SERIES.new()
 	var fleet := []
 	for i in 32:

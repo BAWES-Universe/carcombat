@@ -67,7 +67,7 @@ func _run() -> void:
 	title._close_select()
 	pick.customize()
 	picker = pick._picker
-	picker._move(1, 0)
+	picker._move(0, 1)  # Sweeping down from Wafra enters the Sprint row.
 	_click(picker.SKY.get_center())
 	check(picker.weather == 1, "forecast pointer")
 	_click(picker.SKY.get_center())

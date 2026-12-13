@@ -1,11 +1,12 @@
 extends RefCounted
 ## A playlist row describes a player's intent. It never sets game rules.
 ## The same human-readable names lead to different local and network scenes.
-const SOLO := ["ffa", "royale", "bounty", "heatball", "rush", "tour", "story"]
+const SOLO := ["ffa", "royale", "bounty", "heatball", "soccer_coop", "soccer_vs", "rush", "tour", "story"]
 const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "local_coop", "rivals", "together"]
-const ONLINE := ["coop", "teams", "ffa", "royale", "bounty", "duos", "heatball"]
-const RULE := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4, "duos": 5, "heatball": 6}
+const ONLINE := ["royale", "duos", "coop", "teams", "ffa", "bounty", "heatball", "ball_coop"]
+const RULE := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4, "duos": 5, "heatball": 6, "ball_coop": 7}
 const TITLES := {
+	"ball_coop": "HEATBALL CO-OP",
 	"local_coop": "CO-OP VS BOTS", "duos": "DUST DUOS",
 	"ffa": "FREE FOR ALL", "duel": "DUEL", "bounty": "BOUNTY", "royale": "DUST CROWN",
 	"coop": "CO-OP VS BOTS", "teams": "TEAM BATTLE", "heatball": "HEATBALL",
@@ -14,6 +15,7 @@ const TITLES := {
 	"rivals": "DRIVER DUEL", "together": "ONLINE TOGETHER"
 }
 const ICONS := {
+	"ball_coop": "handling",
 	"local_coop": "shield", "duos": "crown",
 	"ffa": "skull", "duel": "ram", "bounty": "target", "royale": "crown",
 	"coop": "shield", "teams": "flag", "heatball": "handling",
@@ -21,6 +23,7 @@ const ICONS := {
 	"tour": "star", "story": "garage", "rivals": "car", "together": "shield"
 }
 const ART := {
+	"ball_coop": "maps/heatball",
 	"local_coop": "play/crew", "duos": "maps/jal_thumb",
 	"ffa": "play/duel", "duel": "play/duel", "bounty": "play/hunt",
 	"royale": "maps/wafra_thumb", "coop": "play/crew", "teams": "play/duel",
@@ -29,6 +32,7 @@ const ART := {
 	"rivals": "play/duel", "together": "play/crew"
 }
 const TAGS := {
+	"ball_coop": "SAME TEAM",
 	"local_coop": "SAME TEAM", "duos": "SQUAD ROYALE",
 	"ffa": "EVERY CAR FOR ITSELF", "duel": "HEAD TO HEAD", "bounty": "HUNT THE LEADER",
 	"royale": "BATTLE ROYALE", "coop": "SAME TEAM", "teams": "MIXED TEAMS",
@@ -37,6 +41,7 @@ const TAGS := {
 	"rivals": "SIGNATURE MOVES", "together": "BRING BOTH PLAYERS"
 }
 const BRIEFS := {
+	"ball_coop": "Share a goal with a friend or a bot. Score five against two bots.",
 	"local_coop": "You and player 2 against two bots. First team to ten knockouts wins.",
 	"duos": "Stay within 10 m of a downed partner for 3 seconds to revive them. Last pair wins.",
 	"duel": "Just you and player 2. First to five knockouts wins.",
@@ -61,7 +66,7 @@ static func list(online: bool, split: bool) -> Array:
 
 static func brief(id: String, split: bool, online: bool) -> String:
 	if id == "heatball" and online:
-		return "First to five goals. Choose Heatball Co-op in match settings to team up against bots."
+		return "Mixed teams. First to five goals wins. Choose Heatball Co-op to team up."
 	if id == "ffa":
 		return "Fight each other and two bots. First to five knockouts wins." if split and not online \
 			else "No teams. Race to ten knockouts before the clock runs out."
@@ -76,7 +81,7 @@ static func format(id: String, online: bool, split: bool, frontier: bool) -> Str
 				return "32 CARS" if frontier else "16 CARS"
 			return "16 CARS" if frontier else "UP TO 12 CARS"
 		"coop", "teams", "together": return "4 V 4"
-		"local_coop", "heatball", "soccer_vs", "soccer_coop": return "2 V 2"
+		"local_coop", "heatball", "ball_coop", "soccer_vs", "soccer_coop": return "2 V 2"
 		"duel", "rivals": return "1 V 1"
 		"story": return "6 STORIES"
 		"tour": return "3 ROUNDS"
@@ -87,10 +92,10 @@ static func format(id: String, online: bool, split: bool, frontier: bool) -> Str
 static func action(id: String, online: bool, split: bool) -> String:
 	if online:
 		return "HOST ROOM"
+	if not split and id in ["soccer_coop", "soccer_vs"]:
+		return "ADD PLAYER 2"
 	match id:
-		"heatball", "soccer_coop", "soccer_vs": return "KICK OFF"
-		"rush": return "START RUN"
 		"story": return "VIEW STORIES"
 		"together": return "GO ONLINE"
 		"rivals": return "PICK DRIVERS"
-	return "PLAY" if split else "CHOOSE DRIVER"
+	return "PICK DRIVERS" if split else "CHOOSE DRIVER"

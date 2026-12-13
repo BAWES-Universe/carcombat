@@ -215,8 +215,8 @@ func _row(index: int, row: Dictionary, y: int) -> void:
 	var col := D.GOLD if champ else D.ICE if row.mine else D.IVORY
 	D.plate(ci, Rect2(58, y - 23, 690, 46), Color("4b341d") if champ else Color("194354") if row.mine else Color("172635"), 6)
 	R.label(ci, Vector2(97, y), "%02d" % [index + 1], 22, col)
-	if OnlineLobby.CARS.has(row.car):
-		FACES.badge(ci, OnlineLobby.stats(row.car).look, Rect2(133, y - 20, 40, 40))
+	if row.face:
+		FACES.badge(ci, row.face, Rect2(133, y - 20, 40, 40))
 	ci.draw_string(HudIcons.display_font(), Vector2(186, y + 8), str(row.name).to_upper().left(14),
 		HORIZONTAL_ALIGNMENT_LEFT, 160, 22, col)
 	if row.mine:

@@ -9,6 +9,7 @@ pub mod map_data;
 pub mod maps;
 pub mod objects;
 pub mod rules;
+mod roster;
 mod royale;
 mod duos;
 mod grid;
@@ -744,7 +745,7 @@ fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
 #[spacetimedb::reducer]
 pub fn choose_car(ctx: &ReducerContext, match_id: u64, car_variant: String) -> Result<(), String> {
     traffic::check_key(&car_variant)?;
-    if !rules::CAR_VARIANTS.contains(&car_variant.as_str()) {
+    if rules::car_chassis(&car_variant).is_none() {
         return Err(format!("unknown car {car_variant}"));
     }
     let m = get_match(ctx, match_id)?;
@@ -1024,14 +1025,14 @@ fn spawn_grid(ctx: &ReducerContext, m: &GameMatch, players: Vec<MatchPlayer>) {
         if m.mode_id == duos::ID && matches!(m.map_id.as_str(), "wafra" | "jal") {
             if let Some((pos, yaw)) = wing.take() {
                 let site = maps::SpawnInfo { id: start.id, group: start.group, pos };
-                place_car(ctx, mp, &site, yaw, rules::SPAWN_SHIELD_S);
+                place_car(ctx, m, mp, &site, yaw, rules::SPAWN_SHIELD_S);
                 continue;
             }
             if index % 2 == 0 {
                 wing = duos::wing_start(map_of(m), start.pos, heading.yaw).map(|p| (p, heading.yaw));
             }
         }
-        place_car(ctx, mp, start, heading.yaw, rules::SPAWN_SHIELD_S);
+        place_car(ctx, m, mp, start, heading.yaw, rules::SPAWN_SHIELD_S);
     }
 }
 
@@ -1051,10 +1052,10 @@ fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
     let (index, shield) = grid::respawn(&points, mp.team, &others, salt);
     let start = candidates[index];
     let yaw = grid::heading(start.pos, mp.team, &others).yaw;
-    place_car(ctx, mp, start, yaw, shield);
+    place_car(ctx, m, mp, start, yaw, shield);
 }
 
-fn place_car(ctx: &ReducerContext, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f32, shield: f32) {
+fn place_car(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f32, shield: f32) {
     rivals::reset(ctx, mp.id);
     if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
     let (qy, qw) = ((yaw * 0.5).sin(), (yaw * 0.5).cos());
@@ -1065,7 +1066,7 @@ fn place_car(ctx: &ReducerContext, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f3
         });
     }
     ctx.db.match_player().id().update(MatchPlayer {
-        alive: true, health: rules::car_stats(&mp.car_variant).0, heat: rules::MAX_HEAT, respawn_at: None,
+        alive: true, health: rules::match_car_stats(&m.mode_id, &mp.car_variant).0, heat: rules::MAX_HEAT, respawn_at: None,
         spawn_id: s.id.into(), shield_until: at_plus(ctx.timestamp, shield),
         frozen_until: epoch(), ..mp
     });
@@ -1119,7 +1120,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     }
     let map = map_of(&m);
     let up = upgrades(ctx, mp.id);
-    let speed_mult = rules::speed_mult(up.speed) * rules::car_stats(&mp.car_variant).1;
+    let speed_mult = rules::speed_mult(up.speed) * rules::match_car_stats(&m.mode_id, &mp.car_variant).1;
     let frozen = us(mp.frozen_until) > us(ctx.timestamp);
     let speed_mult = if frozen { speed_mult * 0.3 } else { speed_mult };
     let verdict = rules::validate_move(car_pos(&c), [x, y, z], [vx, vy, vz], dt, speed_mult,

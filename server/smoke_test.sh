@@ -138,10 +138,20 @@ check "pads created" "$(sql "SELECT id FROM pickup_pad WHERE match_id = $MID" | 
 as alice choose_car "$MID" '"armor"' >/dev/null
 expect_err "unknown car rejected" "unknown car" alice choose_car "$MID" '"tank9000"'
 as alice set_ready "$MID" true >/dev/null
+A=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Alice'")
+as alice choose_car "$MID" '"police"' >/dev/null
+check "switching drivers clears ready" "$(val "SELECT ready FROM match_player WHERE id = $A")" false
+as alice set_ready "$MID" true >/dev/null
+as alice choose_car "$MID" '"police_night"' >/dev/null
+check "switching finish clears ready" "$(val "SELECT ready FROM match_player WHERE id = $A")" false
+expect_err "noncanonical finish rejected" "unknown car" alice choose_car "$MID" '"armor_night"'
+check "exact choice retained" "$(val "SELECT car_variant FROM match_player WHERE id = $A")" police_night
+as alice set_ready "$MID" true >/dev/null
 check "one ready -> still lobby" "$(val "SELECT state FROM game_match WHERE id = $MID")" "(lobby = ())"
 as bob set_ready "$MID" true >/dev/null
 check "all ready -> countdown" "$(val "SELECT state FROM game_match WHERE id = $MID")" "(countdown = ())"
-A=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Alice'")
+expect_err "cannot swap on the grid" "chosen in the lobby" alice choose_car "$MID" '"toxic_pearl"'
+check "night finish keeps armor class" "$(val "SELECT health FROM match_player WHERE id = $A")" 125
 B=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Bob'")
 check "both spawned alive" "$(sql "SELECT alive FROM match_player WHERE match_id = $MID AND alive = true" | wc -l | tr -d ' ')" "2"
 expect_err "no firing during countdown" "not live" alice fire_weapon "$MID" 1 '"mg"' 0 0 0 0 0 -1 '{"none":[]}'

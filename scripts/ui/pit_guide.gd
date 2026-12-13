@@ -1,6 +1,7 @@
 extends Control
-## The live control reference uses the same actions for solo and both couch seats.
+## The live control reference uses the same actions for solo and both split-screen seats.
 signal cancelled
+signal garage_requested(opts: Dictionary)
 const D := preload("res://scripts/ui/ui_theme.gd")
 const SELECTOR := preload("res://scripts/input/weapon_selector.gd")
 const LABELS := preload("res://scripts/ui/supply_labels.gd")
@@ -66,7 +67,11 @@ func _ready() -> void:
 	_toggle = _action("PICKUP GUIDE", Vector2(257, 626), 285)
 	_toggle.pressed.connect(_toggle_guide)
 	var school := _action("SAFAT FLIGHT SCHOOL", Vector2(560, 626), 436)
-	school.pressed.connect(func(): MatchMenu.launch(get_tree(), preload("res://scripts/game/runway_drills.gd").options()))
+	school.pressed.connect(func(): garage_requested.emit(preload("res://scripts/game/runway_drills.gd").options()))
+	visibility_changed.connect(func():
+		if is_visible_in_tree():
+			school.grab_focus()
+	)
 	school.grab_focus()
 
 

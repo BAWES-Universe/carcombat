@@ -85,7 +85,7 @@ static func rival(id: String, model: Dictionary) -> Dictionary:
 		"hero": [1.25, 0.85, 0.21], "raider": [1.38, 0.70, 0.19],
 		"scrap": [0.94, 0.91, 0.31], "desert": [1.04, 0.78, 0.26],
 		"police": [0.91, 0.99, 0.29], "toxic": [1.17, 0.81, 0.23]
-	}[id]
+	}.get(id, [model.aggression, model.aim, model.reaction])
 	result.merge({"name": info.driver, "variant": id, "color": info.accent, "paint": info.accent.darkened(0.32),
 		"aggression": style[0], "aim": style[1], "reaction": style[2]}, true)
 	return result

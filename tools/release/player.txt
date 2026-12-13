@@ -4,19 +4,34 @@ Open Junkyard Heat.exe. Keep the .pck file next to it.
 Play opens Offline. Use Q or E or the controller bumpers to go Online.
 Add Player 2 with P, Options or Xbox Menu for split screen on either tab.
 Select Duel to face each other. Pick Co-op vs Bots or Heatball Co-op
-to share a team offline. Online Heatball also offers Co-op in Settings.
+to share a team offline. Online also has a Heatball Co-op row.
 In Online, Co-op vs Bots keeps all human drivers together. Team Battle can
 put you on opposite sides. Use Settings in Online to change the match.
 Press H, Square or Xbox X on the title screen for
 Controls. Pick Safat Flight School for five drills or Pickup Guide for
 the symbols. Use Settings to change your bindings and look sensitivity.
 
+QUICK START
+From the title, press M or click the left stick for the arena grid.
+From Play on the Offline tab, press C or click the right stick for a
+32-driver Dust Crown on Wafra. Y, Triangle or Xbox Y previews Dust Duos
+on Jal Al-Zor. Confirm Host Room to open a public online lobby.
+
+GARAGE
+Choose with left/right, A/D, the wheel, a portrait or a number key.
+Drag the car or use the right stick to rotate. V, Triangle or Xbox Y
+changes an unlocked finish. In split screen each player picks and readies
+separately. Back cancels Ready first. In an online lobby, changing your
+driver or paint also clears your Ready. Tab, R1 or RB shows every seat.
+With Steam connected, F, Options or Xbox Menu opens Friends.
+
 NIGHT SHIFT
 Press N, Triangle or Xbox Y at the title. Choose a driver with left and
-right. Enter, Cross or Xbox A starts the home duel. First to two KOs wins.
+right. Enter, Cross or Xbox A opens the Garage. Confirm for a home duel.
+First to two KOs wins.
 Damage breaks a tie at the buzzer. Win Night paint, then change the finish
 in the garage with V, Triangle or Xbox Y.
-C, Square or Xbox X starts or resumes Final Call. Earn 20 points in three
+C, Square or Xbox X selects Final Call. Earn 20 points in three
 stages for an ending. R, Triangle or Xbox Y replays your unlocked stories.
 F, R1 or RB opens Driver Duel. Each player picks a driver and locks in.
 On Corniche, find the shell under the souq and jump through a seafront ring.

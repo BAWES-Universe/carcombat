@@ -82,7 +82,9 @@ func _driver_id(c, vis) -> String:
 	var id: String = vis.variant
 	if game is OnlineMode:
 		var net: String = c.get_meta("net_car", "")
-		return id if OnlineLobby.CARS.get(net, {}).get("look", "") == id else ""
+		if c.has_meta("bot_driver"):
+			return id if c.get_meta("bot_driver") == id else ""
+		return id if CarRoster.valid_wire(net) and CarRoster.from_wire(net) == id else ""
 	if c.car.get_meta("visual_variant", "") != id:
 		return ""
 	return id if c == game.player or c.display_name == CarRoster.info(id).driver else ""
@@ -161,7 +163,7 @@ func _build_podium() -> void:
 				"color": c.color,
 				"score": game.score_for(c) if _bounty else c.kills,
 				"deaths": game.bounty.deaths_for(c) if _bounty else c.deaths,
-				"local": c == game.player
+				"local": c.is_player
 			}
 		)
 		if i >= (2 if _duos else SLOTS.size()):
@@ -456,7 +458,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		or (click and _cup_rect.has_point(event.position))
 	):
 		get_viewport().set_input_as_handled()
-		MatchMenu.launch.call_deferred(get_tree(), PASS.checkpoint(_receipt.variant))
+		var next := PASS.checkpoint(_receipt.variant)
+		# Carry the actual rematch paint as the duel may just have unlocked it.
+		var body := game.player.car.get_node_or_null("Visual") as CarVisual
+		if body:
+			var earned := bool(_receipt.get("wrap", false)) and not body.pearl
+			next.garage_ids = [_receipt.variant]
+			next.garage_finishes = ["NIGHT" if body.night or earned else ("PEARL" if body.pearl else "FACTORY")]
+		MatchMenu.launch.call_deferred(get_tree(), next)
 		return
 	if (
 		_pages() > 1

@@ -2,7 +2,19 @@
 
 **Start with who is playing.** A second person on the same PC can be a teammate, an opponent or a second driver in an online lobby. Split screen describes how you share a display. The game you select decides whose side you are on.
 
-![Online play showing both sides of a default co-op game](evidence/play/online.jpg)
+## From the title to a full field
+
+These shortcuts start from a fresh title with Play focused. The second input previews the arena, teammates and bots. The third requests a public room. In the Garage you can still change drivers, invite friends and decide when to ready up. Connecting and readying are separate from the three inputs.
+
+| Destination | Keyboard | DualSense | Xbox | Mouse |
+|---|---|---|---|---|
+| 32-driver Dust Crown on Wafra | Enter → C → Enter | Cross → R3 → Cross | A → RS click → A | Play → Dust Crown in the bottom strip → Host Room |
+| 16-pair Dust Duos on Jal Al-Zor | Enter → Y → Enter | Cross → Triangle → Cross | A → Y → A | Play → Dust Duos in the bottom strip → Host Room |
+| Arena grid | M | L3 | LS click | Arena card |
+
+The Online tab also opens on Dust Crown the first time. Use the bottom shortcuts in Offline whenever you want a fresh full field, even after hosting a Sprint. Ordinary tab changes remember your mode and venue. Use **M / left stick click** from an online combat preview to change arena without going through Settings. Wafra and Jal share the top row. One horizontal tap switches between them. Find Game searches across arenas.
+
+The title card opens all twelve maps on a fresh start. Pick Wafra or Jal to preview offline Dust Crown, or a smaller arena for Free For All. Switch to Online to host on that map or use the arrows on the title to cycle the arena backdrop. The best-for caption suggests group size. Check the field size on the game preview for the actual number of cars.
 
 ## Pick a game
 
@@ -10,22 +22,26 @@
 |---|---|---|
 | Jump into a fight | Play → Offline → Free For All → Choose Driver | You and four bots compete individually. |
 | Face a friend on one PC | Play → Add Player 2 → Duel | One against one. Choose Free For All for two more rivals, or Driver Duel to pick signatures. |
-| Play on the same side offline | Add Player 2 → Co-op vs Bots or Heatball Co-op | Both of you against two bots. Choose combat for ten KOs or soccer for five goals. Heatball Versus gives each player a bot teammate. |
+| Play on the same side offline | Play → Add Player 2 → Co-op vs Bots, or Play → Heatball Co-op | Both of you against two bots. Heatball Co-op and Heatball Versus are visible even before P2 joins. Selecting either asks for a controller. Versus gives each player a bot teammate. |
 | Fight together online | Play → Online → Co-op vs Bots → Host Room | All humans on one team. Each friend takes the place of an ally. Add Player 2 on either PC before hosting or joining. |
 | Play against other people | Play → Online → Team Battle, Free For All, Bounty or Dust Crown | Pick Find Game or host. Team Battle can put friends on opposite sides. Dust Crown is individual survival. |
 | Survive as a pair | Online → Dust Duos | Both seats on a shared PC stay together. Other drivers pair by join order, with bots filling gaps. The lobby shows pair numbers. |
-| Score goals together online | Online → Heatball → Settings → Heatball Co-op | One or two people against two bots. Regular Heatball allows mixed teams or players only. |
+| Score goals together online | Online → Heatball Co-op | One or two people against two bots. Regular Heatball allows mixed teams or players only. |
 | Play without bots online | Pick a competitive mode → Settings → select the driver count | The field switches to Players Only. In Co-op, pick 2v2, 3v3 or 4v4 instead. |
 | Join an invitation | Join by Code on the title or in Play | Enter the digits including leading zeroes or paste the full invite. The host determines the mode and arena. |
 | Practice or play the campaign | Play → Offline with one driver | 965 Rush is a time trial. Night Shift opens the six drivers' stories. Final Call is the three-round cup. |
 
-**To play together on two PCs**, host, then copy the code in the lobby with C, Square or Xbox X. Wait until everyone is seated before pressing Ready. Each local player picks a car and readies separately. [Rematches and Diwaniya](ONLINE-RIVALS.md) keep the group playing.
+**To play together on two PCs**, host, then copy the code in the lobby with C, Square or Xbox X. Wait until everyone is seated before pressing Ready. Each local player picks a car and readies separately. Use Tab, R1 or RB to check the field in the Garage. [Rematches and Diwaniya](ONLINE-RIVALS.md) keep the group playing.
 
 **On a shared PC**, P or Options / Xbox Menu adds a second driver. P1 uses keyboard and mouse with one pad for P2, or bring two pads. You can browse the choices before plugging in. A split-screen match needs a controller. The title also has a Split Screen shortcut.
 
-**To navigate**, use Q / E or the bumpers to switch tabs. Move through the list with arrows or D-pad. Confirm with Enter, Cross or Xbox A. A mouse click on a row selects a preview. Click a separate action to start. X / Square / Xbox X opens the venue or host options where available. Use Y / Triangle / Xbox Y to find a game, J / Create / Xbox View to join a code, and Esc / Circle / Xbox B to go back.
+**To navigate**, use Q / E or the bumpers to switch tabs. Move through the list with arrows or D-pad. Confirm with Enter, Cross or Xbox A. A mouse click on a row selects a preview. Click a separate action to start. X / Square / Xbox X opens the venue or host options where available. On the Online tab, Y / Triangle / Xbox Y finds a game. Use J / Create / Xbox View to join a code and Esc / Circle / Xbox B to go back.
 
-## What changed
+**In the Garage**, move left or right to change your driver, spin the car with the right stick or a mouse drag, and switch unlocked finishes with V / Triangle / Xbox Y. The local pair can choose simultaneously. Confirm each seat separately.
+
+## How Play Together introduced the hub
+
+The following screenshots show the previous menus from Play Together. The shortcuts and Garage above apply to the current build.
 
 | Previous menu | New flow |
 |---|---|
@@ -53,15 +69,15 @@ These are documented flows for specific releases and platforms. We still need to
 
 ## Release and evaluation
 
-Ridge Run extends the menu from [Play Together #78](https://github.com/BAWES-Universe/carcombat/pull/78). The earlier captures show the previous selection. [Publish the new server once](RIDGE-RUN.md#deployment) and update all clients. Offline team combat works without a server. Co-op always guarantees a shared team.
+The shared Garage extends [Ridge Run #79](https://github.com/BAWES-Universe/carcombat/pull/79). [Publish the matching server once](../server/README.md#publish-to-maincloud-later) and update all clients. Offline team combat works without a server. Co-op always guarantees a shared team.
 
 ### Reproduce
 
-Run from a clean test profile in Godot 4.6.3. The first four test files run without a server.
+Run from a clean test profile in Godot 4.6.3. These checks run without a server. The Play hub test injects keyboard, pointer and gamepad events into the real title. It intercepts the host request before any network connection. The playlist test also launches a split-screen Heatball match through the Garage.
 
 ```sh
 godot --headless --path . --import
-for suite in play_hub friends_menu rivals_ui find_game
+for suite in play_hub playlist tour friends_menu rivals_ui find_game
 do
     godot --headless --path . --fixed-fps 60 -s "tools/${suite}_test.gd" || exit 1
 done

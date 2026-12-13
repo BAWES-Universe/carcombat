@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled;
-uniform sampler2D grit : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D sand : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D bumps : hint_normal, repeat_enable, filter_linear_mipmap;
+#include "res://scripts/shaders/frontier_strata.gdshaderinc"
+
 uniform bool viaduct = false;
 varying vec3 p;
 varying float slope;
 
 void vertex() {
+	terrain_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	slope = 1.0 - NORMAL.y;
 }
@@ -25,17 +25,23 @@ void fragment() {
 	float trail = abs(q.x - q.y) * 0.7071;
 	float aa = clamp(fwidth(road),0.018,1.2);
 	float closeup = 1. - smoothstep(25.,130.,distance(CAMERA_POSITION_WORLD,p));
-	float dust = texture(sand,p.xz * 0.008).r;
-	float grain = texture(grit,p.xz * 0.21).r;
-	float ripples = texture(sand,p.xz * 0.096).r;
-	vec3 dirt = mix(vec3(.66,.40,.23),vec3(.99,.83,.60), dust) * (.56+.43*ripples);
-	float cut = p.y + 5.1*dust + .88*ripples + 1.43*sin(.039*p.z+.022*p.x) + 1.93*sin(.047*p.x);
-	float strata = sin(1.27*cut+1.1*sin(.71*cut)) + .7*sin(.5*cut+.19*grain);
-	vec3 rock = mix(vec3(.38,.21,.13),vec3(.66,.468,.31),smoothstep(-1.,1.,strata));
-	rock *= .69 + .55*grain + .12*dust;
-	dirt = mix(dirt,rock, smoothstep(.024,.15,slope) * .92);
-	dirt = mix(dirt,vec3(.94,.89,.80)*(.65+.57*grain), smoothstep(7.,12.,-p.y));
-	dirt *= .72 + .28*dust + .23*ripples;
+	vec3 n = normalize(terrain_normal);
+	vec3 mask = texture(survey, p.xz/3072. + .5).rgb;
+	vec3 aggregate = texture(grit,p.xz*.21+mask.b*1.2).rgb;
+	float grain = aggregate.r;
+	float ripples = texture(sand,dunes(p.xz,mask.b)*.057).r;
+	float dust = mask.b;
+	float gravel_mix = smoothstep(.36,.75,grain*.37 + ripples*.24 + dust*.62 + slope);
+	vec3 dirt = mix(vec3(.74,.55,.379)*(.59 + .56*ripples),aggregate*vec3(.99,1.08,1.22),gravel_mix);
+	vec3 rock_bump;
+	float strata = smoothstep(.032,.134,slope + (grain-.59)*.123 + (dust-.5)*.082);
+	dirt *= .81 + .25*dust + .11*smoothstep(.11,.63,grain-.24*ripples);
+	dirt = badlands(p,n,dirt,strata,grain,dust,rock_bump);
+	float tidal = smoothstep(5.,12.,-p.y);
+	vec3 salt = texture(hardpan,p.xz*.121).rgb;
+	vec3 pan = mix(vec3(.47,.47,.423),vec3(.92,.89,.76),smoothstep(.2,.61,dust+.22*grain));
+	dirt = mix(dirt,pan*(.25+1.29*salt.r), tidal);
+	dirt *= 1. - tidal * .19 * smoothstep(.15,.56,dust);
 	// Aggregate aprons under the radial villages, tyre-worn service lanes
 	// and salt-crusted concrete at the southwest works. Single material pass.
 	float yard = min(max(q.x,q.y),max(loop,min(axis,trail)));
@@ -43,16 +49,16 @@ void fragment() {
 	float industrial = smoothstep(450.,550.,min(p.z,-p.x));
 	vec2 joints = abs(mod(q+3.,6.)-3.);
 	float seam = stripe(min(joints.x,joints.y),.035,.019);
-	vec3 paving_mix = mix(vec3(.46,.385,.32),vec3(.69,.715,.69),industrial);
-	paving_mix *= (.62+.62*grain+.16*ripples) * (1.-.43*seam*closeup);
+	vec3 paving_mix = mix(vec3(.388,.347,.31),vec3(.64,.647,.628),industrial);
+	paving_mix *= (.44+.78*grain+.11*ripples) * (1.-.43*seam*closeup);
 	dirt = mix(dirt,paving_mix, court * (p.z < -450. && q.x > 400. ? .38 : .92));
 	float shoulder = stripe(road-11.2, 1.3,.35);
 	dirt = mix(dirt,vec3(.31,.255,.202)*(.56+grain),shoulder*.74);
 	float gravel = 1. - smoothstep(9.,15.,trail + 3.*dust);
-	dirt = mix(dirt,vec3(.65,.46,.29)*(.7+.62*grain),gravel);
+	dirt = mix(dirt,vec3(.666,.508,.337)*(.25 + .58*ripples + .49*grain),gravel);
 	float tracks = stripe(trail - 2., .52,.25) + stripe(trail - 4., .52,.25);
 	dirt *= 1. - .21*tracks*closeup;
-	vec3 asphalt = vec3(.225,.209,.205) * (.65 + .84*grain);
+	vec3 asphalt = texture(road_surface,p.xz*.146).rgb * (.54 + .32 * grain);
 	asphalt *= 1. - .16*(stripe(road - 2.3,.8,.45) + stripe(road - 7.,.8,.45));
 	float along = q.x < q.y ? q.y : q.x;
 	if (road == loop) { along = atan(p.z,p.x+.0001)*832.; }
@@ -66,9 +72,9 @@ void fragment() {
 	if (viaduct && slope > .55) {
 		shade = vec3(.64,.58,.54) * (.61 + .71*grain);
 	}
-	if (!OUTPUT_IS_SRGB) { shade = pow(max(shade,vec3(0.)),vec3(2.2)); }
-	ALBEDO = shade;
-	ROUGHNESS = .91 - .17*paving;
-	NORMAL_MAP = texture(bumps,p.xz*.15).rgb;
-	NORMAL_MAP_DEPTH = .46*closeup;
+	ALBEDO = desert_light(shade, p.xz, viaduct ? vec3(.0,.0,.56) : mask);
+	ROUGHNESS = .91 - .22*paving - .28*tidal;
+	SPECULAR = .14;
+	NORMAL_MAP = mix(texture(bumps,p.xz*.21+mask.b*1.2,1.3).rgb,rock_bump,strata);
+	NORMAL_MAP_DEPTH = (.16*closeup + .32*strata*closeup) * (1. - .83*paving);
 }

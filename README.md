@@ -12,6 +12,14 @@ Choose your driver in the **Garage** for every mode. Two local players can brows
 [![Two players choosing their drivers for offline co-op](docs/evidence/garage/coop.jpg)](docs/ONE-GARAGE.md)
 
 
+## Living Frontiers
+
+Choose **Play → Dust Crown** and pick **Jal Al-Zor** or **Wafra Frontier**. Try the climb northeast of the Quarry or take the eastbound jump south of Glass Farms. Both worlds also support **Dust Duos**. Start a fresh room with [matching clients and server](docs/LIVING-FRONTIERS.md#rollout).
+
+[![Sunrise in the Wafra date groves](docs/evidence/frontiers/wafra_orchard.jpg)](docs/LIVING-FRONTIERS.md)
+
+[Find the new stops, jump lines and before-and-after captures](docs/LIVING-FRONTIERS.md)
+
 ## Steam playtesting
 
 [Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. Steam editions use the original helmet illustrations and radio cues by default. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.

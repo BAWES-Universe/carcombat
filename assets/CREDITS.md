@@ -4,6 +4,29 @@ These credits cover the listed works. CC0 dedications apply only to rights held 
 contributors making them. They grant no rights in trademarks, identities, voice models or
 other third-party material. See [Steam editions and disclosure](../docs/STEAM_RIGHTS.md).
 
+## Living Frontiers
+
+All imported scans and terrain photographs below are from [Poly Haven](https://polyhaven.com/license), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). These are source materials for fictional geography. No real-world maps or satellite imagery of Kuwait were used.
+
+| Source | Contributors | In game |
+|---|---|---|
+| [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02) | Greg Zaal, Rico Cilliers | Rock geometry |
+| [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03) | Dario Barresi, Jenelle van Heerden | Rock geometry |
+| [Namaqualand Boulder 04](https://polyhaven.com/a/namaqualand_boulder_04) | Jenelle van Heerden | Rock geometry |
+| [Namaqualand Boulder 06](https://polyhaven.com/a/namaqualand_boulder_06) | Greg Zaal, Jenelle van Heerden | Rock geometry |
+| [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) | Jenelle van Heerden, Rico Cilliers | Outcrop geometry |
+| [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers | Outcrop geometry |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Dario Barresi, Jenelle van Heerden | Diffuse and OpenGL normal |
+| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | Diffuse |
+| [Aerial Sand](https://polyhaven.com/a/aerial_sand) | Rob Tuytel | Diffuse |
+| [Dry Ground 01](https://polyhaven.com/a/dry_ground_01) | Rob Tuytel | Diffuse |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | Diffuse and OpenGL normal |
+| [Asphalt 04](https://polyhaven.com/a/asphalt_04) | Sergej Majboroda, Jenelle van Heerden | Diffuse |
+
+- The [Blender preparation script](../tools/blender/frontier_rocks.py) normalizes and simplifies the scans and derives the low-poly collision hulls. Source downloads are the 1K versions. Assets in `frontier/` are local, with no services or plug-ins required at runtime.
+- Original art created for the project under CC0 1.0 includes the [botanical atlas](../tools/branding/frontier_flora.py), trees and ground cover, [light and mineral maps](../tools/branding/frontier_light.py), [fissured stone relief](../tools/branding/frontier_shale.py), offshore and desert profiles, woven camp motifs inspired by Al Sadu, falcons, dhow frames, farm machinery and oil installations. The project’s existing sky panoramas and surface textures retain their credits below.
+- Free creation and capture tools include Godot 4.6.3 (MIT), Blender (GPL), Python, NumPy and SciPy (BSD), Pillow (HPND), Mesa llvmpipe, Xvfb, ImageMagick, FFmpeg and x264. The map previews and [field guide](../docs/LIVING-FRONTIERS.md) show the game’s own scenes. Existing game assets retain their respective licenses.
+
 ## Play menu
 
 - The four stills in `assets/play/` use the project's own cars, paint, arenas and effects. [The capture script](../tools/play_art.gd) stages them in Godot 4.6.3. The original compositions are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Underlying assets retain their licenses below.

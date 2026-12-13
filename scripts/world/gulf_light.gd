@@ -2,19 +2,21 @@ extends RefCounted
 ## Palette, solar direction and reflections are authored as a unit. Key angles in
 ## degrees clockwise from -Z. Sky colours below are scene-linear radiances.
 const PROFILES := {
+	# Sun angles are also used for the long-range shadow survey in
+	# tools/branding/frontier_light.py. Re-bake both when changing them.
 	"jal": {
-		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(-65, 22), "elev": 48,
-		"tint": Vector3(0.7, 1.06, 1.26), "horizon": Vector3(1.34, 1.17, 1.0),
-		"power": 1.04, "warmth": 0.61, "haze": 0.68,
-		"sun": Color("ffd195"), "energy": 1.86, "fill": Color("8aceff"),
-		"bounce": 0.7, "fog": Color("e5be99"), "density": 0.00125,
+		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(-69, 18), "elev": 48,
+		"tint": Vector3(.86, .98, 1.1), "horizon": Vector3(1.06, .93, .82),
+		"power": .81, "warmth": .53, "haze": .55,
+		"sun": Color("ffdcad"), "energy": 1.61, "fill": Color("88bdef"),
+		"bounce": .64, "fog": Color("ccc7c2"), "density": .00146,
 	},
 	"wafra": {
-		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(115, 22), "elev": 48,
-		"tint": Vector3(0.8, 1.11, 1.38), "horizon": Vector3(1.58, 1.18, 0.78),
-		"power": 1.15, "warmth": 0.67, "haze": 0.48,
-		"sun": Color("ffdb9f"), "energy": 1.74, "fill": Color("98cbff"),
-		"bounce": 0.63, "fog": Color("ebb982"), "density": 0.00148,
+		"source": "wasteland_clouds_puresky", "key": Vector2(115, 13), "elev": 7.7,
+		"tint": Vector3(.84, .90, 1.13), "horizon": Vector3(1.36, .78, .46),
+		"power": .76, "warmth": .79, "haze": .5,
+		"sun": Color("ffca91"), "energy": 1.98, "fill": Color("a9d4ff"),
+		"bounce": .54, "fog": Color("e2a478"), "density": .00159,
 	},
 	"safat": {
 		"source": "wasteland_clouds_puresky", "key": Vector2(-38, 15), "elev": 7.7,
@@ -143,7 +145,7 @@ static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: D
 	if id not in PROFILES:
 		return
 	var p: Dictionary = PROFILES[id]
-	env.ambient_light_energy = 0.52
+	env.ambient_light_energy = 0.67 if id == "jal" else 0.52
 	env.fog_light_color = p.fog
 	env.fog_light_energy = 0.56
 	env.fog_density = p.density
@@ -161,6 +163,7 @@ static func sky_material(id: String) -> ShaderMaterial:
 	var p: Dictionary = PROFILES[id]
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/shaders/gulf_sky.gdshader")
+	mat.set_shader_parameter("frontier", id in ["jal", "wafra"])
 	mat.set_shader_parameter("panorama", load("res://assets/hdri/" + p.source + ".hdr"))
 	for k in ["tint", "horizon", "power", "warmth", "haze"]:
 		mat.set_shader_parameter(k, p[k])

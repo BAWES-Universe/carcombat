@@ -54,11 +54,11 @@ func _run() -> void:
 func _verify_labels(game: Session, sheet: Dictionary, titles: Dictionary) -> void:
 	var id := game.map.id
 	_check(sheet.texture.get_width() >= 1024, id + " large-map detail")
-	_check(titles.size() == 9, id + " all towns")
+	_check(titles.size() == 15, id + " all towns and relays")
 	# Check P2's moving caption independent of a storm or any P1 position.
 	var chart := CHART.new(null, game, 1, true)
 	chart._sheet = sheet
-	for zone in game.map.zones_of_type("district"):
+	for zone in game.map.zones_of_type("district") + game.map.zones_of_type("poi"):
 		chart._here = Vector2(zone.pos.x, zone.pos.z)
 		_check(titles.get(zone.name) == chart._here and chart._location() == zone.name, zone.name)
 	if id == "jal":

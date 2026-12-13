@@ -6,6 +6,7 @@ class_name BotDriver
 ## feeler rays, drift turns (which also earn Heat), nitro when lined up, stuck/flip recovery.
 
 const BOUNDS := preload("res://scripts/world/arena_bounds.gd")
+const ROUTES := preload("res://scripts/ai/frontier_routes.gd")
 
 var car: RigidBody3D
 var combat
@@ -37,6 +38,12 @@ var _drive_by_t := 0.0
 var _drive_by := Vector3.ZERO
 var _was_scouting := false
 var _sector := Vector2.ZERO
+var _roads: ROUTES
+var _trail := PackedVector2Array()
+var _destination := Vector2.INF
+var _search_at := 0.0
+var _next := 0
+var _lining_up := false
 var _engaged := 0.0
 var _regroup := 0.0
 var _last_lock
@@ -88,6 +95,10 @@ func _ready() -> void:
 	if combat:
 		if BOUNDS.radius > 400.0:
 			combat.search_stride = 3
+			var world := car.get_parent().get_node_or_null(MapRegistry.active().world_node_name)
+			if world:
+				_roads = ROUTES.for_world(world, BOUNDS.radius)
+				_search_at = _weave_phase * 0.04
 		combat.mg_spread_deg *= lerpf(2.2, 1.0, clampf(aim_skill, 0.0, 1.0))
 
 
@@ -98,6 +109,11 @@ func _physics_process(delta: float) -> void:
 		if combat == null:
 			return
 	if not enabled or not combat.alive:
+		if _roads:
+			# The clock ticks during countdown. Stagger the first searches
+			# from release and never carry a route through a respawn.
+			_search_at = _clock + _weave_phase * 0.04
+			_trail.clear()
 		car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false, "nitro": false}
 		combat.want_mg = false
 		combat.want_rocket = false
@@ -174,6 +190,10 @@ func _physics_process(delta: float) -> void:
 
 	# Arena v2 (#23): goals on the Crown are reached via a ramp, not by ramming its wall.
 	goal = MapRegistry.active().route(pos, goal)
+	# Use the objective for speed decisions and the near point for steering.
+	var objective := goal
+	if _roads:
+		goal = _follow_trail(pos, goal, speed)
 
 	# Stay inside the arena: blend the goal toward the centre near the wall.
 	var flat_r := Vector2(pos.x, pos.z).length()
@@ -183,6 +203,8 @@ func _physics_process(delta: float) -> void:
 		if outward_speed > 0.0:
 			goal = goal.lerp(pos + inward * 30.0, clampf((flat_r - (BOUNDS.radius - 18.0)) / 12.0, 0.0, 0.9))
 	dbg_goal = goal
+	if not _roads:
+		objective = goal
 
 	var steer := _steer_to(goal)
 	var ang_err := absf(_angle_to(goal))
@@ -193,11 +215,21 @@ func _physics_process(delta: float) -> void:
 		throttle = clampf(0.48 * aggression + (dist - 20.0) / 110.0, 0.4, 0.95)
 	elif state == "scout" or state == "wander":
 		throttle = 0.48 + 0.18 * aggression
-	elif state == "loot" and pos.distance_squared_to(goal) < 24.0 * 24.0:
+	elif state == "loot" and pos.distance_squared_to(objective) < 24.0 * 24.0:
 		throttle = 0.5
 	elif state == "perch":
 		# Camping: creep around the roof instead of launching off it.
 		throttle = clampf(pos.distance_to(goal) / 9.0, 0.32, 0.6)
+	if _roads and car.grounded_wheels > 1:
+		# Ease off before a blind turn, keep traction on the long climbs.
+		if ang_err > 0.65 and speed > 19.0:
+			throttle = minf(throttle, 0.35)
+		elif car.linear_velocity.y > 1.0 and speed < 18.0 and ang_err < 0.4:
+			throttle = 1.0
+
+	# A side approach to a narrow camp needs a turn before the door.
+	if _lining_up and speed > 13.0 and car.forward_speed > 10.0:
+		throttle = -0.65
 
 	# Obstacle feelers.
 	var avoid := _feelers(speed)
@@ -269,7 +301,7 @@ func _physics_process(delta: float) -> void:
 		car.heat > combat.rocket_heat_cost + 25.0 and not handbrake and not avoid.hit
 
 	if state == "escape" or state == "flee":
-		nitro = ang_err < 0.24 and pos.distance_to(goal) > 24.0 and not handbrake and not avoid.hit
+		nitro = ang_err < 0.24 and pos.distance_to(objective) > 24.0 and not handbrake and not avoid.hit
 	car.override_in = {"throttle": throttle, "steer": steer, "handbrake": handbrake, "nitro": nitro}
 	_weapons(delta)
 
@@ -304,6 +336,39 @@ func _intercept(rival: RigidBody3D, dist: float) -> Vector3:
 
 func _open_frontier() -> bool:
 	return storm != null and BOUNDS.radius > 400.0 and storm.radius > 320.0
+
+
+## The grid handles kilometre-scale detours. The last metres, including
+## driving up a ramp or through a narrow gate, stay with the feelers.
+func _follow_trail(pos: Vector3, goal: Vector3, speed: float) -> Vector3:
+	var here := Vector2(pos.x, pos.z)
+	var requested := Vector2(goal.x, goal.z)
+	var dest := _roads.approach(here, requested)
+	_lining_up = dest != requested and here.distance_squared_to(dest) < 40 * 40
+	goal.x = dest.x
+	goal.z = dest.y
+	if here.distance_squared_to(dest) < 16.0 * 16.0:
+		_trail.clear()
+		return goal
+	if _clock >= _search_at:
+		var changed := dest.distance_squared_to(_destination) > 18.0 * 18.0
+		var lost := _next >= _trail.size() or here.distance_squared_to(_trail[_next]) > 38.0 * 38.0
+		if changed or lost:
+			_trail = _roads.path(here, dest)
+			_destination = dest
+			_next = 0
+			_search_at = _clock + 0.35
+	if _next >= _trail.size() or dest.distance_squared_to(_destination) > 110.0 * 110.0:
+		return goal
+	var lead := clampf(8.0 + speed * 0.39, 10.0, 22.0)
+	if here.distance_squared_to(dest) < 38 * 38:
+		lead = 9.0
+	while _next < _trail.size() and here.distance_squared_to(_trail[_next]) < lead * lead:
+		_next += 1
+	if _next + 1 >= _trail.size():
+		return goal
+	var p := _trail[_next]
+	return Vector3(p.x, pos.y, p.y)
 
 
 ## Make one pass, then break for supplies or the home sector. Shorten the

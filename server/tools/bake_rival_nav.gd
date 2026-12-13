@@ -7,8 +7,8 @@ extends SceneTree
 
 const OUT := "res://server/carcombat/src/nav/"
 const TILE := 8
-const ZERO := 80
-const UNITS := 5
+var _zero := 80
+var _units := 5
 var _ray := PhysicsRayQueryParameters3D.new()
 var _volume := PhysicsShapeQueryParameters3D.new()
 var _space: PhysicsDirectSpaceState3D
@@ -49,6 +49,8 @@ func _run() -> void:
 		await physics_frame
 		_space = holder.get_world_3d().direct_space_state
 		_survey(def)
+		if _pitch == 4:
+			_reject_spurs()
 		var reached := _connect(def)
 		if reached <= 0:
 			push_error("No driveable cells in " + def.id)
@@ -78,6 +80,10 @@ func _run() -> void:
 
 func _survey(def: MapDef) -> void:
 	_pitch = 4 if def.id in ["wafra", "jal"] else 2
+	# V2 stores metres in half-metre steps from -15.5 to +111.5 on
+	# frontiers. Existing two-metre surveys retain their v1 bytes.
+	_zero = 32 if _pitch == 4 else 80
+	_units = 2 if _pitch == 4 else 5
 	_width = ceili((def.bounds_radius + _pitch) * 2 / (_pitch * TILE)) * TILE
 	_layers.resize(_width * _width * 2)
 	_layers.fill(0)
@@ -95,7 +101,7 @@ func _survey(def: MapDef) -> void:
 			var index := (iz * _width + ix) * 2
 			_ray.to = Vector3(x, def.kill_floor_y + 0.4, z)
 			# Stay below Safat's glazed canopy to find both its roads.
-			_ray.from = Vector3(x, 32 if _pitch == 4 else 15, z)
+			_ray.from = Vector3(x, 120 if _pitch == 4 else 15, z)
 			var top := _space.intersect_ray(_ray)
 			if top.is_empty():
 				continue
@@ -104,7 +110,7 @@ func _survey(def: MapDef) -> void:
 			# ceiling. Wafra's causeways run at datum over 9 m dry channels.
 			var y: float = top.position.y
 			if y > 3.0 or (_pitch == 4 and absf(y) < 0.2 and abs(x) < 300):
-				_ray.from = Vector3(x, minf(2.0, y - 1.8), z)
+				_ray.from = Vector3(x, y - 2.1 if _pitch == 4 else minf(2.0, y - 1.8), z)
 				var under := _space.intersect_ray(_ray)
 				if not under.is_empty() and under.position.y < y - 3.0:
 					_layers[index + 1] = _road(under)
@@ -114,7 +120,7 @@ func _road(hit: Dictionary) -> int:
 	if hit.normal.y < 0.82:
 		return 0
 	var p: Vector3 = hit.position
-	var value := roundi(p.y * UNITS) + ZERO
+	var value := roundi(p.y * _units) + _zero
 	if value <= 0 or value > 255:
 		return 0
 	# Inflate narrow piers and railings to reserve a car's width. Start
@@ -133,14 +139,14 @@ func _connect(def: MapDef) -> int:
 		var p: Vector3 = spawn.pos
 		var i := ((_width >> 1) + roundi(p.z / _pitch)) * _width + (_width >> 1) + roundi(p.x / _pitch)
 		for k in [i * 2, i * 2 + 1]:
-			if _layers[k] and not visited[k] and absf(_layers[k] - ZERO - (p.y - 1.2) * UNITS) <= 7:
+			if _layers[k] and not visited[k] and absf(_layers[k] - _zero - (p.y - 1.2) * _units) <= 1.4 * _units:
 				visited[k] = 1
 				queue.append(k)
 	var first := 0
 	var steps := PackedInt32Array([-2, 2, -2 * _width, 2 * _width])
-	# Flood fill deliberately requires a gentler approach than the driver's
-	# per-step tolerance. A steep edge alone must never unlock a roof.
-	var climb := 6 if _pitch == 2 else 11
+	# Adjacent samples must be connected by a drivable grade. Keep
+	# the frontier limit in sync with RISE in nav_field.rs.
+	var climb := 6 if _pitch == 2 else 5
 	while first < queue.size():
 		var cell := queue[first]
 		first += 1
@@ -158,15 +164,50 @@ func _connect(def: MapDef) -> int:
 	return queue.size()
 
 
+func _reject_spurs() -> void:
+	# Four-metre samples can form a thin chain across a cliff lip. A car
+	# straddling that chain may have no road below either wheel. Above the
+	# built decks, require one continuous 2x2 terrain patch to turn on.
+	var stride := _width * 2
+	var cut := PackedInt32Array()
+	var rise := 5
+	var above_decks := _zero + 16 * _units
+	for i in range(stride + 2, _layers.size() - stride - 2, 2):
+		var h := _layers[i]
+		if h < above_decks or _layers[i + 1]:
+			continue
+		var support := false
+		for side in [-2, 2]:
+			var a := _layers[i + side]
+			if absi(a - h) > rise:
+				continue
+			for step in [-stride, stride]:
+				var b := _layers[i + step]
+				var c := _layers[i + side + step]
+				if absi(b - h) <= rise and absi(c - a) <= rise and absi(c - b) <= rise:
+					support = true
+					break
+			if support:
+				break
+		if not support:
+			cut.append(i)
+	for i in cut:
+		_layers[i] = 0
+
+
 func _encode() -> PackedByteArray:
 	# A direct tile directory. Flat 8 x 8 blocks cost two bytes each.
 	# A second plane is stored only for tiles with stacked roads.
 	var n := _width >> 3
 	var data := PackedByteArray()
-	data.resize(4 + n * n * 2)
+	var header := 6 if _pitch == 4 else 4
+	data.resize(header + n * n * 2)
 	data.encode_u16(0, _width)
 	data[2] = _pitch
-	data[3] = 1
+	data[3] = 2 if _pitch == 4 else 1
+	if _pitch == 4:
+		data[4] = _zero
+		data[5] = _units
 	var blocks := 0
 	for tz in n:
 		for tx in n:
@@ -188,6 +229,6 @@ func _encode() -> PackedByteArray:
 					tile.resize(TILE * TILE)
 				blocks += 2 if dual else 1
 				data.append_array(tile)
-			data.encode_u16(4 + (tz * n + tx) * 2, tag)
+			data.encode_u16(header + (tz * n + tx) * 2, tag)
 	assert(blocks < 0x4000)
 	return data

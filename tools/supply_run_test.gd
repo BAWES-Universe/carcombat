@@ -26,8 +26,8 @@ func _run() -> void:
 			quit(failed)
 			return
 	var arena := MapRegistry.get_def("jal")
-	_check(RULES.supplies(arena, 965) == ["heat_094", "heat_076", "heat_080", "heat_003"], "Jal server pad order")
-	_check(RULES.supplies(MapRegistry.get_def("wafra"), 965) == ["heat_009", "heat_008", "heat_060", "heat_032"], "Wafra server pad order")
+	_check(RULES.supplies(arena, 965) == ["relay_121", "heat_114", "relay_118", "heat_080"], "Jal server pad order")
+	_check(RULES.supplies(MapRegistry.get_def("wafra"), 965) == ["relay_119", "heat_096", "relay_120", "heat_053"], "Wafra server pad order")
 	_check(RULES.supplies(MapRegistry.get_def("safat"), 965).is_empty(), "no sprint rewards")
 	var nested := true
 	for wind in 16:
@@ -52,7 +52,7 @@ func _run() -> void:
 	game.storm.age = 28.0
 	game.storm._supply_window(1.0)
 	var slot: Dictionary = game.storm.supply
-	_check(slot.get("id") == "heat_094", "first pad highlighted")
+	_check(slot.get("id") == "relay_121", "first pad highlighted")
 	if not slot.is_empty():
 		game.player.ceasefire = false
 		game.player.car.global_position = slot.position + Vector3.UP
@@ -64,7 +64,7 @@ func _run() -> void:
 		_check(game.player.salvage == 2, "cannot claim a spent pad again")
 		game.storm.age = 100.0
 		game.storm._supply_window(1.0)
-		_check(game.storm.supply.get("id") == "heat_076" and not slot.icon.has_meta(&"supply_run"), "bonus rotates")
+		_check(game.storm.supply.get("id") == "heat_114" and not slot.icon.has_meta(&"supply_run"), "bonus rotates")
 	world.queue_free()
 	await process_frame
 	print("SUPPLY_RUN_DONE fails=", failed)

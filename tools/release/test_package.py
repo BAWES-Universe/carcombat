@@ -70,18 +70,25 @@ class PackagingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.payload(self.source)
 
-    def test_export_keeps_only_wrap_import_presets(self):
+    def test_export_keeps_only_runtime_texture_presets(self):
         root = Path(self.out.parent) / "repo"
         for name in ("addons/SpacetimeDB", "assets/livery", "config", "scenes", "scripts", "spacetime_bindings"):
             (root / name).mkdir(parents=True)
         for name in ("project.godot", "main.gd", "main.gd.uid", "main.tscn", "export_presets.cfg",
                      "assets/livery/hero.png", "assets/livery/old.png.import", "assets/other.png.import"):
             (root / name).touch()
-        wrap = "assets/livery/hero.png.import"
-        (root / wrap).write_text("mipmaps/generate=true")
+        textures = ("assets/livery/hero.png", "assets/textures/frontier_flora.png",
+                    "assets/frontier/asphalt_04_diff_1k.jpg", "assets/frontier/jal_light.png")
+        for texture in textures:
+            (root / texture).parent.mkdir(parents=True, exist_ok=True)
+            (root / texture).touch()
+            (root / (texture + ".import")).write_text("mipmaps/generate=true")
+        (root / "assets/frontier/talus.obj.import").touch()
         with patch.object(build, "ROOT", root):
             build.stage(self.out, Path("template.exe"), None)
-        self.assertEqual((self.out / wrap).read_text(), "mipmaps/generate=true")
+        for texture in textures:
+            self.assertEqual((self.out / (texture + ".import")).read_text(), "mipmaps/generate=true")
+        self.assertFalse((self.out / "assets/frontier/talus.obj.import").exists())
         self.assertFalse((self.out / "assets/livery/old.png.import").exists())
         self.assertFalse((self.out / "assets/other.png.import").exists())
 

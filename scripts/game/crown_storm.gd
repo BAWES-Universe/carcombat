@@ -52,7 +52,7 @@ func _ready() -> void:
 	column.height = 76
 	column.top_radius = 1
 	column.bottom_radius = 1
-	column.radial_segments = 144
+	column.radial_segments = 1024 if frontier else 144
 	column.rings = 1
 	_wall = MeshInstance3D.new()
 	_wall.mesh = column
@@ -68,6 +68,8 @@ func _ready() -> void:
 	image.generate_mipmaps()
 	_material.set_shader_parameter("noise_map", ImageTexture.create_from_image(image))
 	_wall.material_override = _material
+	if frontier:
+		_follow_terrain()
 	_wall.visible = false
 	add_child(_wall)
 	_layer = CanvasLayer.new()
@@ -80,6 +82,23 @@ func _ready() -> void:
 			_layer.add_child(preload("res://scripts/ui/frontier_chart.gd").new(self, game, i, true))
 	else:
 		_layer.add_child(OVERLAY.new(self))
+
+
+## A world-height cylinder vanished inside the old bluffs. Displace the
+## ribbon at its vertices from the actual collision grid, even when both
+## seats view opposite sides of a ridge. One static texture, no CPU rescan.
+func _follow_terrain() -> void:
+	var body := game.main.get_node_or_null(game.map.world_node_name + "/Ground") as StaticBody3D
+	if not body or not body.get_child_count():
+		return
+	var ground := body.get_child(0) as CollisionShape3D
+	var map := ground.shape as HeightMapShape3D
+	var data := Image.create_from_data(map.map_width, map.map_depth, false,
+		Image.FORMAT_RF, map.map_data.to_byte_array())
+	_material.set_shader_parameter("relief", ImageTexture.create_from_image(data))
+	_material.set_shader_parameter("grid", Vector2(map.map_width * ground.scale.x, ground.scale.y))
+	# The shader can lift the wall well past the original mesh bounds.
+	_wall.custom_aabb = AABB(Vector3(-1, -60, -1), Vector3(2, 230, 2))
 
 
 func reset() -> void:

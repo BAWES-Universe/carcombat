@@ -6,8 +6,11 @@ use std::cmp::Ordering;
 
 pub const ID: &str = "royale";
 pub fn survival(id: &str) -> bool { matches!(id, ID | crate::duos::ID) }
+#[derive(PartialEq)]
+enum Track { Sprint, Farm, Ridge }
+
 pub struct Profile {
-    ridge: bool,
+    track: Track,
     pub seats: u32,
     pub duration: u32,
     pub truce: f32,
@@ -18,7 +21,7 @@ pub struct Profile {
 }
 
 const SPRINT: Profile = Profile {
-    ridge: false,
+    track: Track::Sprint,
     seats: 16,
     duration: 150,
     truce: 12.0,
@@ -30,7 +33,7 @@ const SPRINT: Profile = Profile {
 };
 
 const WAFRA: Profile = Profile {
-    ridge: false,
+    track: Track::Farm,
     seats: 32,
     duration: 420,
     truce: 20.0,
@@ -41,7 +44,7 @@ const WAFRA: Profile = Profile {
     damage: &[(0., 2.), (165., 5.), (275., 10.), (355., 20.)],
 };
 
-const JAL: Profile = Profile { ridge: true, ..WAFRA };
+const JAL: Profile = Profile { track: Track::Ridge, ..WAFRA };
 
 pub fn profile(map_id: &str) -> &'static Profile {
     match map_id { "jal" => &JAL, "wafra" => &WAFRA, _ => &SPRINT }
@@ -78,12 +81,18 @@ impl Profile {
             }
         }
         let offset = (1.0 - fraction) * bounds * 0.25;
-        let center = if self.ridge {
+        let center = if self.track == Track::Ridge {
             // Bent path, nested circles. The last hold reaches one of the eight districts.
             let (x, z) = bearing(seed);
             let along = (1. - fraction) * bounds * (832. / 1400.);
             let bend = fraction.min(1. - fraction) * bounds * if seed & 8 == 0 { 0.44 } else { -0.44 };
             [x * along - z * bend, 0., z * along + x * bend]
+        } else if self.track == Track::Farm && seed & 4 != 0 {
+            // Four open yards around the market (frontier_stops.gd WAFRA).
+            let (x, z): (f32, f32) = [(-320., -232.), (312., -232.), (304., 240.), (-320., 232.)][(seed & 3) as usize];
+            let turn = if seed & 8 == 0 { 0.32 } else { -0.32 };
+            let bend = fraction.min(1. - fraction) * bounds * turn / (x*x + z*z).sqrt();
+            [x * (1. - fraction) + z * bend, 0., z * (1. - fraction) - x * bend]
         } else { match seed & 3 {
             0 => [offset, 0.0, 0.0],
             1 => [0.0, 0.0, offset],
@@ -110,18 +119,27 @@ pub fn supply_run(m: &crate::GameMatch, age: f32) -> Option<(&'static str, f32)>
 
 fn supply_pads(map: &crate::maps::MapInfo, seed: u64) -> [&'static str; 4] {
     let mut picks = [""; 4];
+    let mut later = [f32::INFINITY; 3];
     for (phase, &(_, end)) in WINDOWS.iter().enumerate().rev() {
         let safe = profile(map.id).storm(seed, map.bounds_radius, end, WAFRA.duration);
         let mut score = -1;
+        let mut location = [f32::INFINITY; 3];
         for (i, pad) in map.pads.iter().enumerate() {
             if pad.kind != "heat" || picks.contains(&pad.id) { continue; }
             if dist_xz(pad.pos, safe.center).round() + 40. > safe.radius.round() { continue; }
-            let rank = ((((i + 1) * 1543) ^ (seed as usize & 65535)) + phase * 2345) as i32 % 8191;
+            // Prefer relays on runs 1 and 3, regular lanes on 2 and 4.
+            // The first 32 pads are starter caches, not contest destinations.
+            let mut rank = (((i + 1) * 1543 + phase * 2345) ^ ((seed as usize & 65535) * 13007)) as i32 % 8191;
+            if i >= 32 { rank += 32768; }
+            if (phase % 2 == 0) == pad.id.starts_with("relay_") { rank += 16384; }
+            if dist_xz(pad.pos, later) >= 240. { rank += 8192; }
             if rank > score {
                 score = rank;
+                location = pad.pos;
                 picks[phase] = pad.id;
             }
         }
+        later = location;
     }
     picks
 }
@@ -204,16 +222,31 @@ mod tests {
                 }
                 if id == "jal" { assert!((dist_xz(last.center, [0.; 3]) - 832.).abs() < 0.01); }
                 let pads = supply_pads(map, seed);
+                assert!(pads[0].starts_with("relay_"), "open at a roadside contest");
                 for (i, pad) in pads.iter().enumerate() {
                     assert!(!pad.is_empty() && !pads[..i].contains(pad), "{id} {seed} {pads:?}");
+                    let at = map.pads.iter().find(|p| p.id == *pad).unwrap().pos;
+                    let deadline = p.storm(seed, map.bounds_radius, WINDOWS[i].1, p.duration);
+                    assert!(dist_xz(at, deadline.center) + 39. <= deadline.radius, "{id} {seed} {pad}");
                 }
             }
             // Golden vector shared with tools/supply_run_test.gd.
             assert_eq!(supply_pads(map, 965), if id == "jal" {
-                ["heat_094", "heat_076", "heat_080", "heat_003"]
+                ["relay_121", "heat_114", "relay_118", "heat_080"]
             } else {
-                ["heat_009", "heat_008", "heat_060", "heat_032"]
+                ["relay_119", "heat_096", "relay_120", "heat_053"]
             });
+        }
+    }
+
+    #[test]
+    fn wafra_roadside_finales_match_the_client() {
+        let map = crate::maps::find("wafra").unwrap();
+        let forecast = WAFRA.storm(965, map.bounds_radius, 130, WAFRA.duration);
+        assert!(dist_xz(forecast.center, [31.2222, 0., -140.4557]) < 0.01);
+        for seed in 4..8 {
+            let finish = WAFRA.storm(seed, map.bounds_radius, WAFRA.duration, WAFRA.duration);
+            assert!(map.pads.iter().any(|p| dist_xz(p.pos, finish.center) < 0.01));
         }
     }
 

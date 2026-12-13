@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Two game processes against an already published, loopback-only carcombat.
-# PORT=3000 GODOT=godot bash tools/jal_online_smoke.sh [--split] [--shot=/absolute/path.png]
+# PORT=3000 GODOT=godot bash tools/jal_online_smoke.sh [--map=jal|wafra] [--split] [--shot=/absolute/path.png] [--quality=performance]
 # --split adds P2 to the host (three human seats + 29 bots). Default is two + 30.
 # For --shot run under a display or xvfb-run. Set RIVALS_FINISH=1 for a full match.
 set -euo pipefail
@@ -9,17 +9,20 @@ godot=${GODOT:-godot}
 dir=$(mktemp -d "${TMPDIR:-/tmp}/jal-online.XXXXXXXX")
 echo "JAL_LOGS $dir"
 args=(--path . --max-fps 60 -s tools/jal_online_client.gd -- "--port=${PORT:-3000}" "--sync=$dir")
+arena=jal
 render=(--headless)
 extra=()
 for option in "$@"; do
     case "$option" in
-        --split) args+=(--split) ;;
+        --map=jal|--map=wafra) arena=${option#*=} ;;
+        --split|--quality=performance) args+=("$option") ;;
         --shot=/*.png)
             render=(--rendering-method gl_compatibility --audio-driver Dummy --windowed --resolution 1280x720 --disable-render-loop)
             extra+=("$option") ;;
-        *) echo "Expected --split or --shot=/absolute/path.png" >&2; exit 2 ;;
+        *) echo "Expected --map=jal|wafra, --split, --quality=performance or --shot=/absolute/path.png" >&2; exit 2 ;;
     esac
 done
+args+=("--map=$arena")
 limit=240
 if [[ ${RIVALS_FINISH:-0} == 1 ]]; then limit=660; fi
 host= guest=
@@ -48,8 +51,8 @@ host=
 wait "$guest" || rc=1
 guest=
 for log in "$dir/host.log" "$dir/guest.log"; do
-    grep -E '^(RIVALS|JAL|PASS |FAIL |SCRIPT ERROR:|ERROR:)' "$log" || :
-    if ! grep -q '^RIVALS_DONE jal fails=0$' "$log" || grep -qE 'SCRIPT ERROR:|^ERROR:' "$log"; then
+    grep -E '^(RIVALS|JAL|WAFRA|FRONTIER|PASS |FAIL |SCRIPT ERROR:|ERROR:)' "$log" || :
+    if ! grep -q "^RIVALS_DONE $arena fails=0$" "$log" || grep -qE 'SCRIPT ERROR:|^ERROR:' "$log"; then
         rc=1
         tail -30 "$log"
     fi

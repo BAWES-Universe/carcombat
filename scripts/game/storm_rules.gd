@@ -35,6 +35,13 @@ static func is_frontier(id: String) -> bool:
 
 
 static func eye(seed_value: int, outer: float, current: float, id := "") -> Vector2:
+	if id == "wafra" and seed_value & 4:
+		# Keep the four causeway finishes. Other winds hook into one of
+		# the four stops around the market. Tangent speed stays under 1.
+		var stop: Array = preload("res://scripts/world/frontier_stops.gd").WAFRA[seed_value & 3]
+		var finish := Vector2(stop[0], stop[1])
+		var turn := 0.32 if (seed_value & 8) == 0 else -0.32
+		return finish * ((outer - current) / outer) + finish.orthogonal().normalized() * minf(current, outer - current) * turn
 	if id == "jal":
 		var direction := Vector2.RIGHT.rotated((seed_value & 7) * PI / 4.0)
 		var turn := 0.44 if (seed_value & 8) == 0 else -0.44
@@ -57,6 +64,7 @@ static func run_index(age: float) -> int:
 
 static func supplies(arena: MapDef, seed_value: int) -> Array[String]:
 	var picks: Array[String] = []
+	var later := Vector2.INF
 	if not is_frontier(arena.id):
 		return picks
 	# Reserve late pads first, since the last pocket has the fewest choices.
@@ -65,16 +73,28 @@ static func supplies(arena: MapDef, seed_value: int) -> Array[String]:
 		var focus := eye(seed_value, arena.bounds_radius, safe, arena.id)
 		var score := -1
 		var selected := ""
+		var location := Vector2.INF
 		for i in arena.pads.size():
 			var pad: Dictionary = arena.pads[i]
 			if pad.kind != "heat" or pad.id in picks:
 				continue
 			if roundi(flat(pad.pos).distance_to(focus)) + 40 > roundi(safe):
 				continue
-			var rank := (((i + 1) * 1543 ^ (seed_value & 65535)) + phase * 2345) % 8191
+			# Alternate roadside relays with the main supply lanes. Avoid
+			# starter caches and repeating the same fight at the next stop.
+			# Bonuses are soft: a safe fallback always beats no objective.
+			var rank := (((i + 1) * 1543 + phase * 2345) ^ ((seed_value & 65535) * 13007)) % 8191
+			if i >= 32:
+				rank += 32768
+			if (phase % 2 == 0) == pad.id.begins_with("relay_"):
+				rank += 16384
+			if flat(pad.pos).distance_squared_to(later) >= 240 * 240:
+				rank += 8192
 			if rank > score:
 				selected = pad.id
+				location = flat(pad.pos)
 				score = rank
+		later = location
 		picks.push_front(selected)
 	return picks
 

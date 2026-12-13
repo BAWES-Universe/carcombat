@@ -63,6 +63,22 @@ func _run() -> void:
 		quit(1)
 		return
 	await shot("ghalia")
+	press(KEY_TAB)
+	await frames()
+	check(desk.lineup and not desk.couch, "open the six from album")
+	await shot("lineup")
+	for i in CarRoster.ORDER.size():
+		var id: String = CarRoster.ORDER[i]
+		var art = desk.FACES.print_for(id)
+		var crop: Rect2 = desk.FACES.CROPS[id]
+		check(art.get_width() >= 600 and art.get_width() == art.get_height()
+			and Rect2(0, 0, 1, 1).encloses(crop) and desk.index == i, "full print and badge crop " + id)
+		press(KEY_RIGHT)
+		await frames(1)
+	press(KEY_ENTER)
+	await frames()
+	check(not desk.lineup and desk.index == 0 and not desk.couch, "lineup confirmation returns to story without launching")
+
 	press(KEY_F)
 	await frames()
 	check(desk.couch != null, "couch shortcut")

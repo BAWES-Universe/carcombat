@@ -16,13 +16,17 @@ const REPLAY := Rect2(905, 506, 313, 40)
 const BACK := Rect2(42, 655, 150, 65)
 var index := 0
 var chapter := ""
-var faces := {}
+const FACES := preload("res://scripts/ui/driver_faces.gd")
+const RADIO := preload("res://scripts/audio/driver_radio.gd")
+const ROLL := preload("res://scripts/ui/driver_lineup.gd")
+const VIEW := Rect2(939, 91, 279, 43)
+var lineup := false
 var art: Texture2D
 var age := 0.0
 var _stick := false
 
 
-static func feature(ci: Control, faces: Dictionary) -> void:
+static func feature(ci: Control) -> void:
 	var on := FEATURE.has_point(ci.get_local_mouse_position())
 	D.plate(ci, FEATURE, D.GOLD if on else Color("0b1424f9"), 11)
 	var ink := D.INK if on else D.IVORY
@@ -30,20 +34,13 @@ static func feature(ci: Control, faces: Dictionary) -> void:
 	D.type(ci, Vector2(855, 178), "NIGHT SHIFT", 30, ink, true)
 	D.prompt(ci, Vector2(855, 205), "Y" if D.using_pad() else "N", "DRIVER STORIES", ink)
 	for i in 3:
-		ci.draw_texture_rect(faces[CarRoster.ORDER[i]], Rect2(1089-i*35, 152, 77, 77), false)
-
-
-static func portraits() -> Dictionary:
-	var images := {}
-	for id in CarRoster.ORDER:
-		images[id] = load("res://assets/drivers/%s.png" % id)
-	return images
+		var id: String = CarRoster.ORDER[posmod(PASS.value("last_driver") + i, 6)]
+		FACES.badge(ci, id, Rect2(1034 + i * 53, 157, 59, 59))
 
 
 func _ready() -> void:
 	name = "NightShift"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	faces = portraits()
 	select(PASS.value("last_driver"))
 
 
@@ -53,12 +50,17 @@ func select(n: int) -> void:
 	index = posmod(n, CarRoster.ORDER.size())
 	art = load("res://assets/night/%s.webp" % CarRoster.ORDER[index])
 	age = 0
+	RADIO.preview(self, CarRoster.ORDER[index])
 	queue_redraw()
 
 
 func go_back() -> void:
 	if couch:
 		couch = null
+		RADIO.preview(self, "")
+	elif lineup:
+		lineup = false
+		RADIO.preview(self, "")
 	elif chapter.is_empty():
 		cancelled.emit()
 	else:
@@ -80,11 +82,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if couch:
 		couch.connect_pads(Input.get_connected_joypads())
+		var before: Array = couch.choices.duplicate()
 		match couch.handle(event):
 			"leave":
 				go_back()
 			"start":
 				MatchMenu.launch.call_deferred(get_tree(), couch.options())
+		if couch:
+			for i in 2:
+				if before[i] != couch.choices[i]:
+					RADIO.preview(self, CarRoster.ORDER[couch.choices[i]], i)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_X:
@@ -115,14 +122,32 @@ func _input(event: InputEvent) -> void:
 		select(index - 1)
 	elif event.is_action_pressed("ui_right") or key == KEY_D:
 		select(index + 1)
+	elif key == KEY_TAB or pad == JOY_BUTTON_LEFT_SHOULDER or (click and not lineup and VIEW.has_point(event.position)):
+		lineup = not lineup
+		RADIO.preview(self, id if lineup else "")
+	elif lineup:
+		if click and not BACK.has_point(event.position):
+			var n := ROLL.at(event.position)
+			if n < 0:
+				return
+			if n != index:
+				select(n)
+			else:
+				go_back()
+		elif event.is_action_pressed("ui_accept") or click:
+			go_back()
+		else:
+			return
 	elif event.is_action_pressed("ui_accept") or (click and DUEL.has_point(event.position)):
 		MatchMenu.launch.call_deferred(get_tree(), NIGHT.duel(id))
 	elif key == KEY_C or pad == JOY_BUTTON_X or (click and CUP.has_point(event.position)):
 		MatchMenu.launch.call_deferred(get_tree(), PASS.checkpoint(id))
 	elif key == KEY_F or pad == JOY_BUTTON_RIGHT_SHOULDER or (click and COUCH.has_point(event.position)):
+		RADIO.preview(self, "")
 		couch = RIVALS.new(index)
 	elif key == KEY_R or pad == JOY_BUTTON_Y or (click and REPLAY.has_point(event.position)):
 		if PASS.has_wrap(id):
+			RADIO.preview(self, "")
 			chapter = "win" if PASS.record(id, "wins") else "end"
 			age = 0
 			AudioDirector.play_ending()
@@ -140,6 +165,9 @@ func _input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	age += dt
+	if couch:
+		for i in 2:
+			couch.ages[i] += dt
 	queue_redraw()
 
 
@@ -161,6 +189,8 @@ static func read(ci: Control, image: Texture2D, id: String, page: String, age_s:
 	var job: Dictionary = NIGHT.CASES[id]
 	var tint: Color = bio.accent
 	spread(ci, image, age_s)
+	FACES.figure(ci, id, Rect2(658, 102, 528, 528), age_s)
+	D.fade(ci, Rect2(556, 484, 724, 146), Color(D.INK, 0), D.INK, false)
 	ci.draw_rect(Rect2(0, 0, 1280, 30), D.INK)
 	ci.draw_rect(Rect2(0, 630, 1280, 90), D.INK)
 	var label := "FINAL CALL    /    EPILOGUE" if page == "end" else "RIVAL DEFEATED"
@@ -177,7 +207,10 @@ static func read(ci: Control, image: Texture2D, id: String, page: String, age_s:
 func _draw() -> void:
 	if couch:
 		couch.connect_pads(Input.get_connected_joypads())
-		couch.draw(self, faces)
+		couch.draw(self)
+		return
+	if lineup:
+		ROLL.draw(self, index, age)
 		return
 	var id: String = CarRoster.ORDER[index]
 	if not chapter.is_empty():
@@ -188,10 +221,13 @@ func _draw() -> void:
 	var tint: Color = bio.accent
 	var pad := D.using_pad()
 	spread(self, art, age)
+	FACES.figure(self, id, Rect2(555, 67, 505, 505), age)
+	D.fade(self, Rect2(520, 394, 577, 178), Color(D.INK, 0), D.INK, false)
 	D.slashes(self, Vector2(60, 38), 27, 3, D.HOT)
 	D.type(self, Vector2(114, 63), "NIGHT SHIFT", 33, D.IVORY, true)
 	D.type(self, Vector2(312, 62), "DRIVER    %02d / 06" % (index + 1), 17, D.SOFT)
-	draw_texture_rect(faces[id], Rect2(52, 95, 123, 123), false)
+	D.plate(self, Rect2(60, 100, 109, 99), Color(tint, 0.16))
+	HudIcons.draw_emblem(self, bio.emblem, Vector2(114, 149), 38, tint)
 	D.type(self, Vector2(189, 154), bio.driver, 70, D.IVORY, true)
 	D.type(self, Vector2(192, 190), "#%02d   %s    /    %s" % [bio.number, bio.name, bio.district], 23, tint, true)
 	draw_rect(Rect2(60, 218, 438, 3), tint)
@@ -220,10 +256,12 @@ func _draw() -> void:
 		D.plate(self, REPLAY, Color("090f18ef"), 6)
 		var page := "REPLAY STORIES" if PASS.record(id, "cups") else "REPLAY DUEL STORY"
 		D.prompt(self, REPLAY.position + Vector2(28, 20), "Y" if pad else "R", page, D.GOLD)
+	D.plate(self, VIEW, Color("090f18ed"), 7)
+	D.prompt(self, VIEW.position + Vector2(23, 22), "LB" if pad else "TAB", "MEET THE SIX", D.GOLD)
 	if id == "police":
 		var hint := "PEARL RUN    /    COMPLETE" if PASS.value("pearl_run") else "PEARL RUN    /    FIND THE SHELL UNDER THE SOUQ"
-		D.plate(self, Rect2(711, 100, 507, 37), D.INK)
-		D.type(self, Vector2(732, 125), hint, 18, D.ICE, true)
+		D.plate(self, Rect2(609, 400, 609, 37), D.INK)
+		D.type(self, Vector2(636, 425), hint, 18, D.ICE, true)
 	for i in CarRoster.ORDER.size():
 		var v: String = CarRoster.ORDER[i]
 		var b := CarRoster.info(v)
@@ -233,7 +271,7 @@ func _draw() -> void:
 		var hover := box.has_point(get_local_mouse_position())
 		var ink := D.INK if active else D.IVORY
 		D.plate(self, box, tint if active else Color("374352" if hover else "162233"), 9)
-		draw_texture_rect(faces[v], Rect2(p + Vector2(1, 5), Vector2(71, 71)), false)
+		FACES.badge(self, v, Rect2(p + Vector2(6, 6), Vector2(64, 64)))
 		D.type(self, p + Vector2(76, 33), b.driver, 22, ink, true)
 		for j in 3:
 			var got: bool = PASS.record(v, ["wins", "clean", "cups"][j]) > 0

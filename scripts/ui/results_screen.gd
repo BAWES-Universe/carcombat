@@ -7,6 +7,7 @@ const D := preload("res://scripts/ui/race_instruments.gd")
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 var _art: Texture2D
 var _receipt: Dictionary = {}
 var _cup_rect := Rect2()
@@ -28,6 +29,10 @@ var _headline := "ROUND OVER"
 var _accent := D.IVORY
 var _map_name := ""
 var _bounty := false
+var _champion := ""
+var _cup_driver := ""
+var _crowned := false
+var _backdrop: Control
 
 
 func _ready() -> void:
@@ -47,6 +52,12 @@ func _ready() -> void:
 	_stage.key.rotation_degrees = Vector3(-45, 20, 0)
 	_stage.key.shadow_enabled = true
 	_stage.key.directional_shadow_max_distance = 25
+	# Keep the animated print between the static lamps and the 3D podium.
+	_backdrop = Control.new()
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.draw.connect(_draw_champion)
+	add_child(_backdrop)
 	_rect = TextureRect.new()
 	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,6 +71,20 @@ func _ready() -> void:
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
 	_build_podium()
+
+
+## Cars share bodywork with generic bots. Only credit a chosen driver or a
+## named rival, and use the server selection online (the spawn paint is stale).
+func _driver_id(c, vis) -> String:
+	if not vis is CarVisual or vis.variant not in CarRoster.ORDER:
+		return ""
+	var id: String = vis.variant
+	if game is OnlineMode:
+		var net: String = c.get_meta("net_car", "")
+		return id if OnlineLobby.CARS.get(net, {}).get("look", "") == id else ""
+	if c.car.get_meta("visual_variant", "") != id:
+		return ""
+	return id if c == game.player or c.display_name == CarRoster.info(id).driver else ""
 
 
 func _resize() -> void:
@@ -96,20 +121,35 @@ func _build_podium() -> void:
 		var won: bool = game.winner == game.player
 		_headline = "VICTORY" if won else str(game.winner.display_name).left(16) + " WINS"
 		_accent = D.GOLD if won else game.winner.color.lightened(0.3)
+	var victor = game.winner
 	if game is OnlineMode and game.session:
 		var gm = game.session.game_match()
+		victor = game.combatant_by_net_id(int(gm.winner_mp.unwrap())) if gm and gm.winner_mp.is_some() else null
 		if gm and gm.winner_team.is_some():
+			victor = null
 			var team := int(gm.winner_team.unwrap())
 			_headline = "TEAM VICTORY" if team == game.player.team else "TEAM DEFEAT"
 			_accent = OnlineMode.TEAM_COLORS.get(team, D.IVORY)
 	if _receipt.get("tour", -1) == 2:
 		_headline = "CUP CHAMPION" if _receipt.cup else "TOUR COMPLETE"
 		_accent = D.GOLD if _receipt.cup else D.CYAN
+		# The driver who won this stage needn't be the one who won the cup.
+		if _receipt.cup:
+			victor = game.player
 	for c in game.standings():
 		var i := _rows.size()
+		var vis = c.car.get_node_or_null("Visual") if is_instance_valid(c.car) else null
+		var id := _driver_id(c, vis)
+		if i == 0 and c == victor:
+			_crowned = true
+			_champion = id
+		elif c == victor and _receipt.get("cup", false) and not id.is_empty():
+			_cup_driver = id
+			_headline = CarRoster.info(id).driver + " WINS CUP"
 		_rows.append(
 			{
 				"driver": str(c.display_name),
+				"face": id,
 				"color": c.color,
 				"score": game.score_for(c) if _bounty else c.kills,
 				"deaths": game.bounty.deaths_for(c) if _bounty else c.deaths,
@@ -135,7 +175,6 @@ func _build_podium() -> void:
 			)
 		var variant := "hero"
 		var paint = null
-		var vis = c.car.get_node_or_null("Visual") if is_instance_valid(c.car) else null
 		if vis != null:
 			variant = vis.variant
 			var pm = vis.get("_paint_mat")
@@ -176,14 +215,30 @@ func _process(delta: float) -> void:
 	if _page_timer > 3.5:
 		_page_timer = 0
 		_page = (_page + 1) % _pages()
-	if not _podium.is_empty():
+	if not _podium.is_empty() and not UserSettings.reduced_motion:
 		_podium[0].car.rotation.y += delta * 0.33
 	_resize()
+	if not _champion.is_empty():
+		_backdrop.queue_redraw()
 	_overlay.queue_redraw()
 
 
 func _proj(p: Vector3, vp: Vector2) -> Vector2:
 	return _stage.cam.unproject_position(p) * (vp / Vector2(_stage.size))
+
+
+func _draw_champion() -> void:
+	if _art or _champion.is_empty():
+		return
+	var scale_ui := clampf(_backdrop.size.y / 720.0, 0.5, 3.0)
+	var vp := _backdrop.size / scale_ui
+	var center := _proj(_podium[0].top, vp).x
+	var accent: Color = CarRoster.info(_champion).accent
+	_backdrop.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
+	D.plate(_backdrop, Rect2(center - 184, 0, 368, 330), Color(accent, 0.32), Color(accent, 0), 62)
+	FACES.figure(_backdrop, _champion, Rect2(center - 142, 9, 284, 284), _clock)
+	D.plate(_backdrop, Rect2(center - 152, 201, 304, 92), Color(D.INK, 0), D.INK, 0)
+	D.plate(_backdrop, Rect2(center - 152, 293, 304, 78), D.INK, Color(D.INK, 0), 0)
 
 
 func _draw_wall(ci: Control) -> void:
@@ -245,8 +300,8 @@ func _draw_overlay() -> void:
 			reward = "PROFILE COULD NOT BE SAVED"
 		ALBUM.read(ci, _art, _receipt.variant, _receipt.chapter, _clock, reward)
 		return
-	var entrance := pow(1 - minf(1, _clock * 2.7), 3)
-	for i in 56:
+	var entrance := 0.0 if UserSettings.reduced_motion else pow(1 - minf(1, _clock * 2.7), 3)
+	for i in range(0 if UserSettings.reduced_motion else 56):
 		var seed_x := fmod(i * 253.71, vp.x)
 		var y := fposmod(571 - 21.1 * i - _clock * (27 + i % 6 * 6), 571)
 		var x := seed_x + 25 * sin(0.8 * _clock + i)
@@ -256,6 +311,22 @@ func _draw_overlay() -> void:
 	ci.draw_rect(Rect2(0, vp.y - 160, vp.x, 160), D.INK)
 	var title := Vector2(mid, 80 - entrance * 60)
 	var px := mini(68, int(970 / maxf(1, _headline.length())))
+	if not _champion.is_empty():
+		var bio := CarRoster.info(_champion)
+		var center := _proj(_podium[0].top, vp).x
+		var at := Vector2((center - 144) * 0.5, 153)
+		# Story plates already name the driver. A network plate uses a handle.
+		var subject: String = bio.name if _rows[0].driver == bio.driver else bio.driver
+		HudIcons.draw(ci, "crown", at - Vector2(0, 36), 18, D.GOLD)
+		D.label(ci, at, subject, 38, D.IVORY, null, 4)
+		D.label(ci, at + Vector2(0, 33), "%02d    /    %s" % [bio.number, bio.district], 18, bio.accent, D.SMALL, 4)
+		title = Vector2((center + 144 + vp.x) * 0.5, 158 - entrance * 36)
+		var width := HudIcons.display_font().get_string_size(_headline, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		px = clampi(int(px * (vp.x - center - 180) / maxf(1, width)), 20, px)
+	elif not _cup_driver.is_empty():
+		# Separate the series winner from the order of this race.
+		FACES.badge(ci, _cup_driver, Rect2(mid - 343, 12, 106, 106))
+		HudIcons.draw(ci, "crown", Vector2(mid - 372, 58), 20, D.GOLD)
 	D.label(ci, title - Vector2(0, 48), _map_name, 16, _accent, D.SMALL, 4)
 	D.label(ci, title + Vector2(2, 4), _headline, px, D.INK)
 	D.label(ci, title, _headline, px, D.IVORY, null, 4)
@@ -263,10 +334,11 @@ func _draw_overlay() -> void:
 		var item: Dictionary = _podium[i]
 		var p := _proj(item.pos, vp)
 		p.y += 60 + entrance * 75
-		if not i and _headline != "DEAD HEAT":
-			var crown := _proj(item.top, vp) + Vector2(0, -13 + sin(_clock * 3) * 4)
+		if not i and _crowned and _champion.is_empty():
+			var bob := 0.0 if UserSettings.reduced_motion else sin(_clock * 3) * 4
+			var crown := _proj(item.top, vp) + Vector2(0, -13 + bob)
 			HudIcons.draw(ci, "crown", crown, 27, D.GOLD)
-		_draw_plate(i, p, 242)
+		_draw_plate(i, p, 262)
 	var extras := _rows.size() - _podium.size()
 	var start := _page * 5
 	var cols := mini(5, extras - start)
@@ -405,13 +477,21 @@ func _draw_plate(i: int, p: Vector2, width: float) -> void:
 	var height := 70 if i < 3 else 52
 	var box := Rect2(p - Vector2(width, height) * 0.5, Vector2(width, height))
 	D.field(ci, box, Color("172535") if not row.local else Color("193642"), 11)
-	var tab := Rect2(box.position, Vector2(54, height))
+	var tab := Rect2(box.position, Vector2(50 if i < 3 else 38, height))
 	D.plate(ci, tab, medal, medal.darkened(0.3), 11)
 	D.label(ci, tab.get_center(), "=" if _headline == "DEAD HEAT" else str(i + 1), 34 if i < 3 else 26, D.INK)
+	var left := tab.end.x
+	if row.face != "" and width >= 190:
+		var side := 60 if i < 3 else 36
+		FACES.badge(ci, row.face, Rect2(left, p.y - side * 0.5, side, side))
+		left += side
 	var label := str(row.driver).left(12)
-	var px := mini(22 if i < 3 else 16, int((width - 65) / maxf(1, label.length() * 0.82)))
-	D.label(ci, p + Vector2(21, -height * 0.2), label, px, row.color.lightened(0.48))
-	var stats := p + Vector2(21, height * 0.22)
+	var px := 22 if i < 3 else 16
+	var span := HudIcons.display_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	px = clampi(int(px * (box.end.x - left - 17) / maxf(1, span)), 10, px)
+	var x := (left + box.end.x - 10) * 0.5
+	D.label(ci, Vector2(x, p.y - height * 0.2), label, px, row.color.lightened(0.48))
+	var stats := Vector2(x, p.y + height * 0.22)
 	HudIcons.draw(ci, "crown" if _bounty else "skull", stats - Vector2(44, 0), 10, D.GOLD)
 	D.label(ci, stats - Vector2(20, 0), str(row.score), 17, D.IVORY)
 	HudIcons.draw(ci, "wreck", stats + Vector2(15, 0), 10, D.STEEL)

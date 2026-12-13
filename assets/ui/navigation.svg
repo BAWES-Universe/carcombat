@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <!-- 32 design units per cell. Inset each symbol to guard against mip bleed. -->
+  <!-- Driver, rival, ally, lock -->
+  <g transform="translate(16,16)">
+    <circle r="12" fill="#080e18" opacity=".76"/>
+    <path d="M10 -8.3 A13 13 0 1 1 -10 -8.3" fill="none" stroke="#5bf2ff" stroke-width="2"/>
+    <path d="M0 -13 L9 9 0 5 -9 9 Z" fill="#fff8e8" stroke="#080e18" stroke-width="1.5" stroke-linejoin="round"/>
+  </g>
+  <path d="M48 7 L54 21 42 21 Z" fill="#ff584d" stroke="#080e18" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="80" cy="16" r="6" fill="#5bf2ff" stroke="#080e18" stroke-width="2"/>
+  <path d="M80 16 V9" stroke="#080e18" stroke-width="2.3"/>
+  <circle cx="112" cy="16" r="10" fill="#080e18" fill-opacity=".85" stroke="#ffd06b" stroke-width="1.9"/>
+  <!-- Pin (origin at tip), ball, storm, forecast -->
+  <path d="M16 42 V48" stroke="#080e18" stroke-width="6"/>
+  <path d="M16 42 V48" stroke="#ffa5f0" stroke-width="3"/>
+  <circle cx="16" cy="42" r="7" fill="#ffa5f0" stroke="#080e18" stroke-width="2"/>
+  <circle cx="16" cy="42" r="2.5" fill="#080e18"/>
+  <circle cx="48" cy="48" r="8" fill="#ffd06b" stroke="#080e18" stroke-width="2"/>
+  <circle cx="48" cy="48" r="3" fill="#fff8e8"/>
+  <circle cx="80" cy="48" r="8" fill="none" stroke="#ffd06b" stroke-width="2"/>
+  <circle cx="112" cy="48" r="8" fill="none" stroke="#88ffd6" stroke-dasharray="5 3.38" stroke-width="2"/>
+  <!-- Selection corners in a 40 unit cell, storm centre, compass backing -->
+  <path d="M7.2 3.2 H3.2 V7.2 M24.8 3.2 H28.8 V7.2 M7.2 28.8 H3.2 V24.8 M24.8 28.8 H28.8 V24.8" transform="translate(0 64)" fill="none" stroke="#080e18" stroke-width="3.2"/>
+  <path d="M7.2 3.2 H3.2 V7.2 M24.8 3.2 H28.8 V7.2 M7.2 28.8 H3.2 V24.8 M24.8 28.8 H28.8 V24.8" transform="translate(0 64)" fill="none" stroke="#ffa5f0" stroke-width="1.6"/>
+  <circle cx="48" cy="80" r="4" fill="#88ffd6" stroke="#080e18" stroke-width="2"/>
+  <circle cx="80" cy="80" r="10" fill="#080e18"/>
+  <!-- Neutral chevron is tinted at draw time -->
+  <path d="M106 86 L112 80 118 86" fill="none" stroke="#000000" stroke-width="6"/>
+  <path d="M106 86 L112 80 118 86" fill="none" stroke="#ffffff" stroke-width="3"/>
+</svg>

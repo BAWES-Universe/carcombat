@@ -4,6 +4,7 @@ const D := preload("res://scripts/ui/race_instruments.gd")
 const LABELS := preload("res://scripts/ui/supply_labels.gd")
 const READER := preload("res://scripts/ui/supply_reader.gd")
 const RACK := preload("res://scripts/ui/weapon_rack.gd")
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 var game
 var damage := [0.0, 0.0]
 var confirm := [0.0, 0.0]
@@ -160,6 +161,8 @@ func _view(i: int, size: Vector2) -> void:
 	D.field(_ui, Rect2(21, y - 28, 310, 56))
 	D.plate(_ui, Rect2(21, y - 28, 71, 56), accent.lightened(0.14), accent.darkened(0.2))
 	D.label(_ui, Vector2(56, y), player.display_name, 29, D.INK)
+	if game.options.has("rivals"):
+		FACES.badge(_ui, game.options.rivals[i], Rect2(334, y - 27, 54, 54))
 	_gauge(
 		Vector2(104, y - 11),
 		"armor",
@@ -271,6 +274,12 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 func _results(mid: Vector2) -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, mid * 2), Color("080e18e9"))
 	var win: Combatant = game.winner
+	if game.options.has("rivals") and win in game.seats:
+		var id: String = game.options.rivals[game.seats.find(win)]
+		var bio := CarRoster.info(id)
+		FACES.figure(_ui, id, Rect2(mid + Vector2(-461, -313), Vector2(239, 239)), game.flow.time_in_state)
+		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
+		D.label(_ui, mid + Vector2(-343, -80), bio.driver + "    /    " + bio.name, 21, D.INK)
 	D.label(_ui, mid - Vector2(0, 273), "COUCH CLASH    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
 	HudIcons.draw(_ui, "crown", mid - Vector2(0, 215), 28, D.GOLD)
 	D.label(_ui, mid - Vector2(0, 144), win.display_name + " WINS", 72, win.color)
@@ -283,7 +292,12 @@ func _results(mid: Vector2) -> void:
 		D.field(_ui, Rect2(pos - Vector2(350, 26), Vector2(700, 52)), c.color.darkened(0.6) if rank == 0 else D.PANEL)
 		D.plate(_ui, Rect2(pos - Vector2(350, 26), Vector2(70, 52)), c.color, c.color.darkened(0.25))
 		D.label(_ui, pos - Vector2(315, 0), str(rank + 1), 29, D.INK)
-		D.label(_ui, pos - Vector2(166, 0), c.display_name, 26, c.color)
+		if game.options.has("rivals") and c in game.seats:
+			var id: String = game.options.rivals[game.seats.find(c)]
+			FACES.badge(_ui, id, Rect2(pos + Vector2(-265, -23), Vector2(46, 46)))
+			D.label(_ui, pos - Vector2(122, 0), c.display_name + "    " + CarRoster.info(id).driver, 22, c.color)
+		else:
+			D.label(_ui, pos - Vector2(166, 0), c.display_name, 26, c.color)
 		for j in 3:
 			D.label(
 				_ui,

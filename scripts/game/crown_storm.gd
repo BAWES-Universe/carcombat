@@ -65,7 +65,7 @@ func _ready() -> void:
 	_wall.visible = false
 	add_child(_wall)
 	_layer = CanvasLayer.new()
-	_layer.layer = 5
+	_layer.layer = 8
 	_layer.visible = false
 	add_child(_layer)
 	_layer.add_child(OVERLAY.new(self))

@@ -3,10 +3,7 @@ extends CanvasLayer
 ## The portrait viewport is refreshed only when the car variant changes.
 ## Game events enqueue short-lived feedback. Screen-space markers never change simulation.
 const D := preload("res://scripts/ui/race_instruments.gd")
-const RADAR_RADIUS := 72.0
-const ARROW := [Vector2(0, -1.3), Vector2(0.9, 0.95), Vector2(0, 0.5), Vector2(-0.9, 0.95)]
 const RESULTS := preload("res://scripts/ui/results_screen.gd")
-const RADAR_RANGE := 95.0
 const ROUTES := {"shuwaikh": "Hoist", "souq": "SpiceGate", "mutla": "ServiceGate"}
 
 var game
@@ -35,7 +32,7 @@ var _portrait_variant := ""
 var _portrait_pearl := false
 var _portrait_night := false
 var _speaker := ""
-var _face: Texture2D
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
 var _results = null
 var _hp_lag := 1.0
@@ -62,8 +59,6 @@ func _ready() -> void:
 		_speaker = NIGHT.CASES[game.options.variant].rival
 	elif game and game.options.get("tour") is int:
 		_speaker = game.options.get("variant", "hero")
-	if not _speaker.is_empty():
-		_face = load("res://assets/drivers/%s.png" % _speaker)
 	if game and game.map and ROUTES.has(game.map.id):
 		_route = game.main.get_node_or_null("%s/%s" % [game.map.world_node_name, ROUTES[game.map.id]])
 	layer = 5
@@ -321,11 +316,9 @@ func _draw_overlay() -> void:
 			_draw_cluster(vp, p)
 			if not game.options.get("drills", false) or p.read_player_input:
 				_rack.draw(_overlay, vp, p)
-			if not royale:
-				_draw_radar(vp, p)
 			_draw_pops(vp)
 		_draw_message(c)
-		if _face:
+		if not _speaker.is_empty():
 			_draw_radio(vp)
 		if p.stunned > 0.0:
 			HudIcons.draw(_overlay, "freeze", c + Vector2(0, 102), 28 + 4 * sin(_clock * 10), D.CYAN)
@@ -346,7 +339,7 @@ func _draw_radio(vp: Vector2) -> void:
 	if not line.is_empty():
 		var box := Rect2(32, 163, 364, 98)
 		D.field(_overlay, box, Color(D.INK, 0.93))
-		_overlay.draw_texture_rect(_face, Rect2(34, 174, 87, 87), false)
+		FACES.badge(_overlay, _speaker, Rect2(38, 170, 83, 83))
 		UITheme.type(_overlay, Vector2(125, 193), profile.driver + "    /    " + profile.district, 21, color, true)
 		_overlay.draw_multiline_string(ThemeDB.fallback_font, Vector2(125, 220), line,
 			HORIZONTAL_ALIGNMENT_LEFT, 232, 17, 2, D.IVORY)
@@ -428,7 +421,8 @@ func _draw_cluster(vp: Vector2, p) -> void:
 		_rack.label("powerslide" if _rack.needs_heat else "boost"))
 	# One texture rendered on variant change, then reused until another car is selected.
 	var tint := Color(1.5, 0.68, 0.57) if _clock - _hurt_t < 0.14 else Color.WHITE
-	ci.draw_texture_rect(_stage.get_texture(), Rect2(c + Vector2(114, -121), Vector2(118, 118)), false, tint)
+	FACES.badge(ci, _portrait_variant, Rect2(c + Vector2(77, -93), Vector2(60, 60)))
+	ci.draw_texture_rect(_stage.get_texture(), Rect2(c + Vector2(124, -121), Vector2(118, 118)), false, tint)
 	var begin := PI * 0.72
 	var span := PI * 1.56
 	ci.draw_circle(c, 78, Color(D.INK, 0.8), true, -1, true)
@@ -530,75 +524,6 @@ func _draw_route(point: Vector2) -> void:
 	D.field(_overlay, Rect2(at - Vector2(width / 2, 13), Vector2(width, 26)), Color(D.INK, 0.9 * alpha))
 	_route_icon(at - Vector2(width / 2 - 19, 0), alpha)
 	D.label(_overlay, at + Vector2(11, 0), label, 14, color)
-
-
-# ---------------------------------------------------------------- heading-up radar
-
-func _radar_point(world: Vector3, origin: Vector3, yaw: float) -> Vector2:
-	return Vector2(world.x - origin.x, world.z - origin.z).rotated(-yaw) * (RADAR_RADIUS / RADAR_RANGE)
-
-
-func _draw_radar(vp: Vector2, p) -> void:
-	var ci := _overlay
-	var r := RADAR_RADIUS
-	var c := Vector2(vp.x - r - 28, r + 28)
-	var car: Node3D = p.car
-	var origin := car.global_position
-	var fwd := -car.global_basis.z
-	var yaw := atan2(fwd.x, -fwd.z)
-	ci.draw_circle(c, r + 7, Color(D.INK, 0.80), true, -1, true)
-	ci.draw_circle(c, r, Color(D.PANEL, 0.46), true, -1, true)
-	# Field-of-view sector and heading marks. Arena north rotates around the rim.
-	var fan := PackedVector2Array([c])
-	var colors := PackedColorArray([Color(D.CYAN, 0.29)])
-	for i in 17:
-		fan.append(c + Vector2.UP.rotated(-0.84 + 1.68 * i / 16) * r)
-		colors.append(Color(D.CYAN, 0.02))
-	ci.draw_polygon(fan, colors)
-	for i in 3:
-		ci.draw_arc(c, r * ((i + 1) / 3.0), 0, TAU, 48, Color(D.STEEL, 0.4 if i == 2 else 0.13), 1, true)
-	for i in 32:
-		var dir := Vector2.UP.rotated(TAU * i / 32 - yaw)
-		var major := i % 8 == 0
-		ci.draw_line(c + dir * (r + 1), c + dir * (r + (7 if major else 4)),
-			D.HOT if i == 0 else Color(D.STEEL, 0.7 if major else 0.34), 2 if major else 1, true)
-	ci.draw_arc(c, r + 4, -PI * 0.59, -PI * 0.41, 14, D.CYAN, 2, true)
-	var north := c + Vector2.UP.rotated(-yaw) * (r + 15)
-	D.label(ci, north, "N", 12, D.IVORY, D.SMALL, 4)
-	# Use the actual pad for power, which isn't always at the arena centre.
-	if game.pickups:
-		for s in game.pickups.slots:
-			var offset := _radar_point(s.position, origin, yaw)
-			var power: bool = s.kind == "power"
-			if offset.length() > r - 5:
-				continue
-			if not s.ready:
-				ci.draw_circle(c + offset, 2, Color(D.STEEL, 0.3))
-				continue
-			var col := HudIcons.color_for(s.kind)
-			HudIcons.draw(ci, "crown" if power and _crown == null else s.kind, c + offset, 9 if power else 5, col)
-	if _route:
-		var delta := _radar_point(_route.centre(), origin, yaw)
-		_route_icon(c + delta.limit_length(r - 9))
-	# Facing arrows clamp to the rim outside radar range, and friendly cars get a ring.
-	for e in game.combatants:
-		if e == p or not e.alive:
-			continue
-		var offset := _radar_point(e.car.global_position, origin, yaw)
-		var point := c + offset.limit_length(r - 6)
-		if e == _marked:
-			ci.draw_circle(point, 11, D.INK)
-			ci.draw_arc(point, 11 + 2 * sin(_clock * 5), 0, TAU, 24, D.GOLD, 1.5, true)
-			HudIcons.draw(ci, "crown", point, 8, D.GOLD)
-			continue
-		var ef: Vector3 = -e.car.global_basis.z
-		var eyaw := atan2(ef.x, -ef.z) - yaw
-		var friendly := Combatant.allied(e, p)
-		var ink: Color = D.CYAN if friendly else e.color.lightened(0.20)
-		HudIcons._shape(ci, ARROW, point, 5 if offset.length() > r else 7, ink, eyaw)
-		if e == p.target or friendly:
-			ci.draw_arc(point, 10, 0, TAU, 18, D.GOLD if e == p.target else D.CYAN, 1.5, true)
-	HudIcons._shape(ci, ARROW, c, 8, Color.WHITE)
 
 
 # ---------------------------------------------------------------- clock and standings
@@ -714,18 +639,38 @@ func _draw_feed() -> void:
 		y += 30
 
 
+func _duel_intro(center: Vector2) -> void:
+	# Let the corners stay clear for the scoreboard and map. Both home
+	# districts flank the count, then pull away before the driver takes over.
+	var age: float = game.flow.time_in_state
+	var offset := 0.0 if UserSettings.reduced_motion else 440.0 * pow(1.0 - clampf(game.countdown_left / 0.27, 0, 1), 3)
+	for side: int in [-1, 1]:
+		var id: String = game.options.variant if side < 0 else game.job.rival
+		var bio := CarRoster.info(id)
+		var p := center + Vector2(side * (277.0 + offset), -76)
+		var tint: Color = bio.accent
+		_overlay.draw_circle(p, 113, Color(D.INK, 0.7), true, -1, true)
+		_overlay.draw_arc(p, 106, 0, TAU, 64, tint, 3, true)
+		FACES.figure(_overlay, id, Rect2(p - Vector2(122, 134), Vector2(244, 244)), age)
+		D.plate(_overlay, Rect2(p + Vector2(-108, 89), Vector2(216, 35)), tint, tint.darkened(0.15), 8 * side)
+		D.label(_overlay, p + Vector2(0, 106), "%02d   /   %s" % [bio.number, bio.district], 22, D.INK)
+
+
 func _draw_countdown(center: Vector2) -> void:
+	if game.options.get("night_duel", false):
+		_duel_intro(center)
 	var c := center - Vector2(0, 86)
 	var count := maxi(1, ceili(game.countdown_left))
 	var phase := clampf(count - game.countdown_left, 0, 1)
 	var col := D.HOT if count > 1 else D.GOLD
 	var scale := 1.0 + 0.36 * pow(1 - phase, 5)
+	var travel := 22.0 if game.options.get("night_duel", false) else 95.0
 	_overlay.draw_circle(c, 58, Color(D.INK, 0.8), true, -1, true)
 	_overlay.draw_arc(c, 65, 0, TAU, 64, Color(D.INK, 0.65), 7, true)
 	_overlay.draw_arc(c, 65, -PI / 2, TAU * (1 - phase) - PI / 2, 64, col, 4, true)
 	for side in [-1, 1]:
 		for i in 3:
-			var x: float = side * (80 + i * 17 + 95 * pow(1 - phase, 4))
+			var x: float = side * (80 + i * 17 + travel * pow(1 - phase, 4))
 			var points := PackedVector2Array([c + Vector2(x + side * 9, -22), c + Vector2(x, 0),
 				c + Vector2(x + side * 9, 22)])
 			_overlay.draw_polyline(points, Color(D.INK, 0.7), 11, true)

@@ -23,6 +23,8 @@ extends Camera3D
 ## The camera stays with its owner even when spectating a different car.
 var seat_controls: LocalCarInput
 var controls_enabled := false
+## Only this seat's open chart can borrow free look for placing a pin.
+var map_focus: Control
 const STICK_DEADZONE := 0.18
 var _rear := false
 var _boom := Vector3.INF
@@ -79,6 +81,9 @@ func hold(secs: float) -> void:
 ## Free look rotates the whole smoothed rig around the driver. Never change
 ## vehicle heading, aim, lock selection or the other seat's controller state.
 func mouse_look(pixels: Vector2) -> void:
+	if is_instance_valid(map_focus):
+		map_focus.pan_pointer(pixels)
+		return
 	if kc_active or _rear or pixels.is_zero_approx():
 		return
 	var motion := pixels * deg_to_rad(0.12) * UserSettings.mouse_sensitivity
@@ -115,7 +120,7 @@ func _view_input(controls: LocalCarInput, delta: float) -> void:
 		target_cam = not target_cam
 	if controls.tapped("cam_center") or toggle:
 		center_mouse()
-	elif not _rear:
+	elif not _rear and not is_instance_valid(map_focus):
 		_stick_look(controls.look_vector(), delta)
 
 

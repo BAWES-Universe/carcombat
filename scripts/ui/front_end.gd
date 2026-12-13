@@ -10,7 +10,6 @@ var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
-var _faces := ALBUM.portraits()
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const HELP_RECT := Rect2(804, 658, 310, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
@@ -254,7 +253,7 @@ func _draw_fx() -> void:
 		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
 	_draw_map_picker(ci)
 	_driver_card(ci)
-	ALBUM.feature(ci, _faces)
+	ALBUM.feature(ci)
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
 	var pad := D.using_pad()

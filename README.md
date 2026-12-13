@@ -5,11 +5,19 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
-## Night Shift · 0.11.0
+## The Six · 0.12.0
+
+[![The Night Shift drivers together](docs/evidence/six/lineup.jpg)](docs/THE-SIX.md)
+
+Open **Night Shift** and press **Tab / L1 / LB** to meet the six drivers. Select a portrait to hear their Arabic introduction. **Settings → Audio** lets you switch voices and English captions independently. [Hear the cast](docs/evidence/six/six.mp4) or [see their cars](docs/evidence/six/cars.jpg).
+
+Your radar points along the bonnet. The view cone follows the camera. Tap **M / Create / View** for a north-up map on any arena, move with the mouse or right stick, then **hold the map button again** to pin a destination. Each couch player has their own map and pin. [Watch the Wafra crossing](docs/evidence/six/wafra.mp4) or [read the field guide](docs/THE-SIX.md).
+
+## Night Shift
 
 Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her father's garage. Pick her or five other Kuwaiti drivers, win a home duel for a custom finish, then race Final Call for their ending. The cup saves between stages.
 
-[![Ghalia and the first piston](docs/evidence/night/ghalia.jpg)](docs/NIGHT-SHIFT.md)
+[![Ghalia and the first piston](docs/evidence/six/ghalia.jpg)](docs/NIGHT-SHIFT.md)
 
 - **With a friend on the couch**, press **F / R1 / RB** in Night Shift. Each driver picks a signature and locks in. The first player picks the home arena with their driver.
 - **With friends online**, press **Tab / Triangle / Y** at the podium for Diwaniya. The host can change arenas between rounds. First to three wins takes the set.
@@ -32,6 +40,7 @@ Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her fa
 | Swap back | Q | Unbound | Unbound |
 | Look around | Mouse | Right stick | Right stick |
 | Track a rival or the ball | E | R3 | Press right stick |
+| Field map / hold while open to pin | M | Create | View |
 | Glance behind | Hold C | Hold Triangle | Hold Y |
 
 **1** Heat rocket · **2** power missile · **3** homing · **4** freeze · **5** napalm · **6** mines · **7** local signature. The numbers stay fixed as you pick up and spend ammunition.

@@ -38,7 +38,7 @@ const ACTIONS := {
 	"weapon_next": ["Next weapon", -MOUSE_BUTTON_WHEEL_DOWN, JOY_BUTTON_DPAD_RIGHT, 0],
 	"weapon_prev": ["Previous weapon", -MOUSE_BUTTON_WHEEL_UP, JOY_BUTTON_DPAD_LEFT, 0],
 	"weapon_last": ["Last weapon", KEY_Q, -1, 0],
-	"field_map": ["Wafra map", KEY_M, JOY_BUTTON_BACK, 0],
+	"field_map": ["Field map", KEY_M, JOY_BUTTON_BACK, 0],
 	"upgrade_1": ["Upgrade armor", KEY_F, JOY_BUTTON_DPAD_UP, 0],
 	"upgrade_2": ["Upgrade speed", KEY_G, JOY_BUTTON_DPAD_DOWN, 0],
 	"upgrade_3": ["Upgrade damage", KEY_H, JOY_BUTTON_LEFT_STICK, 0],
@@ -86,6 +86,8 @@ const MOUSE_NAMES := {
 
 static var quality := DEFAULT_QUALITY
 static var volumes := {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
+static var driver_voices := true
+static var driver_captions := true
 static var key_overrides := {}          ## action -> physical key or mouse code
 static var pad_overrides := {}          ## action -> button or directed pad axis
 ## Empty follows P1. A first P2 edit takes a complete snapshot, including
@@ -124,6 +126,8 @@ static func load_settings() -> void:
 				# absolute linear. Convert to fraction of the shipped level.
 				var abs_pct := clampf(float(cfg.get_value("audio", bus)), 0.0, 100.0) / 100.0
 				volumes[key] = clampf(abs_pct / db_to_linear(float(BUSES[bus][1])), 0.0, 1.0)
+		driver_voices = bool(cfg.get_value("audio", "driver_voices", true))
+		driver_captions = bool(cfg.get_value("audio", "driver_captions", true))
 		_load_bindings(cfg)
 		sensitivity = clampf(float(cfg.get_value("input", "sensitivity", 1.0)), 0.5, 2.0)
 		invert_y = bool(cfg.get_value("input", "invert_y", false))
@@ -145,6 +149,8 @@ static func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)   # keep [online] and anything else already in the file
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("audio", "driver_voices", driver_voices)
+	cfg.set_value("audio", "driver_captions", driver_captions)
 	if cfg.has_section_key("graphics", "quality"):
 		cfg.erase_section_key("graphics", "quality")
 	for bus in BUSES:
@@ -187,6 +193,8 @@ static func save_settings() -> void:
 static func reset_defaults() -> void:
 	quality = DEFAULT_QUALITY
 	volumes = {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
+	driver_voices = true
+	driver_captions = true
 	key_overrides.clear()
 	pad_overrides.clear()
 	p2_layout.clear()

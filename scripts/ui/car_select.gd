@@ -6,6 +6,9 @@ class_name CarSelect
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 
+const FACES := preload("res://scripts/ui/driver_faces.gd")
+const RADIO := preload("res://scripts/audio/driver_radio.gd")
+
 signal chosen(variant: String)
 signal cancelled
 
@@ -14,7 +17,6 @@ var _stage: CarStage
 var _car: Node3D
 var _overlay: Control
 var _hits := {}
-var _portraits := {}
 var _clock := 0.0
 var _switch_t := -10.0
 var _dir := 1
@@ -26,8 +28,6 @@ var _max_height := 1080.0
 
 func _ready() -> void:
 	layer = 21
-	for id in CarRoster.ORDER:
-		_portraits[id] = load("res://assets/drivers/%s.png" % id)
 	var bg := ColorRect.new()
 	bg.color = Color(0.03, 0.02, 0.015, 0.9)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -55,6 +55,7 @@ func _ready() -> void:
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
 	_show_car()
+	RADIO.preview(self, variant())
 
 
 ## Keep the turntable below 1080p even when the window is much larger.
@@ -74,6 +75,7 @@ func select(i: int) -> void:
 	index = (i % n + n) % n
 	_switch_t = _clock
 	_show_car()
+	RADIO.preview(self, variant())
 
 
 func _show_car() -> void:
@@ -175,7 +177,8 @@ func _draw_overlay() -> void:
 	D.fade(ci, Rect2(0, 0, 1280, 166), Color("060a11f7"), clear, false)
 	D.fade(ci, Rect2(0, 435, 1280, 285), clear, D.INK, false)
 	D.fade(ci, Rect2(652, 0, 628, 720), clear, Color("060a11fa"))
-	D.heading(ci, "GARAGE", "SHUWAIKH     /     %02d     OF     %02d" % [index + 1, CarRoster.ORDER.size()])
+	D.heading(ci, "GARAGE", "")
+	D.type(ci, Vector2(313, 62), "SHUWAIKH     /     %02d     OF     %02d" % [index + 1, CarRoster.ORDER.size()], 17, D.SOFT)
 	_hits.clear()
 	_draw_profile(ci, info, accent)
 	for i in CarRoster.ORDER.size():
@@ -185,8 +188,8 @@ func _draw_overlay() -> void:
 		var r := Rect2(95 + i * 184, 544, 171, 80)
 		_hits[i] = r
 		D.plate(ci, r, c if sel else Color("192431f5"))
-		var portrait := Rect2(r.position + Vector2(1, 12), Vector2(68, 68))
-		ci.draw_texture_rect(_portraits[CarRoster.ORDER[i]], portrait, false)
+		var portrait := Rect2(r.position + Vector2(6, 7), Vector2(66, 66))
+		FACES.badge(ci, CarRoster.ORDER[i], portrait)
 		D.type(ci, r.position + Vector2(75, 31), inf.driver, 15, D.INK if sel else c)
 		D.type(ci, r.position + Vector2(75, 56), inf.name, 19, D.INK if sel else D.IVORY, true)
 	for dir in [-1, 1]:
@@ -216,8 +219,8 @@ func _draw_profile(ci: Control, info: Dictionary, accent: Color) -> void:
 	for i in 5:
 		var p := Vector2(997 + i * 18, 283)
 		ci.draw_line(p, p + Vector2(97, -166), Color(accent, 0.18), 8)
-	var slide := pow(1.0 - clampf((_clock - _switch_t) / 0.23, 0.0, 1.0), 3)
-	ci.draw_texture_rect(_portraits[variant()], Rect2(1055 - slide * 20, 116, 167, 167), false)
+	FACES.figure(ci, variant(), Rect2(982, 30, 253, 253), _clock - _switch_t)
+	D.fade(ci, Rect2(962, 113, 105, 170), D.INK, Color(D.INK, 0))
 	D.type(ci, Vector2(807, 151), "#%02d     /     %s" % [info.number, info.district], 18, accent)
 	D.type(ci, Vector2(803, 217), info.driver, 65, D.IVORY, true)
 	D.type(ci, Vector2(806, 262), info.name, 37, accent, true)

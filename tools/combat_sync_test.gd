@@ -83,6 +83,12 @@ func _run() -> void:
 	var p := mode.main.get_child(-1) as Projectile
 	_check(p and p.weapon_name == "POWER" and p.fx_scale > 2 and p.damage == 0 and p.splash_damage == 0, "remote power keeps its look only")
 	_check(meter.rockets == 1 and p.target == mode.player, "incoming warning sees remote rocket")
+	shot.weapon = "mg"
+	mode._on_fire_row(shot)
+	var round_fx := mode.main.get_child(-1) as Projectile
+	_check(round_fx != null and round_fx.kind == Projectile.KIND_MG and round_fx.damage == 0
+		and round_fx.has_node("Tracer") and round_fx.get_node("Tracer").scale.is_equal_approx(Vector3(0.60, 0.60, 3.2))
+		and other.car.has_node("Muzzle") and meter.rockets == 1, "remote MG shows the short streak and flash without damage or missile warning")
 	var authority := NetworkAuthority.new(session, mode.player)
 	MatchAuthority.install(authority)
 	authority._shot_weapon[21] = "power"

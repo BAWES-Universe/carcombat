@@ -123,20 +123,29 @@ func _mg() -> void:
 		scene.queue_free()
 		await process_frame
 		return
-	var tracer := shot._tracer
-	_check(driver.car.has_node("Muzzle") and tracer.scale.z < 0.01, "flash starts with no trail behind the driver")
+	var tracer := shot.get_node_or_null("Tracer") as MeshInstance3D
+	var muzzle := driver.car.get_node_or_null("Muzzle") as MeshInstance3D
+	_check(muzzle != null and muzzle.material_override.get_shader_parameter("ink") == Color(1.0, 0.75, 0.3),
+		"original warm white flash starts at the car")
+	var size := Vector3(0.60, 0.60, 3.2)
+	_check(tracer != null and tracer.mesh is QuadMesh and tracer.position == Vector3.ZERO
+		and tracer.scale.is_equal_approx(size), "a single short centred streak from the first tick")
+	_check(tracer != null and tracer.material_override.get_shader_parameter("ink")
+		== driver.color.lerp(Color(1.0, 0.85, 0.4), 0.6), "MG inherits the original pale driver tint")
 	# Count from immediately before the first physics step.
 	await physics_frame
 	for i in 8:
 		await physics_frame
 	_check(is_instance_valid(shot) and rival.health == 100.0, "MG still airborne after eight ticks")
-	_check(is_instance_valid(tracer) and is_equal_approx(tracer.scale.z, Projectile.GUN.LENGTH),
-		"streak reaches its cap in flight")
+	_check(is_instance_valid(tracer) and tracer.scale.is_equal_approx(size)
+		and tracer.global_position.is_equal_approx(shot.global_position),
+		"streak stays centred at its original size throughout flight")
 	await physics_frame
 	_check(not is_instance_valid(shot) and rival.health == 98.5 and driver.hits_landed == 1,
 		"MG deals one 1.5 HP hit on tick nine")
-	_check(scene.has_node("Ricochet") and is_instance_valid(tracer) and tracer.get_parent() == scene
-		and tracer.scale.x < 0.9, "impact leaves sparks and a headless afterglow")
+	var hit := scene.get_node_or_null("Ricochet") as MeshInstance3D
+	_check(not is_instance_valid(tracer) and hit != null and hit.mesh.get_surface_count() == 1
+		and hit.material_override.get_shader_parameter("armor"), "impact replaces the streak with one flash and spark surface")
 	for i in 24:
 		await physics_frame
 	_check(not is_instance_valid(tracer) and not scene.has_node("Ricochet") and not driver.car.has_node("Muzzle")

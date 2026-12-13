@@ -153,3 +153,8 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 - The animated fireball, falling droplets, fuel pool, car flames, tracer, muzzle flare and impact sparks are original procedural artwork, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They reuse the project's turbulence texture.
 - The three `mg_shot` and three `bullet_hit` takes, `ground_hit`, `napalm_launch`, `napalm`, `napalm_air` and `napalm_ground` WAV files are original [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) syntheses. The generators in `tools/audio/gen_audio.py` and `tools/audio/gen_pickup_audio.py` use NumPy and SciPy (BSD). No sampled recordings are included in these cues.
 - The comparisons in `docs/evidence/pyro` use Godot 4.6.3 (MIT), Mesa llvmpipe and Xvfb (permissive licenses), the project's Safat Display typeface and FFmpeg with x264 (GPL). The audio comes directly from the two game builds.
+
+## Original machine-gun streak
+
+- The short tracer and white-yellow flare restore the project's original procedural artwork from `1ba1852`. The batched impact sparks and shared flash shader are original work released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The gun and impact sounds are the existing Fire and Tracers cues.
+- The comparison in `docs/evidence/short-streak` uses two in-game recordings from Godot 4.6.3 (MIT), Mesa llvmpipe and Xvfb, Safat Display for the labels, and FFmpeg with x264 (GPL) for encoding. The real-time section uses the restored build's audio.

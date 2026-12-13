@@ -142,3 +142,8 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 
 - The belt, focus marks, weapon glyphs, wheel arrows and control diagrams are original Godot drawing code, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The fonts, badge sheet, vehicle art and synthesized selector sounds are existing project assets credited above.
 - The comparison images and clips in `docs/evidence/controls` are project renders using Godot 4.6.3 (MIT), Xvfb and Mesa llvmpipe (permissive licenses). FFmpeg and x264 (GPL) encoded the clips. The [control references](../docs/CONTROLS.md) informed interaction design only. No third-party game graphics, sounds or footage were imported.
+
+## Projectile visibility
+
+- The dart meshes, flight trails, tracer and pickup shaders are original procedural work released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They reuse the project's cloud texture and pickup artwork.
+- The comparison in `docs/evidence/flight` uses in-game renders from Godot 4.6.3 with Mesa llvmpipe and Xvfb, the project's Safat Display font and FFmpeg with x264 for encoding.

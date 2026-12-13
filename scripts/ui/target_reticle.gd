@@ -164,7 +164,8 @@ func draw(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, marked 
 		var a0 := _clock * 5.0
 		ci.draw_arc(point, r, a0, a0 + TAU * 0.18 * (1.0 - s) + 0.2, 14, Color(col, 0.55), 2, true)
 	else:
-		# Locked: centre diamond, ping ring on the moment of lock.
+		# Leave the lower part of the lock pulse open. A chase-camera
+		# shot approaches from below and would cross the pulse twice.
 		var d := 5.0 * scale
 		var diamond := PackedVector2Array([point + Vector2(0, -d), point + Vector2(d, 0), point + Vector2(0, d),
 			point + Vector2(-d, 0), point + Vector2(0, -d)])
@@ -172,10 +173,11 @@ func draw(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, marked 
 		ci.draw_polyline(diamond, col, 2, true)
 		var ping := clampf((_clock - _locked_at) / 0.35, 0, 1)
 		if ping < 1.0:
-			ci.draw_arc(point, half.x * (1.0 + ping * 0.9), 0, TAU, 40, Color(LOCK, 1.0 - ping), 3, true)
+			ci.draw_arc(point, half.x * (1.0 + ping * 0.9), PI * 0.86, TAU + PI * 0.14,
+				32, Color(LOCK, 1.0 - ping), 3, true)
 	if s > 0.45:
 		_draw_lead(ci, cam, xf, bounds, t, point, col, s)
-	_draw_card(ci, t, point, half, distance, col, ready, t == marked, scale)
+	_draw_card(ci, t, point, half, distance, col, ready, t == marked, scale, bounds)
 
 
 func _corners(ci: CanvasItem, c: Vector2, half: Vector2, size: float, rot: float, col: Color, width: float) -> void:
@@ -185,8 +187,9 @@ func _corners(ci: CanvasItem, c: Vector2, half: Vector2, size: float, rot: float
 			var path := PackedVector2Array([corner - Vector2(size * sx, 0), corner, corner - Vector2(0, size * sy)])
 			for j in path.size():
 				path[j] = c + path[j].rotated(rot)
-			ci.draw_polyline(path, Color(D.INK, 0.78), width + 2.5, true)
-			ci.draw_polyline(path, col, width, true)
+			var opacity := 0.56 if sy > 0 else 1.0
+			ci.draw_polyline(path, Color(D.INK, 0.78 * opacity), width + 2.5, true)
+			ci.draw_polyline(path, Color(col, opacity), width, true)
 
 
 ## Lead belongs to the selected missile, independent of simultaneous MG fire.
@@ -219,14 +222,18 @@ func _draw_lead(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, t
 
 
 func _draw_card(ci: CanvasItem, t, point: Vector2, half: Vector2, distance: float, col: Color, ready: bool,
-		marked: bool, scale: float) -> void:
+		marked: bool, scale: float, bounds: Rect2) -> void:
 	var pct := clampf(t.health / t.max_health, 0, 1)
 	var id: int = t.get_instance_id()
 	var shown: float = _shown_hp.get(id, pct)
 	var driver: String = t.display_name.left(12)
 	var fs := int(15 * scale)
 	var width := maxf(104 * scale, font.get_string_size(driver, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 60 * scale)
-	var at := point + Vector2(0, half.y + 25 * scale) if marked else point - Vector2(0, half.y + 29 * scale)
+	var above := point.y - half.y - 29 * scale
+	var below := point.y + half.y + 25 * scale
+	var flip := (marked or above < bounds.position.y + 14 * scale) and below <= bounds.end.y - 20 * scale
+	var at := Vector2(clampf(point.x, bounds.position.x + width * 0.5, bounds.end.x - width * 0.5),
+		clampf(below if flip else above, bounds.position.y + 14 * scale, bounds.end.y - 20 * scale))
 	var h := 34.0 * scale
 	D.field(ci, Rect2(at - Vector2(width * 0.5, 14 * scale), Vector2(width, h)), Color(D.INK, 0.86))
 	D.plate(ci, Rect2(at - Vector2(width * 0.5, 14 * scale), Vector2(5 * scale, h)), col, col, 0)
@@ -248,11 +255,15 @@ func _draw_card(ci: CanvasItem, t, point: Vector2, half: Vector2, distance: floa
 	if t.shield > 0.0:
 		ci.draw_rect(Rect2(at - Vector2(width * 0.5, 14 * scale), Vector2(width, h)), Color(D.CYAN, 0.8), false, 2)
 	if ready:
-		var tag := Vector2(0, half.y + 14 * scale) if not marked else Vector2(0, -half.y - 14 * scale)
+		# The space between our roof and the locked car is where a shot
+		# actually travels. Dock the label to the nameplate instead.
 		var tw := 62.0 * scale
-		D.plate(ci, Rect2(point + tag - Vector2(tw * 0.5, 8 * scale), Vector2(tw, 16 * scale)), LOCK,
+		var dx := (width + tw) * 0.5 + 5.0 * scale
+		var side := -1.0 if at.x + dx + tw * 0.5 > bounds.end.x else 1.0
+		var tag := at + Vector2(dx * side, 0)
+		D.plate(ci, Rect2(tag - Vector2(tw * 0.5, 8 * scale), Vector2(tw, 16 * scale)), LOCK,
 			LOCK.darkened(0.25), 4)
-		D.label(ci, point + tag, "LOCKED", int(11 * scale), D.INK, D.SMALL)
+		D.label(ci, tag, "LOCKED", int(11 * scale), D.INK, D.SMALL)
 
 
 func _draw_offscreen(ci: CanvasItem, cam: Camera3D, bounds: Rect2, wp: Vector3, distance: float,

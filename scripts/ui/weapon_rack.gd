@@ -174,7 +174,7 @@ func draw(ci: CanvasItem, size: Vector2, driver: Combatant, split := false) -> v
 	if empty != "" and not _ammo.has(empty):
 		# An unowned shortcut gets its own receipt. The live trigger plate
 		# continues to show precisely what the next click will fire.
-		var origin := strip + Vector2(WIDTH - 246, -50)
+		var origin := Vector2(26, 38) if split else strip + Vector2(WIDTH - 246, -50)
 		var text: String = WEAPONS[empty].name + "   /   EMPTY"
 		if empty == "special":
 			text = "CHARGE WITH HITS" if info else "LOCAL MODE ONLY"
@@ -455,6 +455,10 @@ func _collection(ci: CanvasItem, p: Vector2, info: Dictionary, split: bool) -> v
 	var w := 351 if _picked == "special" else 276
 	var h := 45 if split else 52
 	var origin := p + Vector2(WIDTH - w - k * k * 40, -10 - h)
+	# The map caption occupies the rack's top edge in a half-height
+	# viewport. Keep pickup notices out of the driver's line of fire.
+	if split:
+		origin = Vector2(26 + k * k * 40, 38)
 	D.field(ci, Rect2(origin, Vector2(w, h)), Color(PLATE, a))
 	LABELS.draw(ci, _picked, origin + Vector2(31, h * 0.5), h * 0.45, a)
 	var center := origin + Vector2((w - 22) * 0.5, h * 0.5)

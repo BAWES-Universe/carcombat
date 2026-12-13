@@ -38,12 +38,31 @@ var _by_id := {}
 var _visible_slots: Array = []
 var _next_cull := 0.0
 var _rearming: Array = []
+var _badges := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	name = "Pickups"
 	add_to_group("pickup_field")
+	_badges.shader = preload("res://scripts/shaders/pickup_badge.gdshader")
+	_badges.set_shader_parameter("sheet", BADGES.SHEET)
 	_build_slots()
+
+
+## Don't hide a car behind a pad marker. Update one shared material per
+## viewer, not every pad. The two couch cameras share the same World3D.
+func set_sight(seat: int, camera: Camera3D, viewer: Combatant) -> void:
+	var focus := Vector4.ZERO
+	if viewer.alive and is_instance_valid(viewer.target) and viewer.target.alive:
+		var point: Vector3 = viewer.target.car.global_position + Vector3.UP * 0.6
+		focus = Vector4(point.x, point.y, point.z, 1.0)
+	var eye := camera.global_position
+	if seat == 0:
+		_badges.set_shader_parameter("eye_a", eye)
+		_badges.set_shader_parameter("focus_a", focus)
+	else:
+		_badges.set_shader_parameter("eye_b", Vector4(eye.x, eye.y, eye.z, 1.0))
+		_badges.set_shader_parameter("focus_b", focus)
 
 
 func _build_slots() -> void:
@@ -130,7 +149,7 @@ func _make_pad(kind: String) -> Node3D:
 
 	var icon := Sprite3D.new()
 	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	icon.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	icon.material_override = _badges
 	icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	icon.texture = BADGES.SHEET
 	icon.hframes = 4

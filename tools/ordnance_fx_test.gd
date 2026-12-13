@@ -1,6 +1,7 @@
 extends SceneTree
 ## godot --headless --fixed-fps 60 --path . -s tools/ordnance_fx_test.gd
 ## Test the actual car, its overlays, and both local and remote special skins.
+const WAKE := preload("res://scripts/fx/missile_wake.gd")
 var failures := 0
 
 
@@ -15,6 +16,11 @@ func _check(ok: bool, text: String) -> void:
 
 
 func _run() -> void:
+	# Stationary cars 30 m apart, 60 Hz. A skin change must not move the
+	# hit tick, change the health cost, or leave a second live projectile.
+	await _flight("rocket", 52.0, 32, 44.1)
+	await _flight("homing", 46.0, 34, 23.9)
+	await _flight("power", 34.0, 45, 67.5)
 	var scene := Node3D.new()
 	root.add_child(scene)
 	var car := CarController.new()
@@ -55,6 +61,21 @@ func _run() -> void:
 		_check(p.weapon_name == kind.to_upper() and p.glow_color == SpecialWeapons.WEAPONS[kind].color
 			and p.damage == 0.0 and p.splash_damage == 0.0, kind + " replica skin preserves zero damage")
 		p.free()
+	for kind in [SpecialOrdnance.FREEZE, SpecialOrdnance.NAPALM]:
+		var o := SpecialOrdnance.spawn(kind, combat, Vector3(0, 5, -10), Vector3.FORWARD * 30.0)
+		scene.add_child(o)
+		var wake := o._wake
+		var style := WAKE.Style.ICE if kind == SpecialOrdnance.FREEZE else WAKE.Style.EMBER
+		for i in 4:
+			await physics_frame
+		_check(wake.global_position.is_equal_approx(o.global_position) and wake.global_position.z < -11.0
+			and wake._mat.get_shader_parameter("style") == style, "special %d trail follows its arc" % kind)
+		o._finish()
+		_check(wake.get_parent() == scene and wake._mat.get_shader_parameter("spent"),
+			"special %d leaves only the trail" % kind)
+		for i in 25:
+			await physics_frame
+		_check(not is_instance_valid(wake), "special %d trail expires" % kind)
 	for kind in [SpecialOrdnance.FIRE_POOL, SpecialOrdnance.MINE]:
 		var o := SpecialOrdnance.spawn(kind, combat, Vector3(0, 0, -35), Vector3.ZERO)
 		scene.add_child(o)
@@ -68,3 +89,68 @@ func _run() -> void:
 	await process_frame
 	print("ORDNANCE_FX_DONE fails=", failures)
 	quit(failures)
+
+
+func _park(scene: Node3D, z: float) -> Combatant:
+	var car := CarController.new()
+	car.freeze = true
+	car.use_override = true
+	car.position.z = z
+	scene.add_child(car)
+	var driver := Combatant.new()
+	car.add_child(driver)
+	return driver
+
+
+func _flight(kind: String, speed: float, ticks: int, damage: float) -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var driver := _park(scene, 0.0)
+	var rival := _park(scene, -30.0)
+	await physics_frame
+	await process_frame
+	driver.target = rival
+	if kind == "rocket":
+		driver.car.heat = 100.0
+		_check(driver.fire_rocket(), "rocket leaves car")
+	else:
+		var rack := SpecialWeapons.of(driver)
+		rack.give(kind)
+		_check(rack.fire(), kind + " leaves car")
+	var p := get_first_node_in_group("round_ordnance") as Projectile
+	if not is_instance_valid(p):
+		_check(false, kind + " projectile exists")
+		scene.queue_free()
+		await process_frame
+		return
+	var wake := p._wake
+	_check(wake._mat.get_shader_parameter("style") == WAKE.Style[kind.to_upper()],
+		kind + " has its own flight style")
+	_check(NetworkAuthority.weapon_of(p) == kind and is_equal_approx(p.velocity.length(), speed),
+		kind + " keeps network ID and launch speed")
+	# physics_frame is emitted before processing the shot. Measure from
+	# its first tick to the first tick after it has been removed.
+	await physics_frame
+	var start := Engine.get_physics_frames()
+	var health := rival.health
+	for i in 60:
+		await physics_frame
+		if not is_instance_valid(p) or rival.health != health:
+			break
+		if i == 12:
+			_check(is_instance_valid(wake) and wake.get_parent() == p
+				and wake.global_position.distance_to(p.global_position) < 2.0
+				and wake.global_position.z < -5.0, kind + " wake follows the live shot")
+	var elapsed := Engine.get_physics_frames() - start
+	print("FLIGHT ", kind, " frames ", elapsed, " damage ", health - rival.health)
+	_check(not is_instance_valid(p) and elapsed == ticks, kind + " unchanged impact timing")
+	_check(is_equal_approx(health - rival.health, damage), kind + " unchanged impact damage")
+	_check(is_instance_valid(wake) and wake.get_parent() == scene and wake.global_position.z < -25.0
+		and wake._mat.get_shader_parameter("spent"),
+		kind + " wake survives at the impact site")
+	for i in 35:
+		await physics_frame
+	_check(not is_instance_valid(wake) and driver.hits_landed == 1,
+		kind + " wake expires without extra hits")
+	scene.queue_free()
+	await process_frame

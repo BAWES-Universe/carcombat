@@ -33,7 +33,7 @@ var body_scale := 1.0
 var fx_scale := 1.0
 var weapon_name := "ROCKET"
 
-var _trail: CPUParticles3D
+var _tail: Vector3
 var _wake: WAKE
 var _dodger: Combatant
 var _light: OmniLight3D
@@ -59,24 +59,21 @@ func _ready() -> void:
 		var body := ART.missile(weapon_name, glow_color)
 		body.scale = Vector3.ONE * body_scale
 		add_child(body)
-		var jet := ART.lens(ART.Shape.TAIL, glow_color, 0.92 * body_scale, 2.65 * body_scale)
-		jet.position.z = 1.56 * body_scale
-		add_child(jet)
-		var glow := ART.lens(ART.Shape.FLASH, glow_color, 1.48 * body_scale)
-		glow.position.z = 0.61 * body_scale
-		add_child(glow)
+		_tail = Vector3.BACK * 0.61 * body_scale
 		_light = OmniLight3D.new()
 		_light.light_color = glow_color
 		_light.light_energy = 2.5
 		_light.omni_range = 7.0
-		_light.position = glow.position
+		_light.position = _tail
 		add_child(_light)
 		_orient()
-		_trail = FX.trail("rocket", glow_color)
-		_trail.position = glow.position
-		add_child(_trail)
+		var style := WAKE.Style.ROCKET
+		if weapon_name == "HOMING":
+			style = WAKE.Style.HOMING
+		elif weapon_name == "POWER":
+			style = WAKE.Style.POWER
 		_wake = WAKE.new()
-		_wake.ignite(self, _trail.global_position, glow_color, body_scale, FX._field)
+		_wake.ignite(self, to_global(_tail), style, body_scale)
 		return
 	_orient()
 
@@ -108,7 +105,7 @@ func _physics_process(delta: float) -> void:
 	global_position = to
 	_orient()
 	if kind == KIND_ROCKET:
-		_wake.advance(_trail.global_position)
+		_wake.advance(to_global(_tail))
 		if _proximity_fuse():
 			return
 		if is_instance_valid(_dodger):
@@ -225,14 +222,5 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 func _finish() -> void:
 	_done = true
 	if is_instance_valid(_wake):
-		_wake.reparent(get_parent())
-		_wake.dissipate()
-	if _trail and is_instance_valid(_trail):
-		# Leave the smoke trail hanging in the air: it is the telegraph of where the shot came from.
-		var tpos := _trail.global_position
-		remove_child(_trail)
-		get_parent().add_child(_trail)
-		_trail.global_position = tpos
-		_trail.emitting = false
-		FX._free_after(_trail, _trail.lifetime + 0.2)
+		_wake.dissipate(get_parent())
 	queue_free()

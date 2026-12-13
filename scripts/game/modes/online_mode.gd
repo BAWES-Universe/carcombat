@@ -83,12 +83,15 @@ func _ready() -> void:
 	session.host = str(o.get("host", NetSession.saved_host()))
 	session.database = str(o.get("database", NetSession.DEFAULT_DB if o.has("host") else NetSession.saved_database()))
 	session.arena_id = map.id
-	session.filter_mode = bool(o.get("filter_mode", false))
+	session.filter_mode = bool(o.get("filter_mode", false)) and not o.get("create", true) \
+		and not o.has("code") and not o.has("rematch_after")
 	session.bot_count = int(o.get("bot_count", 0))
 	session.bot_skill = int(o.get("bot_skill", session.bot_skill))
 	session.bot_coop = bool(o.get("bot_coop", false))
 	session.couch = bool(o.get("couch", false))
-	session.join_live = bool(o.get("join_live", false)) or o.has("code") or session.couch
+	session.join_live = not session.filter_mode and (bool(o.get("join_live", false)) or o.has("code") or session.couch)
+	if session.filter_mode:
+		session.requested_id = int(o.get("search_room", 0))
 	if o.has("series"):
 		session.series = o.series
 	if o.has("rematch_after"):
@@ -377,6 +380,9 @@ func _switch_arena(next_map: String) -> void:
 	next.map = next_map
 	if session.rematch_after > 0:
 		next.online.code = NetSession.room_code(session.requested_id)
+	elif session.filter_mode:
+		# A search result is not an invitation. Keep the lobby-only rule.
+		next.online.search_room = session.requested_id
 	MatchMenu.launch(get_tree(), next)
 
 
@@ -385,7 +391,11 @@ func _leave_lobby(retry: bool) -> void:
 	if not is_inside_tree():
 		return
 	if retry:
-		MatchMenu.launch(get_tree(), options.duplicate(true))
+		var next := options.duplicate(true)
+		next.online.erase("search_room")
+		MatchMenu.launch(get_tree(), next)
+	elif options.has("return_play"):
+		MatchMenu.launch(get_tree(), {"title_screen": true, "return_play": options.return_play})
 	else:
 		get_tree().change_scene_to_file("res://main.tscn")
 

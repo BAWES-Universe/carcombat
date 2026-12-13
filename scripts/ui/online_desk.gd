@@ -1,7 +1,7 @@
 extends Control
 
 ## An invite addresses a public match, never an arbitrary network endpoint.
-## Hostnames only come from the shipped build or the local Advanced panel.
+## Hostnames only come from the shipped build or the local Server panel.
 signal cancelled
 signal launch(options: Dictionary)
 
@@ -11,7 +11,7 @@ const RELEASE := preload("res://scripts/release_info.gd")
 const RULES := NetSession.ONLINE_MODES
 # Co-op uses the existing team rules and a different seat policy.
 const COOP := 4
-const LABELS := ["FREE FOR ALL", "TEAMS", "BOUNTY", "DUST CROWN   /   ROYALE", "CO-OP   /   VS AI"]
+const LABELS := ["FREE FOR ALL", "TEAM BATTLE", "BOUNTY", "DUST CROWN", "CO-OP VS BOTS"]
 const BRIEFS := [
 	"EVERY DRIVER FOR THEMSELVES", "TWO TEAMS   /   ONE SCORE",
 	"HUNT THE LEADER   /   TRIPLE POINTS", "ONE LIFE   /   OUTRUN THE STORM",
@@ -29,7 +29,10 @@ var _fill: Button
 var _skill := OptionButton.new()
 var _couch: Button
 var _seat_count := 1
-var _join_open: Button
+var _host_page := Control.new()
+var _code_page := Control.new()
+var _keys: Array[Button] = []
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 var _last_arena := ""
 var _name := LineEdit.new()
 var _server := LineEdit.new()
@@ -92,66 +95,29 @@ func _ready() -> void:
 		add_child(pane)
 		pane.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_advanced.hide()
-	# Large buttons and a real ten-key pad keep the entire flow usable on the couch.
-	_couch = _button(_main, "", Rect2(346, 18, 298, 46), _toggle_couch)
+	for pane in [_host_page, _code_page]:
+		_main.add_child(pane)
+		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pane.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_code_page.hide()
+	_couch = _button(_main, "", Rect2(526, 22, 258, 49), _toggle_couch)
 	Input.joy_connection_changed.connect(_update_devices)
 	_update_devices()
-	_field(_main, _name, Rect2(797, 24, 275, 49), 16)
+	_field(_main, _name, Rect2(878, 22, 223, 49), 16)
 	_name.text = str(cfg.get_value("online", "driver", ""))
 	_name.placeholder_text = "Driver name"
 	_name.accessibility_name = "Driver name"
 	if _name.text.is_empty():
 		_roll()
-	_button(_main, "ROLL", Rect2(1082, 24, 146, 49), _roll)
-	_name.text_submitted.connect(func(_s): _first.grab_focus())
-	for label in LABELS:
-		_rule.add_item(label)
-	var last := RULES.find(str(cfg.get_value("online", "playlist", "royale")))
-	if last == RULES.find("team_deathmatch") and cfg.get_value("online", "bot_coop", false):
-		last = COOP
-	_rule.select(last if last >= 0 else RULES.find("royale"))
-	_rule.item_selected.connect(_show_arenas)
-	_option(_rule, Rect2(76, 304, 317, 46))
-	_option(arenas, Rect2(403, 304, 313, 46))
-	arenas.item_selected.connect(_preview)
-	_less = _button(_main, "-", Rect2(76, 387, 57, 46), _step.bind(-1))
-	_fill = _button(_main, "", Rect2(139, 387, 191, 46), _toggle_fill)
-	_more = _button(_main, "+", Rect2(336, 387, 57, 46), _step.bind(1))
-	_less.tooltip_text = "Reduce total grid size"
-	_more.tooltip_text = "Increase total grid size"
-	_less.accessibility_name = _less.tooltip_text
-	_more.accessibility_name = _more.tooltip_text
-	_rule.accessibility_name = "Game mode"
-	arenas.accessibility_name = "Arena"
-	_skill.accessibility_name = "Adaptive AI skill"
-	_fill.gui_input.connect(_scroll_grid)
-	for label in OnlineLobby.SKILLS:
-		_skill.add_item(label)
-	_skill.select(1)
-	_option(_skill, Rect2(403, 387, 313, 46))
-	_skill.item_selected.connect(func(_index): queue_redraw())
-	_first = _button(_main, "HOST ROOM", Rect2(76, 528, 317, 54), _go.bind(true))
-	_join_open = _button(_main, "FIND OPEN GAME", Rect2(403, 528, 313, 54), _go.bind(false, true))
-	_last_arena = MapRegistry.active().id
-	_show_arenas(_rule.selected)
-	for i in 12:
-		var key: String = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PASTE"][i]
-		_button(_main, key, Rect2(790 + 139 * (i % 3), 255 + 51 * (i / 3), 132, 45), _press.bind(key))
-	_join = _button(_main, "JOIN ROOM", Rect2(790, 528, 410, 54), _go.bind(false))
-	_button(_main, "BACK", Rect2(50, 633, 162, 51), func(): cancelled.emit())
+	_button(_main, "RANDOM", Rect2(1109, 22, 119, 49), _roll)
+	_name.text_submitted.connect(func(_s): _focus_action())
+	_setup_host(cfg)
+	_setup_code()
+	_button(_main, "BACK", Rect2(50, 641, 142, 48), go_back)
 	var hub = get_node_or_null("/root/SteamHub")
 	if hub and hub.connected:
-		_button(_main, "STEAM FRIENDS", Rect2(782, 633, 248, 51), hub.open_friends).name = "SteamLink"
-	_button(_main, "SERVER", Rect2(1048, 633, 180, 51), _edit_server)
-	_first.focus_neighbor_top = _first.get_path_to(_fill)
-	_fill.focus_neighbor_top = _fill.get_path_to(_rule)
-	_fill.focus_neighbor_bottom = _fill.get_path_to(_first)
-	_rule.focus_neighbor_bottom = _rule.get_path_to(_fill)
-	_skill.focus_neighbor_bottom = _skill.get_path_to(_join_open)
-	_rule.focus_neighbor_top = _rule.get_path_to(_couch)
-	_couch.focus_neighbor_bottom = _couch.get_path_to(_rule)
-	_join_open.focus_neighbor_right = _join_open.get_path_to(_join)
-	_join.focus_neighbor_left = _join.get_path_to(_join_open)
+		_button(_main, "STEAM FRIENDS", Rect2(804, 641, 230, 48), hub.open_friends)
+	_button(_main, "SERVER", Rect2(1052, 641, 176, 48), _edit_server)
 	_field(_advanced, _server, Rect2(301, 238, 678, 50), 240)
 	_field(_advanced, _database, Rect2(301, 343, 678, 50), 128)
 	_button(_advanced, "BACK", Rect2(301, 448, 137, 56), go_back)
@@ -161,11 +127,98 @@ func _ready() -> void:
 	_first.grab_focus()
 
 
+func _setup_host(cfg: ConfigFile) -> void:
+	for label in LABELS:
+		_rule.add_item(label)
+	var last := RULES.find(str(cfg.get_value("online", "playlist", "royale")))
+	if last == RULES.find("team_deathmatch") and cfg.get_value("online", "bot_coop", false):
+		last = COOP
+	_rule.select(last if last >= 0 else RULES.find("royale"))
+	_rule.item_selected.connect(_show_arenas)
+	_option(_rule, Rect2(50, 159, 250, 54))
+	_option(arenas, Rect2(313, 159, 298, 54))
+	arenas.item_selected.connect(_preview)
+	_less = _button(_host_page, "-", Rect2(50, 275, 52, 54), _step.bind(-1))
+	_fill = _button(_host_page, "", Rect2(108, 275, 198, 54), _toggle_fill)
+	_more = _button(_host_page, "+", Rect2(312, 275, 52, 54), _step.bind(1))
+	_less.tooltip_text = "Fewer drivers"
+	_more.tooltip_text = "More drivers"
+	_less.accessibility_name = _less.tooltip_text
+	_more.accessibility_name = _more.tooltip_text
+	_rule.accessibility_name = "Game mode"
+	arenas.accessibility_name = "Arena"
+	_skill.accessibility_name = "Adaptive bot difficulty"
+	_fill.gui_input.connect(_scroll_grid)
+	for label in OnlineLobby.SKILLS:
+		_skill.add_item(label)
+	_skill.select(1)
+	_option(_skill, Rect2(377, 275, 234, 54))
+	_first = _button(_host_page, "HOST ROOM", Rect2(50, 535, 561, 65), _go.bind(true))
+	_last_arena = MapRegistry.active().id
+	_show_arenas(_rule.selected)
+	_first.focus_neighbor_top = _first.get_path_to(_fill)
+	for b in [_less, _fill, _more]:
+		b.focus_neighbor_top = b.get_path_to(_rule)
+		b.focus_neighbor_bottom = b.get_path_to(_first)
+	_rule.focus_neighbor_bottom = _rule.get_path_to(_fill)
+	_rule.focus_neighbor_top = _rule.get_path_to(_couch)
+	_skill.focus_neighbor_top = _skill.get_path_to(arenas)
+	_skill.focus_neighbor_bottom = _skill.get_path_to(_first)
+	_couch.focus_neighbor_bottom = _couch.get_path_to(_rule)
+
+
+func _setup_code() -> void:
+	for i in 12:
+		var key: String = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PASTE"][i]
+		var btn := _button(_code_page, key, Rect2(50 + 189 * (i % 3), 239 + 69 * (i / 3), 181, 61), _press.bind(key))
+		_keys.append(btn)
+		if i < 3:
+			btn.focus_neighbor_top = btn.get_path_to(_couch)
+	_join = _button(_code_page, "JOIN ROOM", Rect2(50, 535, 559, 65), _go.bind(false))
+	_join.focus_neighbor_top = _join.get_path_to(_keys[10])
+
+
+## The hub passes the chosen mode, local seats and optional explicit arena.
+## A fresh Dust Crown selection with no arena always defaults to Wafra.
+func configure(rule_index: int, arena: String, split: bool, join_page: bool) -> void:
+	_seat_count = 2 if split else 1
+	_update_devices()
+	_host_page.visible = not join_page
+	_code_page.visible = join_page
+	_couch.focus_neighbor_bottom = _couch.get_path_to(_keys[2] if join_page else _rule)
+	if not join_page:
+		_rule.select(clampi(rule_index, 0, LABELS.size() - 1))
+		_show_arenas(_rule.selected)
+		for i in arenas.item_count:
+			if arenas.get_item_metadata(i) == arena:
+				arenas.select(i)
+				_preview(i)
+				break
+	_focus_action()
+	queue_redraw()
+
+
+func _focus_action() -> void:
+	if _code_page.visible:
+		(_join if NetSession.parse_code(_code) else _keys[0]).grab_focus()
+	else:
+		_first.grab_focus()
+
+
+func quick_launch(find: bool) -> void:
+	_go(not find, find)
+
+
 func _button(parent: Control, text: String, rect: Rect2, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	D.style_button(button)
-	button.add_theme_font_size_override("font_size", 18)
+	var primary := text in ["JOIN ROOM", "HOST ROOM"]
+	if primary or parent == _code_page:
+		button.add_theme_font_override("font", HudIcons.display_font())
+		button.add_theme_font_size_override("font_size", 31 if primary else 26)
+	else:
+		button.add_theme_font_size_override("font_size", 18)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	button.position = rect.position
@@ -188,7 +241,7 @@ func _option(button: OptionButton, rect: Rect2) -> void:
 	button.fit_to_longest_item = false
 	button.clip_text = true
 	button.add_theme_font_size_override("font_size", 17)
-	_main.add_child(button)
+	_host_page.add_child(button)
 	button.position = rect.position
 	button.size = rect.size
 
@@ -252,14 +305,13 @@ func _toggle_fill() -> void:
 
 func _sync_grid() -> void:
 	var count := _total()
-	_fill.text = "AI FILL   %02d / %02d" % [count, _capacity()] if count else "AI OFF"
-	_fill.tooltip_text = "Switch between four and eight cars" if _coop else "Toggle AI fill"
-	_fill.accessibility_name = "Fill to %d cars including players" % count if count else "AI fill off"
+	_fill.text = "%d V %d" % [count / 2, count / 2] if _coop else ("%d DRIVERS" % count if count else "PLAYERS ONLY")
+	_fill.tooltip_text = "Switch between four and eight cars" if _coop else "Turn bots on or off"
+	_fill.accessibility_name = "Fill to %d cars including players" % count if count else "Players only"
 	_fill.accessibility_description = _fill.tooltip_text
 	_skill.disabled = count == 0
 	_skill.focus_mode = FOCUS_NONE if _skill.disabled else FOCUS_ALL
-	_join_open.focus_neighbor_top = _join_open.get_path_to(_fill if _skill.disabled else _skill)
-	arenas.focus_neighbor_bottom = arenas.get_path_to(_join_open if _skill.disabled else _skill)
+	arenas.focus_neighbor_bottom = arenas.get_path_to(_first if _skill.disabled else _skill)
 	queue_redraw()
 
 
@@ -286,7 +338,7 @@ func _show_arenas(rule_index: int) -> void:
 		var title: String = arena.display_name.to_upper()
 		if crown and arena.id != BRIEF.FRONTIER:
 			title += "   /   SPRINT"
-		arenas.add_item(title + "     /     " + BRIEF.diameter(arena))
+		arenas.add_item(title)
 		var i := arenas.item_count - 1
 		arenas.set_item_metadata(i, arena.id)
 		if arena.id == target:
@@ -313,6 +365,8 @@ func _press(key: String) -> void:
 	match key:
 		"DEL":
 			_code = _code.left(maxi(0, _code.length() - 1))
+			if _code_page.visible and _join.has_focus():
+				_keys[9].grab_focus()
 		"PASTE":
 			var invite := parse_invite(DisplayServer.clipboard_get())
 			if invite.is_empty():
@@ -332,9 +386,25 @@ func _press(key: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _main.visible or not is_visible_in_tree() or _name.has_focus():
+	if not _main.visible or not is_visible_in_tree():
 		return
+	if (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START) \
+			or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P and not _name.has_focus()):
+		_toggle_couch()
+		get_viewport().set_input_as_handled()
+		return
+	if not _code_page.visible or _name.has_focus():
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		queue_redraw()
+		if event.button_index in [JOY_BUTTON_X, JOY_BUTTON_Y]:
+			_press("DEL" if event.button_index == JOY_BUTTON_X else "PASTE")
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed:
+		queue_redraw()
 	if event is InputEventKey and event.pressed and not event.echo:
+		queue_redraw()
 		if event.keycode == KEY_BACKSPACE:
 			_press("DEL")
 		elif event.keycode == KEY_V and event.is_command_or_control_pressed():
@@ -439,7 +509,7 @@ func go_back() -> void:
 		_advanced.hide()
 		_main.show()
 		_error = ""
-		_first.grab_focus()
+		_focus_action()
 		queue_redraw()
 	else:
 		cancelled.emit()
@@ -459,64 +529,103 @@ func _draw() -> void:
 		D.type(self, Vector2(302, 330), "DATABASE", 16, D.ICE)
 		_note(Vector2(301, 546), _error if _error else "Local is for a server running on this computer.", D.GOLD)
 		return
-	D.heading(self, "ONLINE", "")
-	D.type(self, Vector2(705, 56), "DRIVER", 17, D.ICE)
-	var pads := _pad_count()
-	var seats := "ADD A SECOND DRIVER HERE"
-	if _seat_count == 2:
-		seats = "CONNECT A CONTROLLER FOR P2" if not pads else ("KEYBOARD + PAD" if pads == 1 else "TWO CONTROLLERS")
-	D.type(self, Vector2(348, 81), seats, 13, D.GOLD if _seat_count == 2 else D.SOFT)
-	D.plate(self, Rect2(50, 108, 692, 499), Color("132334"), 19)
-	D.plate(self, Rect2(764, 108, 464, 499), Color("132334"), 19)
-	for x in [50, 764]:
-		draw_rect(Rect2(x, 129, 5, 456), D.GOLD if x == 50 else D.ICE)
-	D.type(self, Vector2(76, 151), "CREATE", 35, D.GOLD, true)
-	D.type(self, Vector2(790, 151), "JOIN A FRIEND", 35, D.ICE, true)
-	if _thumb:
-		draw_texture_rect_region(_thumb, Rect2(76, 164, 640, 105),
-			Rect2(0, _thumb.get_height() * 0.31, _thumb.get_width(), _thumb.get_width() * 105.0 / 640))
-	var arena := MapRegistry.get_def(arenas.get_selected_metadata())
-	var crown := _listing_mode == "royale"
-	D.fade(self, Rect2(76, 164, 640, 105), Color(D.INK, 0.02), Color(D.INK, 0.99), false)
-	var detail := BRIEF.best(arena, true)
-	if _coop:
-		detail = "%d V %d   /   SHARED SCORE" % [_total() / 2, _total() / 2]
-	if crown:
-		detail = "%s   /   %d S TO SCOUT" % [BRIEF.format_storm(arena.id), 20 if arena.id == BRIEF.FRONTIER else 12]
-	D.type(self, Vector2(90, 235), detail, 20, D.ICE, true)
-	D.type(self, Vector2(90, 258), BRIEFS[_rule.selected], 16, D.IVORY)
-	D.type(self, Vector2(76, 297), "MODE", 15, D.SOFT)
-	D.type(self, Vector2(403, 297), "ARENA", 15, D.SOFT)
-	D.type(self, Vector2(76, 379), "GRID SIZE    /    INCLUDING YOU", 15, D.SOFT)
-	D.type(self, Vector2(403, 379), "AI SKILL    /    ADAPTIVE", 15, D.SOFT if _total() else Color(D.SOFT, 0.45))
-	var n := _total()
-	var roster := "%d LOCAL    +    %d AI" % [_seat_count, n - _seat_count] if n else "HUMANS ONLY"
-	draw_string(HudIcons.display_font(), Vector2(416, 148), roster, HORIZONTAL_ALIGNMENT_RIGHT, 299, 23, D.IVORY)
-	var count := _capacity()
-	var pitch := 640.0 / count
-	for i in count:
-		var color := D.GOLD if i < _seat_count else D.ICE if i < n else Color(D.SOFT, 0.23)
-		draw_rect(Rect2(76 + i * pitch, 450, pitch - 3, 5), color)
-	var note := "AI drivers fill empty seats. Friends can take their place."
-	if _coop:
-		note = "Bring up to %d human drivers. AI fills both teams." % (n / 2)
-	elif not n:
-		note = "Bring a friend. You need at least two drivers to start."
-		if _seat_count == 2:
-			note = "Both local drivers can ready up. No AI will join."
-	_note(Vector2(76, 482), note, D.IVORY, 640)
-	var tip := "Select AI Fill to switch it off. Rivals adapt as you play."
-	if _coop:
-		tip = "Choose AI skill to set the pace. Rivals adjust as you play."
-	if crown:
-		tip = "The roster locks when the countdown starts."
-	elif not n:
-		tip = "Turn on AI fill to start a room alone."
-	_note(Vector2(76, 506), tip, D.SOFT, 640)
-	draw_rect(Rect2(790, 164, 410, 75), Color("08121e"))
-	draw_string(HudIcons.display_font(), Vector2(792, 215), _code if _code else "ROOM CODE",
-		HORIZONTAL_ALIGNMENT_CENTER, 406, 26 if _code.length() > 14 else 34, D.IVORY if _code else D.SOFT)
-	_note(Vector2(790, 482), "Type or paste the host's room code.", D.IVORY, 410)
-	_note(Vector2(790, 506), "Rooms are public. The host picks the rules.", D.SOFT, 410)
+	D.heading(self, "JOIN BY CODE" if _code_page.visible else "MATCH SETTINGS", "")
+	D.type(self, Vector2(808, 54), "DRIVER", 16, D.SOFT)
+	if _code_page.visible:
+		_draw_join()
+	else:
+		_draw_host()
+	draw_rect(Rect2(50, 622, 1178, 1), Color(D.IVORY, 0.2))
 	var server := "MAINCLOUD" if _host == RELEASE.HOST else "CUSTOM SERVER"
-	_note(Vector2(242, 666), _error if _error else server + "   /   " + _db, D.GOLD if _error else D.IVORY, 520 if _main.has_node("SteamLink") else 766)
+	var message := server + "    /    " + _db
+	if split_enabled():
+		message = ["Connect a controller for Player 2.", "P1 keyboard + mouse     /     P2 controller", "Two controllers"][mini(2, _pad_count())]
+	_note(Vector2(215, 671), _error if _error else message, D.GOLD if _error else D.SOFT, 578)
+
+
+func _draw_join() -> void:
+	var code_box := Rect2(50, 124, 559, 90)
+	draw_rect(code_box, Color("070c14"))
+	var font := HudIcons.display_font()
+	if _code.length() <= 6:
+		for i in 6:
+			var p := code_box.position + Vector2(i * 94, 0)
+			var active := i == _code.length()
+			var ink := D.GOLD if active else (D.IVORY if i < _code.length() else Color("516881"))
+			draw_string(font, p + Vector2(0, 67), _code[i] if i < _code.length() else "-", HORIZONTAL_ALIGNMENT_CENTER, 89, 62, ink)
+			draw_rect(Rect2(p + Vector2(0, 87), Vector2(89, 3)), ink)
+	else:
+		draw_string(font, code_box.position + Vector2(0, 64), _code, HORIZONTAL_ALIGNMENT_CENTER, 559, 47, D.IVORY)
+	var box := Rect2(649, 124, 579, 476)
+	draw_rect(box, Color("132235"))
+	var art := Rect2(649, 124, 579, 306)
+	D.fade(self, art, Color("284761"), Color("9d412c"))
+	for i in 14:
+		var x := 810 + i * 31
+		draw_line(Vector2(x, 124), Vector2(x - 124, 430), Color(D.IVORY, 0.065), 9)
+	FACES.figure(self, "raider", Rect2(861, 142, 356, 356), 1)
+	FACES.figure(self, "hero", Rect2(656, 129, 410, 410), 1)
+	D.fade(self, Rect2(649, 300, 579, 128), Color(D.INK, 0), Color("101c2b"), false)
+	draw_rect(Rect2(649, 428, 579, 172), Color("101c2b"))
+	D.type(self, Vector2(677, 430), "JOIN A FRIEND", 51, D.IVORY, true)
+	D.type(self, Vector2(679, 471), "Ask for the code from your friend's lobby.", 20, D.IVORY)
+	D.type(self, Vector2(679, 500), "Include the zeros at the start.", 20, D.IVORY)
+	var pad := D.using_pad()
+	D.prompt(self, Vector2(679, 555), "Y" if pad else "CTRL + V", "PASTE INVITE", D.GOLD)
+	if pad:
+		D.prompt(self, Vector2(865, 555), "X", "DELETE")
+	D.type(self, Vector2(1030, 561), "Rooms are public.", 17, D.SOFT)
+
+
+func _draw_host() -> void:
+	D.type(self, Vector2(50, 144), "MODE", 18, D.SOFT)
+	D.type(self, Vector2(313, 144), "ARENA", 18, D.SOFT)
+	D.type(self, Vector2(50, 261), "TEAM SIZE" if _coop else "FILL WITH BOTS", 18, D.SOFT)
+	D.type(self, Vector2(377, 261), "BOT DIFFICULTY", 18, D.SOFT if _total() else Color(D.SOFT, 0.55))
+	var arena := MapRegistry.get_def(arenas.get_selected_metadata())
+	var scene := Rect2(649, 124, 579, 323)
+	if _thumb:
+		draw_texture_rect(_thumb, scene, false)
+	D.fade(self, scene, Color(D.INK, 0), D.INK, false)
+	var crown := _listing_mode == "royale"
+	var detail := BRIEF.format_storm(arena.id) if crown else BRIEF.best(arena, true)
+	D.type(self, Vector2(672, 350), arena.display_name.to_upper(), 51, D.IVORY, true)
+	D.type(self, Vector2(674, 386), BRIEF.diameter(arena) + "    /    " + detail, 18, D.ICE)
+	draw_rect(Rect2(649, 418, 579, 182), Color("101c2b"))
+	D.type(self, Vector2(673, 464), BRIEFS[_rule.selected], 24, D.IVORY, true)
+	var n := _total()
+	var tip := "Select the driver count to turn bots off."
+	var hint := "Friends replace bots when they join."
+	if _coop:
+		tip = "Up to %d players can fight on your team." % (n / 2)
+		hint = "Bots fill every remaining spot."
+	elif not n:
+		tip = "Select Players Only to bring bots back."
+		hint = "Both players can start together." if split_enabled() else "Invite another player before starting."
+	if crown:
+		hint = "Join before countdown. One life per driver."
+	D.type(self, Vector2(50, 386), "PUBLIC ROOM", 25, D.GOLD, true)
+	_note(Vector2(50, 420), "Share the room code from the lobby.", D.IVORY)
+	_note(Vector2(50, 451), hint, D.IVORY)
+	_note(Vector2(50, 500), tip)
+	var total := maxi(_seat_count, n)
+	var roster := "%d LOCAL" % _seat_count
+	var allies := (n / 2 if _coop else n) - _seat_count
+	if allies > 0:
+		roster += "   +   %d " % allies + ("ALLIED " if _coop else "") + ("BOT" if allies == 1 else "BOTS")
+	if _coop:
+		roster += "     VS     %d BOTS" % (n / 2)
+	elif not n:
+		roster = "PLAYERS ONLY"
+	D.type(self, Vector2(674, 508), roster, 23, D.GOLD, true)
+	var gap := 29 if _coop else 0
+	var pitch := minf(62.0, (528.0 - gap) / total)
+	for i in total:
+		var rival := _coop and i >= n / 2
+		var color := D.GOLD if i < _seat_count else D.HOT if rival else D.ICE
+		var p := Vector2(674 + i * pitch + (gap if rival else 0), 557)
+		if _coop and i == n / 2:
+			D.type(self, p - Vector2(28, -6), "VS", 17, D.IVORY, true)
+		if total <= 12:
+			HudIcons.draw(self, "car", p + Vector2(pitch / 2, 0), minf(18, pitch * 0.35), color)
+		draw_rect(Rect2(p + Vector2(0, 22 if total <= 12 else -14), Vector2(pitch - 4, 3 if total <= 12 else 27)), color)

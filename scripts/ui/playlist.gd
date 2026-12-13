@@ -1,400 +1,447 @@
 extends Control
 class_name Playlist
 
-## Keyboard, controller and pointer share the same focus. Keep the original
-## seat and arena indices stable so the title picker can jump to a location.
+## Play selects the activity. The number of people on this machine is independent
+## of the network, so player two can come along to a public lobby or a code invite.
 signal selected(options: Dictionary)
+signal online_action(action: String, rule: int, arena: String, split: bool)
+signal stories(duel: bool)
 signal cancelled
 
-const SEATS := ["solo", "duel", "coop"]
-const LABELS := ["SOLO", "VERSUS", "CO-OP"]
-const TYPES := ["DEATHMATCH", "BOUNTY", "COUCH DUEL", "COUCH + BOTS", "DUST CROWN"]
-const CAPTIONS := [
-	"1 DRIVER   /   4 BOTS",
-	"GOLD TARGET   /   3 PTS",
-	"2 DRIVERS   /   1 V 1",
-	"2 DRIVERS   /   2 BOTS",
-	"BATTLE ROYALE"
-]
-const BRIEF := preload("res://scripts/ui/arena_brief.gd")
-const RUSH := preload("res://scripts/game/rush_records.gd")
+const M := preload("res://scripts/ui/play_modes.gd")
 const D := preload("res://scripts/ui/ui_theme.gd")
-var index := 0
-var rule := 0
-var _maps := MapRegistry.maps_for_mode("deathmatch")
-var _order: Array[int] = []
-var _textures: Array[Texture2D] = []
-var _poster := preload("res://assets/maps/heatball.jpg")
-var _big := HudIcons.display_font()
-var _time := 0.0
-var _arena := 3
-var _frontier := -1
-var _rush_art: Texture2D
-var _marks := []
-var _hover := -2
-var _pad_alert := 0.0
-const PASS := preload("res://scripts/game/driver_pass.gd")
+const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const AIR := preload("res://scripts/world/airborne.gd")
-const SKY := Rect2(881, 25, 346, 50)
-const TOP := [0, 1, 2, 20, 21, 22, 30]
-const MODES := [4, 0, 1, 2, 3]
+const PASS := preload("res://scripts/game/driver_pass.gd")
+const RUSH := preload("res://scripts/game/rush_records.gd")
+const POSTER := Rect2(469, 129, 757, 336)
+const MAIN := Rect2(469, 563, 285, 59)
+const SECONDARY := Rect2(766, 563, 209, 59)
+const CUSTOM := Rect2(987, 563, 239, 59)
+const SEAT := Rect2(881, 24, 345, 58)
+const INVITE := Rect2(960, 650, 266, 49)
+
+var online := false
+var split := false
+var mode := "ffa"
 var weather := 0
+var _road := "safat"
+var _frontier := BRIEF.FRONTIER
+var _course: String = RUSH.COURSES.keys()[0]
+var _last := ["ffa", "duel", "coop"]
+var _picker: Control
+var _list := Control.new()
+var _rows: Array[Button] = []
+var _actions: Array[Button] = []
+var _keys: Array
+var _art: Texture2D
+var _art_size := Vector2.ZERO
+var _focus_time := 0.0
+var _pad_alert := 0.0
+var _seat: Button
+var _tabs: Array[Button] = []
+var _join: Button
+var _back: Button
+var _big := HudIcons.display_font()
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	for m in _maps:
-		_textures.append(load(m.thumbnail) if ResourceLoader.exists(m.thumbnail) else null)
-	# Give the three new venues the first row without reordering the registry.
-	for id in RUSH.COURSES:
-		var i := MapRegistry.ids().find(id)
-		if i >= 0:
-			_order.append(3 + i)
-			_marks.append(RUSH.medal(id, RUSH.best_time(id)))
-	for i in _maps.size():
-		if _maps[i].id == BRIEF.FRONTIER:
-			_frontier = 3 + i
-		elif not _order.has(3 + i):
-			_order.append(3 + i)
-	_rush_art = _textures[_order[0] - 3]
-	var hub := 3 + MapRegistry.ids().find("safat")
-	if hub in _order:
-		_order.erase(hub)
-		_order.push_front(hub)
-	_arena = _order[0]
+	add_child(_list)
+	_list.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_list.mouse_filter = MOUSE_FILTER_IGNORE
+	_list.draw.connect(_paint)
+	for i in M.SOLO.size():
+		var row := _button("", Rect2(), confirm, true)
+		# Mouse clicks browse. Only the explicit action strip can open a room.
+		# Keyboard and pad already have a highlighted row and can confirm it.
+		row.button_mask = 0
+		row.focus_entered.connect(_preview.bind(i))
+		_rows.append(row)
+	_tabs.append(_button("Offline", Rect2(296, 25, 156, 57), set_online.bind(false)))
+	_tabs.append(_button("Online", Rect2(454, 25, 156, 57), set_online.bind(true)))
+	_seat = _button("Split screen", SEAT, toggle_split)
+	_back = _button("Back", Rect2(46, 646, 148, 61), _cancel)
+	_join = _button("Join by code", INVITE, _network.bind("join"))
+	_actions.append(_button("", MAIN, confirm, true))
+	_actions.append(_button("Find game", SECONDARY, _network.bind("find"), true))
+	_actions.append(_button("", CUSTOM, customize, true))
+	_refresh()
+
+
+## Pointer shortcuts and gamepad prompts share the action methods. Only
+## playlist rows and the primary action strip participate in spatial focus.
+func _button(label: String, rect: Rect2, action: Callable, focus := false) -> Button:
+	var b := Button.new()
+	b.accessibility_name = label
+	b.flat = true
+	b.focus_mode = FOCUS_ALL if focus else FOCUS_NONE
+	for state in ["focus", "normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.position = rect.position
+	b.size = rect.size
+	b.pressed.connect(action)
+	_list.add_child(b)
+	return b
+
+
+func _context() -> int:
+	return 2 if online else int(split)
+
+
+func _refresh() -> void:
+	_keys = M.list(online, split)
+	mode = _last[_context()]
+	var pitch := minf(85, 490.0 / _keys.size())
+	for i in _rows.size():
+		var row := _rows[i]
+		row.visible = i < _keys.size()
+		if not row.visible:
+			continue
+		var id: String = _keys[i]
+		row.position = Vector2(52, 134 + pitch * i)
+		row.size = Vector2(385, pitch - 6)
+		row.accessibility_name = M.TITLES[id]
+		row.accessibility_description = M.brief(id, split, online)
+		row.focus_neighbor_top = row.get_path_to(_rows[posmod(i - 1, _keys.size())])
+		row.focus_neighbor_bottom = row.get_path_to(_rows[(i + 1) % _keys.size()])
+		row.focus_neighbor_right = row.get_path_to(_actions[0])
+		row.focus_neighbor_left = "."
+	_seat.accessibility_name = "Remove player 2" if split else "Add player 2 for split screen"
+	_preview(_keys.find(mode))
+	resume()
+
+
+func resume() -> void:
+	show()
+	_list.show()
+	_rows[_keys.find(mode)].grab_focus()
+
+
+func _preview(i: int) -> void:
+	if i < 0 or i >= _keys.size():
+		return
+	if _keys[i] != mode:
+		AudioDirector.play_sfx("cycle", Vector3.ZERO, -9)
+	mode = _keys[i]
+	_last[_context()] = mode
+	var path := "res://assets/%s.jpg" % M.ART[mode]
+	_art = load(path) if ResourceLoader.exists(path) else load(MapRegistry.get_def(arena_id()).thumbnail)
+	_art_size = _art.get_size()
+	_focus_time = 0.0
+	_actions[0].accessibility_name = M.action(mode, online, split)
+	_actions[1].visible = online
+	_actions[2].visible = online or mode in ["ffa", "duel", "bounty", "royale", "rush"]
+	_actions[2].accessibility_name = "Match settings" if online else ("Change course" if mode == "rush" else "Change arena")
+	var choices := _actions.filter(func(b): return b.visible)
+	for n in choices.size():
+		var button: Button = choices[n]
+		var row := button.get_path_to(_rows[i])
+		button.focus_neighbor_left = button.get_path_to(choices[n-1]) if n else row
+		button.focus_neighbor_right = button.get_path_to(choices[n+1]) if n + 1 < choices.size() else "."
+		button.focus_neighbor_top = row
+		button.focus_neighbor_bottom = row
+	_list.queue_redraw()
+
+
+func set_online(value: bool) -> void:
+	if online != value:
+		online = value
+		AudioDirector.play_sfx("cycle", Vector3.ZERO, -6)
+	_refresh()
+
+
+func toggle_split() -> void:
+	split = not split
+	_pad_alert = 0.0
+	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6)
+	_refresh()
+
+
+func restore_online(id: String, arena: String, pair: bool) -> void:
+	online = true
+	split = pair
+	if id in M.ONLINE:
+		_last[2] = id
+	if id != "royale" and arena != BRIEF.FRONTIER and MapRegistry.has(arena):
+		_road = arena
+	_refresh()
 
 
 func focus_arena(id: String) -> void:
-	var target := 3 + _maps.find(MapRegistry.get_def(id))
-	if target == _frontier:
-		_pick_rule(4)
-	elif target not in _order:
+	if id == BRIEF.FRONTIER:
+		_last[0] = "royale"
+	elif MapRegistry.has(id):
+		_road = id
+	_refresh()
+
+
+func arena_id() -> String:
+	match mode:
+		"royale": return BRIEF.FRONTIER if online else _frontier
+		"rush": return _course
+		"heatball", "soccer_vs", "soccer_coop": return "furnace"
+		"tour": return PASS.CUP[0].map
+	return _road
+
+
+func _blocked() -> bool:
+	return split and Input.get_connected_joypads().is_empty()
+
+
+func _network(action: String) -> void:
+	if _blocked() and action in ["host", "find"]:
+		_missing_pad()
 		return
-	elif rule == 4:
-		_pick_rule(0)
-	index = target
-	_arena = target
+	online_action.emit(action, M.RULE.get(mode, 4), arena_id(), split)
 
 
-func _pick_rule(next: int) -> void:
-	# Small maps are a deliberate Sprint choice. Never carry them into royale
-	# from the title preview, a couch match, or a previous Sprint.
-	if next == 4:
-		_arena = _frontier if _frontier >= 0 else _order[0]
-	elif _arena == _frontier:
-		_arena = _order[0]
-	rule = next
+func _missing_pad() -> void:
+	_pad_alert = 1.2
+	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6)
 
 
-func _process(delta: float) -> void:
-	if visible:
-		_time += delta
-		_pad_alert = maxf(0, _pad_alert - delta)
-		queue_redraw()
+func confirm(pads: Array = Input.get_connected_joypads()) -> void:
+	if mode == "together":
+		_last[2] = "coop"
+		set_online(true)
+	elif split and pads.is_empty():
+		_missing_pad()
+	elif online:
+		_network("host")
+	elif mode in ["story", "rivals"]:
+		stories.emit(mode == "rivals")
+	elif mode == "tour":
+		selected.emit(PASS.stage(0))
+	elif mode == "rush":
+		selected.emit({"mode":"rush", "map":_course, "autostart":true})
+	elif mode in ["heatball", "soccer_vs", "soccer_coop"]:
+		var seats := {"heatball":"solo", "soccer_vs":"duel", "soccer_coop":"coop"}
+		selected.emit({"mode":"heatball", "seats":seats[mode]})
+	else:
+		var opts := {"mode": "deathmatch" if mode == "ffa" else mode, "map": arena_id(), "weather": AIR.CHOICES[weather]}
+		if split:
+			opts.mode = "clash"
+			opts.bots = 0 if mode == "duel" else 2
+		selected.emit(opts)
 
 
-func _tile(i: int) -> Rect2:
-	if i < 3:
-		return Rect2(62 + i * 125, 219, 119, 39)
-	if i == 30:
-		return Rect2(855, 105, 373, 165)
-	if i >= 100:
-		return Rect2(50 + MODES.find(i - 100) * 237, 284, 229, 63)
-	var slot := _order.find(i)
-	if rule == 4 and _frontier >= 0:
-		if i == _frontier:
-			return Rect2(50, 367, 388, 252)
-		return Rect2(450 + slot % 5 * 158, 367 + (slot / 5) * 132, 146, 120)
-	return Rect2(50 + slot % 5 * 237, 367 + (slot / 5) * 132, 229, 120)
+func customize() -> void:
+	if not _actions[2].visible:
+		return
+	if online:
+		_network("custom")
+		return
+	_list.hide()
+	_picker = load("res://scripts/ui/play_arenas.gd").new()
+	add_child(_picker)
+	_picker.configure("clash" if split else ("deathmatch" if mode == "ffa" else mode), arena_id(), weather)
+	_picker.picked.connect(_apply_arena)
+	_picker.cancelled.connect(_dismiss_picker)
 
 
-func _rush_tile(i: int) -> Rect2:
-	return Rect2(465 + i * 121, 219, 115, 39)
+func _apply_arena(id: String, sky: int) -> void:
+	match mode:
+		"rush": _course = id
+		"royale": _frontier = id
+		_: _road = id
+	if mode != "rush":
+		weather = sky
+	_dismiss_picker()
 
 
-func _over(pos: Vector2) -> int:
-	for i in 3:
-		if _tile(i).has_point(pos):
-			return i
-		if _rush_tile(i).has_point(pos):
-			return 20 + i
-	if SKY.has_point(pos):
-		return -3
-	if _tile(30).has_point(pos):
-		return 30
-	for i in TYPES.size():
-		if _tile(100 + i).has_point(pos):
-			return 100 + i
-	if rule == 4 and _frontier >= 0 and _tile(_frontier).has_point(pos):
-		return _frontier
-	for i in _order:
-		if _tile(i).has_point(pos):
-			return i
-	if Rect2(50, 644, 163, 62).has_point(pos):
-		return -1
-	if Rect2(1010, 644, 221, 62).has_point(pos):
-		return index
-	return -2
+func _dismiss_picker() -> void:
+	_picker.hide()
+	_picker.queue_free()
+	_picker = null
+	resume()
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		_hover = _over(event.position)
-		if _hover >= 0 and _hover < 100:
-			index = _hover
-			if index in _order or index == _frontier:
-				_arena = index
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var clicked := _over(event.position)
-		accept_event()
-		if clicked == -3:
-			_weather(1)
-		elif clicked == -1:
-			cancelled.emit()
-		elif clicked >= 0:
-			index = clicked
-			confirm()
+func _cancel() -> void:
+	cancelled.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or event.is_echo():
+	if not _list.is_visible_in_tree() or not event.is_pressed() or event.is_echo():
 		return
-	var key: int = event.physical_keycode if event is InputEventKey and event.pressed else 0
-	var dx := 0
-	var dy := 0
-	var button: int = event.button_index if event is InputEventJoypadButton and event.pressed else -1
-	if key in [KEY_Q, KEY_E] or button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
-		_weather(-1 if key == KEY_Q or button == JOY_BUTTON_LEFT_SHOULDER else 1)
-	elif event.is_action_pressed("ui_cancel"):
-		cancelled.emit()
-	elif event.is_action_pressed("ui_accept"):
-		confirm()
-	elif event.is_action_pressed("ui_down") or key == KEY_S:
-		dy = 1
-	elif event.is_action_pressed("ui_up") or key == KEY_W:
-		dy = -1
-	elif event.is_action_pressed("ui_left") or key == KEY_A:
-		dx = -1
-	elif event.is_action_pressed("ui_right") or key == KEY_D:
-		dx = 1
+	var key: int = event.keycode if event is InputEventKey else KEY_NONE
+	var pad: int = event.button_index if event is InputEventJoypadButton else -1
+	if event.is_action_pressed("ui_cancel"):
+		_cancel()
+	elif key in [KEY_Q, KEY_E, KEY_TAB] or pad in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		set_online(not online)
+	elif key == KEY_P or pad == JOY_BUTTON_START:
+		toggle_split()
+	elif key == KEY_J or pad == JOY_BUTTON_BACK:
+		_network("join")
+	elif key == KEY_X or pad == JOY_BUTTON_X:
+		customize()
+	elif online and (key == KEY_Y or pad == JOY_BUTTON_Y):
+		_network("find")
+	elif key in [KEY_W, KEY_S]:
+		_rows[posmod(_keys.find(mode) + (1 if key == KEY_S else -1), _keys.size())].grab_focus()
 	else:
 		return
-	_hover = -2
-	if dx or dy:
-		_move(dx, dy)
 	if is_inside_tree():
 		get_viewport().set_input_as_handled()
 
 
-func _weather(dir: int) -> void:
-	weather = posmod(weather + dir, AIR.CHOICES.size())
-	AudioDirector.play_sfx("cycle", Vector3.ZERO, -7.0)
+func _process(delta: float) -> void:
+	if _list.is_visible_in_tree():
+		_focus_time += delta
+		_pad_alert = maxf(0, _pad_alert - delta)
+		_list.queue_redraw()
 
 
-func _move(dx: int, dy: int) -> void:
-	var crown := rule == 4 and _frontier >= 0
-	if index in TOP:
-		if dy > 0:
-			index = 100 + rule
-		elif dy < 0 and crown and index < 3:
-			index = _frontier
-		elif dy < 0:
-			index = _order[_order.size() - 5 + roundi(TOP.find(index) * 4.0 / 6.0)]
-		else:
-			index = TOP[posmod(TOP.find(index) + dx, TOP.size())]
-	elif index >= 100:
-		var i := MODES.find(index - 100)
-		if dy < 0:
-			index = TOP[roundi(i * 1.5)]
-		elif dy > 0:
-			index = _arena
-		else:
-			_pick_rule(MODES[posmod(i + dx, MODES.size())])
-			index = 100 + rule
-	elif crown and index == _frontier:
-		if dy:
-			index = 100 + rule if dy < 0 else TOP[0]
-		else:
-			index = _order[0 if dx > 0 else 4]
-	else:
-		var slot := _order.find(index)
-		if crown and ((dx < 0 and slot % 5 == 0) or (dx > 0 and slot % 5 == 4)):
-			index = _frontier
-		elif dy < 0 and slot < 5:
-			index = 100 + rule
-		elif dy > 0 and slot + 5 >= _order.size():
-			index = TOP[roundi((slot % 5) * 1.5)]
-		else:
-			index = _order[posmod(slot + dx + 5 * dy, _order.size())]
-	if index in _order or index == _frontier:
-		_arena = index
-	AudioDirector.play_sfx("cycle", Vector3.ZERO, -10.0)
-
-
-## Heatball duel / co-op and the two Couch Clash rules need a second device.
-## Keep browsing open when unplugged. A newly connected controller can join
-## without backing out to the title screen.
-func _split() -> bool:
-	return index in [1, 2] or (index in _order and rule in [2, 3])
-
-
-func confirm(pads: Array = Input.get_connected_joypads()) -> void:
-	if _split() and pads.is_empty():
-		_pad_alert = 0.55
-		AudioDirector.play_sfx("cycle", Vector3.ZERO, -6.0)
-		return
-	if index < 3:
-		selected.emit({"mode": "heatball", "seats": SEATS[index]})
-	elif index >= 100:
-		_pick_rule(index - 100)
-		index = _arena
-	elif index == 30:
-		selected.emit(PASS.stage(0))
-	elif index >= 20:
-		selected.emit({"mode": "rush", "map": RUSH.COURSES.keys()[index - 20], "autostart": true})
-	else:
-		var opts: Dictionary = {
-			"mode": ["deathmatch", "bounty", "clash", "clash", "royale"][rule],
-			"map": _maps[index - 3].id,
-			"weather": AIR.CHOICES[weather]
-		}
-		if rule in [2, 3]:
-			opts.merge({"bots": 0 if rule == 2 else 2, "autostart": true})
-		selected.emit(opts)
-
-
-func _image(tex: Texture2D, r: Rect2, zoom := 1.0) -> void:
-	if not tex:
-		return
-	var dim := tex.get_size()
-	var src := r.size * minf(dim.x / r.size.x, dim.y / r.size.y) / zoom
-	draw_texture_rect_region(tex, r, Rect2((dim - src) * 0.5, src))
-
-
-func _draw() -> void:
-	D.backdrop(self)
-	D.heading(self, "PLAYLISTS", "")
+func _paint() -> void:
+	var ci := _list
 	var pad := D.using_pad()
-	D.type(self, Vector2(368, 59), "KUWAIT    /    LOCAL SERIES", 18, D.SOFT)
-	D.plate(self, SKY, Color("223447") if _hover != -3 else Color("324f62"), 8)
-	D.PADS.draw_key(self, Vector2(912, 50), D.pad_label("LB") if pad else "Q", D.GOLD, 26)
-	D.PADS.draw_key(self, Vector2(1196, 50), D.pad_label("RB") if pad else "E", D.GOLD, 26)
-	draw_string(_big, Vector2(940, 57), AIR.LABELS[weather], HORIZONTAL_ALIGNMENT_CENTER, 230, 22, D.IVORY)
-	for i in 3:
-		var r := Rect2(50 + 403 * i, 105, 393 if i < 2 else 373, 165)
-		if i == 2:
-			r = _tile(30)
-		var focused := index == 30 if i == 2 else (index in [20, 21, 22] if i == 1 else index < 3)
-		if focused:
-			draw_rect(r.grow(3), D.GOLD)
-		_image([_poster, _rush_art, _textures[_order[0] - 3]][i], r, 1.04 + 0.03 * sin(_time * .4))
-		D.fade(self, r, Color("071321ed"), Color("0d111b33"))
-		D.fade(self, r, Color("080f1a00"), Color("060b13e8"), false)
-		var col: Color = [D.ICE, D.HOT, D.GOLD][i]
-		draw_rect(Rect2(r.position.x, 105, 4, 165), col)
-		var sub: String = ["CAR SOCCER    /    2 V 2", "TIME TRIAL    /    3 STAGES", "TOURNAMENT    /    3 ROUNDS"][i]
-		D.type(self, r.position + Vector2(19, 30), sub, 17, col)
-		D.type(self, r.position + Vector2(16, 92), ["HEATBALL", "965 RUSH", "FINAL CALL"][i], 60, D.IVORY, true)
-	if PASS.value("personal_best") > 0:
-		D.type(self, Vector2(1103, 135), "BEST   %d / 30" % PASS.value("personal_best"), 16, D.GOLD)
-	_choice(Rect2(871, 219, 340, 39), "RACE FOR THE LAST FLIGHT", index == 30)
-	for i in 3:
-		_choice(_tile(i), LABELS[i], index == i)
-		_choice(_rush_tile(i), ["PORT", "SOUQ", "MUTLA"][i], index == 20 + i, _marks[i])
-	for i in TYPES.size():
-		var r := _tile(i + 100)
-		if index == i + 100 or _hover == i + 100:
-			draw_rect(r.grow(3), D.GOLD)
-		draw_rect(r, D.HOT if i == rule else Color("293f55") if i == 4 else Color("1c2b3d"))
-		var col := D.INK if i == rule else D.IVORY
-		HudIcons.draw(
-			self,
-			["skull", "crown", "car", "car", "crown"][i],
-			r.position + Vector2(27, 31),
-			15,
-			D.GOLD if i == 4 and i != rule else col
-		)
-		D.type(self, r.position + Vector2(53, 29), TYPES[i], 25, col, true)
-		D.type(self, r.position + Vector2(53, 50), CAPTIONS[i], 15, col if i == rule else D.SOFT)
-	if rule == 4 and _frontier >= 0:
-		_draw_arena(_frontier)
-	for idx in _order:
-		_draw_arena(idx)
-	draw_rect(Rect2(50, 639, 1178, 1), Color(D.IVORY, 0.22))
-	D.prompt(self, Vector2(50, 678), "B" if pad else "ESC", "BACK")
-	var hint: String = [
-		"DEATHMATCH   /   FIRST TO 10   /   12 S TO SCOUT",
-		"TAKE DOWN THE LEADER FOR TRIPLE POINTS",
-		"COUCH DUEL   /   SPLIT SCREEN   /   FIRST TO 5",
-		"SPLIT SCREEN   /   2 BOTS JOIN THE FIGHT",
-		"ONE LIFE   /   OUTRUN THE SAND WALL   /   LAST CAR WINS"
-	][rule]
-	var count := mini(2, Input.get_connected_joypads().size())
-	var missing := _split() and count == 0
-	if _split() or index in [102, 103]:
-		hint = [
-			"CONNECT A CONTROLLER FOR P2",
-			"SPLIT SCREEN   /   P1 KEYBOARD + MOUSE   /   P2 CONTROLLER",
-			"SPLIT SCREEN   /   TWO CONTROLLERS"
-		][count]
-	elif index == 30:
-		hint = "PORT  /  SOUQ  /  SAFAT      /      EARN 20 POINTS TO TAKE THE CUP"
-	elif index == 0:
-		hint = "1 DRIVER   +   3 BOTS"
-	elif index in [20, 21, 22]:
-		hint = "CHASE YOUR GHOST   /   BEAT THE CLOCK"
-	elif index == _frontier:
-		hint = "20 S TO SCOUT   /   LOOT THE FARMS   /   BEAT THE STORM"
-	elif rule == 4 and index in _order:
-		hint = "%s   /   12 S TO SCOUT   /   LAST CAR WINS" % BRIEF.format_storm(_maps[index - 3].id)
-
-	if missing:
-		D.plate(self, Rect2(396, 657, 448, 42), D.HOT if _pad_alert > 0.0 else D.GOLD, 8)
-	draw_string(ThemeDB.fallback_font, Vector2(195, 684), hint, HORIZONTAL_ALIGNMENT_CENTER, 850, 18,
-		D.INK if missing else D.IVORY)
-	if not missing:
-		D.prompt(self, Vector2(1067, 678), "A" if pad else "ENTER", "SELECT", D.GOLD)
-
-
-func _draw_arena(idx: int) -> void:
-	var r := _tile(idx)
-	var sel := index == idx
-	var arena: MapDef = _maps[idx - 3]
-	var forecast: String = AIR.CLIMATE.get(arena.id, "clear") if weather == 0 else AIR.CHOICES[weather]
-	if sel:
-		draw_rect(r.grow(3), D.GOLD)
-	_image(_textures[idx - 3], r, 1.07 if sel else 1.0)
-	D.fade(self, r, Color("06101a08"), Color("040913fd"), false)
-	D.fade(self, Rect2(r.position + Vector2(0, r.size.y * 0.4), r.size * Vector2(1, 0.6)), Color(D.INK, 0), Color(D.INK, 0.58), false)
-	var title := arena.display_name.to_upper()
-	var col := D.GOLD if sel else D.IVORY
-	var p := r.position
-	if idx == _frontier:
-		D.plate(self, Rect2(p + Vector2(16, 16), Vector2(166, 35)), D.GOLD, 7)
-		HudIcons.draw(self, "crown", p + Vector2(36, 33), 11, D.INK)
-		D.type(self, p + Vector2(55, 40), BRIEF.format_storm(arena.id), 19, D.INK)
-		D.type(self, p + Vector2(20, 152), "16 DRIVERS    /    " + forecast.to_upper(), 17, D.ICE)
-		D.type(self, p + Vector2(17, 199), title, 46, col, true)
-		D.type(self, p + Vector2(20, 232), BRIEF.diameter(arena) + " ACROSS    /    SOUTH KUWAIT", 17, D.IVORY)
-		return
-	var sprint := rule == 4
-	var tag := BRIEF.diameter(arena) + "   /   " + ("SPRINT" if sprint else forecast.to_upper())
-	var w := _big.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18
-	D.plate(self, Rect2(p + Vector2(8, 8), Vector2(w, 24)), Color("08121ef2"), 4)
-	D.type(self, p + Vector2(17, 26), tag, 16, D.GOLD if sprint else D.IVORY, true)
-	if sprint:
-		D.type(self, p + Vector2(10, 89), title, 19, col, true)
-		D.type(self, p + Vector2(10, 109), forecast.to_upper(), 13, D.SOFT)
+	D.backdrop(ci)
+	D.heading(ci, "PLAY", "")
+	for i in 2:
+		var r := _tabs[i].get_rect()
+		var active := int(online) == i
+		if _tabs[i].is_hovered() or active:
+			D.fade(ci, r, Color(D.GOLD, 0), Color(D.GOLD, 0.14 if active else 0.06), false)
+		if active:
+			ci.draw_rect(Rect2(r.position.x, 78, r.size.x, 4), D.GOLD)
+		ci.draw_string(_big, r.position + Vector2(0, 39), "ONLINE" if i else "OFFLINE",
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 29, D.GOLD if active else D.SOFT)
+	for i in 2:
+		var lab := ("LB" if i == 0 else "RB") if pad else ("Q" if i == 0 else "E")
+		D.PADS.draw_key(ci, Vector2(262 if i == 0 else 646, 54), D.pad_label(lab), D.IVORY)
+	var blocked := _blocked()
+	var tint := D.HOT if blocked else (D.ICE if split else D.IVORY)
+	D.plate(ci, SEAT, Color("263a50") if _seat.is_hovered() else Color("142332"), 9)
+	var key := D.pad_label("START") if pad else "P"
+	D.PADS.draw_key(ci, Vector2(938, 53), key, tint)
+	D.type(ci, Vector2(999, 51), "REMOVE PLAYER 2" if split else "ADD PLAYER 2", 24, tint, true)
+	D.type(ci, Vector2(999, 71), "SPLIT SCREEN" if not split else _devices(), 15, D.IVORY)
+	D.type(ci, Vector2(52, 118), ("SPLIT SCREEN" if split else "ONE PLAYER") + ("   /   ONLINE" if online else "   /   OFFLINE"), 16, D.SOFT)
+	D.type(ci, Vector2(469, 118), _caption(), 16, D.ICE)
+	for i in _keys.size():
+		_draw_row(i)
+	_draw_poster()
+	var intro := M.brief(mode, split, online)
+	D.type(ci, Vector2(470, 500), intro, 19, D.IVORY)
+	D.type(ci, Vector2(470, 536), _details(), 18, D.ICE, true)
+	var accept := "A" if pad else "ENTER"
+	_action(0, "" if _actions[1].has_focus() or _actions[2].has_focus() else accept, M.action(mode, online, split))
+	if online:
+		_action(1, accept if _actions[1].has_focus() else "Y", "FIND GAME")
+	if _actions[2].visible:
+		_action(2, accept if _actions[2].has_focus() else "X", "SETTINGS" if online else ("COURSE" if mode == "rush" else "ARENA"))
+	ci.draw_rect(Rect2(50, 641, 1178, 1), Color(D.IVORY, 0.20))
+	D.prompt(ci, Vector2(52, 674), "B" if pad else "ESC", "BACK", D.GOLD if _back.is_hovered() else D.IVORY)
+	if blocked:
+		if _pad_alert > 0:
+			D.plate(ci, Rect2(237, 651, 700, 47), D.GOLD)
+		D.type(ci, Vector2(257, 681), "Connect a controller for player 2 or remove them to play solo.", 18, D.INK if _pad_alert > 0 else D.GOLD)
+	elif online:
+		D.type(ci, Vector2(214, 681), "Rooms are public. Find Game searches this mode across arenas.", 17, D.SOFT)
 	else:
-		D.type(self, p + Vector2(12, 86), title, 27, col, true)
-		D.type(self, p + Vector2(13, 108), BRIEF.best(arena), 14, D.ICE, true)
+		D.type(ci, Vector2(214, 681), "Take both players online to fight bots together." if split else "Play together on one screen by adding player 2.", 17, D.SOFT)
+	D.plate(ci, INVITE, Color("2b465d") if _join.is_hovered() else Color("192b3e"), 8)
+	D.prompt(ci, Vector2(988, 675), "BACK" if pad else "J", "JOIN BY CODE", D.ICE)
 
 
-func _choice(r: Rect2, label: String, sel: bool, medal := -1) -> void:
-	D.plate(self, r, D.GOLD if sel else Color("101f32ed"), 8)
-	draw_string(
-		_big, r.position + Vector2(0, 27), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, D.INK if sel else D.IVORY
-	)
-	if medal > 0:
-		draw_circle(r.end - Vector2(14, 20), 9, D.INK)
-		draw_circle(r.end - Vector2(14, 20), 7, RUSH.MEDALS[medal])
+func _devices() -> String:
+	var n := Input.get_connected_joypads().size()
+	return ["CONNECT A CONTROLLER", "KEYBOARD + PAD", "TWO CONTROLLERS"][mini(n, 2)]
+
+
+func _browsing(i: int) -> bool:
+	var button := _actions[i]
+	return button.visible and (button.has_focus() or (button.is_hovered() and not D.using_pad()))
+
+
+func _caption() -> String:
+	if _browsing(1):
+		return "FIND GAME    /    ANY ARENA"
+	if _browsing(2):
+		return "HOST SETTINGS" if online else "CHOOSE A LOCATION"
+	if online:
+		return "HOST A PUBLIC ROOM"
+	return "LOCAL MATCH" if split else "SOLO PLAY"
+
+
+func _details() -> String:
+	var arena := MapRegistry.get_def(arena_id())
+	if online:
+		if _browsing(1):
+			return "OPEN LOBBIES     /     HOST CHOOSES THE RULES"
+		var count := BRIEF.capacity(arena.id, "royale" if mode == "royale" else "")
+		var party := "2 PLAYERS" if split else "YOU"
+		var local := 2 if split else 1
+		var field := "%s + %d BOTS" % [party, count - local]
+		if mode == "coop":
+			field = "%s + %d ALLIED BOTS    VS    %d BOTS" % [party, count / 2 - local, count / 2]
+		return "%s    /    %s    /    STREET AI" % [arena.display_name.to_upper(), field]
+	match mode:
+		"together": return "ONLINE    /    CO-OP VS BOTS"
+		"story": return "KUWAIT    /    HOME DUELS AND ENDINGS"
+		"rivals": return "PLAYER 1 CHOOSES THE ARENA"
+		"tour": return "SHUWAIKH PORT    /    SOUQ    /    SAFAT"
+		"rush":
+			var best := RUSH.best_time(arena.id)
+			return arena.display_name.to_upper() + ("    /    BEST  " + RUSH.stamp(best) if best > 0 else "    /    SET YOUR FIRST TIME")
+		"heatball", "soccer_coop", "soccer_vs": return "FURNACE    /    CAR SOCCER"
+	var climate: String = AIR.CHOICES[weather] if weather else AIR.CLIMATE.get(arena.id, "clear")
+	var meta := BRIEF.format_storm(arena.id) if mode == "royale" else ("NO BOTS" if mode == "duel" else ("2 BOTS" if split else "4 BOTS"))
+	return "%s    /    %s    /    %s    /    %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), climate.to_upper(), meta]
+
+
+func _draw_row(i: int) -> void:
+	var ci := _list
+	var r := _rows[i].get_rect()
+	var id: String = _keys[i]
+	var current := mode == id
+	var accent := D.INK if current else D.IVORY
+	if current:
+		D.plate(ci, r, D.GOLD if _rows[i].has_focus() else Color("e0aa50"), 10)
+		D.plate(ci, Rect2(r.position - Vector2(8, 0), Vector2(7, r.size.y)), D.HOT, 3)
+		D.slashes(ci, Vector2(r.end.x - 32, r.get_center().y - 12), 24, 2, D.INK)
+	else:
+		D.fade(ci, r, Color("203347"), Color("13212e"))
+		if _rows[i].is_hovered() and not D.using_pad():
+			ci.draw_rect(r, D.ICE, false, 2)
+	var mid := Vector2(r.position.x, r.get_center().y)
+	HudIcons.draw(ci, M.ICONS[id], mid + Vector2(37, 0), 17, D.IVORY if current else D.ICE)
+	D.type(ci, mid + Vector2(73, 9), M.TITLES[id], 29, accent, true)
+
+
+func _draw_poster() -> void:
+	var ci := _list
+	var size := _art_size
+	var src := POSTER.size * minf(size.x / POSTER.size.x, size.y / POSTER.size.y)
+	var zoom := 1.0 + 0.018 * smoothstep(0, 0.42, _focus_time)
+	src /= zoom
+	ci.draw_texture_rect_region(_art, POSTER, Rect2((size - src) * 0.5, src))
+	D.fade(ci, Rect2(469, 310, 757, 155), Color(D.INK, 0), Color("060912fa"), false)
+	D.plate(ci, Rect2(490, 147, 174, 38), Color("08121ef5"), 7)
+	var badge := M.format(mode, online, split, arena_id() == BRIEF.FRONTIER)
+	if online and (_browsing(1)):
+		badge = "2 SEATS" if split else "1 SEAT"
+	ci.draw_string(_big, Vector2(490, 174), badge,
+		HORIZONTAL_ALIGNMENT_CENTER, 174, 24, D.GOLD)
+	D.type(ci, Vector2(493, 379), M.TAGS[mode], 22, D.GOLD, true)
+	D.type(ci, Vector2(490, 447), M.TITLES[mode], 73, D.IVORY, true)
+
+
+func _action(i: int, key: String, text: String) -> void:
+	var r := _actions[i].get_rect()
+	var focus := _actions[i].has_focus()
+	var active := focus or (i == 0 and not key.is_empty())
+	var ink := D.INK if active else D.IVORY
+	if focus or (_actions[i].is_hovered() and not D.using_pad()):
+		D.plate(_list, r.grow(4), D.IVORY, 10)
+	D.plate(_list, r, D.GOLD if active else Color("263a50"), 9)
+	if key.is_empty():
+		_list.draw_string(_big, Vector2(r.position.x, r.get_center().y + 8), text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 25, ink)
+		return
+	var label := D.pad_label(key) if D.using_pad() else key
+	var w := D.PADS.width(label, 28)
+	var full := w + 12 + _big.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
+	var start := r.get_center() - Vector2(full * 0.5, 0)
+	D.PADS.draw_key(_list, start + Vector2(w * 0.5, 0), label, ink)
+	D.type(_list, start + Vector2(w + 12, 8), text, 25, ink, true)

@@ -480,6 +480,8 @@ func _connection_panel(ci: Control) -> void:
 	var detail := "Connecting to the game server"
 	if session.rematch_after > 0:
 		detail = "The host can open a fresh room by choosing Rematch."
+	elif session.filter_mode:
+		detail = "Looking across arenas for two open seats" if session.couch else "Looking across arenas for an open seat"
 	if exiting:
 		detail = "Closing the connection"
 	elif has_error:
@@ -543,14 +545,14 @@ func _draw() -> void:
 			bots += 1
 		if r.ready and r.connected:
 			ready_count += 1
-	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
+	var mode := "TEAM BATTLE" if gm and gm.mode_id == "team_deathmatch" else "FREE FOR ALL"
 	if gm and gm.mode_id == "bounty":
 		mode = "BOUNTY   /   KO +3"
 	var royale: bool = gm != null and gm.mode_id == "royale"
 	if royale:
 		mode = "DUST CROWN" if session.arena_id == BRIEF.FRONTIER else "CROWN SPRINT"
 	if session.bot_coop:
-		mode = "CO-OP   /   VS AI"
+		mode = "CO-OP VS BOTS"
 	_header(ci, mode, ready_count, maxi(need, rows.size()), bots)
 	if royale:
 		_royale(ci, gm, rows, mine)

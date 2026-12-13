@@ -31,19 +31,33 @@ func _shot(label: String) -> void:
 	print("Frame ", OS.get_user_data_dir(), "/", label, ".png")
 
 
+func _click(p: Vector2) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = p
+	ev.pressed = true
+	root.push_input(ev, true)
+	ev.pressed = false
+	root.push_input(ev, true)
+
+
 func _run() -> void:
 	change_scene_to_file("res://main.tscn")
 	await _frames()
 	var title = current_scene.get_node("TitleScreen")
 	title._on_play()
 	var pick: Playlist = title._playlist
-	check(pick._over(pick.SKY.get_center()) == -3, "forecast pointer")
-	for id in [30, 100, 101, 102, 103, 104]:
-		check(pick._over(pick._tile(id).get_center()) == id, "playlist pointer %d" % id)
+	for i in pick.M.SOLO.size():
+		var row := pick._rows[i]
+		check(row.visible and row.get_rect().has_area() and row.accessibility_name == pick.M.TITLES[pick.M.SOLO[i]],
+			"playlist pointer %d" % i)
 	pick.focus_arena("junkyard")
-	pick.index = 104
-	pick.confirm()
-	check(pick._over(pick._tile(pick.index).get_center()) == pick.index, "flagship pointer")
+	pick._rows[pick.M.SOLO.find("royale")].grab_focus()
+	pick.customize()
+	var picker = pick._picker
+	check(picker.current_id() == "wafra", "flagship selected")
+	_click(picker._tile(picker.index).get_center())
+	check(pick._picker == null, "flagship pointer")
 	pick.confirm()
 	check(
 		title._match_options.map == "wafra" and title._match_options.mode == "royale",
@@ -51,10 +65,14 @@ func _run() -> void:
 	)
 	var frontier: Dictionary = title._match_options.duplicate()
 	title._close_select()
-	pick._move(1, 0)
-	check(pick._over(pick._tile(pick.index).get_center()) == pick.index, "Sprint pointer")
-	pick._weather(1)
-	pick._weather(1)
+	pick.customize()
+	picker = pick._picker
+	picker._move(1, 0)
+	_click(picker.SKY.get_center())
+	check(picker.weather == 1, "forecast pointer")
+	_click(picker.SKY.get_center())
+	_click(picker._tile(picker.index).get_center())
+	check(pick._picker == null and pick.arena_id() == "safat", "Sprint pointer")
 	pick.confirm()
 	var match_opts: Dictionary = title._match_options
 	check(
@@ -62,7 +80,7 @@ func _run() -> void:
 		"rainy Safat battle royale"
 	)
 	title._close_select()
-	pick.index = 30
+	pick._rows[pick.M.SOLO.find("tour")].grab_focus()
 	pick.confirm()
 	title._on_car_chosen("raider")
 	await _frames()

@@ -1,7 +1,7 @@
 extends TitleScreen
 class_name FrontEnd
 
-## Play opens the playlist, then the garage for deathmatch or a Heatball kickoff.
+## Play owns mode selection and optional setup. An invitation skips both.
 ## Menu camera and showroom car live in the arena and leave together before play.
 
 const D := preload("res://scripts/ui/ui_theme.gd")
@@ -12,6 +12,7 @@ const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const HELP_RECT := Rect2(804, 658, 310, 47)
+const SPLIT_RECT := Rect2(547, 658, 243, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
 var _ui: Control
 var _fx: Control
@@ -20,6 +21,8 @@ var _orbit: Camera3D
 var _orbit_mask := 0
 var _select: CarSelect
 var _playlist: Playlist
+var _second := false  # A direct code entry can add a guest before Play is opened.
+var _from_play := false
 var _match_options := {}
 var _settings: SettingsMenu
 var _clock2 := 0.0
@@ -50,7 +53,7 @@ func _ready() -> void:
 	_ui.add_child(col)
 	_play_button = _make_btn("PLAY", "play", col)
 	_play_button.pressed.connect(_on_play)
-	_make_btn("ONLINE", "car", col).pressed.connect(_on_online)
+	_make_btn("JOIN BY CODE", "car", col).pressed.connect(_on_join)
 	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
 	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
 	var hub = get_node_or_null("/root/SteamHub")
@@ -79,6 +82,10 @@ func _ready() -> void:
 		_park()
 		_update_orbit(0.0)
 	_play_button.grab_focus()
+	if game != null and game.options.has("return_play"):
+		var last: Dictionary = game.options.return_play
+		_on_play()
+		_playlist.restore_online(last.mode, last.arena, last.split)
 
 
 func _make_btn(text: String, icon: String, parent: Control) -> Button:
@@ -190,6 +197,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_panel.go_back()
 			get_viewport().set_input_as_handled()
 		return
+	if (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START) \
+			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+				and SPLIT_RECT.has_point(event.position)) \
+			or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P):
+		get_viewport().set_input_as_handled()
+		_on_play()
+		if not _playlist.split:
+			_playlist.toggle_split()
+		return
 	if (
 		(event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_N)
 		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y)
@@ -257,6 +273,7 @@ func _draw_fx() -> void:
 		else:
 			D.fade(ci, r, Color("233142a0"), clear)
 		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
+	D.type(ci, Vector2(231, 351), "OFFLINE  /  ONLINE", 16, D.INK if _play_button.has_focus() else D.SOFT, true)
 	_draw_map_picker(ci)
 	_driver_card(ci)
 	ALBUM.feature(ci)
@@ -265,9 +282,9 @@ func _draw_fx() -> void:
 	var pad := D.using_pad()
 	D.prompt(ci, Vector2(65, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
 	D.prompt(ci, Vector2(265, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
-	var n := mini(2, Input.get_connected_joypads().size())
-	var connection: String = ["KEYBOARD", "1 CONTROLLER", "2 CONTROLLERS"][n]
-	D.type(ci, Vector2(590, 687), connection, 16, D.ICE, true)
+	var pairing := SPLIT_RECT.has_point(_fx.get_local_mouse_position())
+	D.plate(ci, SPLIT_RECT, D.ICE if pairing else Color("172839"), 7)
+	D.prompt(ci, Vector2(566, 681), "START" if pad else "P", "SPLIT SCREEN", D.INK if pairing else D.ICE)
 	var hover := HELP_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, HELP_RECT, D.GOLD if hover else Color("213045"), 7)
 	D.prompt(ci, Vector2(825, 681), "X" if pad else "H", "CONTROLS  /  FLIGHT SCHOOL", D.INK if hover else D.IVORY)
@@ -333,9 +350,13 @@ func _on_play() -> void:
 		add_child(_playlist)
 		_playlist.selected.connect(_choose_match)
 		_playlist.cancelled.connect(_close_playlist)
-	if not MapRegistry.selected_id.is_empty():
-		_playlist.focus_arena(game.map.id)
-	_playlist.show()
+		_playlist.online_action.connect(_online_action)
+		_playlist.stories.connect(_play_story)
+		if not MapRegistry.selected_id.is_empty():
+			_playlist.focus_arena(game.map.id)
+		if _second:
+			_playlist.toggle_split()
+	_playlist.resume()
 
 
 func _close_playlist() -> void:
@@ -378,7 +399,7 @@ func _close_select() -> void:
 	var col: Control = _ui.get_node("Buttons")
 	col.visible = true
 	if _playlist and not _match_options.is_empty():
-		_playlist.show()
+		_playlist.resume()
 	else:
 		_play_button.grab_focus()
 
@@ -428,18 +449,66 @@ func _on_controls() -> void:
 
 
 func _on_online() -> void:
+	# Steam's party leader shortcut should land on playlists, never a keypad.
+	if _panel:
+		_close_panel()
+	_on_play()
+	_playlist.set_online(true)
+
+
+func _on_join() -> void:
+	_online_action("join", 4, "", split_enabled())
+
+
+func split_enabled() -> bool:
+	return _playlist.split if _playlist else _second
+
+
+func _play_story(duel: bool) -> void:
+	_from_play = true
+	_playlist.hide()
+	var album := ALBUM.new()
+	_open_desk(album, _play_button)
+	if duel:
+		album.open_duel(true)
+
+
+func _online_action(action: String, rule: int, arena: String, split: bool) -> void:
+	_from_play = _playlist != null and _playlist.visible
+	if _from_play:
+		_playlist.hide()
 	var desk := preload("res://scripts/ui/online_desk.gd").new()
-	desk.launch.connect(func(opts): MatchMenu.launch(get_tree(), opts))
+	desk.launch.connect(_launch_online)
 	_open_desk(desk, _buttons[1].btn)
+	desk.configure(rule, arena, split, action == "join")
 	_arenas = desk.arenas
+	if action in ["host", "find"]:
+		desk.quick_launch(action == "find")
+
+
+func _launch_online(opts: Dictionary) -> void:
+	if _from_play:
+		# Carry UI intent across an arena reload. Discard search IDs and room
+		# credentials when backing out, so the next action is the player's.
+		opts.return_play = {"mode": _playlist.mode, "arena": _playlist.arena_id(), "split": opts.online.couch}
+	MatchMenu.launch(get_tree(), opts)
 
 
 func _close_panel() -> void:
+	if _panel.has_method("split_enabled"):
+		_second = _panel.split_enabled()
+		if _playlist and _playlist.split != _second:
+			_playlist.toggle_split()
+			_playlist.hide()
 	_panel.hide()
 	_panel.queue_free()
 	_panel = null
-	_ui.show()
-	_return_focus.grab_focus()
+	if _from_play:
+		_from_play = false
+		_playlist.resume()
+	else:
+		_ui.show()
+		_return_focus.grab_focus()
 
 
 func _hide_title() -> void:

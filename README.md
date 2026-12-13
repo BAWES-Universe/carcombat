@@ -3,7 +3,11 @@
 Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Install or build for Windows, set up DualSense and play with friends](docs/WINDOWS.md).
 
 For development, open `project.godot` and press **F5**.
-Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
+Choose **Play** and switch between **Offline** and **Online**. Use **Add Player 2** for split screen in either tab. Already have a friend's invite? Select **Join by Code** right on the title screen.
+
+[How to play solo, together or against other drivers](docs/PLAY.md)
+
+![Online co-op with the initial team sizes and host, search and settings actions](docs/evidence/play/online.jpg)
 
 ## Steam playtesting
 
@@ -25,7 +29,7 @@ Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her fa
 
 [![Ghalia and the first piston](docs/evidence/six/ghalia.jpg)](docs/NIGHT-SHIFT.md)
 
-- **With a friend on the couch**, press **F / R1 / RB** in Night Shift. Each driver picks a signature and locks in. The first player picks the home arena with their driver.
+- **For a split-screen Driver Duel**, press **F / R1 / RB** in Night Shift. Each driver picks a signature and locks in. The first player picks the home arena with their driver.
 - **With friends online**, press **Tab / Triangle / Y** at the podium for Diwaniya. The host can change arenas between rounds. First to three wins takes the set.
 - **On the coast**, find the shell under the souq and take the seafront jump. [Watch the Pearl Run](docs/evidence/night/pearl-run.mp4) or [open the full guide](docs/NIGHT-SHIFT.md).
 
@@ -57,7 +61,7 @@ Choose **Controls** on the title screen for your live layout or **Settings** to 
 
 ![Wafra Market, the farm belt and the water towers](docs/evidence/long-road/market.jpg)
 
-Choose **Play → Dust Crown → Wafra Frontier** for a 16-car field, or **Online → Dust Crown → Host Room** for 2–32 drivers. Take the first 20 seconds to drive and scout. Weapons and loot unlock together. Cross under the wadi bridges, raid a rooftop and stay inside the moving eye. One life per driver. **M** opens the district map.
+Choose **Play → Offline → Dust Crown** for a 16-car field, or **Play → Online → Dust Crown → Host Room** for 2–32 drivers. Take the first 20 seconds to drive and scout. Weapons and loot unlock together. Cross under the wadi bridges, raid a rooftop and stay inside the moving eye. One life per driver. **M** opens the district map.
 
 For a short match, move right to the **Sprint** arenas. Safat Airfield has a 150-second storm and room for up to 16 online. The compact arenas have a 12-second drive-only opening.
 
@@ -76,7 +80,7 @@ reflections, indirect lighting, volumetric fog and distant depth of field on For
 
 [See the six arenas and compare presets](docs/GPU-CHECKLIST.md).
 
-![Local playlist screen](docs/evidence/dust/Playlists.jpg)
+![Local playlist screen](docs/evidence/play/solo.jpg)
 
 ## Kuwait districts
 
@@ -95,7 +99,7 @@ the Corniche roof, the elevated oilfield run in Flare Field and the intake bridg
 
 ## 965 Rush
 
-Choose a starting venue on the top row of **Play** under **965 Rush**. Drive through the gold gates in order.
+Choose **Play → Offline → 965 Rush → Course** to change the venue. Drive through the gold gates in order.
 Cyan shows the next gate. Check the elevation cue and the route on the radar.
 Each gate refills 24 Heat. Boost and powerslide work as in combat.
 The clock measures every stage separately and sums three stages for the tour.
@@ -115,9 +119,9 @@ The first to ten wins. At time, points lead, then fewer deaths, then the lower p
 
 ![A three-point knockout in Souq After Dark](docs/evidence/kuwait/bounty.jpg)
 
-## Couch Clash
+## Split-screen combat
 
-Choose **Couch Duel** or **Couch + Bots**, then pick an arena. First to five wins.
+Choose **Play → Add Player 2 → Duel** or **Free For All** with two bots. Use **Arena** to change location. First to five wins.
 After two minutes the leader wins, with sudden death on a tied score.
 **Enter / A** plays another round and **Tab / Y** rotates arenas. Both carry series wins.
 Connect a controller for P2. P1 always owns keyboard and mouse. With two controllers connected at launch, P1 can use the first and P2 the second. In **Settings**, choose **Pad P2** to give the second driver their own layout. This also applies to Heatball.
@@ -131,9 +135,9 @@ After three minutes, the team ahead wins and a tie goes to golden goal.
 Look for the arrow under your score and the matching paint on your teammate.
 The ball lights up in the colour of the last car to touch it.
 
-- **Solo** puts you on cyan with one bot against two.
-- **Versus** gives each driver a bot teammate and their own half of the screen.
-- **Co-op** puts both local drivers on cyan against two bots.
+- **Heatball** with one player puts you on cyan with one bot against two.
+- **Heatball Versus** gives each driver a bot teammate and their own half of the screen.
+- **Heatball Co-op** puts both local drivers on cyan against two bots.
 
 ![Two players at kickoff](docs/evidence/heatball-split.jpg)
 
@@ -170,17 +174,17 @@ Drive over a wreck's brass salvage nut to earn two points. Spend on **F** armor,
 Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 
-**Two friends against the yard.** Choose **Online → Co-op / vs AI** and leave **AI Fill** at eight.
+**Two friends against the yard.** Choose **Play → Online → Co-op vs Bots → Host Room** for a 4v4.
 Two friends get two AI teammates and four opponents. Enable **Split Screen** on either PC for a second local driver.
 **Dust Crown** fills Wafra to 32 with one life each. Get everyone in before the countdown.
 [Online rivals, driver styles, setup and test instructions](docs/ONLINE-RIVALS.md)
 
-For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Online → Host Room** and
-shares the code with **C** or **Square**. Friends paste it in **Online** and select **Join Room**.
+For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Play → Online**, a mode and **Host Room** and
+shares the code with **C** or **Square**. Friends paste it in **Join by Code** and select **Join Room**.
 The arena and mode follow the host. Choose cars and ready up with **Enter** or **Cross**.
-**Find Open Game** searches public lobbies on the selected arena and mode.
+**Find Game** looks across arenas for a public lobby in the selected mode with room for both local drivers if needed.
 An online match keeps running when you open the menu.
-Heatball, Couch Clash and 965 Rush run locally. Publish the matching SpacetimeDB module before updating clients.
+Heatball, Duel and 965 Rush run locally. Publish the matching SpacetimeDB module before updating clients.
 
 ## Development
 
@@ -231,7 +235,7 @@ scripts/vehicle/car.gd         arcade car; handling tunables come from config/ca
 scripts/combat/                weapons, health, damage, respawn
 scripts/ai/bot_driver.gd       enemy bots
 scripts/game/game_mode.gd      mode registry and shared round loop
-scripts/game/modes/            combat, online, Couch Clash, Rush and Heatball rules
+scripts/game/modes/            combat, online, split-screen duels, Rush and Heatball rules
 scripts/heatball/              ball, seat inputs, bots, cameras, boost pads and broadcast HUD
 scripts/game/salvage.gd        local wreck drops and upgrades
 scripts/ui/combat_hud.gd       combat HUD and screens

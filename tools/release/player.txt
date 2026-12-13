@@ -1,7 +1,12 @@
 JUNKYARD HEAT    /    WINDOWS x64    /    @VERSION@
 
 Open Junkyard Heat.exe. Keep the .pck file next to it.
-Play works offline. Press H, Square or Xbox X on the title screen for
+Play opens Offline. Use Q or E or the controller bumpers to go Online.
+Add Player 2 with P, Options or Xbox Menu for split screen on either tab.
+Select Duel to face each other or Heatball Co-op to share a team offline.
+In Online, Co-op vs Bots keeps all human drivers together. Team Battle can
+put you on opposite sides. Use Settings in Online to change the match.
+Press H, Square or Xbox X on the title screen for
 Controls. Pick Safat Flight School for five drills or Pickup Guide for
 the symbols. Use Settings to change your bindings and look sensitivity.
 
@@ -12,7 +17,7 @@ Damage breaks a tie at the buzzer. Win Night paint, then change the finish
 in the garage with V, Triangle or Xbox Y.
 C, Square or Xbox X starts or resumes Final Call. Earn 20 points in three
 stages for an ending. R, Triangle or Xbox Y replays your unlocked stories.
-F, R1 or RB opens Couch Rivals. Each player picks a driver and locks in.
+F, R1 or RB opens Driver Duel. Each player picks a driver and locks in.
 On Corniche, find the shell under the souq and jump through a seafront ring.
 
 FIRE BOTH WEAPONS AT ONCE
@@ -51,9 +56,9 @@ Xbox Menu cancels. P2 uses the P1 pad layout until you change a binding
 under Pad P2. Select Use P1 Layout to link them again.
 
 Online needs a published SpacetimeDB database. Both players should use the
-same game version. One player hosts an arena in Online and shares the
+same game version. One player chooses Play, Online, a mode and Host Room. Share the
 room code (C, Square or Xbox X copies it). The friend enters or pastes
-the code in Online and chooses Join Room. Pick your cars and press Ready.
+the code in Join by Code and chooses Join Room. Pick your cars and press Ready.
 At results, Tab, Triangle or Xbox Y opens Diwaniya. First to three wins
 takes the set. The host can pick the next arena. Everyone should choose
 rematch. Your scorecard tracks the rounds you see until you leave.

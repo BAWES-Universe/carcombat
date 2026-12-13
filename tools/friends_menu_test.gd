@@ -50,7 +50,8 @@ func _run() -> void:
 		_check(false, "d-pad and cross open online")
 		quit(_failed)
 		return
-	_check(d._first.has_focus() and d._name.text != "", "ready to host without typing")
+	_check(d._keys[0].has_focus() and d._name.text != "", "join opens at the first digit with a driver name")
+	_check(d._code_page.visible and not d._host_page.visible, "no host configuration while joining a friend")
 	var launches: Array = []
 	for pair in d.launch.get_connections():
 		d.launch.disconnect(pair.callable)
@@ -61,11 +62,16 @@ func _run() -> void:
 	d._restore()
 	_check(d._server.text == DESK.RELEASE.HOST and d._database.text == DESK.RELEASE.DATABASE, "release preset")
 	d._save()
+	_check(d._keys[0].has_focus(), "server returns focus to the keypad")
+	d.configure(0, "junkyard", false, false)
+	_check(d._first.has_focus() and d._name.text != "", "ready to host without typing")
+	_check(d._host_page.visible and not d._code_page.visible, "no join keypad in match settings")
 	d._rule.select(2)
 	await _tap(JOY_BUTTON_A)
 	_check(
 		launches.size() == 1 and launches[0].online.create and launches[0].online.mode == "bounty", "host chosen mode"
 	)
+	d.configure(2, "junkyard", false, true)
 	d._go(false)
 	_check(launches.size() == 1 and not d._error.is_empty(), "empty invite cannot quick-join")
 	for key in "000017":
@@ -78,7 +84,8 @@ func _run() -> void:
 		launches.size() == 2 and launches[1].online.code == "000013" and not launches[1].online.create,
 		"join exact code"
 	)
-	d._go(false, true)
+	d.configure(2, "junkyard", false, false)
+	d.quick_launch(true)
 	_check(launches.size() == 3 and not launches[2].online.has("code"), "quick join is explicit")
 	# Changing playlists must not carry the title's small combat map into a royale.
 	d._rule.select(3)
@@ -96,6 +103,7 @@ func _run() -> void:
 	d._rule.select(3)
 	d._go(false, true)
 	_check(launches.back().map == "wafra" and launches.back().online.filter_mode, "find full royale")
+	d.configure(3, "", false, true)
 	d._go(false)
 	_check(launches.back().online.code == "000013" and not launches.back().online.has("filter_mode"), "invite wins")
 	for capacity in [16, 32]:

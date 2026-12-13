@@ -5,15 +5,15 @@ const RULES := preload("res://scripts/game/storm_rules.gd")
 const FRONTIER := "wafra"
 const FIT := {
 	# Suggested party, local playlist, online playlist
-	"junkyard": ["2-4", "COUCH DUEL", "FREE FOR ALL"],
+	"junkyard": ["2-4", "DUEL", "FREE FOR ALL"],
 	"canyon": ["4-6", "BOUNTY", "BOUNTY"],
-	"flare_field": ["4-6", "DEATHMATCH", "TEAMS"],
+	"flare_field": ["4-6", "FREE FOR ALL", "TEAM BATTLE"],
 	"corniche": ["4-6", "BOUNTY", "BOUNTY"],
-	"desal": ["4-6", "DEATHMATCH", "TEAMS"],
-	"furnace": ["2-4", "COUCH DUEL", "FREE FOR ALL"],
-	"shuwaikh": ["4-8", "DEATHMATCH", "TEAMS"],
+	"desal": ["4-6", "FREE FOR ALL", "TEAM BATTLE"],
+	"furnace": ["2-4", "DUEL", "FREE FOR ALL"],
+	"shuwaikh": ["4-8", "FREE FOR ALL", "TEAM BATTLE"],
 	"souq": ["4-6", "BOUNTY", "BOUNTY"],
-	"mutla": ["4-8", "DEATHMATCH", "TEAMS"],
+	"mutla": ["4-8", "FREE FOR ALL", "TEAM BATTLE"],
 	"safat": ["6-12", "CROWN SPRINT", "CROWN SPRINT"],
 	"wafra": ["8-32", "DUST CROWN", "DUST CROWN"]
 }
@@ -25,9 +25,9 @@ static func diameter(arena: MapDef) -> String:
 
 
 static func best(arena: MapDef, online := false) -> String:
-	var fit: Array = FIT.get(arena.id, ["4-6", "DEATHMATCH", "FREE FOR ALL"])
+	var fit: Array = FIT.get(arena.id, ["4-6", "FREE FOR ALL", "FREE FOR ALL"])
 	var group: String = fit[0]
-	if not online and fit[1] == "COUCH DUEL":
+	if not online and fit[1] == "DUEL":
 		group = "2"
 	return "BEST   %s   /   %s CARS" % [fit[2 if online else 1], group]
 

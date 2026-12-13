@@ -12,6 +12,7 @@ const CUP := Rect2(60, 477, 438, 65)
 const COUCH := Rect2(905, 451, 313, 44)
 const RIVALS := preload("res://scripts/ui/couch_rivals.gd")
 var couch: RIVALS
+var _direct_duel := false
 const REPLAY := Rect2(905, 506, 313, 40)
 const BACK := Rect2(42, 655, 150, 65)
 var index := 0
@@ -54,10 +55,17 @@ func select(n: int) -> void:
 	queue_redraw()
 
 
+func open_duel(direct := false) -> void:
+	_direct_duel = direct
+	couch = RIVALS.new(index)
+
+
 func go_back() -> void:
 	if couch:
 		couch = null
 		RADIO.preview(self, "")
+		if _direct_duel:
+			cancelled.emit()
 	elif lineup:
 		lineup = false
 		RADIO.preview(self, "")
@@ -144,7 +152,7 @@ func _input(event: InputEvent) -> void:
 		MatchMenu.launch.call_deferred(get_tree(), PASS.checkpoint(id))
 	elif key == KEY_F or pad == JOY_BUTTON_RIGHT_SHOULDER or (click and COUCH.has_point(event.position)):
 		RADIO.preview(self, "")
-		couch = RIVALS.new(index)
+		open_duel()
 	elif key == KEY_R or pad == JOY_BUTTON_Y or (click and REPLAY.has_point(event.position)):
 		if PASS.has_wrap(id):
 			RADIO.preview(self, "")
@@ -251,7 +259,7 @@ func _draw() -> void:
 	D.plate(self, banner, Color("090f18ed"), 8)
 	draw_string(HudIcons.display_font(), Vector2(848, 68), note, HORIZONTAL_ALIGNMENT_CENTER, 370, 21, tint)
 	D.plate(self, COUCH, Color("172839f9"), 7)
-	D.prompt(self, COUCH.position + Vector2(28, 22), "RB" if pad else "F", "COUCH RIVALS    /    2P", D.IVORY)
+	D.prompt(self, COUCH.position + Vector2(28, 22), "RB" if pad else "F", "DRIVER DUEL    /    2P", D.IVORY)
 	if PASS.has_wrap(id):
 		D.plate(self, REPLAY, Color("090f18ef"), 6)
 		var page := "REPLAY STORIES" if PASS.record(id, "cups") else "REPLAY DUEL STORY"

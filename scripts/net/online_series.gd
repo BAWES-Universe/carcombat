@@ -64,6 +64,17 @@ func record(room: CarcombatGameMatch, players: Array) -> void:
 		history.pop_front()
 
 
+## Only a server-confirmed change within a room already joined under the
+## previous leader may carry a card over. Unrelated rooms still start fresh.
+func migrate_lead(previous: PackedByteArray, room: CarcombatGameMatch, players: Array) -> void:
+	if _host.is_empty() or _host != previous or room.id <= _last_id or complete:
+		return
+	for row in players:
+		if row.match_id == room.id and row.identity == room.host and not NetSession.is_bot(row):
+			_host = room.host
+			return
+
+
 ## A discarded or expired login starts over. Never transfer an old card to a
 ## different account, even if its display name is identical.
 func continues(host: PackedByteArray, me: PackedByteArray) -> bool:

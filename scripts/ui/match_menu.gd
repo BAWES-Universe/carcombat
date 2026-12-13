@@ -175,6 +175,8 @@ func open_pause(note := "") -> bool:
 			_had_override = car.use_override
 			car.override_in = {"throttle": 0.0, "steer": 0.0, "handbrake": false, "nitro": false}
 			car.use_override = true
+		if game is OnlineMode and game.couch_session:
+			game._set_guest_neutral(true)
 	else:
 		get_tree().paused = true
 	_resume_hint()
@@ -207,6 +209,8 @@ func resume() -> void:
 	get_tree().paused = false
 	hide()
 	if _networked and game != null and game.player != null:
+		if game is OnlineMode and game.couch_session:
+			game._set_guest_neutral(false)
 		game.player.car.use_override = _had_override
 		game.player.read_player_input = game.state == GameMode.PLAYING \
 			and not game.options.get("player_autopilot", false)
@@ -238,6 +242,12 @@ func _on_restart() -> void:
 
 
 func leave() -> void:
+	if game is OnlineMode and game.couch_session:
+		if game.session._leaving or game.couch_session._leaving:
+			return
+		await game._leave_both()
+		if not is_inside_tree():
+			return
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://main.tscn")
 

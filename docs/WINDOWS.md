@@ -54,13 +54,13 @@ You start with Heat rockets selected. Pickups add to your rack and keep your sel
 ## Host and join
 
 1. The owner must publish the matching database once. Send your friend the same Setup file or a download link to it. The server ZIP stays with the owner.
-2. On the host PC, open **Online**. Keep the generated driver name, use **Roll**, or type one. Choose **Dust Crown** (2–32 on Wafra, 2–16 on smaller maps), **Free For All**, **Teams** or **Bounty**, then choose an arena. Select **Host Room**.
+2. On the host PC, open **Online**. Keep the generated driver name, use **Roll**, or type one. Choose **Co-op / vs AI** for a team of friends, **Dust Crown** (2–32 on Wafra, 2–16 on smaller maps), **Free For All**, **Teams** or **Bounty**. Pick an arena, **AI Fill** grid size including humans, and skill. Select **Host Room**. Turn on **Split Screen** before hosting or joining if two drivers share a PC.
 3. While the lobby is open, click the room code or press **Square**, **Xbox X** or **C** to copy it. Send the whole invitation including any leading zeros to your friend. Codes identify public rooms. Anyone can find a public lobby.
 4. Your friend opens **Online**, enters the digits using the controller keypad or keyboard, or uses **Paste** or **Ctrl+V** for the full invitation. Select **Join Room**. The host's arena and rules load automatically. If you used a custom database, paste the entire `database/000123` invitation.
-5. Choose cars using left/right. Both players select **Ready** with Cross, Xbox A or Enter. Wait for the countdown. The first 12 seconds of live play, or 20 seconds in Dust Crown on Wafra, allow driving only. Online is one driver per PC. Heatball, Couch Clash and 965 Rush are local playlists.
+5. Choose cars using left/right. Both players select **Ready** with Cross, Xbox A or Enter. Wait for the countdown. The first 12 seconds of live play, or 20 seconds in Dust Crown on Wafra, allow driving only. Each local driver picks a car and readies up separately. AI is ready automatically. Heatball, Couch Clash and 965 Rush are local playlists.
 6. After the match, choose **Rematch**. The host opens a new lobby. Guests have a 45-second search window for the same host. Wait for everyone before readying up. A new code also works.
 
-**Find Open Game** searches the selected arena and mode without a code. A wrong code never sends you to a different room. If a match already started, ask for a fresh lobby. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.
+**Find Open Game** searches the selected arena and mode without a code. A wrong code never sends you to a different room. Room codes can also join a live non-royale fight. Dust Crown locks at countdown. See [online rivals](ONLINE-RIVALS.md) for team and replacement rules. If you cannot connect, check that both copies use the same version and the owner published the module. **Online → Server → Maincloud → Save** restores the shipped endpoint. **Local** is for developers running their own local instance.
 
 ![Installed Windows game from the title screen to a two-driver match](evidence/windows/room.jpg)
 

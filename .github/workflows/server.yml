@@ -61,3 +61,11 @@ jobs:
           set -eo pipefail
           ../smoke_test.sh --royale 2>&1 | tee /tmp/royale.log
           grep -q "ROYALE_SMOKE_DONE fails=0" /tmp/royale.log
+
+      - name: Server rivals, protected shots, co-op and takeover
+        shell: bash
+        run: |
+          set -eo pipefail
+          RIVALS_WASM="$PWD/target/wasm32-unknown-unknown/release/carcombat.wasm" \
+            bash ../smoke_test.sh --rivals 2>&1 | tee /tmp/rivals.log
+          grep -q "RIVALS_SMOKE_DONE fails=0" /tmp/rivals.log

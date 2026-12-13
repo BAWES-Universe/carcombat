@@ -3,6 +3,7 @@
 # CLI against a throwaway local standalone server.
 #
 #   server/smoke_test.sh               # starts its own in-memory server on 127.0.0.1:3077
+#   server/smoke_test.sh --rivals      # room lifecycle, server authority and co-op on :3107
 #   server/smoke_test.sh --royale      # separate 16- and 32-driver Dust Crown suite on :3097
 #   PREVIOUS_WASM=/absolute/path/old.wasm server/smoke_test.sh  # preserve a profile across publish
 #   STDB_URL=http://127.0.0.1:3000 server/smoke_test.sh   # use a server that is already running
@@ -16,6 +17,13 @@ cd "$(dirname "$0")/carcombat"
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 
 PORT=3077
+if [ "${1:-}" = --rivals ]; then
+  PORT=3107
+  if [ -n "${STDB_URL:-}" ]; then
+    echo "The rivals suite needs its own local server. Unset STDB_URL." >&2
+    exit 2
+  fi
+fi
 if [ "${1:-}" = --royale ]; then PORT=3097; fi
 URL="${STDB_URL:-http://127.0.0.1:$PORT}"
 DB="carcombat-smoke-$$"
@@ -71,12 +79,17 @@ opt() { sed -E 's/^\(some = (.*)\)$/\1/; s/^\(none = \(\)\)$/none/'; }
 
 say "build + publish"
 mkid owner; mkid alice; mkid bob
-spacetime build >/dev/null 2>&1
+BUILD_ARGS=()
+if [ "${1:-}" = --rivals ] && [ -n "${RIVALS_WASM:-}" ]; then
+  BUILD_ARGS=(--bin-path "$RIVALS_WASM" --no-config)
+else
+  spacetime build >/dev/null 2>&1
+fi
 if [ -n "${PREVIOUS_WASM:-}" ]; then
-  spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --yes=migrate >/dev/null
+  spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --delete-data=never --yes=migrate >/dev/null
   as owner set_name '"BeforeUpdate"' >/dev/null
 fi
-spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --yes=migrate >/dev/null
+spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke "${BUILD_ARGS[@]}" --delete-data=never --yes=migrate >/dev/null
 ok "published $DB to $URL"
 if [ -n "${PREVIOUS_WASM:-}" ]; then
   check "player profile survives upgrade" "$(val "SELECT name FROM player WHERE name = 'BeforeUpdate'")" BeforeUpdate
@@ -86,6 +99,12 @@ if [ "${1:-}" = --royale ]; then
   # Reuse the private server, isolated CLI identities and cleanup trap above.
   source ../tools/royale_smoke.sh
   echo "ROYALE_SMOKE_DONE fails=$FAILS"
+  exit "$FAILS"
+fi
+
+if [ "${1:-}" = --rivals ]; then
+  source ../rivals_test.sh
+  echo "RIVALS_SMOKE_DONE fails=$FAILS"
   exit "$FAILS"
 fi
 

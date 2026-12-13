@@ -163,7 +163,7 @@ func _ready() -> void:
 		for slot in game.seats:
 			_channels.append(Channel.new(game.cars[slot]))
 		game.ball.struck.connect(_touch)
-	elif game.mode_id() == "clash":
+	elif (game.mode_id() == "clash" or (game is OnlineMode and game.couch_session)):
 		for seat in game.seats:
 			_channels.append(Channel.new(seat.car))
 	else:

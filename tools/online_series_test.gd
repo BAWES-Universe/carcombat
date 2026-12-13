@@ -88,5 +88,20 @@ func _initialize() -> void:
 	_check(guest._follows_host(_room(18)) and not guest._follows_host(one) and not guest._follows_host(match_team)
 		and not guest._follows_host(foreign), "rematch needs the same host and mode in a newer room")
 	guest.free()
+	var migrated := SERIES.new()
+	migrated.record(one, seats)
+	var next := _room(20, 104)
+	next.host = rival
+	var same_team := [_seat(20, 104, 2), _seat(20, 105, 3)]
+	migrated.migrate_lead(mine, next, same_team)
+	migrated.record(next, same_team)
+	_check(migrated.wins_for(rival) == 2 and migrated.rounds == 2,
+		"server host migration in a joined room preserves the series")
+	var ai := _seat(21, 109, 4)
+	ai.identity = NetSession.rival_identity(0)
+	var fake := _room(21, 109)
+	fake.host = ai.identity
+	migrated.migrate_lead(rival, fake, [ai, _seat(21, 108, 2)])
+	_check(migrated.continues(rival, rival), "AI cannot take over the host's series")
 	print("ONLINE_SERIES_DONE failures=", failures)
 	quit(failures)

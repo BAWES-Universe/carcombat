@@ -15,6 +15,8 @@ var radius := 0.0
 var exposed := false
 var closing := false
 var watching
+var watching_guest
+var _guest_dead_time := 0.0
 var age := 0.0
 var stage := 0
 var next_center := Vector2.ZERO
@@ -68,7 +70,12 @@ func _ready() -> void:
 	_layer.layer = 8
 	_layer.visible = false
 	add_child(_layer)
-	_layer.add_child(OVERLAY.new(self))
+	if game is OnlineMode and game.couch_session:
+		# The online split HUD owns the storm clock and both danger strips.
+		for i in 2:
+			_layer.add_child(preload("res://scripts/ui/frontier_chart.gd").new(self, game, i, true))
+	else:
+		_layer.add_child(OVERLAY.new(self))
 
 
 func reset() -> void:
@@ -81,6 +88,8 @@ func reset() -> void:
 	exposed = false
 	closing = false
 	watching = null
+	watching_guest = null
+	_guest_dead_time = 0.0
 	_dead_time = 0.0
 	if game.cam != null:
 		game.cam.target = game.player_car
@@ -116,6 +125,10 @@ func _process(delta: float) -> void:
 		_material.set_shader_parameter("elapsed", game.flow.time_in_state)
 		_material.set_shader_parameter("pressure", 0.25 if not closing else 1.0)
 		_material.set_shader_parameter("edge_size", radius)
+	if game is OnlineMode and game.couch_session and not game.seats[1].alive:
+		_guest_dead_time += delta
+		if _guest_dead_time > 1.35 and (not is_instance_valid(watching_guest) or not watching_guest.alive):
+			switch_view(1, 1)
 	if not game.player.alive:
 		_dead_time += delta
 		if _dead_time > 1.35 and (not is_instance_valid(watching) or not watching.alive):
@@ -130,7 +143,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if (
 		game.state != GameMode.PLAYING
-		or game.player.alive
+		or (game.player.alive and not (game is OnlineMode and game.couch_session))
 		or not event.is_pressed()
 		or event.is_echo()
 	):
@@ -141,21 +154,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	if pause and pause.visible:
 		return
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
-		switch_view(-1 if event.is_action_pressed("ui_left") else 1)
+		var index := 0
+		if game is OnlineMode and game.couch_session:
+			if game.seats[1].car.input_source.accepts(event):
+				index = 1
+			elif not game.seats[0].car.input_source.accepts(event):
+				return
+			if game.seats[index].alive:
+				return
+		switch_view(-1 if event.is_action_pressed("ui_left") else 1, index)
 		get_viewport().set_input_as_handled()
 
 
-func switch_view(direction: int) -> void:
+func switch_view(direction: int, seat := 0) -> void:
 	var seats := survivors()
 	if seats.is_empty() or not game.cam:
 		return
-	var i := seats.find(watching) if is_instance_valid(watching) else -1
-	watching = (
-		seats[posmod(i + direction, seats.size())] if i >= 0 else seats[0 if direction > 0 else -1]
-	)
-	game.cam.target = watching.car
-	game.cam.end_kill_cam(false)
-	game.cam.snap_to_target()
+	var current = watching if seat == 0 else watching_guest
+	var camera = game.cam if seat == 0 else game.cameras[1]
+	var i := seats.find(current) if is_instance_valid(current) else -1
+	var next = seats[posmod(i + direction, seats.size())] if i >= 0 else seats[0 if direction > 0 else -1]
+	if seat == 0:
+		watching = next
+	else:
+		watching_guest = next
+	camera.target = next.car
+	camera.end_kill_cam(false)
+	camera.snap_to_target()
 
 
 func survivors() -> Array:

@@ -35,7 +35,6 @@ const SETTINGS := "user://settings.cfg"
 const LOBBY_QUERIES := [
 	"SELECT * FROM player WHERE identity = :sender",
 	"SELECT * FROM unlock WHERE owner = :sender",
-	"SELECT * FROM match_player WHERE identity = :sender",
 ]
 const MATCH_QUERIES := [
 	"SELECT * FROM match_player WHERE match_id = %d",
@@ -49,12 +48,29 @@ const MATCH_QUERIES := [
 	"SELECT * FROM map_object WHERE match_id = %d",
 ]
 
+## P1 owns world replication, both HUDs and effects. P2 only needs its
+## own identity + movement acknowledgement and the small upgrade table.
+const GUEST_QUERIES := [
+	"SELECT * FROM match_player WHERE match_id = %d AND identity = :sender",
+	"SELECT * FROM car_state WHERE match_id = %d AND owner = :sender",
+	"SELECT * FROM car_upgrade WHERE match_id = %d",
+]
+
 var host := DEFAULT_HOST
 var database := DEFAULT_DB
 var create := true
 var arena_id := ""
 ## 0 = legacy arena matchmaking, positive = a specific lobby, -1 = invalid code.
 var requested_id := 0
+## Zero leaves the original human-only reducer and protocol intact.
+## A positive value is the target field INCLUDING the human seats.
+var bot_count := 0
+var bot_skill := 1
+var bot_coop := false
+var couch := false
+var couch_guest := false
+var couch_owner := PackedByteArray()
+var join_live := false  ## Explicit room codes only. No drop-in during deployment countdown.
 ## A rematch guest follows the last host, even when a newer public lobby exists.
 ## Only in memory. An invite string can never supply this identity or a URL.
 var rematch_host := PackedByteArray()
@@ -75,10 +91,28 @@ var client: CarcombatModuleClient
 var match_id := 0
 var mp_id := 0
 var match_state := -1
+var _joined_host := PackedByteArray()
 var identity := PackedByteArray()
 var _subscribed := false
 var match_sub: SpacetimeDBSubscription
 var mode_id := "deathmatch"
+
+
+## Matches rivals::identity. Never use names or equipped cosmetics as identity.
+static func rival_identity(slot: int) -> PackedByteArray:
+	var id := "JHB1".to_ascii_buffer()
+	id.resize(32)
+	id[31] = slot
+	return id
+
+
+static func is_bot(row) -> bool:
+	return row != null and row.identity.size() == 32 and row.identity[0] == 74 \
+		and row.identity == rival_identity(row.identity[31])
+
+
+static func bot_driver(row) -> String:
+	return CarRoster.ORDER[row.identity[31] % CarRoster.ORDER.size()] if is_bot(row) else ""
 
 
 ## Exactly one printable representation per ID. Reject non-ASCII digits, signs,
@@ -173,6 +207,12 @@ func _begin_connection() -> void:
 	if _leaving or not is_inside_tree() or error_message != "" or _subscribed:
 		return
 	client.token_save_path = token_path(host, database)
+	if couch_guest:
+		# Separate the second local profile by server, database and P1 account.
+		# Save it only under the same policy as P1 so Diwaniya recognises P2.
+		client.token_save_path += ".p2-" + couch_owner.hex_encode().sha256_text()
+		if couch_owner.is_empty():
+			one_time_token = true
 	var o := SpacetimeDBConnectionOptions.new()
 	o.one_time_token = one_time_token or _expired_token()
 	o.save_token = not one_time_token
@@ -265,7 +305,7 @@ func _on_reconnected() -> void:
 	# A resubscription may skip unchanged car rows. Dust Crown has no
 	# respawn, so restore the live seat from the authoritative snapshot
 	# before the first new local movement update can overwrite it.
-	if mode_id == "royale" and gm.state == CarcombatTypes.MatchState.Live and player(mp_id).alive:
+	if (mode_id == "royale" or bot_count > 0) and gm.state == CarcombatTypes.MatchState.Live and player(mp_id).alive:
 		var pose = car_state(mp_id)
 		if pose != null:
 			car_row.emit(pose)
@@ -284,7 +324,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if _subscribed:
 		return   # the SDK re-subscribes automatically
 	_subscribed = true
-	var qs := PackedStringArray(LOBBY_QUERIES)
+	var qs := PackedStringArray([LOBBY_QUERIES[0]] if couch_guest else LOBBY_QUERIES)
 	if requested_id:
 		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
 	elif create:
@@ -292,7 +332,12 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	elif rematch_after > 0:
 		qs.append("SELECT * FROM game_match WHERE id > %d" % rematch_after)
 	else:
-		qs.append("SELECT * FROM game_match")
+		if filter_mode and mode_id in ONLINE_MODES:
+			qs.append("SELECT * FROM game_match WHERE mode_id = '%s'" % mode_id)
+		else:
+			qs.append("SELECT * FROM game_match")
+		if filter_mode and mode_id == "team_deathmatch":
+			qs.append("SELECT * FROM rival_room")
 	var sub := client.subscribe(qs)
 	if sub.error != OK or (await sub.wait_for_applied(10)) != OK:
 		_fail("Lobby data unavailable. Check the database and game version.")
@@ -313,7 +358,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		if rematch_after > 0 and not _follows_host(target):
 			_fail("This lobby does not belong to the previous host.")
 			return
-		var reason := lobby_error(target)
+		var reason := lobby_error(target, join_live and requested_id > 0)
 		if reason != "":
 			_fail(reason)
 			return
@@ -339,42 +384,74 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 			_fail("Could not leave the previous room. Try again.")
 			return
 	client.reducers.set_name(player_name)
-	var call := client.reducers.create_match(arena_id, mode_id, 0, 0) if create else client.reducers.join_match(target.id)
+	var call: SpacetimeDBReducerCall
+	if not create:
+		call = client.reducers.join_match(target.id)
+	elif bot_count > 0:
+		call = client.reducers.create_rival_match(arena_id, mode_id, bot_count, bot_skill, bot_coop)
+	else:
+		call = client.reducers.create_match(arena_id, mode_id, 0, 0)
 	await call.wait_for_response(10.0)
 	if not call.is_ok():
-		if "full" in call.error_message:
+		if "co-op team is full" in call.error_message:
+			_fail("Your friend's team is full. Ask them to host a larger co-op grid.")
+		elif "full" in call.error_message:
 			_fail("This room is full. Ask your friend to start a new room.")
+		elif "countdown in progress" in call.error_message:
+			_fail("The grid is locked. Retry once the race has started.")
+		elif "already left" in call.error_message:
+			_fail("You left this round. Join your friends again in the next lobby.")
 		elif "over" in call.error_message or "unknown match" in call.error_message:
 			_fail("This room has closed. Ask for a new code.")
 		else:
 			_fail("Cannot enter this room. Check the game version and try again.")
 		return
 	var seated := _current_match()
-	var me = _my_seat(seated)
-	if me == null or (not create and seated != target.id):
+	if not seated or (not create and seated != target.id):
 		_fail("No seat confirmed. Check your connection and try again.")
+		return
+	# Keep match_id unset while the initial snapshot arrives. Historic hits,
+	# kills and shots must not replay when a friend drops into a live round.
+	var match_qs := PackedStringArray()
+	if create:
+		# Retain the match subscription across host migration.
+		match_qs.append("SELECT * FROM game_match WHERE id = %d" % seated)
+	match_qs.append("SELECT * FROM rival_room WHERE match_id = %d" % seated)
+	for q in GUEST_QUERIES if couch_guest else MATCH_QUERIES:
+		match_qs.append(q % seated)
+	match_sub = client.subscribe(match_qs)
+	if match_sub.error != OK or (await match_sub.wait_for_applied(10)) != OK:
+		client.reducers.leave_match()
+		_fail("Match data unavailable. Check the game version.")
+		return
+	var me = _my_seat(seated)
+	if me == null or seated != _current_match():
+		_fail("Your seat is no longer available.")
 		return
 	match_id = seated
 	mp_id = me.id
-	var match_qs := PackedStringArray()
-	for q in MATCH_QUERIES:
-		match_qs.append(q % match_id)
-	match_sub = client.subscribe(match_qs)
-	if match_sub.error != OK or (await match_sub.wait_for_applied(10)) != OK:
-		_fail("Match data unavailable. Check the game version.")
-		return
 	var gm = game_match()
 	if gm == null or gm.map_id != arena_id:
 		_fail("The arena could not be loaded. Check your game version.")
 		return
 	if not series.continues(gm.host, identity):
 		series = preload("res://scripts/net/online_series.gd").new()
+	var config = client.db.rival_room.first_by_match_id(match_id)
+	bot_count = config.bot_count if config else 0
+	bot_skill = config.bot_skill if config else 1
+	bot_coop = config != null and config.bot_coop
 	mode_id = gm.mode_id
+	_joined_host = gm.host
 	match_state = gm.state
 	print("NET joined match=", match_id, " mp=", mp_id)
 	joined.emit(match_id, mp_id)
-	for row in client.db.match_player.find_by_match_id(match_id):
+	var roster := client.db.match_player.find_by_match_id(match_id)
+	for row in roster:
 		player_row.emit(row)
+	for row in roster:
+		var pose = car_state(row.id)
+		if pose:
+			car_row.emit(pose)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():
@@ -383,8 +460,13 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		match_state_changed.emit(match_state)
 
 
-static func lobby_error(room: CarcombatGameMatch) -> String:
-	if room.state != CarcombatTypes.MatchState.Lobby:
+static func lobby_error(room: CarcombatGameMatch, explicit_friend := false) -> String:
+	var live := explicit_friend and room.state == CarcombatTypes.MatchState.Live and room.mode_id != "royale"
+	if explicit_friend and room.mode_id == "royale" and room.state in [CarcombatTypes.MatchState.Live, CarcombatTypes.MatchState.Countdown]:
+		return "Dust Crown has started. Join the party for the next round."
+	if explicit_friend and room.state == CarcombatTypes.MatchState.Countdown:
+		return "The grid is locked. Retry once the fight starts."
+	if not live and room.state != CarcombatTypes.MatchState.Lobby:
 		return "Room already started or closed. Ask your friend for a new code."
 	var def = MapRegistry.get_def(room.map_id)
 	if not def or room.mode_id not in ONLINE_MODES or not def.supports(room.mode_id):
@@ -405,7 +487,8 @@ func rematch_options(next_arena := "") -> Dictionary:
 		arena = next_arena
 	var opts := {
 		"host": host, "database": database, "mode": gm.mode_id, "name": player_name,
-		"one_time_token": one_time_token, "create": gm.host == identity, "car": mine.car_variant
+		"one_time_token": one_time_token, "create": gm.host == identity, "car": mine.car_variant,
+		"bot_count": bot_count, "bot_skill": bot_skill, "bot_coop": bot_coop, "couch": couch
 	}
 	if not series.complete:
 		opts.series = series
@@ -417,7 +500,11 @@ func rematch_options(next_arena := "") -> Dictionary:
 
 func record_series() -> void:
 	if match_id and client:
-		series.record(game_match(), client.db.match_player.find_by_match_id(match_id))
+		var room = game_match()
+		var drivers := client.db.match_player.find_by_match_id(match_id)
+		if room and bot_count > 0 and room.host != _joined_host:
+			series.migrate_lead(_joined_host, room, drivers)
+		series.record(room, drivers)
 
 
 func _follows_host(m: CarcombatGameMatch) -> bool:
@@ -435,6 +522,10 @@ func _latest_lobby() -> CarcombatGameMatch:
 					continue
 			elif m.map_id != arena_id or (filter_mode and m.mode_id != mode_id):
 				continue
+			if rematch_after == 0 and filter_mode and mode_id == "team_deathmatch":
+				var config = client.db.rival_room.first_by_match_id(m.id)
+				if bot_coop != (config != null and config.bot_coop):
+					continue
 			if lobby_error(m) == "" and (best == null or m.id > best.id):
 				best = m
 		if best:
@@ -513,6 +604,10 @@ func car_state(id: int):
 
 func send_car(car: RigidBody3D, tick: int) -> void:
 	if resyncing or not client.is_connected_db():
+		return
+	# is_connected_db() caches the last SDK poll. A physics tick can land
+	# between the peer entering CLOSING and the next process-frame poll.
+	if client._connection._websocket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	var p := car.global_position
 	var q := car.global_transform.basis.get_rotation_quaternion()

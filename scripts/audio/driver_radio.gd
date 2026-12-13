@@ -99,9 +99,13 @@ func _results() -> void:
 	if _game is OnlineMode:
 		# Local standings are provisional. Only the final server row counts.
 		var row = _game.session.game_match()
-		if row and ((row.winner_mp.is_some() and int(row.winner_mp.unwrap()) == _game.session.mp_id) \
-				or (row.winner_team.is_some() and int(row.winner_team.unwrap()) == _game.player.team)):
-			_offer(_game.player, "win", 0.5)
+		if row:
+			for seat in _game.seats if _game.couch_session else [_game.player]:
+				var link: NetSession = _game._link_for(seat)
+				if (row.winner_mp.is_some() and int(row.winner_mp.unwrap()) == link.mp_id) \
+						or (row.winner_team.is_some() and int(row.winner_team.unwrap()) == seat.team):
+					_offer(seat, "win", 0.5)
+					break
 	else:
 		# Final Call is scored across three legs. Read the same idempotent
 		# receipt as the podium, even if another driver took the last leg.
@@ -116,9 +120,21 @@ func _results() -> void:
 func _online_kill(row) -> void:
 	if _game.state != MatchState.LIVE or _game.session.resyncing:
 		return
-	var me: int = _game.session.mp_id
-	if me > 0 and row.victim_mp != me and row.killer_mp.is_some() and int(row.killer_mp.unwrap()) == me:
-		_offer(_game.player, "ko", 0.25)
+	if not row.killer_mp.is_some():
+		return
+	var killer := int(row.killer_mp.unwrap())
+	if killer <= 0 or killer == row.victim_mp:
+		return
+	var who = _game._local_driver(killer)
+	if who:
+		_offer(who, "ko", 0.25)
+		return
+	var victim = _game._local_driver(row.victim_mp)
+	var rival = _game.remotes.get(killer)
+	# Only a server-identified rival can answer a local KO. Other online
+	# players never get a scripted voice, even if they share a driver's name.
+	if victim and rival and rival.has_meta("bot_driver"):
+		_offer(rival, "ko", 0.25, _seat(victim))
 
 
 func _died(victim, killer, _weapon: String) -> void:
@@ -137,7 +153,11 @@ func _fired(kind: String, rack: SpecialWeapons) -> void:
 func _seat(c: Combatant) -> int:
 	if c == _game.player:
 		return 0
-	return _game.seats.find(c) if _game.mode_id() == "clash" else -1
+	return _game.seats.find(c) if _split() else -1
+
+
+func _split() -> bool:
+	return _game.mode_id() == "clash" or (_game is OnlineMode and _game.couch_session != null)
 
 
 func _story() -> bool:
@@ -148,8 +168,8 @@ func _driver(c: Combatant) -> String:
 	if not is_instance_valid(c) or not is_instance_valid(c.car):
 		return ""
 	if _game is OnlineMode:
-		if c != _game.player:
-			return ""
+		if _seat(c) < 0:
+			return c.get_meta("bot_driver", "")
 		return OnlineLobby.CARS.get(c.get_meta("net_car", ""), {}).get("look", "")
 	var id := str(c.car.get_meta("visual_variant", ""))
 	if id not in CarRoster.ORDER:
@@ -161,7 +181,7 @@ func _driver(c: Combatant) -> String:
 	return ""
 
 
-func _offer(c: Combatant, cue: String, wait: float) -> void:
+func _offer(c: Combatant, cue: String, wait: float, listener := -1) -> void:
 	if not UserSettings.driver_voices and not UserSettings.driver_captions:
 		return
 	var id := _driver(c)
@@ -176,7 +196,7 @@ func _offer(c: Combatant, cue: String, wait: float) -> void:
 	var clock: float = _game.flow.time_in_state
 	if clock < _last.get("gap", 0.0) or clock < _last.get(id + cue, 0.0):
 		return
-	_pending = {"id": id, "cue": cue, "seat": seat, "rank": rank, "driver": c}
+	_pending = {"id": id, "cue": cue, "seat": seat, "listener": listener, "rank": rank, "driver": c}
 	_delay = wait
 	set_process(true)
 
@@ -281,7 +301,7 @@ func _draw_caption() -> void:
 	var accent: Color = bio.accent
 	var title: String = bio.driver
 	var p := Vector2(28, 170)
-	var split: bool = _game.mode_id() == "clash"
+	var split := _split()
 	var couch_pick: bool = _current.cue == "pick" and _current.seat >= 0
 	if (split or couch_pick) and _current.seat >= 0:
 		title = "P%d    /    %s" % [_current.seat + 1, title]
@@ -298,7 +318,7 @@ func _draw_caption() -> void:
 		# Leave the central champion cutout and the podium plates unobstructed.
 		p = Vector2(vp.x - 403, 11)
 	elif split:
-		p.y = 98 + vp.y * 0.5 * maxi(0, _current.seat)
+		p.y = 98 + vp.y * 0.5 * maxi(0, maxi(_current.seat, _current.get("listener", -1)))
 	elif _story():
 		p.y = 273 # Leave the scripted rival transmission visible above.
 	_ribbon.draw_set_transform(p * k, 0, Vector2.ONE * k)

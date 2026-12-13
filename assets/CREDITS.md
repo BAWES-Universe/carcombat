@@ -3,6 +3,11 @@
 All third-party assets are CC0 (public domain) unless noted. Generated assets are owned by the
 project owner.
 
+## Online rivals
+
+- Original server navigation and blast visibility data under `server/carcombat/src/nav/` comes from the project's own Godot map collision and hazard nodes. Rebuild it with the [survey scripts](../docs/ONLINE-RIVALS.md#reproduce-the-checks). No external maps, models or datasets are used.
+- [Multiplayer evidence](../docs/evidence/rivals/ui.md) uses Godot 4.6.3, Xvfb and Mesa llvmpipe. The game reuses the existing six portraits, voices, liveries, music, sound effects and fonts under their existing terms. No additional media or services are required.
+
 ## The Six · 0.12.0
 
 - The six transparent illustrations under `assets/drivers/` were created for this project with OpenAI image generation from original character descriptions. The art direction uses Night Shift's fictional biographies, race numbers and objects. No reference images, real driver likenesses, brand art or other game assets were supplied. The project releases these illustrations under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The checked-in PNGs are the masters. The editor imports them at 768 px with mipmaps. The old helmet tool now writes only to `build/legacy-helmets`.

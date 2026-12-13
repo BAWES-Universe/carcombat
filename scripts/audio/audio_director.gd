@@ -287,7 +287,7 @@ func _allocate() -> void:
 	if _game and _game.mode_id() == "heatball":
 		for index in _game.seats:
 			_locals.append(_game.cars[index])
-	elif _game and _game.mode_id() == "clash":
+	elif _game and (_game.mode_id() == "clash" or (_game is OnlineMode and _game.couch_session)):
 		for seat in _game.seats:
 			_locals.append(seat.car)
 	elif _game:

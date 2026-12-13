@@ -14,7 +14,7 @@ const DRIVE := [
 	["Drift / air roll", "powerslide"],
 	["Pitch down / up", "air_pitch_down", "air_pitch_up"],
 	["Roll left / right", "air_roll_left", "air_roll_right"],
-	["Wafra map", "field_map"],
+	["Field map", "field_map"],
 	["Armor / speed / damage", "upgrade_1", "upgrade_2", "upgrade_3"],
 	["Hold for cursor", "free_cursor"],
 ]

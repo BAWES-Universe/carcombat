@@ -47,6 +47,8 @@ var _invert_mouse: Button
 var _fps_box: Button
 var _screen: Button
 var _motion: Button
+var _voices: Button
+var _captions: Button
 var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
@@ -226,7 +228,18 @@ func _build_left() -> VBoxContainer:
 	_motion.tooltip_text = "Reduce motion to switch off camera shake, speed lines and speed zoom."
 	display.add_child(_motion)
 
-	col.add_child(_heading("AUDIO"))
+	var audio := HBoxContainer.new()
+	audio.add_theme_constant_override("separation", 12)
+	audio.add_child(_heading("AUDIO"))
+	_voices = _button("", 19)
+	_captions = _button("", 19)
+	for button in [_voices, _captions]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.toggle_mode = true
+		audio.add_child(button)
+	_voices.toggled.connect(_on_driver_audio.unbind(1))
+	_captions.toggled.connect(_on_driver_audio.unbind(1))
+	col.add_child(audio)
 	for bus in ["Master", "Music", "SFX", "Engine"]:
 		var key: String = UserSettings.BUSES[bus][0]
 		_sliders[key] = _slider_row(col, bus, 0, 100, 1, _on_volume.bind(key))
@@ -384,6 +397,20 @@ func _on_quality(q: String) -> void:
 func _on_volume(value: float, key: String) -> void:
 	UserSettings.volumes[key] = value / 100.0
 	UserSettings.apply_audio()
+
+
+func _on_driver_audio() -> void:
+	UserSettings.driver_voices = _voices.button_pressed
+	UserSettings.driver_captions = _captions.button_pressed
+	UserSettings.save_settings()
+	_refresh_driver_audio()
+
+
+func _refresh_driver_audio() -> void:
+	_voices.set_pressed_no_signal(UserSettings.driver_voices)
+	_captions.set_pressed_no_signal(UserSettings.driver_captions)
+	_voices.text = "VOICES  ON" if UserSettings.driver_voices else "VOICES  OFF"
+	_captions.text = "CAPTIONS  ON" if UserSettings.driver_captions else "CAPTIONS  OFF"
 
 
 func _on_sensitivity(value: float) -> void:
@@ -607,6 +634,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------------ refresh
 
 func _refresh_all() -> void:
+	_refresh_driver_audio()
 	_refresh_quality()
 	for key in _sliders:
 		(_sliders[key] as HSlider).value = UserSettings.volumes[key] * 100.0

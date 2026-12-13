@@ -38,8 +38,10 @@ You start with Heat rockets selected. Pickups add to your rack and keep your sel
 | Look around | Mouse | Right stick | Right stick |
 | Toggle target or ball camera | E | R3 | Press right stick |
 | Look behind | Hold C | Hold Triangle | Hold Y |
-| Wafra map | M | Create | View |
+| Field map | M | Create | View |
 | Buy armor / speed / damage | F / G / H | D-pad up / down / L3 | D-pad up / down / press left stick |
+
+**Tap the map control** in any live match to open the [field map](CONTROLS.md#finding-your-way). Move the cursor with the mouse or right stick and hold the map control to set a personal pin. Tap to close without marking. Each couch player can use the map independently. The match keeps running.
 
 **Weapon shortcuts** stay in the same order all match. 1 selects Heat rockets, 2 power missiles, 3 homing, 4 freeze, 5 napalm, 6 mines and 7 the driver's signature. The signature charges with damage dealt offline. Free look moves the camera. Turn the car to aim. Press **V** to center the view. Hold **Alt** for the cursor to click upgrades.
 

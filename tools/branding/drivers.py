@@ -1,12 +1,12 @@
-"""Original driver portraits for Junkyard Heat. CC0.
+"""Legacy helmet prototypes for Junkyard Heat. CC0.
 Run python3 tools/branding/drivers.py with Inkscape installed to regenerate PNGs.
 """
 from pathlib import Path
 import subprocess
 import tempfile
 
-dest = Path(__file__).resolve().parents[2] / "assets/drivers"
-dest.mkdir(exist_ok=True)
+dest = Path(__file__).resolve().parents[2] / "build/legacy-helmets"
+dest.mkdir(parents=True, exist_ok=True)
 # Base, mid, gloss, racing stripe, face midtone, shadow and ink.
 colours = {
     "hero":   "6b160e ea3916 ff863a fff3d9 d4864d 8c3824 29151d",

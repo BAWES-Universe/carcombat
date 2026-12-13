@@ -2,6 +2,7 @@ extends RefCounted
 ## Two independent picks. Device ownership mirrors SeatInput, including
 ## keeping the surviving pad in its seat after a disconnect.
 const D := preload("res://scripts/ui/ui_theme.gd")
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
 const BACK := Rect2(40, 648, 160, 72)
 const CONFIRM := Rect2(202, 557, 236, 55)
@@ -9,6 +10,7 @@ const ARROWS := [Rect2(38, 420, 72, 100), Rect2(528, 420, 72, 100)]
 var choices := []
 var pair: Array[int] = []
 var locked := [false, false]
+var ages := [0.0, 0.0]
 var _sticks := [false, false]
 var _covers := [null, null]
 var _desktop := true
@@ -36,6 +38,7 @@ func connect_pads(pads: Array) -> void:
 
 
 func _choose(i: int, dir: int) -> void:
+	ages[i] = 0.0
 	choices[i] = posmod(choices[i] + dir, CarRoster.ORDER.size())
 	_covers[i] = load("res://assets/night/%s.webp" % CarRoster.ORDER[choices[i]])
 	if dir:
@@ -103,7 +106,7 @@ func handle(event: InputEvent) -> String:
 	return ""
 
 
-func draw(ci: Control, faces: Dictionary) -> void:
+func draw(ci: Control) -> void:
 	for i in 2:
 		var id: String = CarRoster.ORDER[choices[i]]
 		var bio := CarRoster.info(id)
@@ -113,10 +116,12 @@ func draw(ci: Control, faces: Dictionary) -> void:
 		ci.draw_texture_rect_region(_covers[i], Rect2(x, 0, 640, 720), Rect2(550, 0, 640, 720))
 		D.fade(ci, Rect2(x, 112, 640, 380), Color(D.INK, 0.05), D.INK, false)
 		ci.draw_rect(Rect2(x, 492, 640, 228), D.INK)
-		var mid := Vector2(x + 320, 237)
-		ci.draw_circle(mid, 116, Color(D.INK, 0.8), true, -1, true)
-		ci.draw_arc(mid, 111, 0, TAU, 80, tint, 4, true)
-		ci.draw_texture_rect(faces[id], Rect2(x + 215, 129, 210, 210), false)
+		ci.draw_circle(Vector2(x + 320, 237), 121, Color(bio.accent, 0.40), true, -1, true)
+		for j in 3:
+			ci.draw_line(Vector2(x + 417 + 23 * j, 98), Vector2(x + 290 + 23 * j, 344), Color(tint, 0.42), 12, true)
+		FACES.figure(ci, id, Rect2(x + 192, 84, 256, 256), ages[i])
+		D.fade(ci, Rect2(x, 280, 640, 68), Color(D.INK, 0), D.INK, false)
+		ci.draw_rect(Rect2(x, 348, 640, 144), D.INK)
 		D.plate(ci, Rect2(x + 278, 315, 84, 37), tint)
 		_text(ci, x, 342, "P%d" % (i + 1), 28, D.INK)
 		_text(ci, x, 410, bio.driver, 62, D.IVORY)

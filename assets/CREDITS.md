@@ -3,6 +3,13 @@
 All third-party assets are CC0 (public domain) unless noted. Generated assets are owned by the
 project owner.
 
+## The Six · 0.12.0
+
+- The six transparent illustrations under `assets/drivers/` were created for this project with OpenAI image generation from original character descriptions. The art direction uses Night Shift's fictional biographies, race numbers and objects. No reference images, real driver likenesses, brand art or other game assets were supplied. The project releases these illustrations under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The checked-in PNGs are the masters. The editor imports them at 768 px with mipmaps. The old helmet tool now writes only to `build/legacy-helmets`.
+- The keepsake meshes, motion, atlas shapes, typography layouts and marker artwork are original Godot work for Junkyard Heat. The visual assets are CC0 1.0. Godot 4.6.3 (MIT) rasterizes local map geometry and authored survey features with its SVG loader. There are no tile providers, map downloads or asset packs.
+- `assets/audio/drivers/*.ogg` contains 30 original Arabic lines generated on the owner's commercial ElevenLabs plan with Eleven v4. [Script, voice credits and mix details](../docs/THE-SIX.md#recording-sheet). The project offers its rights in the finished recordings under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), subject to the [ElevenLabs terms, section 4](https://elevenlabs.io/terms-of-use) and [commercial use guidance](https://help.elevenlabs.io/hc/en-us/articles/13313564601361-Can-I-publish-the-content-I-generate-on-the-platform). This covers the audio output only. Voice models, performers' identities and rights of publicity are excluded. No voice was cloned for the game. Playback is local, with no subscription, service, credentials or attribution callback needed by players.
+- Audio preparation used FFmpeg with libvorbis (BSD). Godot Movie Maker, Xvfb and Mesa llvmpipe produced the project captures in `docs/evidence/six`. FFmpeg and x264 (GPL) encoded the demonstration clips. Existing artwork, music and typefaces retain their credits below.
+
 ## Night Shift 0.11.0
 
 The team made the following artwork, geometry, music and sounds for Junkyard Heat and dedicates them to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The scripts ship under the repository code license. No external recordings, typefaces, textures, character art or vehicle meshes were added.
@@ -61,7 +68,7 @@ Every file below is produced by a script in this repo — rerun the script to re
 | `assets/audio/*.wav`, `assets/audio/music_{loop,pursuit}.ogg` | [Audio notes](../tools/audio/README.md), `tools/audio/{gen_audio,dust_crown_score}.py` | Original CC0 synthesis including engine, tyres, combat, rain, thunder and the two layers of *After the Ferry*. No recordings. |
 | `assets/models/car_hero/car_{raider,scrap,desert,police,toxic}_body.glb` | `tools/blender/{build_hero_car,crown_bodykits}.py` with Blender 4.3 | Five original CC0 body kits on the same chassis. |
 | `assets/fonts/Safat{Text,Display}.ttf` | `python3 tools/branding/safat_type.py` with Shapely 2 and fontTools | Original CC0 typefaces drawn from scratch on a 12-unit grid. No source fonts. |
-| `assets/drivers/*.png` | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
+| Legacy helmet portraits through 0.11.0 | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
 | Safat Airfield and its thumbnail | `scripts/world/safat_{airfield,freighter}.gd`, `scripts/shaders/safat_runway.gdshader`, `tools/map_shots.gd` | Fictional airport, marks and freighter built in Godot using original geometry and project materials. |
 | Weather, sand wall, puddles and shield | `scripts/shaders/` | Original procedural effects using generated noise and existing concrete. |
 | `assets/audio/heatball_{tick,kickoff,goal}.wav` | `python3 tools/audio/gen_heatball.py` | Original CC0 synthesis from oscillators and seeded noise. No recorded samples. |

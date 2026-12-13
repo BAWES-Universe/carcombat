@@ -1,9 +1,8 @@
 extends Control
-## Sprint maps fit the entire arena. Wafra uses local radar and a field chart.
+## Shared storm clock and warning strip. The chart owns all spatial cues.
 const D := preload("res://scripts/ui/race_instruments.gd")
 const RULES := preload("res://scripts/game/storm_rules.gd")
 const SAFE := Color("88ffd6")
-const RADIUS := 75.0
 const CHART := preload("res://scripts/ui/frontier_chart.gd")
 var storm
 var game
@@ -14,8 +13,7 @@ func _init(front) -> void:
 	game = front.game
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	if storm.frontier:
-		add_child(CHART.new(storm))
+	add_child(CHART.new(storm))
 
 
 func _process(_delta: float) -> void:
@@ -41,8 +39,6 @@ func _draw() -> void:
 	if live and storm.exposed:
 		_warning(vp, yaw)
 	_header(vp.x * 0.5, living.size(), live)
-	if not storm.frontier:
-		_radar(Vector2(vp.x - 105, 102), subject, yaw, living)
 	if live and spectating:
 		_observe(vp * Vector2(0.5, 1), subject)
 
@@ -72,52 +68,6 @@ func _header(mid: float, count: int, live: bool) -> void:
 	var p := offset + Vector2(-80, 15)
 	draw_line(p, p + Vector2(160, 0), Color(D.IVORY, 0.18), 4)
 	draw_line(p, p + Vector2(160 * (1.0 - f), 0), tint, 4)
-
-
-func _radar(at: Vector2, subject, yaw: float, living: Array) -> void:
-	var scale_map: float = RADIUS / game.map.bounds_radius
-	var center: Vector2 = at + storm.center.rotated(-yaw) * scale_map
-	var radius := maxf(0.5, storm.radius * scale_map)
-	draw_circle(at, RADIUS + 8, Color(D.INK, 0.9), true, -1, true)
-	draw_circle(at, RADIUS, Color("863018"), true, -1, true)
-	draw_circle(center, radius, Color("142733"), true, -1, true)
-	for i in 24:
-		var direction := Vector2.UP.rotated(TAU * float(i) / 24 - yaw)
-		draw_line(at + direction * (RADIUS + 1), at + direction * (RADIUS + 5), D.STEEL, 1, true)
-	D.label(self, at + Vector2.UP.rotated(-yaw) * (RADIUS + 10), "N", 12, D.IVORY, D.SMALL, 3)
-	draw_arc(center, radius, 0, TAU, 64, D.HOT if storm.closing else D.GOLD, 1.8, true)
-	var next: Vector2 = at + storm.next_center.rotated(-yaw) * scale_map
-	var span: float = storm.next_radius * scale_map
-	if span > 1.0:
-		for j in 18:
-			draw_arc(next, span, j * TAU / 18, (j + 0.55) * TAU / 18, 4, SAFE, 1.4, true)
-	draw_circle(next, 2.2, SAFE)
-	if game.pickups:
-		for s in game.pickups.slots:
-			if s.ready and storm.distance_outside(s.position) <= 0.0:
-				var loc := at + RULES.flat(s.position).rotated(-yaw) * scale_map
-				var color := (
-					SAFE if s.kind == "repair" else (D.GOLD if s.kind == "power" else D.CYAN)
-				)
-				HudIcons.draw(self, s.kind, loc, 4.5, color)
-	var origin := at + RULES.flat(subject.car.global_position).rotated(-yaw) * scale_map
-	if storm.exposed:
-		draw_line(origin, center, D.IVORY, 1.7, true)
-	for enemy in living:
-		if enemy == subject or enemy.car.global_position.distance_to(subject.car.global_position) > CHART.CONTACT:
-			continue
-		var p := at + RULES.flat(enemy.car.global_position).rotated(-yaw) * scale_map
-		draw_circle(p, 5, D.INK, true, -1, true)
-		draw_circle(p, 3.5, D.ALERT, true, -1, true)
-		if subject.target == enemy:
-			draw_arc(p, 7, 0, TAU, 14, D.GOLD, 1.5, true)
-	_arrow(origin, Vector2.UP, D.IVORY, 8.0)
-	if game.state == GameMode.PLAYING:
-		var text := "FINAL EYE" if storm.stage == storm.times.size() - 2 else "NEXT EYE"
-		var caption := at + Vector2(0, 99)
-		D.field(self, Rect2(caption - Vector2(50, 10), Vector2(100, 22)))
-		draw_circle(caption - Vector2(31, 0), 5, SAFE, false, 1.3, true)
-		D.label(self, caption + Vector2(8, 0), text, 13, SAFE, D.SMALL)
 
 
 func _warning(vp: Vector2, yaw: float) -> void:

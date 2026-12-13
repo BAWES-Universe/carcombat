@@ -57,7 +57,6 @@ func _draw() -> void:
 	if game.record:
 		D.plate(ui, Rect2(32, 111, 239, 33), PANEL)
 		D.type(ui, Vector2(46, 134), "BEST   " + BOOK.stamp(game.record.time), 16, D.ICE)
-	_map(car, current)
 	# Speed and boost show in one instrument. Every timing gate refuels.
 	D.plate(ui, Rect2(33, 590, 224, 99), PANEL)
 	D.type(ui, Vector2(57, 652), "%03d" % roundi(game.player_car.speed_kmh), 55, D.IVORY, true)
@@ -105,28 +104,6 @@ func _pointer(offset: Vector3, meters: int, target: Vector3, scale: Vector2) -> 
 	)
 	_center(p + Vector2(15, 6), "%dm%s" % [meters, up], 16, D.IVORY)
 	ui.draw_colored_polygon(PackedVector2Array([p + Vector2(-10, 21), p + Vector2(10, 21), p + Vector2(0, 34)]), D.GOLD)
-
-
-func _map(car: Node3D, target: Vector3) -> void:
-	var c := Vector2(1151, 116)
-	var scale := 0.81
-	ui.draw_circle(c, 95, PANEL)
-	ui.draw_arc(c, 95, 0, TAU, 70, D.SOFT, 1.5, true)
-	var prev := c + Vector2(game.start.x, game.start.z) * scale
-	for i in game.gates.size():
-		var g: Vector3 = game.gates[i]
-		var p := c + Vector2(g.x, g.z) * scale
-		var col := D.GOLD if g == target else (D.ICE if i < game.index else Color("75889d"))
-		ui.draw_line(prev, p, col, 2.5, true)
-		ui.draw_circle(p, 6 if g == target else 3, col)
-		prev = p
-	var loc := c + Vector2(car.global_position.x, car.global_position.z) * scale
-	var v := Vector2(-car.global_basis.z.x, -car.global_basis.z.z).normalized()
-	ui.draw_circle(loc, 9, D.INK)
-	var w := v.orthogonal()
-	ui.draw_colored_polygon(PackedVector2Array([loc + v * 11, loc + w * 7 - v * 6, loc - w * 7 - v * 6]), D.IVORY)
-	D.plate(ui, Rect2(1062, 210, 177, 33), PANEL)
-	_center(Vector2(1151, 233), "GATE  %02d / %02d" % [game.index + 1, game.gates.size()], 18, D.GOLD)
 
 
 func _finish() -> void:

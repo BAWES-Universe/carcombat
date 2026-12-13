@@ -5,6 +5,7 @@ extends CanvasLayer
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const R := preload("res://scripts/ui/race_instruments.gd")
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 const CHIP := Rect2(38, 26, 264, 68)
 const BACK := Rect2(58, 624, 232, 52)
 const PLAY := Rect2(916, 624, 304, 52)
@@ -214,8 +215,8 @@ func _row(index: int, row: Dictionary, y: int) -> void:
 	var col := D.GOLD if champ else D.ICE if row.mine else D.IVORY
 	D.plate(ci, Rect2(58, y - 23, 690, 46), Color("4b341d") if champ else Color("194354") if row.mine else Color("172635"), 6)
 	R.label(ci, Vector2(97, y), "%02d" % [index + 1], 22, col)
-	var stats := OnlineLobby.stats(row.car)
-	HudIcons.draw_emblem(ci, stats.emblem, Vector2(154, y), 15, stats.accent)
+	if OnlineLobby.CARS.has(row.car):
+		FACES.badge(ci, OnlineLobby.stats(row.car).look, Rect2(133, y - 20, 40, 40))
 	ci.draw_string(HudIcons.display_font(), Vector2(186, y + 8), str(row.name).to_upper().left(14),
 		HORIZONTAL_ALIGNMENT_LEFT, 160, 22, col)
 	if row.mine:

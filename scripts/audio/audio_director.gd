@@ -48,6 +48,8 @@ var _stakes := 0.0
 var _deploying := false
 var _ending: AudioStreamPlayer
 var _ending_duck := 0.0
+var _radio_duck := 0.0
+var _radio_active := false
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
@@ -80,6 +82,13 @@ static func get_instance() -> AudioDirector:
 ## the dummy mixer can still hold a WAV when a fast simulation shuts down.
 static func playback_enabled() -> bool:
 	return DisplayServer.get_name() != "headless" or "--audio-test" in OS.get_cmdline_user_args()
+
+
+## Dialogue rides the existing SFX bus. Dip only the score (including the ending)
+## while a voice is audible, leaving engine feedback and warnings untouched.
+static func radio_active(active: bool) -> void:
+	if is_instance_valid(_inst):
+		_inst._radio_active = active
 
 
 static func ensure_buses() -> void:
@@ -387,7 +396,10 @@ func _process(delta: float) -> void:
 	_ending_duck = move_toward(_ending_duck, 26.0 if _ending.playing else 0.0,
 		delta * (260.0 if _ending.playing else 26.0))
 	_entry_fade = move_toward(_entry_fade, 0.0, delta * 480.0)
-	_music.volume_db = 1.0 - _duck - _intensity * 1.8 - _ending_duck - _entry_fade
+	_radio_duck = move_toward(_radio_duck, 5.0 if _radio_active else 0.0,
+		delta * (84.0 if _radio_active else 11.0))
+	_ending.volume_db = -_radio_duck
+	_music.volume_db = 1.0 - _duck - _intensity * 1.8 - _ending_duck - _entry_fade - _radio_duck
 	_score.set_sync_stream_volume(1, linear_to_db(maxf(.00025, _intensity)))
 
 

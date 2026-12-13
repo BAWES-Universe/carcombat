@@ -31,7 +31,17 @@ Try **Controls → Safat Flight School**. In the last drill, choose Freeze with 
 - You start with **1** Heat rocket selected. **2** Power, **3** Homing, **4** Freeze, **5** Napalm, **6** Mines and **7** the earned local signature keep those numbers all round. The wheel and D-pad skip empty pickups. The rocket stays selectable even while charging. **Q** switches back. You can bind last weapon and direct slots on a controller too.
 - A pickup shows the key or shortest available direction. An empty shortcut explains what's missing and keeps the existing selection. Pickups and server refills leave the trigger alone.
 - Hold for repeated rockets. Tap once for each limited shot. A switch while holding the selected trigger requires a fresh pull before spending the next round. Exhausting a pickup returns to rockets with the same protection. The MG continues throughout.
-- **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. **M / Create / View** opens the Wafra map. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu**.
+- **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu**.
+
+### Finding your way
+
+The small map turns with the car. The **white arrow** points where the car faces and the **blue fan** shows what the camera sees. A red triangle is a rival, a blue circle is a teammate and a gold ring marks a lock. White chevrons show cars above or below you. Red chevrons on the rim point toward rivals outside the local view. In Dust Crown, both maps limit rival contacts to **200 m**. The striped ground is in the storm. Aim for the dashed green circle before it closes.
+
+1. Tap **M / Create / View** during play to see the whole arena with north at the top. Driving and combat stay live.
+2. Move the pink brackets with the **mouse** or **right stick**. The map borrows your look controls while open. The readout names nearby landmarks and ready supplies.
+3. Hold the same map control until the ring fills to place a **personal pin**. Follow the pink line and the distance marker. The pin clears on arrival, when someone takes a marked pickup or at the next round. To clear it by hand, reopen the chart and hold over the pin. To close the map without changing anything, tap again.
+
+Each split-screen driver gets independent controls, bearings and pins. Pins stay on your screen in online matches. If you bind the map to a wheel direction, a second notch confirms the cursor position or clears an existing pin there.
 
 ### Why keep two fire buttons?
 

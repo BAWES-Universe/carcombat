@@ -3,7 +3,7 @@ class_name OnlineLobby
 
 ## Online pre-match lobby, visual-first (docs/ui-design-brief.md): a solid dark backdrop, one card
 ## per seated driver with a live 3D portrait of the car they picked, armor / speed bars, and a big
-## check (ready) or pulsing ring (not yet). Bottom row: the three car choices as emblem tiles with
+## check (ready) or pulsing ring (not yet). Bottom row: the three car choices as driver tiles with
 ## bars (click or A / D), and a big check button (click or ENTER) for READY.
 ## The server owns the stats (rules::car_stats) and starts the countdown when everyone is ready.
 
@@ -23,6 +23,7 @@ const PORTRAIT := Vector2i(320, 200)
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
+const FACES := preload("res://scripts/ui/driver_faces.gd")
 
 var session: NetSession
 var _big: Font
@@ -318,8 +319,11 @@ func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 	D.plate(ci, rc.grow(-3 if you else -1), Color("0b121d"))
 	D.fade(ci, rc.grow(-5), Color(accent, 0.32), Color(accent, 0), false)
 	ci.draw_rect(Rect2(p.x + 12, p.y, w - 12, 6), accent)
-	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(29, 30), 13, info.accent)
-	D.type(ci, p + Vector2(52, 35), info.label, 14, D.IVORY)
+	if CARS.has(r.car_variant):
+		var side := 44 if compact else 64
+		FACES.badge(ci, info.look, Rect2(p + Vector2(15, 15), Vector2.ONE * side))
+		D.type(ci, p + Vector2(side + 25, 34), CarRoster.info(info.look).driver, 19, D.IVORY, true)
+		D.type(ci, p + Vector2(side + 25, 52), info.label, 13, info.accent)
 	if you:
 		D.plate(ci, Rect2(p.x + w - 80, p.y + 19, 65, 23), D.GOLD, 6)
 		D.type(ci, p + Vector2(w - 69, 35), "YOU", 14, D.INK)
@@ -474,8 +478,11 @@ func _royale(ci: Control, gm, rows: Array, mine) -> void:
 	var stage: CarStage = _stages.get(session.mp_id)
 	if stage:
 		ci.draw_texture_rect(stage.get_texture(), Rect2(center.x - 176, 183, 352, 220), false)
-	D.type(ci, Vector2(77, 426), str(CarRoster.info(info.look).name).to_upper(), 25, D.IVORY, true)
-	D.type(ci, Vector2(78, 450), info.label, 14, info.accent)
+	if mine and CARS.has(mine.car_variant):
+		FACES.badge(ci, info.look, Rect2(69, 396, 59, 59))
+		var bio := CarRoster.info(info.look)
+		D.type(ci, Vector2(141, 424), bio.driver, 25, D.IVORY, true)
+		D.type(ci, Vector2(142, 448), bio.name + "   /   " + info.label, 14, info.accent)
 	_bar_row(ci, "armor", Vector2(349, 420), bars(mine.car_variant).armor if mine else 3, info.accent, 1.0)
 	_bar_row(ci, "speed", Vector2(349, 445), bars(mine.car_variant).speed if mine else 3, info.accent, 1.0)
 	# Keep positions stable when toggling Ready in both the 16- and 32-car grids.
@@ -505,9 +512,14 @@ func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> voi
 		ci.draw_line(p + Vector2(61, 18), p + Vector2(281, 18), Color(D.IVORY, 0.06), 2)
 		return
 	var info := stats(r.car_variant)
-	if mine:
-		ci.draw_circle(p + Vector2(50, 18), 9 if compact else 15, D.INK)
-	HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 6 if compact else 10, info.accent)
+	# At 32 seats a row is only 18 pixels tall. Keep the high-contrast class
+	# glyph on that grid and show the full portrait on the selection tile.
+	if not compact and CARS.has(r.car_variant):
+		FACES.badge(ci, info.look, Rect2(p + Vector2(34, 2), Vector2(31, 31)))
+	else:
+		if mine:
+			ci.draw_circle(p + Vector2(50, 18), 9, D.INK)
+		HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 6, info.accent)
 	var driver: String = r.name if r.connected else "OFFLINE"
 	var color := D.INK if mine else D.IVORY if r.connected else D.SOFT
 	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 14 if compact else 16, color)
@@ -552,8 +564,10 @@ func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 		D.plate(ci, t.grow(-3 if chosen else -1), Color("101923"))
 		if chosen or t.has_point(ci.get_local_mouse_position()):
 			D.fade(ci, t.grow(-7), Color(info.accent, 0.36), Color(info.accent, 0))
-		HudIcons.draw_emblem(ci, info.emblem, t.position + Vector2(49, 54), 26, info.accent)
-		D.type(ci, t.position + Vector2(91, 34), info.label, 22, D.IVORY, true)
+		FACES.badge(ci, info.look, Rect2(t.position + Vector2(12, 17), Vector2(74, 74)))
+		D.type(ci, t.position + Vector2(95, 34), CarRoster.info(info.look).driver, 22, D.IVORY, true)
+		ci.draw_string(ThemeDB.fallback_font, t.position + Vector2(187, 33), info.label,
+			HORIZONTAL_ALIGNMENT_RIGHT, 79, 14, info.accent)
 		var rating := bars(v)
 		_bar_row(ci, "armor", t.position + Vector2(101, 58), rating.armor, info.accent, 0.89)
 		_bar_row(ci, "speed", t.position + Vector2(101, 83), rating.speed, info.accent, 0.89)

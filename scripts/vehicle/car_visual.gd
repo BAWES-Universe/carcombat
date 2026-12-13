@@ -15,6 +15,7 @@ class_name CarVisual
 const BODY_PATH := "res://assets/models/car_hero/car_hero_body.glb"
 const WHEEL_PATH := "res://assets/models/car_hero/car_hero_wheel.glb"
 const PAINT_SHADER := preload("res://scripts/shaders/car_paint.gdshader")
+const COACHWORK := preload("res://scripts/vehicle/coachwork.gd")
 
 const NIGHT_SHADER := preload("res://scripts/shaders/night_paint.gdshader")
 # Foil trim and anodized wheel accents. The original mesh never changes.
@@ -126,6 +127,7 @@ func _load_skin() -> void:
 			_markers[String(n.name).trim_prefix("Muzzle_")] = n
 		elif n is Node3D and n.name.begins_with("Exhaust_"):
 			_markers[String(n.name)] = n
+	COACHWORK.install(body, variant)
 
 
 func _all(n: Node) -> Array:
@@ -290,6 +292,8 @@ func get_muzzle(id: String) -> Node3D:
 
 
 func _process(delta: float) -> void:
+	if COACHWORK.reduced_motion != UserSettings.reduced_motion:
+		COACHWORK.sync_motion()
 	if car == null:
 		return
 	var dist: Array = car._wheel_dist

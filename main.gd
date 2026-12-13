@@ -76,10 +76,12 @@ func _ready() -> void:
 		if get_tree().current_scene == self and not opts.has("career"):
 			opts.career = not opts.has("online") or not opts.online.get("one_time_token", true)
 		add_child(game)
+		preload("res://scripts/ui/frontier_chart.gd").install(game)
 		add_child(preload("res://scripts/game/intermission.gd").new(game))
 		add_child(preload("res://scripts/input/drive_feedback.gd").new(game))
 		if opts.has("variant"):
 			CarRoster.apply(car, game.player, opts.variant)
+		add_child(preload("res://scripts/audio/driver_radio.gd").new(game))
 		var menu := MatchMenu.new()
 		menu.name = "MatchMenu"
 		menu.game = game

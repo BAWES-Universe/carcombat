@@ -358,17 +358,18 @@ static func dust_puff(parent: Node, pos: Vector3) -> void:
 		"ramp": _ramp([[0.0, Color(0.8, 0.66, 0.48, 0.6)], [1.0, Color(0.8, 0.66, 0.48, 0)]])})
 
 
-static func muzzle_flash(parent: Node3D, local_pos: Vector3, accent := Color(1.0, 0.75, 0.3), size := 1.0) -> void:
-	_flash(parent, parent.to_global(local_pos - Vector3.BACK * 0.12), accent, 2.36 * size, 0.076)
+static func muzzle_flash(parent: Node3D, local_pos: Vector3, accent := Color(1.0, 0.75, 0.3), size := 1.0) -> MeshInstance3D:
+	return _flash(parent, parent.to_global(local_pos - Vector3.BACK * 0.12), accent, 2.36 * size, 0.076)
 
 
-static func _flash(parent: Node, pos: Vector3, accent: Color, width: float, duration: float) -> void:
+static func _flash(parent: Node, pos: Vector3, accent: Color, width: float, duration: float) -> MeshInstance3D:
 	var q := ART.lens(accent, width)
 	parent.add_child(q)
 	q.global_position = pos
 	var tw := q.create_tween()
 	tw.tween_property(q, "scale", q.scale * 0.03, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(q.queue_free)
+	return q
 
 
 ## Persistent emitter (wreck fire, damage smoke). Caller owns it.

@@ -357,6 +357,7 @@ func _fire_mg() -> void:
 	p.damage = mg_damage
 	p.impulse = mg_impulse
 	p.life = mg_range / mg_speed
+	p.tracer_color = color.lerp(Color(1.0, 0.85, 0.4), 0.6)
 	tag_shot(p)
 	car.get_parent().add_child(p)
 	shots_fired += 1

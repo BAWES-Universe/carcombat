@@ -27,6 +27,7 @@ var target = null           ## rocket: Combatant to steer toward (weak, dodgeabl
 var homing_rate := 1.0      ## rad/s
 var splash_radius := 7.0
 var splash_damage := 26.0
+var tracer_color := Color(1.0, 0.8, 0.35)
 ## Special weapons (#23) reuse the rocket body: tint, size, blast scale and kill-feed name.
 var glow_color := Color(1.0, 0.55, 0.2)
 var body_scale := 1.0
@@ -35,8 +36,6 @@ var weapon_name := "ROCKET"
 
 var _tail: Vector3
 var _wake: WAKE
-var _tracer: MeshInstance3D
-var _origin: Vector3
 var _dodger: Combatant
 var _light: OmniLight3D
 var _exclude: Array[RID] = []
@@ -55,12 +54,15 @@ func setup(p_kind: int, p_shooter, origin: Vector3, vel: Vector3) -> void:
 func _ready() -> void:
 	add_to_group("round_ordnance")
 	if kind == KIND_MG:
-		_origin = global_position
-		_tracer = GUN.tracer()
-		add_child(_tracer)
+		# A short exposure centred on the round. Its transform and lifetime
+		# are exactly the projectile's, including the final contact tick.
+		add_child(GUN.tracer(tracer_color))
 		# Remote fire rows and both couch seats use the same muzzle.
 		if is_instance_valid(shooter) and is_instance_valid(shooter.car):
-			GUN.burst(shooter.car, _origin, velocity, GUN.Event.MUZZLE)
+			var car: Node3D = shooter.car
+			var size := 0.55 if UserSettings.reduced_motion else 1.0
+			var flash := FX.muzzle_flash(car, car.to_local(global_position), Color(1.0, 0.75, 0.3), size)
+			flash.name = "Muzzle"
 	else:
 		var body := ART.missile(weapon_name, glow_color)
 		body.scale = Vector3.ONE * body_scale
@@ -110,8 +112,6 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position = to
 	_orient()
-	if kind == KIND_MG:
-		_tracer.scale.z = minf(GUN.LENGTH, _origin.distance_to(to))
 	if kind == KIND_ROCKET:
 		_wake.advance(to_global(_tail))
 		if _proximity_fuse():
@@ -182,17 +182,15 @@ func _impact(hit: Dictionary) -> void:
 		if victim:
 			victim.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": damage, "point": point, "normal": normal,
 				"dir": velocity.normalized(), "impulse": velocity.normalized() * impulse, "weapon": "MG"})
-			GUN.burst(parent, point, normal, GUN.Event.ARMOR)
+			GUN.impact(parent, point, normal, true)
 			AudioDirector.play_bullet_hit(point)
 		else:
 			if collider is RigidBody3D:
 				(collider as RigidBody3D).apply_impulse(velocity.normalized() * impulse * 0.5,
 					point - (collider as RigidBody3D).global_position)
-			GUN.burst(parent, point, normal, GUN.Event.WORLD)
+			GUN.impact(parent, point, normal, false)
 			AudioDirector.play_ground_hit(point)
 			FX.dust_puff(parent, point)
-		_tracer.scale.z = clampf(_origin.distance_to(point), 0.001, GUN.LENGTH)
-		GUN.afterglow(_tracer, parent, point)
 		_finish()
 	else:
 		_explode(point + normal * 0.3, victim, normal)

@@ -2,6 +2,7 @@ extends RefCounted
 ## View-facing flare and ignition streaks, plus a single shared low-poly dart
 ## per missile family. All effect geometry is visual, outside collision queries.
 const LENS := preload("res://scripts/shaders/shot_lens.gdshader")
+const TRACER := preload("res://scripts/shaders/hot_tracer.gdshader")
 const WAVE := preload("res://scripts/shaders/pressure.gdshader")
 static var _quad: QuadMesh
 static var _inks := {}
@@ -22,20 +23,21 @@ static func _panel() -> MeshInstance3D:
 	return _instance(_quad)
 
 
-static func lens(color: Color, width: float) -> MeshInstance3D:
+static func lens(color: Color, width: float, reach := 0.0) -> MeshInstance3D:
 	var mi := _panel()
-	var key := color.to_rgba32() >> 8
+	var streak := reach > 0.0
+	var key := Vector2i(int(streak), color.to_rgba32() >> 8)
 	var mat: ShaderMaterial = _inks.get(key)
 	if not mat:
 		mat = ShaderMaterial.new()
-		mat.shader = LENS
+		mat.shader = TRACER if streak else LENS
 		mat.set_shader_parameter("ink", color)
 		# Visible above our own smoke, still occluded by scenery.
 		mat.render_priority = 1
 		if _inks.size() < 64:
 			_inks[key] = mat
 	mi.material_override = mat
-	mi.scale = Vector3(width, width, 1.0)
+	mi.scale = Vector3(width, width, reach if streak else 1.0)
 	mi.custom_aabb = AABB(-Vector3.ONE * 0.75, Vector3.ONE * 1.5)
 	return mi
 

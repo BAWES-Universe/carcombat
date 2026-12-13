@@ -1,5 +1,5 @@
 extends Control
-## Local match settings are a draft. Only a confirmed tile changes the Play screen.
+## Local and online arena choices are a draft. Only a confirmed tile changes the Play screen.
 signal picked(id: String, weather: int)
 signal cancelled
 
@@ -10,34 +10,38 @@ const RUSH := preload("res://scripts/game/rush_records.gd")
 const SKY := Rect2(850, 23, 378, 51)
 const BACK := Rect2(43, 649, 185, 60)
 const APPLY := Rect2(969, 649, 261, 60)
-const NAMES := {"royale": "DUST CROWN", "clash": "SPLIT SCREEN", "bounty": "BOUNTY",
-	"deathmatch": "FREE FOR ALL", "rush": "965 RUSH"}
+const NAMES := {"browse": "ALL ARENAS", "royale": "DUST CROWN", "clash": "SPLIT SCREEN", "bounty": "BOUNTY",
+	"deathmatch": "FREE FOR ALL", "team_deathmatch": "TEAM BATTLE",
+	"duos": "DUST DUOS", "rush": "965 RUSH"}
 
 var index := 0
 var weather := 0
 var _mode := ""
+var _online := false
+var _storm := false
 var _ids: Array[String] = []
 var _textures: Array[Texture2D] = []
 var _records := {}
 var _stick := Vector2.ZERO
 
 
-func configure(mode: String, current_map: String, current_weather: int) -> void:
+func configure(mode: String, current_map: String, current_weather: int, online := false) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_mode = mode
+	_online = online
+	_storm = mode in ["royale", "duos", "browse"]
 	weather = clampi(current_weather, 0, AIR.CHOICES.size() - 1)
 	_ids.clear()
 	_textures.clear()
 	_records.clear()
-	for arena: MapDef in MapRegistry.maps_for_mode(mode):
-		if BRIEF.RULES.is_frontier(arena.id) and mode != "royale":
+	for arena: MapDef in MapRegistry.maps_for_mode("royale" if mode == "browse" else mode):
+		if BRIEF.RULES.is_frontier(arena.id) and not _storm:
 			continue
-		if arena.id == "jal":
-			_ids.insert(2, arena.id)
-		elif arena.id in ["safat", BRIEF.FRONTIER]:
-			_ids.push_front(arena.id)
-		else:
-			_ids.append(arena.id)
+		_ids.append(arena.id)
+	for id in ["safat", "jal", BRIEF.FRONTIER]:
+		if id in _ids:
+			_ids.erase(id)
+			_ids.push_front(id)
 	for id in _ids:
 		_textures.append(load(MapRegistry.get_def(id).thumbnail))
 		if mode == "rush":
@@ -59,34 +63,50 @@ func confirm() -> void:
 
 
 func _weather(dir: int) -> void:
-	if _mode == "rush":
+	if _mode == "rush" or _online:
 		return
 	weather = posmod(weather + dir, AIR.CHOICES.size())
 	AudioDirector.play_sfx("cycle", Vector3.ZERO, -7.0)
 	queue_redraw()
 
 
-func _columns() -> int:
-	return 4 if _mode == "royale" else (3 if _mode == "rush" else 5)
-
-
+## Two full storms above the ten Sprints. Moving vertically follows
+## the column back to its nearest half. The first Sprint is Safat.
 func _tile(i: int) -> Rect2:
-	var cols := _columns()
+	var cols := 3 if _mode == "rush" else 5
 	var cell := i
-	var pitch := Vector2(1190.0 / cols, 416.0 / ceili(float(_ids.size()) / cols))
-	return Rect2(Vector2(51, 142) + Vector2(cell % cols, cell / cols) * pitch,
-		pitch - Vector2(14, 14))
+	var start := Vector2(51, 142)
+	var height := 416.0
+	if _storm:
+		if i < 2:
+			return Rect2(start + Vector2(i * 595, 0), Vector2(581, 150))
+		cell -= 2
+		start.y += 164
+		height -= 164
+	var rows := ceili(float(_ids.size() - (2 if _storm else 0)) / cols)
+	var pitch := Vector2(1190.0 / cols, height / rows)
+	return Rect2(start + Vector2(cell % cols, cell / cols) * pitch, pitch - Vector2(14, 14))
 
 
 func _move(dx: int, dy: int) -> void:
-	var cols := _columns()
-	var cell := index
-	if dx and _mode != "rush" and (cell % cols + dx < 0 or cell % cols + dx >= cols):
-		return
-	cell += dx + dy * cols
 	if _mode == "rush":
-		cell = posmod(index + dx + dy, _ids.size())
-	if cell >= 0 and cell < _ids.size():
+		_focus(posmod(index + dx + dy, _ids.size()))
+		return
+	var offset := 2 if _storm else 0
+	if _storm and index < 2:
+		if dx:
+			_focus(1 - index)
+		elif dy > 0:
+			_focus(offset + index * 3)
+		return
+	var col := (index - offset) % 5
+	if dx and (col + dx < 0 or col + dx >= 5):
+		return
+	var cell := index + dx + dy * 5
+	if cell < offset:
+		if _storm:
+			_focus(0 if col < 3 else 1)
+	elif cell < _ids.size():
 		_focus(cell)
 
 
@@ -161,13 +181,17 @@ func _draw() -> void:
 	var pad := D.using_pad()
 	D.backdrop(self)
 	D.heading(self, "CHOOSE COURSE" if rush else "CHOOSE ARENA", "")
-	if not rush:
+	if not rush and not _online:
 		D.plate(self, SKY, Color("273d51"))
 		D.PADS.draw_key(self, Vector2(885, 49), D.pad_label("LB") if pad else "Q", D.GOLD, 27)
 		D.PADS.draw_key(self, Vector2(1193, 49), D.pad_label("RB") if pad else "E", D.GOLD, 27)
 		draw_string(HudIcons.display_font(), Vector2(920, 57), AIR.LABELS[weather], HORIZONTAL_ALIGNMENT_CENTER, 238, 22, D.IVORY)
 	D.type(self, Vector2(51, 121), NAMES[_mode], 22, D.ICE, true)
-	var detail := "FULL STORM   /   16 DRIVERS        SPRINT   /   UP TO 12 DRIVERS" if _mode == "royale" else ""
+	var detail := "ONLINE    /    HOST ROOM" if _online else ""
+	if _mode == "browse":
+		detail = "PICK A MAP TO PREVIEW DUST CROWN OR FREE FOR ALL"
+	elif _storm:
+		detail = "FULL STORM   /   32 DRIVERS        SPRINT   /   16 DRIVERS" if _online else "FULL STORM   /   16 DRIVERS        SPRINT   /   UP TO 12 DRIVERS"
 	if _mode == "clash":
 		detail = "P1 KEYBOARD + MOUSE   /   P2 CONTROLLER" if Input.get_connected_joypads().size() < 2 else "P1 + P2   /   TWO CONTROLLERS"
 	draw_string(ThemeDB.fallback_font, Vector2(280, 121), detail, HORIZONTAL_ALIGNMENT_RIGHT, 945, 16, D.SOFT)
@@ -181,6 +205,13 @@ func _draw() -> void:
 			course.gates.size(), course.limits.z, course.limits.y, course.limits.x]
 	D.type(self, Vector2(51, 583), arena.display_name.to_upper(), 29, D.GOLD, true)
 	draw_multiline_string(ThemeDB.fallback_font, Vector2(51, 607), hint, HORIZONTAL_ALIGNMENT_LEFT, 1174, 17, 2, D.IVORY)
+	if not rush:
+		var climate: String = AIR.CLIMATE.get(arena.id, "clear") if _online or weather == 0 else AIR.CHOICES[weather]
+		var fit: Array = BRIEF.FIT.get(arena.id, ["4-6", "FREE FOR ALL", "FREE FOR ALL"])
+		var best: String = fit[2 if _online else 1]
+		if _mode == "duos" and BRIEF.RULES.is_frontier(arena.id):
+			best = "DUST DUOS"
+		draw_string(HudIcons.display_font(), Vector2(430, 581), "BEST FOR " + best + "    /    " + climate.to_upper(), HORIZONTAL_ALIGNMENT_RIGHT, 795, 21, D.ICE)
 	draw_rect(Rect2(50, 643, 1178, 1), Color(D.IVORY, 0.24))
 	D.prompt(self, BACK.position + Vector2(10, 30), "B" if pad else "ESC", "BACK")
 	D.plate(self, APPLY, D.GOLD)
@@ -198,7 +229,9 @@ func _card(i: int) -> void:
 	draw_texture_rect_region(tex, r, Rect2((tex.get_size() - crop) * 0.5, crop))
 	D.fade(self, r, Color(D.INK, 0), Color(D.INK, 0.97), false)
 	var tag := BRIEF.diameter(arena)
-	if _mode == "royale":
+	if _mode == "browse":
+		tag = ("DUST CROWN    /    " if flagship else "FREE FOR ALL    /    ") + tag
+	elif _storm:
 		tag = ("FULL STORM    /    " if flagship else "SPRINT    /    ") + tag
 	var w := HudIcons.display_font().get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 22
 	D.plate(self, Rect2(r.position + Vector2(10, 10), Vector2(w, 28)), D.GOLD if flagship else Color("08121ef2"), 5)
@@ -206,7 +239,8 @@ func _card(i: int) -> void:
 	var base := r.position + Vector2(14, r.size.y - 38)
 	var big := flagship or _mode == "rush"
 	D.type(self, base, arena.display_name.to_upper(), 29 if big else 24, D.GOLD if i == index else D.IVORY, true)
-	var note: String = AIR.CLIMATE.get(arena.id, "clear") if weather == 0 else AIR.CHOICES[weather]
+	var fit: Array = BRIEF.FIT.get(arena.id, ["4-6", "FREE FOR ALL", "FREE FOR ALL"])
+	var note := "BEST FOR %s CARS" % ("8-16" if flagship and not _online else fit[0])
 	var tint := D.ICE
 	if _mode == "rush":
 		var best: float = _records[arena.id]

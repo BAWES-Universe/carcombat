@@ -92,6 +92,7 @@ var client: CarcombatModuleClient
 var match_id := 0
 var mp_id := 0
 var match_state := -1
+var joined_live := false      ## Keep the live server assignment out of the next lobby.
 var _joined_host := PackedByteArray()
 var identity := PackedByteArray()
 var _subscribed := false
@@ -114,6 +115,15 @@ static func is_bot(row) -> bool:
 
 static func bot_driver(row) -> String:
 	return CarRoster.ORDER[row.identity[31] % CarRoster.ORDER.size()] if is_bot(row) else ""
+
+
+## Human rows carry their exact garage token. AI rows still carry a chassis
+## and derive their driver's identity from the stable server seat.
+static func row_driver(row) -> String:
+	var rival := bot_driver(row)
+	if rival:
+		return rival
+	return CarRoster.from_wire(row.car_variant) if row and CarRoster.valid_wire(row.car_variant) else ""
 
 
 ## Stable across team sorting and human arrivals. Never parse a player's name.
@@ -475,6 +485,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	mode_id = gm.mode_id
 	_joined_host = gm.host
 	match_state = gm.state
+	joined_live = match_state == CarcombatTypes.MatchState.Live
 	print("NET joined match=", match_id, " mp=", mp_id)
 	joined.emit(match_id, mp_id)
 	var roster := client.db.match_player.find_by_match_id(match_id)
@@ -530,9 +541,13 @@ func rematch_options(next_arena := "") -> Dictionary:
 		arena = next_arena
 	var opts := {
 		"host": host, "database": database, "mode": gm.mode_id, "name": player_name,
-		"one_time_token": one_time_token, "create": gm.host == identity, "car": mine.car_variant,
+		"one_time_token": one_time_token, "create": gm.host == identity,
 		"bot_count": bot_count, "bot_skill": bot_skill, "bot_coop": bot_coop, "couch": couch
 	}
+	# A friend who dropped into a live match did not get a Garage yet.
+	# Reopen with their own saved driver instead of copying the substitute car.
+	if not joined_live:
+		opts.car = mine.car_variant
 	if not series.complete:
 		opts.series = series
 	if not opts.create:

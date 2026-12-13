@@ -1,241 +1,379 @@
 extends CanvasLayer
 class_name CarSelect
 
-## A rotating showroom model, six driver cards and the two actual
-## gameplay modifiers. The keyboard, D-pad and pointer use the same selection path.
-
+## Single input and presentation path for a local pick, two independent seats
+## or an online room. OnlineLobby binds it to replicated seats and readiness.
 const D := preload("res://scripts/ui/ui_theme.gd")
-
 const FACES := preload("res://scripts/ui/driver_faces.gd")
 const RADIO := preload("res://scripts/audio/driver_radio.gd")
+const PREFS := preload("res://scripts/ui/garage_prefs.gd")
+const PANEL := preload("res://scripts/ui/garage_panel.gd")
+const NIGHT := preload("res://scripts/game/night_shift.gd")
 
 signal chosen(variant: String)
 signal cancelled
 
-var index := 0
-var _stage: CarStage
-var _car: Node3D
-var _overlay: Control
-var _hits := {}
+var options := {}
+var split := false
+var online := false
+var pair: Array[int] = [-1, -1]
+var locked := [false, false]
+var index: int:
+	get: return choices[0]
+var choices := [0, 1]
+var _paints := [{}, {}]
+var _yaw := [2.34, 2.34]
+var _coast := [0.0, 0.0]
+var _held := [false, false]
+var _switch := [-1.0, -1.0]
+var _dir := [1, 1]
+var _desktop := true
+var _launching := false
+var _drag := -1
 var _clock := 0.0
-var _switch_t := -10.0
-var _dir := 1
-var _yaw := 2.34
-var _dragging := false
-var _coast := 0.0
-var _max_height := 1080.0
+var _next_frame := 0.0
+var _overlay: Control
+var _stages := {}
+var _hits := {}
+var _roll_call := false
+
+
+func configure(opts: Dictionary, two: bool) -> void:
+	options = opts
+	split = two
+	var ids: Array = opts.get("rivals", [])
+	for seat in seat_count():
+		var saved := PREFS.saved_wire(seat)
+		var id: String = CarRoster.from_wire(saved) if saved else CarRoster.ORDER[seat % CarRoster.ORDER.size()]
+		if seat < ids.size():
+			id = ids[seat]
+		elif not seat:
+			id = opts.get("variant", id)
+		if id in CarRoster.ORDER:
+			choices[seat] = CarRoster.ORDER.find(id)
+
+
+func seat_count() -> int:
+	return 2 if split else 1
 
 
 func _ready() -> void:
 	layer = 21
-	var bg := ColorRect.new()
-	bg.color = Color(0.03, 0.02, 0.015, 0.9)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	_stage = CarStage.new()
-	if PostFX.quality() == "performance":
-		_max_height = 720.0
-		_stage.msaa_3d = Viewport.MSAA_DISABLED
-	_stage.name = "TurntableStage"
-	var vs := _display_size()
-	_stage.size = Vector2i(maxi(int(vs.x), 64), maxi(int(vs.y), 64))
-	add_child(_stage)
-	_stage.add_garage()
-	var tr := TextureRect.new()
-	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_SCALE
-	tr.texture = _stage.get_texture()
-	add_child(tr)
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_overlay.gui_input.connect(_on_pointer)
+	_overlay.gui_input.connect(_on_gui)
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
-	_show_car()
-	RADIO.preview(self, variant())
+	_desktop = not D.using_pad()
+	if split and not online:
+		connect_pads(Input.get_connected_joypads())
+		Input.joy_connection_changed.connect(_pad_changed)
+	visibility_changed.connect(_visibility)
+	if not online:
+		_ensure_stages()
+		RADIO.preview(self, variant())
 
 
-## Keep the turntable below 1080p even when the window is much larger.
-func _display_size() -> Vector2i:
-	var viewport_size := Vector2(get_tree().root.size)
-	var h := minf(_max_height, minf(viewport_size.y, viewport_size.x * 9.0 / 16.0))
-	return Vector2i(int(h * 16.0 / 9.0), int(h))
-
-
-func variant() -> String:
-	return CarRoster.ORDER[index]
-
-
-func select(i: int) -> void:
-	var n := CarRoster.ORDER.size()
-	_dir = 1 if i > index else -1
-	index = (i % n + n) % n
-	_switch_t = _clock
-	_show_car()
-	RADIO.preview(self, variant())
-
-
-func _show_car() -> void:
-	if _car != null and is_instance_valid(_car):
-		_car.queue_free()
-	_car = _stage.add_car(variant(), Vector3(0, 0.54, 0), _yaw)
-	_stage.cars.erase(_car)
-	_stage.set_bay(variant(), CarRoster.finish(variant()) == "PEARL")
-	CarRoster.paint_driver(_car, variant())
-
-
-func _toggle_pearl() -> void:
-	if not CarRoster.pearl_unlocked() and not CarRoster.PASS.has_wrap(variant()):
-		return
-	CarRoster.cycle_finish(variant())
-	_show_car()
-
-
-func _process(delta: float) -> void:
-	_clock += delta
-	if not _dragging:
-		# Right stick spins the same showcase as a pointer drag.
-		for id in Input.get_connected_joypads():
-			var axis := Input.get_joy_axis(id, JOY_AXIS_RIGHT_X)
-			if absf(axis) > 0.22:
-				_yaw += axis * delta * 2.6
-				_coast = 3.5
-				break
-		_coast = maxf(0, _coast - delta)
-		if _coast <= 0:
-			_yaw += delta * 0.29
-	if _car != null and is_instance_valid(_car):
-		var k := clampf((_clock - _switch_t) / 0.3, 0.0, 1.0)
-		_car.rotation.y = _yaw + pow(1.0 - k, 3) * 0.64 * _dir
-		_car.position.x = pow(1.0 - k, 3) * 0.58 * _dir
-	var vs := _display_size()
-	if Vector2i(vs) != _stage.size and vs.x > 0:
-		_stage.size = Vector2i(vs)
-	_overlay.queue_redraw()
-
-
-func _on_pointer(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and _dragging:
-		_yaw += event.relative.x * 0.009
-		_coast = 3.5
-	if not event is InputEventMouseButton:
-		return
-	if not event.pressed:
-		_dragging = false
-		return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
-		cancelled.emit()
-	elif event.button_index == MOUSE_BUTTON_LEFT:
-		for action in _hits:
-			if not _hits[action].has_point(event.position):
-				continue
-			match action:
-				"pearl": _toggle_pearl()
-				"prev": select(index - 1)
-				"next": select(index + 1)
-				"confirm": confirm()
-				"back": cancelled.emit()
-				_: select(action)
-			return
-		_dragging = event.position.x < 770
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo():
-		return
-	if event.is_action_pressed("ui_left") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_A):
-		select(index - 1)
-	elif event.is_action_pressed("ui_right") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_D):
-		select(index + 1)
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_V:
-		_toggle_pearl()
-	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y:
-		_toggle_pearl()
-	elif event.is_action_pressed("ui_accept"):
-		confirm()
-	elif event.is_action_pressed("ui_cancel"):
-		cancelled.emit()
+func _visibility() -> void:
+	if not visible:
+		_drag = -1
+		_roll_call = false
+		for studio in _stages.values():
+			studio.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			studio.queue_free()
+		_stages.clear()
+		RADIO.preview(self, "")
 	else:
+		_overlay.queue_redraw()
+
+
+func _pad_changed(_id: int, _connected: bool) -> void:
+	connect_pads(Input.get_connected_joypads())
+
+
+func connect_pads(pads: Array) -> void:
+	var next := SeatInput.allocate(pads, pair)
+	for i in 2:
+		if next[i] != pair[i]:
+			locked[i] = false
+			_held[i] = false
+	pair = next
+
+
+func _pad(seat: int) -> int:
+	return pair[seat] if split else D.PADS.active_device()
+
+
+func prompt_device(seat: int) -> int:
+	return -1 if seat == 0 and _desktop else _pad(seat)
+
+
+func _ensure_stages() -> void:
+	if not _stages.is_empty() or not visible:
 		return
-	# Confirming a different arena can remove this scene immediately.
-	if is_inside_tree():
-		get_viewport().set_input_as_handled()
+	for seat in seat_count():
+		var stage := CarStage.new()
+		stage.name = "Turntable%d" % seat
+		if split or PostFX.quality() == "performance":
+			stage.msaa_3d = Viewport.MSAA_DISABLED
+		stage.size = _resolution()
+		stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(stage)
+		stage.add_garage()
+		# Frame the left side of each bay beside its driver's portrait.
+		if split:
+			stage.look(Vector3(1.13, 2.3, 9.5), Vector3(1.13, 1.25, 0))
+		elif online:
+			stage.look(Vector3(1.72, 2.04, 10.25), Vector3(1.72, 0.42, 0))
+		_stages[seat] = stage
+		_show_car(seat)
 
 
-func confirm() -> void:
+func _resolution() -> Vector2i:
+	var win := get_tree().root.size
+	var ceiling := 720 if PostFX.quality() == "performance" else 1080
+	var height := clampi(mini(win.y, win.x * 9 / 16), 144, ceiling)
+	if split:
+		return Vector2i(height * 8 / 9, height / 2)
+	return Vector2i(height * 16 / 9, height)
+
+
+func variant(seat := 0) -> String:
+	return CarRoster.ORDER[choices[seat]]
+
+
+func finish_name(seat := 0) -> String:
+	var id := variant(seat)
+	if not _paints[seat].has(id):
+		_paints[seat][id] = PREFS.paint(id, seat)
+	return _paints[seat][id]
+
+
+func wire(seat := 0) -> String:
+	return CarRoster.wire(variant(seat), finish_name(seat))
+
+
+func _show_car(seat: int) -> void:
+	if not _stages.has(seat):
+		return
+	var stage: CarStage = _stages[seat]
+	stage.clear_cars()
+	var model := stage.add_car(variant(seat), Vector3(0, 0.54, 0), _yaw[seat])
+	stage.set_bay(variant(seat), finish_name(seat) == "PEARL")
+	CarRoster.paint_finish(model, variant(seat), finish_name(seat))
+	_next_frame = 0
+
+
+func _present(seat: int, i: int, paint := "") -> void:
+	choices[seat] = posmod(i, CarRoster.ORDER.size())
+	if paint:
+		_paints[seat][variant(seat)] = paint
+	_switch[seat] = _clock
+	_show_car(seat)
+
+
+func select(i: int, seat := 0) -> void:
+	if _launching or not _available(seat) or (not online and locked[seat]):
+		return
+	_dir[seat] = 1 if i > choices[seat] else -1
+	_present(seat, i)
+	_changed(seat)
+	RADIO.preview(self, variant(seat), seat if split else -1)
+
+
+func _finish(seat: int) -> void:
+	var choices_here := CarRoster.finishes(variant(seat))
+	if choices_here.size() <= 1 or not _available(seat) or (not online and locked[seat]):
+		return
+	var next := (choices_here.find(finish_name(seat)) + 1) % choices_here.size()
+	_paints[seat][variant(seat)] = choices_here[next]
+	_show_car(seat)
+	_changed(seat)
+
+
+func _changed(seat: int) -> void:
+	locked[seat] = false
+	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6.0)
+
+
+func _available(seat: int) -> bool:
+	return seat >= 0 and seat < seat_count() and not _launching and (not seat or _pad(seat) >= 0)
+
+
+func _seat_notice() -> String:
+	if split and _pad(1) < 0:
+		return "CONNECT A CONTROLLER FOR P2"
+	if (options.get("night_duel", false) or options.get("tour") is int) and not NIGHT.CASES.has(variant()):
+		return "NO STORY FOR THIS DRIVER"
+	return ""
+
+
+func action_label(seat: int) -> String:
+	if locked[seat]:
+		return "UNREADY"
+	return "READY" if split or online else "START"
+
+
+func confirm(seat := 0) -> void:
+	if not _available(seat) or not _seat_notice().is_empty():
+		return
+	locked[seat] = not locked[seat]
+	if split and not (locked[0] and locked[1]):
+		AudioDirector.play_sfx("cycle", Vector3.ZERO, -4.0)
+		return
+	_launching = true
+	for i in seat_count():
+		PREFS.remember(i, variant(i), finish_name(i))
 	chosen.emit(variant())
 
 
-func _draw_overlay() -> void:
-	var ci := _overlay
-	var info := CarRoster.info(variant())
-	var accent: Color = info.accent
-	var clear := Color(D.INK, 0)
-	D.fade(ci, Rect2(0, 0, 1280, 166), Color("060a11f7"), clear, false)
-	D.fade(ci, Rect2(0, 435, 1280, 285), clear, D.INK, false)
-	D.fade(ci, Rect2(652, 0, 628, 720), clear, Color("060a11fa"))
-	D.heading(ci, "GARAGE", "")
-	D.type(ci, Vector2(313, 62), "SHUWAIKH     /     %02d     OF     %02d" % [index + 1, CarRoster.ORDER.size()], 17, D.SOFT)
-	_hits.clear()
-	_draw_profile(ci, info, accent)
-	for i in CarRoster.ORDER.size():
-		var inf := CarRoster.info(CarRoster.ORDER[i])
-		var sel := i == index
-		var c: Color = inf.accent
-		var r := Rect2(95 + i * 184, 544, 171, 80)
-		_hits[i] = r
-		D.plate(ci, r, c if sel else Color("192431f5"))
-		var portrait := Rect2(r.position + Vector2(6, 7), Vector2(66, 66))
-		FACES.badge(ci, CarRoster.ORDER[i], portrait)
-		D.type(ci, r.position + Vector2(75, 31), inf.driver, 15, D.INK if sel else c)
-		D.type(ci, r.position + Vector2(75, 56), inf.name, 19, D.INK if sel else D.IVORY, true)
-	for dir in [-1, 1]:
-		var p := Vector2(639 + dir * 581, 584)
-		_hits["next" if dir > 0 else "prev"] = Rect2(p - Vector2(25, 40), Vector2(50, 80))
-		ci.draw_polyline(PackedVector2Array([p + Vector2(-dir * 7, -13), p + Vector2(dir * 4, 0), p + Vector2(-dir * 7, 13)]), accent, 4, true)
-	ci.draw_rect(Rect2(50, 647, 1178, 1), Color(D.IVORY, 0.25))
-	_hits.back = Rect2(48, 650, 190, 65)
-	_hits.confirm = Rect2(952, 650, 280, 65)
-	var pad := D.using_pad()
-	D.prompt(ci, Vector2(55, 681), "B" if pad else "ESC", "BACK")
-	D.prompt(ci, Vector2(252, 681), "R-STICK" if pad else "DRAG", "ROTATE")
-	if CarRoster.pearl_unlocked() or CarRoster.PASS.has_wrap(variant()):
-		_hits.pearl = Rect2(478, 650, 344, 65)
-		var finish := CarRoster.finish(variant())
-		D.prompt(ci, Vector2(493, 681), "Y" if pad else "V", "CHANGE FINISH    /    " + finish, Color("88e5ee"))
+func _back(seat: int) -> void:
+	if locked[seat]:
+		locked[seat] = false
+	elif not seat:
+		cancelled.emit()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_clock += delta
+	if _roll_call:
+		return
+	_ensure_stages()
+	var size := _resolution()
+	for i in _stages:
+		var device := _pad(i)
+		var axis := Input.get_joy_axis(device, JOY_AXIS_RIGHT_X) if device >= 0 else 0.0
+		if _drag != i:
+			if absf(axis) > 0.22:
+				_yaw[i] += axis * delta * 2.6
+				_coast[i] = 3.5
+			_coast[i] = maxf(0, _coast[i] - delta)
+			if _coast[i] <= 0 and not UserSettings.reduced_motion:
+				_yaw[i] += delta * 0.29
+		if _clock < _next_frame:
+			continue
+		var stage: CarStage = _stages[i]
+		if stage.size != size:
+			stage.size = size
+		var slide: float = 0.0 if UserSettings.reduced_motion else pow(maxf(0, 1.0 - (_clock - _switch[i]) / 0.25), 3.0) * _dir[i]
+		stage.cars[0].rotation.y = _yaw[i] + slide * 0.6
+		stage.cars[0].position.x = slide * 0.48
+		stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _clock >= _next_frame:
+		_next_frame = _clock + 1.0 / (30 if split or PostFX.quality() == "performance" else 60)
+		_overlay.queue_redraw()
+
+
+func _on_gui(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion and _drag >= 0:
+		_yaw[_drag] += ev.relative.x * 0.009
+		_coast[_drag] = 3.5
+	if not ev is InputEventMouseButton:
+		return
+	if ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+		_drag = -1
+		return
+	handle(ev)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and handle(event) and is_inside_tree():
+		get_viewport().set_input_as_handled()
+
+
+func handle(ev: InputEvent) -> bool:
+	if not visible or _launching or ev.is_echo():
+		return false
+	if ev is InputEventMouseButton:
+		if not ev.pressed:
+			return false
+		_desktop = true
+		if ev.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+			select(index + (1 if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1))
+		elif ev.button_index == MOUSE_BUTTON_RIGHT:
+			_back(0)
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
+			for zone in _hits:
+				if _hits[zone].has_point(ev.position):
+					_click(zone)
+					return true
+			if (not split or ev.position.x < 640) and ev.position.y < 500:
+				_drag = 0
+		return true
+	var pad := ev is InputEventJoypadMotion or ev is InputEventJoypadButton
+	var i := 0
+	if pad and split:
+		i = 0 if ev.device == _pad(0) else (1 if ev.device == _pad(1) else -1)
+		if i < 0 or ev.device < 0:
+			return false
+	if ev is InputEventJoypadMotion:
+		if ev.axis != JOY_AXIS_LEFT_X:
+			return false
+		if absf(ev.axis_value) < 0.32:
+			_held[i] = false
+		if absf(ev.axis_value) < 0.56 or _held[i]:
+			return false
+		_held[i] = true
+		if not i:
+			_desktop = false
+		select(choices[i] + signi(roundi(ev.axis_value)), i)
+		return true
+	if not ev.is_pressed():
+		return false
+	if not i:
+		_desktop = not pad
+	var key: int = (ev.keycode if ev.keycode else ev.physical_keycode) if ev is InputEventKey else 0
+	var button: int = ev.button_index if pad else -1
+	if ev.is_action_pressed("ui_cancel") or button == JOY_BUTTON_B:
+		_back(i)
+	elif ev.is_action_pressed("ui_accept") or button == JOY_BUTTON_A:
+		confirm(i)
+	elif key == KEY_V or button == JOY_BUTTON_Y:
+		_finish(i)
+	elif ev.is_action_pressed("ui_left") or key == KEY_A or button == JOY_BUTTON_DPAD_LEFT:
+		select(choices[i] - 1, i)
+	elif ev.is_action_pressed("ui_right") or key == KEY_D or button == JOY_BUTTON_DPAD_RIGHT:
+		select(choices[i] + 1, i)
+	elif key >= KEY_1 and key <= KEY_9 and key - KEY_1 < CarRoster.ORDER.size():
+		select(key - KEY_1)
 	else:
-		D.type(ci, Vector2(493, 686), "PEARL FINISH   /   UNLOCK AT RANK 02", 16, D.SOFT)
-	D.prompt(ci, Vector2(968, 681), "A" if pad else "ENTER", "START MATCH", D.GOLD)
+		return false
+	return true
 
 
-func _draw_profile(ci: Control, info: Dictionary, accent: Color) -> void:
-	var cut := 18
-	D.plate(ci, Rect2(780, 112, 448, 404), Color("09111dee"), cut)
-	D.fade(ci, Rect2(805, 112, 423, 171), Color(accent, 0), Color(accent, 0.43))
-	ci.draw_rect(Rect2(798, 112, 430, 4), accent)
-	for i in 5:
-		var p := Vector2(997 + i * 18, 283)
-		ci.draw_line(p, p + Vector2(97, -166), Color(accent, 0.18), 8)
-	FACES.figure(ci, variant(), Rect2(982, 30, 253, 253), _clock - _switch_t)
-	D.fade(ci, Rect2(962, 113, 105, 170), D.INK, Color(D.INK, 0))
-	D.type(ci, Vector2(807, 151), "#%02d     /     %s" % [info.number, info.district], 18, accent)
-	D.type(ci, Vector2(803, 217), info.driver, 65, D.IVORY, true)
-	D.type(ci, Vector2(806, 262), info.name, 37, accent, true)
-	ci.draw_rect(Rect2(802, 283, 426, 1), Color(accent, 0.6))
-	ci.draw_multiline_string(ThemeDB.fallback_font, Vector2(807, 311), info.story, HORIZONTAL_ALIGNMENT_LEFT, 400, 18, 2, D.IVORY)
-	for i in 2:
-		var stat: String = ["armor", "speed"][i]
-		var x := 820 + 205 * i
-		HudIcons.draw(ci, stat, Vector2(x, 368), 13, accent)
-		D.type(ci, Vector2(x + 21, 374), stat.to_upper(), 16, D.IVORY)
-		for j in 5:
-			var active: bool = j < info[stat] and (_clock - _switch_t) * 5.0 > j * 0.22
-			D.plate(ci, Rect2(x + 84 + j * 19, 360, 16, 16), accent if active else Color("334252"), 4)
-	D.fade(ci, Rect2(780, 402, 448, 95), Color(accent, 0.16), Color(accent, 0))
-	HudIcons.draw_emblem(ci, info.emblem, Vector2(842, 457), 32, accent)
-	D.type(ci, Vector2(899, 429), "SIGNATURE   /   DEAL 65 DAMAGE TO CHARGE", 14, D.SOFT)
-	D.type(ci, Vector2(897, 464), info.signature, 35, accent, true)
-	D.type(ci, Vector2(899, 489), info.effect, 18, D.IVORY)
+func _click(zone) -> void:
+	match zone:
+		"back": _back(0)
+		"confirm": confirm()
+		"finish": _finish(0)
+		"prev": select(index - 1)
+		"next": select(index + 1)
+		_: select(int(zone))
+
+
+func ratings(seat: int) -> Dictionary:
+	if options.get("mode") in ["heatball", "rush"] or split or options.get("drills", false):
+		return {"speed": 3, "armor": 3}
+	return CarRoster.info(variant(seat))
+
+
+func signatures() -> bool:
+	if online or options.get("mode") in ["rush", "heatball"] or options.get("drills", false):
+		return false
+	return not split or options.get("coop", false) or options.get("driver_duel", false)
+
+
+func _draw_overlay() -> void:
+	_hits.clear()
+	PANEL.draw(_overlay, self)
+
+
+static func _seat_card(seat: int) -> Rect2:
+	return Rect2(574 + seat * 640, 527, 52, 85)
+
+
+static func _seat_ready(seat: int) -> Rect2:
+	return Rect2(403 + seat * 640, 640, 207, 59)

@@ -73,7 +73,7 @@ func _select(page: Node, id: String, seat: int) -> void:
 func _phase(_from: int, to: int) -> void:
 	_silence()
 	_last.clear()
-	# Rush and Heatball use team/stock cars without named combatants.
+	# Offline Rush and Heatball do not use combatants.
 	if not _game.player is Combatant or _game.options.get("drills", false):
 		return
 	if to == MatchState.LIVE:
@@ -170,7 +170,8 @@ func _driver(c: Combatant) -> String:
 	if _game is OnlineMode:
 		if _seat(c) < 0:
 			return c.get_meta("bot_driver", "")
-		return OnlineLobby.CARS.get(c.get_meta("net_car", ""), {}).get("look", "")
+		var token := str(c.get_meta("net_car", ""))
+		return CarRoster.from_wire(token) if CarRoster.valid_wire(token) else ""
 	var id := str(c.car.get_meta("visual_variant", ""))
 	if id not in CarRoster.ORDER:
 		return ""
@@ -284,12 +285,12 @@ func _silence() -> void:
 
 
 func _line(id: String, cue: String) -> String:
-	return TEXT.LINES[id][cue]
+	return TEXT.LINES.get(id, {}).get(cue, "")
 
 
 func _show_caption() -> bool:
 	# The full cast sheet typesets the same line next to the selected face.
-	if _current.cue == "pick" and _menu.get("lineup") == true:
+	if _current.cue == "pick" and ((_menu is CarSelect and _menu._roll_call) or _menu.get("lineup") == true):
 		return false
 	return UserSettings.driver_captions and not _current.text.is_empty()
 
@@ -310,15 +311,21 @@ func _draw_caption() -> void:
 	var couch_pick: bool = _current.cue == "pick" and _current.seat >= 0
 	if (split or couch_pick) and _current.seat >= 0:
 		title = "P%d    /    %s" % [_current.seat + 1, title]
-	if couch_pick:
-		_ribbon.draw_set_transform((vp * 0.5 + Vector2(-268, 287)) * k, 0, Vector2.ONE * k)
-		D.plate(_ribbon, Rect2(-8, -2, 850, 73), D.INK)
-		FACE.badge(_ribbon, id, Rect2(0, 0, 64, 64))
-		D.type(_ribbon, Vector2(78, 24), title, 20, accent, true)
-		D.type(_ribbon, Vector2(78, 52), _current.text, 21, D.IVORY)
+	if _current.cue == "pick" and _menu is CarSelect:
+		# Replace only the current driver's biography while they speak.
+		# Leave the other player, readiness, carousel and roll call visible.
+		var bay: CarSelect = _menu
+		var origin := Vector2(26 + 640 * maxi(0, _current.seat), 337) if bay.split else Vector2(782, 243 if bay.online else 294)
+		var width := 586 if bay.split else 457
+		_ribbon.draw_set_transform(origin * k, 0, Vector2.ONE * k)
+		D.plate(_ribbon, Rect2(0, 0, width, 51), D.INK, 4)
+		_ribbon.draw_rect(Rect2(0, 3, 4, 44), accent)
+		var quote := "“%s”" % _current.text
+		var single := ThemeDB.fallback_font.get_string_size(quote, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= width - 28
+		_ribbon.draw_multiline_string(ThemeDB.fallback_font, Vector2(14, 33 if single else 20), quote, HORIZONTAL_ALIGNMENT_LEFT, width - 28, 18, 2, D.IVORY)
 		return
 	if _current.cue == "pick":
-		p = vp * 0.5 + (Vector2(-542, 107) if _menu is CanvasLayer else Vector2(-127, 105))
+		p = vp * 0.5 + Vector2(-127, 105)
 	elif _current.cue == "win":
 		# Leave the central champion cutout and the podium plates unobstructed.
 		p = Vector2(vp.x - 403, 11)

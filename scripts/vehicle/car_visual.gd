@@ -9,7 +9,7 @@ class_name CarVisual
 ##     car.set_meta("visual_variant", "raider")      # before add_child(car), or
 ##     car.get_node("Visual").apply_variant("raider") # any time later
 ##     car.get_node("Visual").set_paint(Color.RED)    # custom colour on top of a variant
-## Variants: hero, raider, scrap, desert, police, toxic  (see VARIANTS below)
+## The Garage roster supplies driver IDs. Optional paint recipes are below.
 ## Muzzles for gameplay:  get_muzzle("MG_L"), get_muzzle("MG_R"), get_muzzle("Rocket_L"), ...
 
 const BODY_PATH := "res://assets/models/car_hero/car_hero_body.glb"
@@ -202,9 +202,10 @@ func _material_for(mname: String) -> Material:
 func apply_variant(name: String) -> void:
 	if night:
 		_night_off()
-	variant = name if VARIANTS.has(name) else "hero"
+	variant = name if CarRoster.CARS.has(name) else "hero"
 	_load_skin()
-	var v: Dictionary = VARIANTS[variant]
+	var v: Dictionary = VARIANTS.get(variant, VARIANTS.hero)
+	_material_for("Rim").albedo_color = FACTORY_RIM
 	pearl = false
 	_paint_mat.set_shader_parameter("pearl", false)
 	_material_for("Livery").albedo_color = {
@@ -214,7 +215,7 @@ func apply_variant(name: String) -> void:
 	var beacon: StandardMaterial3D = _material_for("Beacon")
 	beacon.emission = {"police": Color("148dff"), "toxic": Color("a1ff00")}.get(variant, Color("ff7b02"))
 	beacon.albedo_color = beacon.emission
-	_paint_mat.set_shader_parameter("paint_color", v["paint"])
+	_paint_mat.set_shader_parameter("paint_color", v.paint if VARIANTS.has(variant) else CarRoster.info(variant).accent)
 	_paint_mat.set_shader_parameter("stripe_width", v["stripe"])
 	_paint_mat.set_shader_parameter("stripe_color", v["stripe_color"])
 	_paint_mat.set_shader_parameter("wear", v["wear"])
@@ -225,8 +226,7 @@ func apply_variant(name: String) -> void:
 		trim.albedo_color = v["trim"]
 
 
-## Cosmetic reward. The garage calls this for previews, and CarRoster for
-## local player cars. No paint override on remote or team-coloured cars.
+## Chosen per seat. All clients may render a remote driver's earned finish.
 func set_pearl(enabled: bool) -> void:
 	if not enabled:
 		apply_variant(variant)
@@ -242,15 +242,17 @@ func set_pearl(enabled: bool) -> void:
 	_material_for("Livery").albedo_color = Color("e9bb64")
 
 
-## Use only the driver's own unlocked finish. Like Pearl, this is a local
-## cosmetic. The garage, in-match miniature and podium share this code.
+## The garage, in-match miniature, remote replicas and podium share this code.
 func set_night(enabled: bool) -> void:
 	if not enabled:
 		apply_variant(variant)
 		return
 	if night:
 		return
-	var sheet := load("res://assets/livery/%s.png" % variant) as Texture2D
+	var path := "res://assets/livery/%s.png" % variant
+	if not ResourceLoader.exists(path):
+		return
+	var sheet := load(path) as Texture2D
 	if not sheet:
 		return
 	if pearl:
@@ -258,10 +260,11 @@ func set_night(enabled: bool) -> void:
 	_wrap_mat = ShaderMaterial.new()
 	_wrap_mat.shader = NIGHT_SHADER
 	_wrap_mat.set_shader_parameter("wrap_tex", sheet)
-	_wrap_mat.set_shader_parameter("foil", NIGHT[variant][0])
+	var dyes: Array = NIGHT.get(variant, [CarRoster.info(variant).accent, FACTORY_RIM])
+	_wrap_mat.set_shader_parameter("foil", dyes[0])
 	_body_paint(_wrap_mat)
-	_material_for("Rim").albedo_color = NIGHT[variant][1]
-	_material_for("Livery").albedo_color = NIGHT[variant][0]
+	_material_for("Rim").albedo_color = dyes[1]
+	_material_for("Livery").albedo_color = dyes[0]
 	night = true
 
 
@@ -279,6 +282,16 @@ func _body_paint(material: ShaderMaterial) -> void:
 				var surface: Material = node.mesh.surface_get_material(i)
 				if surface and surface.resource_name == "Paint":
 					node.set_surface_override_material(i, material)
+
+
+## Team colors live on the existing per-car materials. A wrap, Pearl's
+## iridescence and the underlying body color survive even in mirror matches.
+func set_team_accent(color: Color) -> void:
+	_material_for("Livery").albedo_color = color
+	_material_for("Rim").albedo_color = color
+	_material_for("Trim").albedo_color = color.darkened(0.18)
+	_material_for("Beacon").albedo_color = color
+	_material_for("Beacon").emission = color
 
 
 func set_paint(c: Color) -> void:

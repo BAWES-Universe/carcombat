@@ -13,11 +13,11 @@ class_name OnlineMode
 ## A friend code selects exactly one lobby. The authoritative mode and arena
 ## come from game_match. No player needs the host's local map selection.
 
+const GARAGE := preload("res://scripts/ui/garage_prefs.gd")
 const DUOS := preload("res://scripts/game/duos.gd")
 const SEND_HZ := 20.0
-## Team deathmatch: team 1 / 2 colours (UI) and body paint.
+## Team deathmatch: team 1 / 2 colours for HUD and vehicle accents.
 const TEAM_COLORS := {1: Color(1.0, 0.45, 0.1), 2: Color(0.25, 0.6, 1.0)}
-const TEAM_PAINT := {1: Color(0.6, 0.18, 0.04), 2: Color(0.06, 0.22, 0.55)}
 const INTERP_DELAY_S := 0.10
 const EXTRAPOLATE_MAX_S := 0.25
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
@@ -258,14 +258,27 @@ func _start_guest() -> void:
 	holder.add_child(couch_session)
 
 
+## Request the saved loadout once, through the same per-seat acknowledgement
+## path as player input. Live substitutes and reconnects keep server authority.
+func _restore_pick(link: NetSession, seat: int) -> void:
+	if link.match_state != CarcombatTypes.MatchState.Lobby or link.resyncing:
+		return
+	var row = link.player(link.mp_id)
+	if not row or row.ready:
+		return
+	var online: Dictionary = options.get("online", {})
+	var key := "car2" if seat else "car"
+	var chosen := str(online[key]) if online.has(key) else GARAGE.saved_wire(seat)
+	if CarRoster.valid_wire(chosen) and chosen != row.car_variant:
+		lobby.pick(chosen, seat)
+
+
 func _guest_joined(mid: int, mp: int) -> void:
 	if mid != session.match_id or mp == session.mp_id or couch_session.identity == session.identity:
 		_guest_failed("Could not reserve a separate seat.")
 		return
 	_bind_guest(mp)
-	var chosen: String = options.online.get("car2", "balanced")
-	if chosen != "balanced" and chosen in OnlineLobby.ORDER and couch_session.match_state == CarcombatTypes.MatchState.Lobby:
-		couch_session.choose_car(chosen)
+	_restore_pick(couch_session, 1)
 	var row = couch_session.player(mp)
 	if row:
 		_on_player_row(row)
@@ -529,9 +542,7 @@ func _on_joined(_mid: int, mp: int) -> void:
 		round_time = float(gm.time_limit_s)
 		time_left = round_time
 		setup_storm()
-	var chosen: String = options.get("online", {}).get("car", "balanced")
-	if session.match_state == CarcombatTypes.MatchState.Lobby and chosen != "balanced" and chosen in OnlineLobby.ORDER:
-		session.choose_car(chosen)
+	_restore_pick(session, 0)
 	lobby.visible = session.match_state == CarcombatTypes.MatchState.Lobby
 	if couch_session:
 		_start_guest()
@@ -616,7 +627,8 @@ func start_round() -> void:
 	if couch_session:
 		next.online.couch = true
 		next.devices = [seats[0].car.input_source.device(), seats[1].car.input_source.device()]
-		next.online.car2 = str(seats[1].get_meta("net_car", "balanced"))
+		if not couch_session.joined_live:
+			next.online.car2 = str(seats[1].get_meta("net_car", "balanced"))
 	await _leave_both()
 	if is_inside_tree():
 		MatchMenu.launch(get_tree(), next)
@@ -791,27 +803,30 @@ func _on_player_row(row) -> void:
 	c._update_tag()
 
 
-## Lobby car choice: look + the server's stats (max health; top speed for our own car).
+## The server token determines the driver's body and cosmetics on every peer.
+## Team beacons and trim never replace a driver's Night or Pearl finish.
 func _apply_car(c, variant: String) -> void:
 	var st: Dictionary = OnlineLobby.stats(variant)
 	c.set_meta("net_car", variant)
-	c.max_health = st.health
+	c.max_health = 100.0 if pitch else st.health
+	var look: String = c.get_meta("bot_driver", st.look)
 	var car: RigidBody3D = c.car
-	var vis = car.get_node_or_null("Visual")
-	if vis != null and vis.has_method("apply_variant"):
-		var look: String = c.get_meta("bot_driver", st.look)
-		car.set_meta("visual_variant", look)
+	car.set_meta("visual_variant", look)
+	if c.team != 0:
+		if pitch:
+			c.color = FurnaceBay.COLORS[c.team - 1]
+		else:
+			c.color = DUOS.color(c.team) if mode_id() == "duos" else TEAM_COLORS[c.team]
+	elif not _link_for(c):
+		c.color = CarRoster.info(look).accent
+	var vis := car.get_node_or_null("Visual") as CarVisual
+	if vis:
 		vis.apply_variant(look)
+		CarRoster.paint_finish(vis, look, CarRoster.wire_finish(variant))
 		if c.team != 0:
-			vis.set_paint(DUOS.color(c.team).darkened(0.25) if mode_id() == "duos" else TEAM_PAINT[c.team])
+			vis.set_team_accent(c.color)
 		elif c.has_meta("bot_driver"):
 			vis.set_paint(c.color.darkened(0.28))
-		elif _link_for(c) and couch_session:
-			vis.set_paint(c.color.darkened(0.15))
-		elif c != player:
-			vis.set_paint(BOT_DEFS[c.net_id % BOT_DEFS.size()].paint)
-	if c.team != 0:
-		c.color = DUOS.color(c.team) if mode_id() == "duos" else TEAM_COLORS[c.team]
 	var driver := _driver_for(c)
 	if driver and not pitch:
 		driver.apply_speed()
@@ -823,7 +838,7 @@ func _remote_for(row):
 	var car: RigidBody3D = CAR_SCENE.instantiate()
 	car.name = "Net_%d" % row.id
 	var bot_id := NetSession.bot_driver(row)
-	car.set_meta("visual_variant", bot_id if bot_id in CarRoster.ORDER else BOT_DEFS[row.id % BOT_DEFS.size()].variant)
+	car.set_meta("visual_variant", NetSession.row_driver(row))
 	var cs = session.car_state(row.id)
 	if cs:
 		car.transform = Transform3D(Basis(Quaternion(cs.qx, cs.qy, cs.qz, cs.qw).normalized()), Vector3(cs.x, cs.y, cs.z))
@@ -833,16 +848,10 @@ func _remote_for(row):
 	main.add_child(car)
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	car.freeze = true
-	var def: Dictionary = BOT_DEFS[row.id % BOT_DEFS.size()]
-	var vis = car.get_node_or_null("Visual")
-	if vis:
-		vis.set_paint(def.paint)
 	var c = COMBATANT.new()
 	c.display_name = row.name
-	c.color = def.color
 	if bot_id in CarRoster.ORDER:
 		c.set_meta("bot_driver", bot_id)
-		c.color = CarRoster.info(bot_id).accent
 	car.add_child(c)
 	_wire(c, row.id)
 	c.spawn_provider = func(_who): return car.global_transform

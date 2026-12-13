@@ -81,7 +81,7 @@ pub fn grid(ctx: &ReducerContext, m: &GameMatch, mut players: Vec<MatchPlayer>) 
 
 fn place(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer, index: usize) {
     let start = map_of(m).spawns_in(mode_of(m).spawn_group(mp.team))[index];
-    place_car(ctx, mp, start, start.pos[0].atan2(start.pos[2]), 0.);
+    place_car(ctx, m, mp, start, start.pos[0].atan2(start.pos[2]), 0.);
 }
 
 pub fn substitute(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {

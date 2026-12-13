@@ -26,6 +26,7 @@ var _assist := -1
 var _pass_time := 0.0
 var _last_time := 0.0
 var names := ["P1", "RAZOR", "VIPER", "DUNE"]
+var finish_ids := ["", "", "", ""]
 var _idle := 0.0
 var _origin: Vector3
 
@@ -54,20 +55,29 @@ func _ready() -> void:
 	main.add_child(ball)
 	for i in 4:
 		var car: CarController = player_car if i == 0 else CAR_SCENE.instantiate()
+		# Coop places P2 on the third car. Only the seat order indexes
+		# Garage choices and devices, never the alternating team order.
+		var seat := seats.find(i)
+		var id := local_driver(options, seat) if seat >= 0 else ""
 		if i != 0:
 			car.name = names[i]
-			car.set_meta("visual_variant", ["hero", "raider", "police", "desert"][i])
+			car.set_meta("visual_variant", id if id else ["hero", "raider", "police", "desert"][i])
 			main.add_child(car)
 		car.set_meta("team", i % 2)
 		car.set_meta("slot", i)
 		var visual = car.get_node_or_null("Visual")
-		if visual:
+		if id:
+			finish_ids[i] = id
+			dress_seat(car, seat)
+			if visual is CarVisual:
+				visual.set_team_accent(FurnaceBay.COLORS[i % 2])
+		elif visual:
 			visual.set_paint(FurnaceBay.COLORS[i % 2].darkened(0.18))
 		cars.append(car)
 		NetIds.register(i + 1, car)
 	for i in cars.size():
 		if seats.has(i) and not options.get("player_autopilot", false):
-			cars[i].input_source = SeatInput.new(seats.find(i), seats.size() > 1)
+			cars[i].input_source = SeatInput.new(seats.find(i), seats.size() > 1, options.get("devices", []))
 		else:
 			var brain := StrikerInput.new()
 			brain.ball = ball

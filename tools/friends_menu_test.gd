@@ -115,7 +115,7 @@ func _run() -> void:
 		"Enter confirms once and ignores the hidden Wafra host preset")
 	_check(launches.back().online.code == "000013" and not launches.back().online.has("filter_mode"), "invite wins")
 	for capacity in [16, 32]:
-		var grid := Rect2(607, 149, 622, 322)
+		var grid := Rect2(36, 120, 1208, 528)
 		var slots: Array[Rect2] = []
 		var fits := true
 		for i in capacity:

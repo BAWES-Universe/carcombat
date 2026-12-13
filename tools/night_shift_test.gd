@@ -57,7 +57,8 @@ func _run() -> void:
 	await shot("title")
 	press(KEY_N)
 	await frames()
-	var desk = current_scene.get_node("TitleScreen")._panel
+	var title = current_scene.get_node("TitleScreen")
+	var desk = title._panel
 	check(desk and desk.index == 0 and not PASS.has_wrap("hero"), "legacy save opens the first sleeve")
 	if not desk:
 		quit(1)
@@ -65,7 +66,7 @@ func _run() -> void:
 	await shot("ghalia")
 	press(KEY_TAB)
 	await frames()
-	check(desk.lineup and not desk.couch, "open the six from album")
+	check(desk.lineup and title._select == null, "open the cast from album")
 	await shot("lineup")
 	for i in CarRoster.ORDER.size():
 		var id: String = CarRoster.ORDER[i]
@@ -77,16 +78,20 @@ func _run() -> void:
 		await frames(1)
 	press(KEY_ENTER)
 	await frames()
-	check(not desk.lineup and desk.index == 0 and not desk.couch, "lineup confirmation returns to story without launching")
+	check(not desk.lineup and desk.index == 0 and title._select == null, "lineup confirmation returns to story without launching")
 
 	press(KEY_F)
 	await frames()
-	check(desk.couch != null, "couch shortcut")
+	check(title._select is CarSelect and not desk.visible, "Driver Duel shortcut opens shared Garage")
+	if not title._select:
+		quit(1)
+		return
+	check(title._select.variant(0) == "hero" and title._select.variant(1) == "toxic", "album suggests story rivals")
 	await shot("couch")
 	press(KEY_ESCAPE)
 	await frames()
-	check(desk.couch == null, "back to album")
-	for i in 6:
+	check(title._select == null and desk.visible and desk.index == 0, "back to the same sleeve")
+	for i in CarRoster.ORDER.size():
 		var id: String = CarRoster.ORDER[i]
 		check(desk.index == i and desk.art.get_width() == 1280 and NIGHT.duel(id).variant == id, "art & controls " + id)
 		press(KEY_RIGHT)
@@ -96,6 +101,13 @@ func _run() -> void:
 	await frames()
 	check(desk.index == 4, "wrap-around driver navigation")
 	await shot("album")
+	# Browse a different story in the Garage before locking in Bader. All
+	# rules, weather, opponents and gifts follow the final choice.
+	press(KEY_LEFT)
+	press(KEY_ENTER)
+	await frames()
+	check(title._select is CarSelect and title._select.variant() == "desert", "Night Duel enters Garage on Hessa")
+	press(KEY_RIGHT)
 	press(KEY_ENTER)
 	await frames(4)
 	var game = current_scene.game
@@ -189,9 +201,22 @@ func _run() -> void:
 	press(KEY_ESCAPE)
 	await frames()
 	check(desk.chapter == "" and PASS.value("xp") == xp, "replay awards nothing")
+	# Ghalia has no progress. Changing the pick in the Garage must recover
+	# Bader's exact checkpoint, without assigning his progress to Ghalia.
+	desk.select(0)
 	press(KEY_C)
+	await frames()
+	var cup = current_scene.get_node("TitleScreen")._select
+	check(cup is CarSelect and cup.variant() == "hero", "Final Call enters Garage on selected story")
+	if not cup:
+		quit(1)
+		return
+	cup.select(CarRoster.ORDER.find("police"))
+	press(KEY_ENTER)
 	await frames(4)
-	check(current_scene.game.options.get("tour", -1) == 1, "resume from title")
+	check(current_scene.game.options.get("tour", -1) == 1 and current_scene.game.options.points == 10
+		and current_scene.game.options.variant == "police" and current_scene.game.map.id == "souq",
+		"resume from title uses the chosen driver's checkpoint")
 	MatchMenu.launch(self, PASS.stage(2, 20, "police"))
 	await frames(4)
 	game = current_scene.game
@@ -225,27 +250,39 @@ func pad(button: JoyButton, device: int) -> InputEventJoypadButton:
 
 
 func couch_match() -> void:
-	var duel := preload("res://scripts/ui/couch_rivals.gd").new(0)
+	change_scene_to_file("res://main.tscn")
+	await frames()
+	press(KEY_N)
+	await frames()
+	var title = current_scene.get_node("TitleScreen")
+	title._panel.select(0)
+	press(KEY_F)
+	await frames()
+	var duel = title._select
+	check(duel is CarSelect, "Driver Duel uses the shared Garage")
+	if not duel:
+		return
 	duel.connect_pads([6])
 	check(duel.pair == [-1, 6], "single pad belongs to P2")
 	duel.handle(pad(JOY_BUTTON_DPAD_RIGHT, 7))
-	check(duel.choices == [0, 5], "unknown pad ignored")
+	check(duel.variant(0) == "hero" and duel.variant(1) == "toxic", "unknown pad ignored")
 	duel.connect_pads([6, 7])
 	duel.handle(pad(JOY_BUTTON_DPAD_LEFT, 6))
-	check(duel.pair == [7, 6] and duel.choices == [0, 4], "P2 keeps seat and changes driver")
+	check(duel.pair == [7, 6] and duel.variant(0) == "hero" and duel.variant(1) == "police",
+		"P2 keeps seat and changes driver")
 	duel.handle(pad(JOY_BUTTON_A, 6))
 	duel.handle(pad(JOY_BUTTON_DPAD_LEFT, 6))
-	check(duel.choices == [0, 4] and duel.locked[1], "locked choice protected")
+	check(duel.variant(1) == "police" and duel.locked[1], "locked choice protected")
 	duel.connect_pads([7])
 	check(not duel.locked[1], "disconnect cancels lock")
 	duel.connect_pads([7, 6])
-	check(duel.handle(pad(JOY_BUTTON_A, 7)).is_empty(), "wait for second player")
-	check(duel.handle(pad(JOY_BUTTON_A, 6)) == "start", "two confirmations launch")
-	var opts := duel.options()
-	check(opts.map == "junkyard" and opts.devices == [7, 6], "home arena with carried seats")
-	MatchMenu.launch(self, opts)
+	duel.handle(pad(JOY_BUTTON_A, 7))
+	check(duel.locked[0] and not duel.locked[1] and current_scene != null, "wait for second player")
+	duel.handle(pad(JOY_BUTTON_A, 6))
 	await frames(4)
 	var game = current_scene.game
+	check(game.options.get("rivals") == ["hero", "police"], "two confirmations launch with both picks")
+	check(game.map.id == "junkyard" and game.options.get("devices") == [7, 6], "home arena with carried seats")
 	check(game.mode_id() == "clash" and game.kill_target == 3, "rivals on the normal split rules")
 	var p1 = game.seats[0]
 	var p2 = game.seats[1]

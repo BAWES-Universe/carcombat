@@ -19,6 +19,8 @@ const MAIN := Rect2(469, 563, 285, 59)
 const SECONDARY := Rect2(766, 563, 209, 59)
 const CUSTOM := Rect2(987, 563, 239, 59)
 const SEAT := Rect2(881, 24, 345, 58)
+const VENUE := Rect2(978, 145, 228, 44)
+const FRONTIERS := [Rect2(429, 650, 248, 49), Rect2(693, 650, 248, 49)]
 const INVITE := Rect2(960, 650, 266, 49)
 
 var online := false
@@ -28,7 +30,12 @@ var weather := 0
 var _road := "safat"
 var _frontier := BRIEF.FRONTIER
 var _course: String = RUSH.COURSES.keys()[0]
-var _last := ["ffa", "duel", "coop"]
+var _last := ["ffa", "duel", "royale"]
+# A deliberate Sprint must never shrink another playlist's field.
+var _storm_maps := {"royale": BRIEF.FRONTIER, "duos": "jal"}
+var _fast: Array[Button] = []
+var _venue: Button
+var _from_title := false
 var _picker: Control
 var _list := Control.new()
 var _rows: Array[Button] = []
@@ -51,7 +58,7 @@ func _ready() -> void:
 	_list.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_list.mouse_filter = MOUSE_FILTER_IGNORE
 	_list.draw.connect(_paint)
-	for i in M.SOLO.size():
+	for i in maxi(M.SOLO.size(), maxi(M.SPLIT.size(), M.ONLINE.size())):
 		var row := _button("", Rect2(), confirm, true)
 		# Mouse clicks browse. Only the explicit action strip can open a room.
 		# Keyboard and pad already have a highlighted row and can confirm it.
@@ -62,6 +69,9 @@ func _ready() -> void:
 	_tabs.append(_button("Online", Rect2(454, 25, 156, 57), set_online.bind(true)))
 	_seat = _button("Split screen", SEAT, toggle_split)
 	_back = _button("Back", Rect2(46, 646, 148, 61), _cancel)
+	_venue = _button("Choose arena", VENUE, open_arenas)
+	_fast.append(_button("Online Dust Crown, 32 cars", FRONTIERS[0], _quick_storm.bind("royale")))
+	_fast.append(_button("Online Dust Duos, 16 pairs", FRONTIERS[1], _quick_storm.bind("duos")))
 	_join = _button("Join by code", INVITE, _network.bind("join"))
 	_actions.append(_button("", MAIN, confirm, true))
 	_actions.append(_button("Find game", SECONDARY, _network.bind("find"), true))
@@ -107,6 +117,7 @@ func _refresh() -> void:
 		row.focus_neighbor_bottom = row.get_path_to(_rows[(i + 1) % _keys.size()])
 		row.focus_neighbor_right = row.get_path_to(_actions[0])
 		row.focus_neighbor_left = "."
+	_update_fast_buttons()
 	_seat.accessibility_name = "Remove player 2" if split else "Add player 2 for split screen"
 	_preview(_keys.find(mode))
 	resume()
@@ -132,6 +143,7 @@ func _preview(i: int) -> void:
 	_art_size = _art.get_size()
 	_focus_time = 0.0
 	_actions[0].accessibility_name = M.action(mode, online, split)
+	_venue.visible = online and mode not in ["heatball", "ball_coop"]
 	_actions[1].visible = online
 	_actions[2].visible = online or mode in ["ffa", "duel", "local_coop", "bounty", "royale", "rush"]
 	_actions[2].accessibility_name = "Match settings" if online else ("Change course" if mode == "rush" else "Change arena")
@@ -154,6 +166,8 @@ func set_online(value: bool) -> void:
 
 
 func toggle_split() -> void:
+	if not online and mode in ["soccer_vs", "soccer_coop"]:
+		_last[1 - int(split)] = mode
 	split = not split
 	_pad_alert = 0.0
 	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6)
@@ -165,7 +179,9 @@ func restore_online(id: String, arena: String, pair: bool) -> void:
 	split = pair
 	if id in M.ONLINE:
 		_last[2] = id
-	if id not in ["duos", "royale", "heatball"] and not BRIEF.RULES.is_frontier(arena) and MapRegistry.has(arena):
+	if _storm_maps.has(id) and MapRegistry.has(arena) and MapRegistry.get_def(arena).supports(id):
+		_storm_maps[id] = arena
+	elif id not in ["heatball", "ball_coop"] and not BRIEF.RULES.is_frontier(arena) and MapRegistry.has(arena):
 		_road = arena
 	_refresh()
 
@@ -173,6 +189,7 @@ func restore_online(id: String, arena: String, pair: bool) -> void:
 func focus_arena(id: String) -> void:
 	if BRIEF.RULES.is_frontier(id):
 		_frontier = id
+		_storm_maps.royale = id
 		_last[0] = "royale"
 	elif MapRegistry.has(id):
 		_road = id
@@ -181,16 +198,28 @@ func focus_arena(id: String) -> void:
 
 func arena_id() -> String:
 	match mode:
-		"royale": return BRIEF.FRONTIER if online else _frontier
-		"duos": return "jal"
+		"royale", "duos": return _storm_maps[mode] if online else _frontier
 		"rush": return _course
-		"heatball", "soccer_vs", "soccer_coop": return "furnace"
+		"heatball", "ball_coop", "soccer_vs", "soccer_coop": return "furnace"
 		"tour": return PASS.CUP[0].map
 	return _road
 
 
 func _blocked() -> bool:
 	return split and Input.get_connected_joypads().is_empty()
+
+
+func _update_fast_buttons() -> void:
+	var show_fast := not online and not _blocked()
+	for button in _fast:
+		button.visible = show_fast
+
+
+## Shortcuts always preview a full field. Only Host Room creates one.
+func _quick_storm(id: String) -> void:
+	_storm_maps[id] = "jal" if id == "duos" else BRIEF.FRONTIER
+	_last[2] = id
+	set_online(true)
 
 
 func _network(action: String) -> void:
@@ -206,6 +235,8 @@ func _missing_pad() -> void:
 
 
 func confirm(pads: Array = Input.get_connected_joypads()) -> void:
+	if not online and not split and mode in ["soccer_coop", "soccer_vs"]:
+		toggle_split()
 	if mode == "together":
 		_last[2] = "coop"
 		set_online(true)
@@ -238,29 +269,66 @@ func customize() -> void:
 	if online:
 		_network("custom")
 		return
+	open_arenas()
+
+
+## Also used by the title shortcut. A fixed venue has no grid of its own.
+func open_arenas(from_title := false) -> void:
+	if _picker:
+		return
+	_from_title = from_title
+	var activity := "deathmatch" if mode == "ffa" else mode
+	var current := arena_id()
+	if from_title and not online and not split:
+		activity = "browse"
+		current = MapRegistry.active().id
+	elif online and mode in ["coop", "teams"]:
+		activity = "team_deathmatch"
+	elif split and not online:
+		activity = "clash"
+	elif not _venue.visible and (online or not _actions[2].visible):
+		activity = "deathmatch"
 	_list.hide()
 	_picker = load("res://scripts/ui/play_arenas.gd").new()
 	add_child(_picker)
-	_picker.configure("clash" if split else ("deathmatch" if mode == "ffa" else mode), arena_id(), weather)
+	_picker.configure(activity, current, weather, online)
 	_picker.picked.connect(_apply_arena)
-	_picker.cancelled.connect(_dismiss_picker)
+	_picker.cancelled.connect(_dismiss_picker.bind(true))
 
 
 func _apply_arena(id: String, sky: int) -> void:
+	if _from_title:
+		if not online and not split:
+			# A title selection is an explicit destination on either tab.
+			mode = "royale" if BRIEF.RULES.is_frontier(id) else "ffa"
+			_last[2] = mode
+			if mode == "royale":
+				_storm_maps.royale = id
+		elif (online and not _venue.visible) or (not online and not _actions[2].visible):
+			mode = "ffa"
+		_last[_context()] = mode
 	match mode:
 		"rush": _course = id
-		"royale": _frontier = id
+		"royale", "duos":
+			if online:
+				_storm_maps[mode] = id
+			else:
+				_frontier = id
 		_: _road = id
-	if mode != "rush":
+	if not online and mode != "rush":
 		weather = sky
 	_dismiss_picker()
 
 
-func _dismiss_picker() -> void:
+func _dismiss_picker(discard := false) -> void:
 	_picker.hide()
 	_picker.queue_free()
 	_picker = null
-	resume()
+	if _from_title and discard:
+		_cancel()
+	else:
+		_refresh()
+	_from_title = false
 
 
 func _cancel() -> void:
@@ -282,8 +350,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_network("join")
 	elif key == KEY_X or pad == JOY_BUTTON_X:
 		customize()
-	elif online and (key == KEY_Y or pad == JOY_BUTTON_Y):
-		_network("find")
+	elif key == KEY_M or pad == JOY_BUTTON_LEFT_STICK:
+		if _venue.visible or (not online and _actions[2].visible):
+			open_arenas()
+	elif _fast[0].visible and (key == KEY_C or pad == JOY_BUTTON_RIGHT_STICK):
+		_quick_storm("royale")
+	elif key == KEY_Y or pad == JOY_BUTTON_Y:
+		if online:
+			_network("find")
+		elif _fast[1].visible:
+			_quick_storm("duos")
 	elif key in [KEY_W, KEY_S]:
 		_rows[posmod(_keys.find(mode) + (1 if key == KEY_S else -1), _keys.size())].grab_focus()
 	else:
@@ -294,6 +370,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if _list.is_visible_in_tree():
+		_update_fast_buttons()
 		_focus_time += delta
 		_pad_alert = maxf(0, _pad_alert - delta)
 		_list.queue_redraw()
@@ -346,7 +423,12 @@ func _paint() -> void:
 	elif online:
 		D.type(ci, Vector2(214, 681), "Rooms are public. Find Game searches this mode across arenas.", 17, D.SOFT)
 	else:
-		D.type(ci, Vector2(214, 681), "Take both players online to fight bots together." if split else "Play together on one screen by adding player 2.", 17, D.SOFT)
+		D.type(ci, Vector2(219, 681), "ONLINE   /   32 CARS", 19, D.ICE, true)
+		for i in _fast.size():
+			var r := _fast[i].get_rect()
+			D.plate(ci, r, Color("2b465d") if _fast[i].is_hovered() else Color("192b3e"), 8)
+			var shortcut := ("R3" if pad else "C") if i == 0 else "Y"
+			D.prompt(ci, r.position + Vector2(20, 25), shortcut, "DUST CROWN" if i == 0 else "DUST DUOS", D.GOLD)
 	D.plate(ci, INVITE, Color("2b465d") if _join.is_hovered() else Color("192b3e"), 8)
 	D.prompt(ci, Vector2(988, 675), "BACK" if pad else "J", "JOIN BY CODE", D.ICE)
 
@@ -368,6 +450,8 @@ func _caption() -> String:
 		return "HOST SETTINGS" if online else "CHOOSE A LOCATION"
 	if online:
 		return "HOST A PUBLIC ROOM"
+	if not split and mode in ["soccer_coop", "soccer_vs"]:
+		return "SPLIT SCREEN    /    TWO PLAYERS"
 	return "LOCAL MATCH" if split else "SOLO PLAY"
 
 
@@ -376,12 +460,16 @@ func _details() -> String:
 	if online:
 		if _browsing(1):
 			return "OPEN LOBBIES     /     HOST CHOOSES THE RULES"
-		var count := BRIEF.capacity(arena.id, mode)
+		var count := BRIEF.capacity(arena.id, "heatball" if mode == "ball_coop" else mode)
 		var party := "2 PLAYERS" if split else "YOU"
 		var local := 2 if split else 1
 		var field := "%s + %d BOTS" % [party, count - local]
-		if mode == "coop":
-			field = "%s + %d ALLIED BOTS    VS    %d BOTS" % [party, count / 2 - local, count / 2]
+		if mode in ["coop", "ball_coop"]:
+			var allies := count / 2 - local
+			field = party
+			if allies > 0:
+				field += " + %d ALLIED BOT" % allies + ("S" if allies != 1 else "")
+			field += "    VS    %d BOTS" % (count / 2)
 		return "%s    /    %s    /    STREET AI" % [arena.display_name.to_upper(), field]
 	match mode:
 		"together": return "ONLINE    /    CO-OP VS BOTS"
@@ -391,7 +479,9 @@ func _details() -> String:
 		"rush":
 			var best := RUSH.best_time(arena.id)
 			return arena.display_name.to_upper() + ("    /    BEST  " + RUSH.stamp(best) if best > 0 else "    /    SET YOUR FIRST TIME")
-		"heatball", "soccer_coop", "soccer_vs": return "FURNACE    /    CAR SOCCER"
+		"heatball": return "FURNACE    /    CAR SOCCER"
+		"soccer_coop", "soccer_vs":
+			return "FURNACE    /    SPLIT SCREEN    /    " + ("PLAYER 2 NEEDS A CONTROLLER" if Input.get_connected_joypads().is_empty() else _devices())
 	var climate: String = AIR.CHOICES[weather] if weather else AIR.CLIMATE.get(arena.id, "clear")
 	var meta := BRIEF.format_storm(arena.id) if mode == "royale" else ("NO BOTS" if mode == "duel" else ("2 BOTS" if split else "4 BOTS"))
 	return "%s    /    %s    /    %s    /    %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), climate.to_upper(), meta]
@@ -413,7 +503,9 @@ func _draw_row(i: int) -> void:
 			ci.draw_rect(r, D.ICE, false, 2)
 	var mid := Vector2(r.position.x, r.get_center().y)
 	HudIcons.draw(ci, M.ICONS[id], mid + Vector2(37, 0), 17, D.IVORY if current else D.ICE)
-	D.type(ci, mid + Vector2(73, 9), M.TITLES[id], 29, accent, true)
+	D.type(ci, mid + Vector2(68, 9), M.TITLES[id], 27 if r.size.y < 56 else 29, accent, true)
+	if not split and id in ["soccer_vs", "soccer_coop"]:
+		D.type(ci, mid + Vector2(311, 6), "2P", 18, D.INK if current else D.ICE, true)
 
 
 func _draw_poster() -> void:
@@ -430,6 +522,9 @@ func _draw_poster() -> void:
 		badge = "2 SEATS" if split else "1 SEAT"
 	ci.draw_string(_big, Vector2(490, 174), badge,
 		HORIZONTAL_ALIGNMENT_CENTER, 174, 24, D.GOLD)
+	if _venue.visible:
+		D.plate(ci, VENUE, Color("284968") if _venue.is_hovered() else Color("08121ef5"), 7)
+		D.prompt(ci, VENUE.position + Vector2(16, 22), "L3" if D.using_pad() else "M", "CHANGE ARENA", D.ICE)
 	D.type(ci, Vector2(493, 379), M.TAGS[mode], 22, D.GOLD, true)
 	D.type(ci, Vector2(490, 447), M.TITLES[mode], 73, D.IVORY, true)
 

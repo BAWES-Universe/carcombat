@@ -1,6 +1,7 @@
 //! Room policy, driver hand-off and the one per-room simulation clock.
 //! No new fields on existing tables. Human-only matches need no driver clock.
 use super::*;
+use crate::roster::DRIVERS;
 
 #[spacetimedb::table(accessor = rival_room, public)]
 pub struct RivalRoom {
@@ -72,9 +73,6 @@ pub fn new_pilot(mp_id: u64, match_id: u64, driver: u8, seed: u64) -> Pilot {
     }
 }
 
-const NAMES: [&str; 6] = ["Ghalia", "Mishal", "Rashed", "Hessa", "Bader", "Noor"];
-const CARS: [&str; 6] = ["balanced", "speed", "armor", "balanced", "armor", "speed"];
-
 // Outside the prefix used for authenticated identities. No Player/profile row.
 // Slots stay stable across Diwaniya rounds. All authority is keyed by mp_id.
 fn identity(slot: u8) -> Identity {
@@ -145,10 +143,12 @@ fn fill(ctx: &ReducerContext, m: &GameMatch, room: &RivalRoom, mut vacancy: Opti
 }
 
 fn insert_bot(ctx: &ReducerContext, m: &GameMatch, slot: u8, team: u8, score: i32) -> MatchPlayer {
-    let i = slot as usize % NAMES.len();
-    let mut name = NAMES[i].to_string();
-    if slot >= 6 { name.push_str(&format!(" {:02}", slot + 1)); }
-    let mp = insert_seat(ctx, m, identity(slot), name, team, CARS[i], score);
+    // Bot identity already carries the driver slot. Keep the legacy chassis
+    // token so existing rooms and human substitutions have identical stats.
+    let i = slot as usize % DRIVERS.len();
+    let mut name = DRIVERS[i].name.to_string();
+    if slot as usize >= DRIVERS.len() { name.push_str(&format!(" {:02}", slot + 1)); }
+    let mp = insert_seat(ctx, m, identity(slot), name, team, DRIVERS[i].chassis, score);
     ctx.db.pilot().insert(new_pilot(mp.id, m.id, i as u8, m.seed ^ mp.id));
     mp
 }
@@ -193,7 +193,7 @@ pub fn vacate(ctx: &ReducerContext, m: &GameMatch, mp: &MatchPlayer) -> bool {
             let id = map_of(m).spawns.iter().find(|s| s.id == mp.spawn_id).map_or("", |s| s.id);
             let spawn = maps::SpawnInfo { id, group: "ffa", pos: car_pos(&c) };
             let yaw = 2. * c.qy.atan2(c.qw);
-            place_car(ctx, bot, &spawn, yaw, rules::SPAWN_SHIELD_S);
+            place_car(ctx, m, bot, &spawn, yaw, rules::SPAWN_SHIELD_S);
         }
         return true;
     }
@@ -227,7 +227,7 @@ pub fn disconnected(ctx: &ReducerContext, mid: u64) {
     let Ok(m) = get_match(ctx, mid) else { return };
     if !matches!(m.state, MatchState::Lobby | MatchState::Countdown | MatchState::Live) { return; }
     let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, ctx.sender())).next() else { return };
-    let mut brain = new_pilot(mp.id, mid, (mp.id % 6) as u8, m.seed ^ mp.id);
+    let mut brain = new_pilot(mp.id, mid, (mp.id % DRIVERS.len() as u64) as u8, m.seed ^ mp.id);
     brain.take_over_at = at_plus(ctx.timestamp, 5.);
     unseat(ctx, mp.id);
     ctx.db.pilot().insert(brain);

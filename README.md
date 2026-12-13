@@ -5,9 +5,12 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** and switch between **Offline** and **Online**. Use **Add Player 2** for split screen in either tab. Already have a friend's invite? Select **Join by Code** right on the title screen.
 
-[How to play solo, together or against other drivers](docs/PLAY.md)
+[How to play solo, together or against other drivers](docs/PLAY.md) · [Garage and lobby guide](docs/ONE-GARAGE.md)
 
-![Online co-op with the initial team sizes and host, search and settings actions](docs/evidence/play/online.jpg)
+Choose your driver in the **Garage** for every mode. Two local players can browse, rotate and ready up at the same time. In an online lobby use **Tab / R1 / RB** to see the full field. At the title, **M / left stick click** opens the arena grid.
+
+[![Two players choosing their drivers for offline co-op](docs/evidence/garage/coop.jpg)](docs/ONE-GARAGE.md)
+
 
 ## Steam playtesting
 

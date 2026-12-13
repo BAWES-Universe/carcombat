@@ -73,4 +73,7 @@ func advance() -> void:
 	_advancing = true
 	var next: int = (receipt.tour + 1) % PASS.CUP.size()
 	var opts := PASS.stage(next, receipt.points if next else 0, game.options.get("variant", "hero"))
+	for key in ["garage_ids", "garage_finishes"]:
+		if game.options.has(key):
+			opts[key] = game.options[key]
 	MatchMenu.launch.call_deferred(get_tree(), opts)

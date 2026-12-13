@@ -10,6 +10,8 @@ var _showroom: Node3D
 var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
+const PREFS := preload("res://scripts/ui/garage_prefs.gd")
+const NIGHT := preload("res://scripts/game/night_shift.gd")
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const HELP_RECT := Rect2(804, 658, 310, 47)
 const SPLIT_RECT := Rect2(547, 658, 243, 47)
@@ -28,6 +30,7 @@ var _settings: SettingsMenu
 var _clock2 := 0.0
 var _panel: Control
 var _arenas: OptionButton
+var _desk_focus: Control
 var _return_focus: Button
 var _big: Font
 var _map_thumb: Texture2D
@@ -159,8 +162,11 @@ func _park() -> void:
 	hero.position.y = 0.54
 	_showroom.add_child(hero)
 	var id: String = CarRoster.ORDER[clampi(PASS.value("last_driver"), 0, CarRoster.ORDER.size() - 1)]
+	var saved := PREFS.saved_wire(0)
+	if saved:
+		id = CarRoster.from_wire(saved)
 	hero.apply_variant(id)
-	CarRoster.paint_driver(hero, id)
+	CarRoster.paint_finish(hero, id, PREFS.paint(id, 0))
 	for side in [-1, 1]:
 		var lamp := OmniLight3D.new()
 		lamp.position = Vector3(2.6 * side, 2.5, -1.6 * side)
@@ -222,8 +228,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_on_controls()
 		return
-	# Map picker: left / right (or click the arrows / card) cycles the arena; the menu reloads
-	# with the new map orbiting behind it.
+	if event.is_pressed() and not event.is_echo() and (
+		(event is InputEventKey and event.keycode == KEY_M) or
+		(event is InputEventJoypadButton and event.button_index == JOY_BUTTON_LEFT_STICK)):
+		get_viewport().set_input_as_handled()
+		_open_maps()
+		return
+	# The card opens the full grid. Its arrows still audition the next setting.
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
 		cycle_map(-1 if event.is_action_pressed("ui_left") else 1)
 		get_viewport().set_input_as_handled()
@@ -231,7 +242,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		for k in _map_hit:
 			if (_map_hit[k] as Rect2).has_point(event.position):
-				cycle_map(-1 if k == "prev" else 1)
+				if k == "card":
+					_open_maps()
+				else:
+					cycle_map(-1 if k == "prev" else 1)
 				get_viewport().set_input_as_handled()
 				return
 	# Gamepad / arrow focus wrap so the menu never loses focus.
@@ -329,6 +343,7 @@ func _draw_map_picker(ci: CanvasItem) -> void:
 	var sel := ids.find(md.id)
 	var tag := "ARENA   %02d / %02d     /     %s" % [sel + 1, ids.size(), BRIEF.diameter(md)]
 	D.type(ci, Vector2(964, 541), tag, 15, D.GOLD)
+	D.PADS.draw_key(ci, Vector2(1187, 536), D.pad_label("L3") if D.using_pad() else "M", D.GOLD, 22)
 	D.type(ci, Vector2(963, 573), md.display_name.to_upper(), 27, D.IVORY, true)
 	D.type(ci, Vector2(964, 598), BRIEF.best(md), 17, D.ICE, true)
 	_map_hit.clear()
@@ -341,6 +356,11 @@ func _draw_map_picker(ci: CanvasItem) -> void:
 
 
 # ------------------------------------------------------------ flow (Muse's hooks)
+
+func _open_maps() -> void:
+	_on_play()
+	_playlist.open_arenas(true)
+
 
 func _on_play() -> void:
 	_ui.hide()
@@ -367,50 +387,69 @@ func _close_playlist() -> void:
 
 
 func _choose_match(opts: Dictionary) -> void:
-	_match_options = opts
-	if opts.mode in ["heatball","clash","rush"]:
-		opts.autostart = true
-		MatchMenu.launch(get_tree(),opts)
-		return
-	_playlist.hide()
+	_match_options = opts.duplicate(true)
+	if _panel:
+		_desk_focus = get_viewport().gui_get_focus_owner()
+		_panel.hide()
+	if _playlist:
+		_playlist.hide()
 	open_car_select()
 
 
 func open_car_select() -> void:
 	if _select != null:
 		return
+	var two: bool = _match_options.get("mode") == "clash" or _match_options.get("seats") in ["coop", "duel"]
 	_select = CarSelect.new()
 	_select.name = "CarSelect"
-	var cur := "hero"
-	if game != null and game.player_car != null and game.player_car.has_meta("visual_variant"):
-		cur = str(game.player_car.get_meta("visual_variant"))
-	add_child(_select)
-	_select.select(maxi(CarRoster.ORDER.find(cur), 0))
+	_select.configure(_match_options, two)
 	_select.chosen.connect(_on_car_chosen)
 	_select.cancelled.connect(_close_select)
-	var col: Control = _ui.get_node("Buttons")
-	col.visible = false
+	_ui.hide()
+	add_child(_select)
 
 
 func _close_select() -> void:
 	if _select != null:
+		_select.hide()
 		_select.queue_free()
 		_select = null
-	var col: Control = _ui.get_node("Buttons")
-	col.visible = true
-	if _playlist and not _match_options.is_empty():
+	_match_options = {}
+	if _panel:
+		_panel.show()
+		if is_instance_valid(_desk_focus) and _desk_focus.is_visible_in_tree():
+			_desk_focus.grab_focus()
+	elif _playlist:
 		_playlist.resume()
 	else:
+		_ui.show()
 		_play_button.grab_focus()
 
 
 func _on_car_chosen(v: String) -> void:
-	if not _match_options.is_empty() and (_match_options.map != game.map.id or _match_options.mode != "deathmatch" or _match_options.has("tour") or _match_options.get("weather","auto")!="auto"):
-		_match_options.merge({"variant":v,"autostart":true})
-		MatchMenu.launch(get_tree(),_match_options)
+	var opts := _match_options.duplicate(true)
+	var finish := _select.finish_name()
+	var ids: Array[String] = [v]
+	var finishes: Array[String] = [finish]
+	if opts.get("night_duel", false):
+		opts = NIGHT.duel(v)
+	elif opts.has("tour") and _panel:
+		opts = PASS.checkpoint(v)
+	if _select.split:
+		ids.append(_select.variant(1))
+		finishes.append(_select.finish_name(1))
+		if opts.get("driver_duel", false):
+			opts = ALBUM.driver_duel(v)
+			opts.rivals = ids
+		opts.devices = _select.pair.duplicate()
+	if not opts.is_empty() and (opts.get("mode") != "deathmatch" or opts.get("map") != game.map.id or
+			opts.has("tour") or opts.get("drills", false) or opts.get("weather", "auto") != "auto"):
+		opts.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes, "autostart": true}, true)
+		MatchMenu.launch(get_tree(), opts)
 		return
 	if game != null:
-		CarRoster.apply(game.player_car, game.player, v)
+		game.options.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes}, true)
+		CarRoster.apply(game.player_car, game.player, v, finish)
 	super._on_play()
 
 
@@ -440,6 +479,8 @@ func _open_desk(desk: Control, focus: Button) -> void:
 	_ui.hide()
 	_panel = desk
 	desk.connect("cancelled", _close_panel)
+	if desk.has_signal("garage_requested"):
+		desk.connect("garage_requested", _choose_match)
 	add_child(desk)
 
 
@@ -465,12 +506,14 @@ func split_enabled() -> bool:
 
 
 func _play_story(duel: bool) -> void:
+	if duel:
+		var saved := PREFS.saved_wire(0)
+		var id: String = CarRoster.from_wire(saved) if saved else CarRoster.ORDER[PASS.value("last_driver") % CarRoster.ORDER.size()]
+		_choose_match(ALBUM.driver_duel(id))
+		return
 	_from_play = true
 	_playlist.hide()
-	var album := ALBUM.new()
-	_open_desk(album, _play_button)
-	if duel:
-		album.open_duel(true)
+	_open_desk(ALBUM.new(), _play_button)
 
 
 func _online_action(action: String, rule: int, arena: String, split: bool) -> void:

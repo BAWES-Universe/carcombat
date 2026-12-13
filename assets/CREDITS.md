@@ -191,3 +191,7 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 ## Steam store illustrations
 
 - The original skyline, racing effects and composition in `tools/steam_capsules.gd` are CC0 1.0. Godot 4.6.3 renders the existing Inferno car, coachwork and credited materials with Black Ops One (SIL OFL 1.1). See [Steam art](../docs/STEAM_ART.md) for the source and sizes. ImageMagick assembles the review sheet.
+
+## One Garage
+
+Original menu graphics drawn in Godot with the existing in-game cars, portraits, fonts and radio assets credited above. No new third-party game assets. Review images in `docs/evidence/garage` are captures of Junkyard Heat rendered with Godot 4.6.3, Mesa and Xvfb. JPEG conversion uses Godot or ImageMagick.

@@ -5,10 +5,12 @@ const NIGHT := preload("res://scripts/game/night_shift.gd")
 var damage := {}
 var job: Dictionary
 var reply_time := 0.0
+var _owned_wrap := false
 
 
 func _ready() -> void:
 	job = NIGHT.CASES[options.variant]
+	_owned_wrap = CarRoster.PASS.has_wrap(options.variant)
 	options.player_name = CarRoster.info(options.variant).driver
 	super._ready()
 
@@ -26,10 +28,12 @@ func start_round() -> void:
 	damage.clear()
 	reply_time = 0
 	super.start_round()
-	if round_index > 1:
-		# A quick rematch reuses the car. Show a just-earned finish immediately.
+	if round_index > 1 and not _owned_wrap and CarRoster.PASS.has_wrap(options.variant):
+		# Show a first win on the immediate rematch. Replaying a chapter
+		# must never overwrite a later Garage choice with a legacy wrap.
+		_owned_wrap = true
 		var visual := player.car.get_node_or_null("Visual") as CarVisual
-		if visual and CarRoster.use_night(options.variant):
+		if visual and not visual.pearl and CarRoster.use_night(options.variant):
 			visual.set_night(true)
 	for c in combatants:
 		_equip(c)

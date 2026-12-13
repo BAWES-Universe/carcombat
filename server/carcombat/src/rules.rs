@@ -308,14 +308,25 @@ pub fn firepower_mult(level: u8) -> f32 { 1.0 + 0.06 * level.min(UPGRADE_MAX_LEV
 pub fn speed_mult(level: u8) -> f32 { 1.0 + 0.05 * level.min(UPGRADE_MAX_LEVEL) as f32 }
 
 // ---------------------------------------------------------------- lobby car choice
-pub const CAR_VARIANTS: &[&str] = &["balanced", "speed", "armor"];
-/// (max health, top-speed multiplier) per lobby car. Client mirror: OnlineLobby.CARS.
+/// Only exact, canonical choices are accepted. The server assigns the chassis.
+/// A finish cannot smuggle a stat or a different body into the simulation.
+pub fn car_chassis(token: &str) -> Option<&'static str> {
+    crate::roster::DRIVERS.iter().find(|d| d.tokens.contains(&token)).map(|d| d.chassis)
+}
+
+/// (max health, top-speed multiplier) per lobby car. Client mirror: OnlineLobby.stats.
 pub fn car_stats(variant: &str) -> (f32, f32) {
-    match variant {
+    match car_chassis(variant).unwrap_or("balanced") {
         "speed" => (85.0, 1.10),
         "armor" => (125.0, 0.92),
         _ => (MAX_HEALTH, 1.0),
     }
+}
+
+/// On the pitch every car uses identical physics, including the server's
+/// movement limits. The Garage choice is cosmetic even on later kickoffs.
+pub fn match_car_stats(mode: &str, variant: &str) -> (f32, f32) {
+    if mode == crate::heatball::ID { (MAX_HEALTH, 1.) } else { car_stats(variant) }
 }
 
 // ---------------------------------------------------------------- persistent progression
@@ -777,6 +788,31 @@ mod tests {
         assert!(hs < hb && hb < ha);
         assert!(sa < sb && sb < ss);
         assert_eq!(car_stats("nonsense"), car_stats("balanced"));
-        for v in CAR_VARIANTS { assert!(car_stats(v).0 > 0.0); }
+        for d in crate::roster::DRIVERS {
+            for v in d.tokens { assert!(car_stats(v).0 > 0.0); }
+        }
+    }
+
+    #[test]
+    fn garage_finishes_preserve_the_car_and_heatball_uses_a_level_field() {
+        let mut seen = std::collections::HashSet::new();
+        for old in ["balanced", "speed", "armor"] {
+            assert_eq!(car_chassis(old), Some(old));
+        }
+        for d in crate::roster::DRIVERS {
+            assert!(!d.name.is_empty());
+            assert!(!d.tokens.is_empty());
+            for token in d.tokens {
+                assert!(seen.insert(token));
+                assert_eq!(car_chassis(token), Some(d.chassis));
+                assert_eq!(match_car_stats("duos", token), car_stats(d.chassis));
+                assert_eq!(match_car_stats("heatball", token), (100., 1.));
+            }
+        }
+        assert_eq!(car_stats("toxic_night"), (85., 1.1));
+        assert_eq!(car_stats("police_pearl"), (125., 0.92));
+        for bad in ["", "SPEED", "armor_pearl", "toxic_night_speed", "police ", "custom", "speed+1"] {
+            assert!(car_chassis(bad).is_none());
+        }
     }
 }

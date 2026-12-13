@@ -35,6 +35,13 @@ func _ready() -> void:
 	car.name = "Car"
 	car.position = map_def.player_start.pos
 	car.rotation.y = map_def.player_start.get("yaw", 0.0)
+	# Install the right mesh first, including the two sports modes. Online
+	# spawns receive their driver from the authoritative seat row instead.
+	if game_options is Dictionary and not game_options.has("online"):
+		var driver_id := GameMode.local_driver(game_options, 0)
+		if driver_id:
+			game_options.variant = driver_id
+			car.set_meta("visual_variant", driver_id)
 	add_child(car)
 
 	cam = CAM_SCRIPT.new()
@@ -79,8 +86,6 @@ func _ready() -> void:
 		preload("res://scripts/ui/frontier_chart.gd").install(game)
 		add_child(preload("res://scripts/game/intermission.gd").new(game))
 		add_child(preload("res://scripts/input/drive_feedback.gd").new(game))
-		if opts.has("variant"):
-			CarRoster.apply(car, game.player, opts.variant)
 		add_child(preload("res://scripts/audio/driver_radio.gd").new(game))
 		var menu := MatchMenu.new()
 		menu.name = "MatchMenu"

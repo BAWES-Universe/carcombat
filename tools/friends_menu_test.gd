@@ -104,7 +104,15 @@ func _run() -> void:
 	d._go(false, true)
 	_check(launches.back().map == "wafra" and launches.back().online.filter_mode, "find full royale")
 	d.configure(3, "", false, true)
-	d._go(false)
+	var count := launches.size()
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	for down in [true, false]:
+		enter.pressed = down
+		root.push_input(enter)
+	await process_frame
+	_check(launches.size() == count + 1 and launches.back().map == title.game.map.id,
+		"Enter confirms once and ignores the hidden Wafra host preset")
 	_check(launches.back().online.code == "000013" and not launches.back().online.has("filter_mode"), "invite wins")
 	for capacity in [16, 32]:
 		var grid := Rect2(607, 149, 622, 322)

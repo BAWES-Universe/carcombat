@@ -411,9 +411,9 @@ func _input(event: InputEvent) -> void:
 			_press("PASTE")
 		elif event.unicode >= 48 and event.unicode <= 57:
 			_press(String.chr(event.unicode))
-		elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not _code.is_empty() and _join.has_focus():
-			_go(false)
 		else:
+			# Enter activates the focused button through ui_accept. Launching
+			# replaces the scene, so never touch the old viewport afterwards.
 			return
 		get_viewport().set_input_as_handled()
 
@@ -466,8 +466,10 @@ func _go(create: bool, quick := false) -> void:
 		opts.code = _code
 		opts.join_live = true
 	get_viewport().set_input_as_handled()
-	# For a code join this is just a hint. NetSession follows the host's map.
-	launch.emit({"map": arenas.get_selected_metadata(), "online": opts})
+	# Code guests have no selected venue. Reuse the title venue while the
+	# host's map resolves, avoiding a trip through the last host preset.
+	var venue: String = MapRegistry.active().id if opts.has("code") else arenas.get_selected_metadata()
+	launch.emit({"map": venue, "online": opts})
 
 
 func _edit_server() -> void:

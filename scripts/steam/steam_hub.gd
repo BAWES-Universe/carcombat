@@ -112,21 +112,24 @@ func refresh(delta := 0.0) -> void:
 	if session.host == RELEASE.HOST and session.database == RELEASE.DATABASE and gm.state in [TYPES.Live, TYPES.Lobby, TYPES.Countdown]:
 		active = NetSession.room_code(session.match_id)
 	var players: Array = session.client.db.match_player.find_by_match_id(session.match_id)
-	var joinable: bool = active != "" and NetSession.lobby_error(gm, true) == "" and players.size() < gm.max_players
+	var joinable: bool = active != "" and NetSession.accepts_friend(gm, players, session.bot_coop)
 	if gm.mode_id == "team_deathmatch":
 		var a := players.filter(func(p): return p.team == 1).size()
-		mode = "%dv%d" % [a, players.size() - a]
+		mode = ("Co-op " if session.bot_coop else "") + "%dv%d" % [a, players.size() - a]
 	var status := "On the podium — " + arena
 	if gm.state == TYPES.Live:
 		var left := ceili(game.time_left)
 		status = "Fighting in %s — %s, %d:%02d left" % [arena, mode, left / 60, left % 60]
 	elif gm.state in [TYPES.Lobby, TYPES.Countdown]:
 		status = "%s — %s, %d drivers" % [arena, mode, players.size()]
-	social.update(delta, status, active, joinable, players.size())
-	if gm.state == TYPES.Live:
-		for p in players:
-			if p.id != session.mp_id and p.connected:
-				social.remember(p.name)
+	var humans := 0
+	for p in players:
+		if not p.connected or NetSession.is_bot(p):
+			continue
+		humans += 1
+		if gm.state == TYPES.Live and p.id != session.mp_id and (not game.couch_session or p.id != game.couch_session.mp_id):
+			social.remember(p.name)
+	social.update(delta, status, active, joinable, humans)
 
 
 func open_friends() -> void:
@@ -195,11 +198,20 @@ func _request(code: String, following: bool) -> void:
 func enter(code: String) -> void:
 	if _transition or not NetSession.parse_code(code):
 		return
-	_transition = true
 	var scene := get_tree().current_scene
 	var game = scene.get_node_or_null("Game")
+	var desk = get_tree().get_first_node_in_group("online_desk")
+	var couch: bool = desk != null and desk.is_visible_in_tree() and desk.split_enabled()
+	var devices := []
+	if game is OnlineMode and game.couch_session:
+		couch = true
+		devices = [game.seats[0].car.input_source.device(), game.seats[1].car.input_source.device()]
+	if couch and Input.get_connected_joypads().is_empty():
+		_notify("Connect a controller for P2 to join together.")
+		return
+	_transition = true
 	if game is OnlineMode and game.session:
-		await game.session.leave(true)
+		await game._leave_both()
 	_transition = false
 	if not is_instance_valid(scene) or scene != get_tree().current_scene:
 		return
@@ -208,6 +220,6 @@ func enter(code: String) -> void:
 	var driver := str(settings.get_value("online", "driver", "")).strip_edges().left(16)
 	if driver.is_empty():
 		driver = "FALCON %03d" % (social.user % 1000)
-	MatchMenu.launch(get_tree(), {"map": "safat", "online": {"host": RELEASE.HOST,
+	MatchMenu.launch(get_tree(), {"map": "safat", "devices": devices, "online": {"host": RELEASE.HOST,
 		"database": RELEASE.DATABASE, "create": false, "code": code, "name": driver,
-		"one_time_token": false, "steam_join": true}})
+		"one_time_token": false, "steam_join": true, "couch": couch}})

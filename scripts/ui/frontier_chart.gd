@@ -192,12 +192,15 @@ func _selection() -> Dictionary:
 
 func _bind_driver() -> void:
 	_mode = game.mode_id()
-	_subject = game.seats[_seat] if _mode == "clash" else game.player
-	_camera = game.cameras[_seat] if _mode in ["clash", "heatball"] else game.cam
-	var owner_car: Node3D = _camera.target if _split else game.player_car
+	var split_drive := _split and _mode != "heatball"
+	_subject = game.seats[_seat] if split_drive else game.player
+	_camera = game.cameras[_seat] if _split or _mode == "heatball" else game.cam
+	var owner_car: Node3D = _subject.car if split_drive else (_camera.target if _split else game.player_car)
 	_view = owner_car.input_source as LocalCarInput
-	if storm and not game.player.alive and is_instance_valid(storm.watching):
-		_subject = storm.watching
+	if storm and not _subject.alive:
+		var watched = storm.watching if _seat == 0 else storm.watching_guest
+		if is_instance_valid(watched):
+			_subject = watched
 	_car = _subject.car if is_instance_valid(_subject) else owner_car
 
 

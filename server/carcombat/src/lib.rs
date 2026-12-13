@@ -12,8 +12,14 @@ pub mod rules;
 mod royale;
 mod grid;
 mod mg_history;
+mod rivals;
+mod rival_brain;
+mod rival_combat;
+mod rival_nav;
+mod rival_hazards;
 mod traffic;
 
+use rivals::rival_room;
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
 use spacetimedb::{Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 
@@ -134,6 +140,7 @@ pub struct MatchPlayer {
 }
 
 /// Owner-reported car pose, validated. Remote clients interpolate this ~100 ms behind.
+#[derive(Clone)]
 #[spacetimedb::table(accessor = car_state, public)]
 pub struct CarState {
     /// = match_player.id
@@ -361,9 +368,13 @@ fn epoch() -> Timestamp { Timestamp::from_micros_since_unix_epoch(0) }
 
 /// The rollout is part of Live, so movement works normally. Gate each
 /// combat/loot reducer against the same authoritative clock as the storm.
-fn require_armed(ctx: &ReducerContext, m: &GameMatch) -> Result<(), String> {
+fn armed(m: &GameMatch, now: Timestamp) -> bool {
     let truce = if m.mode_id == royale::ID { royale::profile(&m.map_id).truce } else { 12.0 };
-    if secs_between(m.state_changed_at, ctx.timestamp) < truce {
+    secs_between(m.state_changed_at, now) >= truce
+}
+
+fn require_armed(ctx: &ReducerContext, m: &GameMatch) -> Result<(), String> {
+    if !armed(m, ctx.timestamp) {
         return Err("opening truce".into());
     }
     Ok(())
@@ -381,9 +392,10 @@ fn get_match(ctx: &ReducerContext, id: u64) -> Result<GameMatch, String> {
 }
 
 fn my_mp(ctx: &ReducerContext, match_id: u64) -> Result<MatchPlayer, String> {
-    // A leaver's scoreboard entry is history, never an authorization to act.
+    if rivals::synthetic(ctx.sender()) { return Err("reserved identity".into()); }
     ctx.db.match_player().by_match_identity().filter((match_id, &ctx.sender())).next()
-        .filter(|mp| mp.connected || active_player(ctx, mp).is_some())
+        .filter(|mp| mp.connected || (ctx.db.rival_room().match_id().find(match_id).is_none()
+            && active_player(ctx, mp).is_some()))
         .ok_or_else(|| "you are not in this match".to_string())
 }
 
@@ -477,7 +489,8 @@ pub fn on_connect(ctx: &ReducerContext) {
     if let Some(mid) = p.current_match {
         if let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, &ctx.sender())).next() {
             if !mp.connected {
-                ctx.db.match_player().id().update(MatchPlayer { connected: true, ..mp });
+                let mp = ctx.db.match_player().id().update(MatchPlayer { connected: true, ..mp });
+                rivals::resume(ctx, &mp);
             }
         }
     }
@@ -501,6 +514,7 @@ pub fn on_disconnect(ctx: &ReducerContext) {
                     }
                 }
                 ctx.db.match_player().id().update(MatchPlayer { connected: false, ..mp });
+                rivals::disconnected(ctx, mid);
             }
         }
         ctx.db.player().identity().update(Player { online: false, ..p });
@@ -594,7 +608,7 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
             changed_at: ctx.timestamp, until: None, by_mp: None, seq: 0,
         });
     }
-    seat(ctx, &m, p)
+    seat(ctx, &m, p, None)
 }
 
 #[spacetimedb::reducer]
@@ -620,10 +634,11 @@ pub fn join_match(ctx: &ReducerContext, match_id: u64) -> Result<(), String> {
     if m.state == MatchState::Countdown {
         return Err("countdown in progress, retry when live".into());
     }
-    seat(ctx, &m, p)
+    let replaced = rivals::admit(ctx, &m)?;
+    seat(ctx, &m, p, replaced)
 }
 
-fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player) -> Result<(), String> {
+fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player, replaced: Option<(u8, i32)>) -> Result<(), String> {
     let mode = mode_of(m);
     let others = players_in(ctx, m.id);
     // After explicit leave, a Live row is reserved for the scoreboard. A duplicate
@@ -635,27 +650,32 @@ fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player) -> Result<(), String> {
         return Err("match is full".into());
     }
     let counts: Vec<u32> = (1..=mode.teams()).map(|t| others.iter().filter(|o| o.team == t).count() as u32).collect();
-    let team = rules::pick_team(mode.teams(), &counts);
+    let (team, score) = replaced.unwrap_or_else(|| (rules::pick_team(mode.teams(), &counts), 0));
+    let mp = insert_seat(ctx, m, ctx.sender(), p.name.clone(), team, "balanced", score);
+    ctx.db.player().identity().update(Player { current_match: Some(m.id), ..p });
+    if m.state == MatchState::Live {
+        spawn(ctx, m, mp);
+    }
+    Ok(())
+}
+
+fn insert_seat(ctx: &ReducerContext, m: &GameMatch, identity: Identity, name: String,
+               team: u8, variant: &str, score: i32) -> MatchPlayer {
     let mp = ctx.db.match_player().insert(MatchPlayer {
-        id: 0, match_id: m.id, identity: ctx.sender(), name: p.name.clone(), team,
-        car_variant: "balanced".into(), ready: false, connected: true, alive: false,
-        health: rules::MAX_HEALTH, heat: rules::MAX_HEAT, kills: 0, deaths: 0, score: 0, salvage: 0,
+        id: 0, match_id: m.id, identity, name, team,
+        car_variant: variant.into(), ready: rivals::synthetic(identity), connected: true, alive: false,
+        health: rules::MAX_HEALTH, heat: rules::MAX_HEAT, kills: 0, deaths: 0, score, salvage: 0,
         ammo_homing: 0, ammo_napalm: 0, ammo_power: 0, ammo_mines: 0, ammo_freeze: 0,
         shield_until: epoch(), frozen_until: epoch(), respawn_at: None, spawn_id: String::new(),
         last_mg_at: epoch(), last_rocket_at: epoch(), last_special_at: epoch(), last_ram_at: epoch(),
     });
     ctx.db.car_upgrade().insert(CarUpgrade { mp_id: mp.id, match_id: m.id, armor: 0, speed: 0, firepower: 0 });
     ctx.db.car_state().insert(CarState {
-        mp_id: mp.id, match_id: m.id, owner: ctx.sender(), x: 0.0, y: 0.0, z: 0.0,
+        mp_id: mp.id, match_id: m.id, owner: identity, x: 0.0, y: 0.0, z: 0.0,
         qx: 0.0, qy: 0.0, qz: 0.0, qw: 1.0, vx: 0.0, vy: 0.0, vz: 0.0,
         client_tick: 0, updated_at: ctx.timestamp, spawn_seq: 0, correction_seq: 0,
     });
-    ctx.db.player().identity().update(Player { current_match: Some(m.id), ..p });
-    if m.state == MatchState::Live {
-        // drop-in: spawn straight away
-        spawn(ctx, m, mp);
-    }
-    Ok(())
+    mp
 }
 
 #[spacetimedb::reducer]
@@ -666,7 +686,9 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
     ctx.db.player().identity().update(Player { current_match: None, ..p });
     if let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, &ctx.sender())).next() {
         let m = get_match(ctx, mid)?;
-        if matches!(m.state, MatchState::Lobby | MatchState::Countdown) {
+        if rivals::vacate(ctx, &m, &mp) {
+            // A new seat gets a new id. Late packets cannot control the replacement.
+        } else if matches!(m.state, MatchState::Lobby | MatchState::Countdown) {
             remove_seat(ctx, mp.id);
             if m.mode_id == royale::ID && m.state == MatchState::Countdown {
                 let remaining = players_in(ctx, mid);
@@ -688,17 +710,21 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
         }
     }
     if let Some(m) = ctx.db.game_match().id().find(mid) {
-        let still_here = ctx.db.match_player().match_id().filter(mid).any(|mp| active_player(ctx, &mp).is_some());
+        let still_here = ctx.db.match_player().match_id().filter(mid).any(|mp| !rivals::synthetic(mp.identity) && active_player(ctx, &mp).is_some());
         if !still_here {
             finish_match(ctx, m);
-        } else if m.state == MatchState::Live {
-            check_win(ctx, mid);
+        } else {
+            rivals::elect(ctx, &m);
+            if m.state == MatchState::Live { check_win(ctx, mid); }
         }
     }
     Ok(())
 }
 
 fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
+    rival_combat::unseat(ctx, mp_id);
+    rivals::unseat(ctx, mp_id);
+    mg_history::clear(ctx, mp_id);
     ctx.db.match_player().id().delete(mp_id);
     ctx.db.car_state().mp_id().delete(mp_id);
     ctx.db.car_upgrade().mp_id().delete(mp_id);
@@ -760,6 +786,7 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
             let ends = at_plus(ctx.timestamp, m.time_limit_s as f32);
             let next = if m.mode_id == royale::ID { at_plus(ctx.timestamp, 1.0) } else { ends };
             set_state(ctx, m, MatchState::Live, Some(ends));
+            rivals::start(ctx, t.match_id);
             schedule_match_timer(ctx, t.match_id, TimerKind::TimeLimit, next);
         }
         (TimerKind::TimeLimit, MatchState::Live) if m.mode_id == royale::ID => {
@@ -826,6 +853,7 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
         state: MatchState::Results, state_changed_at: ctx.timestamp, phase_ends_at: Some(close),
         winner_mp, winner_team, ..m
     });
+    let assisted = rivals::stop(ctx, m.id);
     // Persistent progress: XP is computed here, never from client-supplied numbers.
     let mut rows = players_in(ctx, m.id);
     if m.mode_id == royale::ID {
@@ -837,8 +865,10 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
     }
     for mp in rows {
         let won = winner_mp == Some(mp.id) || (winner_team.is_some() && winner_team == Some(mp.team));
-        if let Some(p) = ctx.db.player().identity().find(mp.identity) {
-            let xp = p.xp + rules::match_xp(mp.kills, won);
+        if let Some(p) = ctx.db.player().identity().find(mp.identity)
+            .filter(|p| !assisted || (mp.connected && p.current_match == Some(m.id))) {
+            let credited = if assisted { rivals::personal_kills(ctx, &mp) } else { mp.kills };
+            let xp = p.xp + rules::match_xp(credited, won);
             let level = rules::level_for_xp(xp);
             if level > p.level {
                 grant_unlocks(ctx, p.identity, level);
@@ -847,6 +877,7 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
         }
         ctx.db.match_player().id().update(MatchPlayer { respawn_at: None, ..mp });
     }
+    rivals::clear_credit(ctx, m.id);
     schedule_match_timer(ctx, m.id, TimerKind::ResultsDone, close);
 }
 
@@ -854,7 +885,9 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
 /// The match row, match_player rows (final scoreboard) and kill events stay as history.
 fn finish_match(ctx: &ReducerContext, m: GameMatch) {
     let mid = m.id;
-    if matches!(m.state, MatchState::Lobby | MatchState::Countdown) {
+    rivals::close(ctx, mid);
+    let unplayed = matches!(m.state, MatchState::Lobby | MatchState::Countdown);
+    if unplayed {
         // Every seat left before play. There is no round or score to retain.
         ctx.db.game_match().id().delete(mid);
     } else {
@@ -867,6 +900,7 @@ fn finish_match(ctx: &ReducerContext, m: GameMatch) {
         }
         mg_history::clear(ctx, mp.id);
     }
+    if unplayed { ctx.db.match_player().match_id().delete(mid); }
     ctx.db.car_state().match_id().delete(mid);
     ctx.db.map_object().match_id().delete(mid);
     ctx.db.pickup_pad().match_id().delete(mid);
@@ -896,6 +930,7 @@ fn expire_lobby_seats(ctx: &ReducerContext) {
         .filter(|m| m.state_changed_at <= cutoff).collect::<Vec<_>>();
     let mut budget = LOBBY_CLEANUPS_PER_TICK;
     for m in lobbies {
+        if ctx.db.rival_room().match_id().find(m.id).is_some() { continue; }
         let seats = players_in(ctx, m.id);
         let count = seats.len();
         let mut remaining = count;
@@ -925,6 +960,7 @@ fn expire_lobby_seats(ctx: &ReducerContext) {
 #[spacetimedb::reducer]
 pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), String> {
     require_scheduler(ctx)?;
+    rivals::expire(ctx);
     let cutoff = Timestamp::from_micros_since_unix_epoch(us(ctx.timestamp) - 60_000_000);
     for f in ctx.db.fire_event().fired_at().filter(..cutoff).collect::<Vec<_>>() {
         delete_fire(ctx, f.id);
@@ -964,6 +1000,7 @@ fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
 }
 
 fn place_car(ctx: &ReducerContext, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f32, shield: f32) {
+    rivals::reset(ctx, mp.id);
     if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
     let (qy, qw) = ((yaw * 0.5).sin(), (yaw * 0.5).cos());
     if let Some(c) = ctx.db.car_state().mp_id().find(mp.id) {
@@ -1083,6 +1120,7 @@ fn with_ammo(mp: MatchPlayer, kind: &str, n: u32) -> MatchPlayer {
 pub fn fire_weapon(ctx: &ReducerContext, match_id: u64, shot_id: u32, weapon: String,
                    ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32,
                    target_mp: Option<u64>) -> Result<(), String> {
+    if shot_id & 0x8000_0000 != 0 { return Err("reserved shot".into()); }
     traffic::check_key(&weapon)?;
     let spec = rules::weapon(&weapon).ok_or_else(|| format!("unknown weapon {weapon}"))?;
     let m = get_match(ctx, match_id)?;
@@ -1105,6 +1143,12 @@ pub fn fire_weapon(ctx: &ReducerContext, match_id: u64, shot_id: u32, weapon: St
     if !rules::muzzle_ok(car_pos(&c), [ox, oy, oz]) {
         return Err("muzzle is not at your car".into());
     }
+    record_fire(ctx, match_id, mp, shot_id, spec, [ox, oy, oz], dir, target_mp).map(|_| ())
+}
+
+fn record_fire(ctx: &ReducerContext, match_id: u64, mp: MatchPlayer, shot_id: u32,
+               spec: &rules::WeaponSpec, [ox, oy, oz]: Vec3, dir: Vec3,
+               target_mp: Option<u64>) -> Result<FireEvent, String> {
     let last = match spec.id { "mg" => mp.last_mg_at, "rocket" => mp.last_rocket_at, _ => mp.last_special_at };
     if !rules::cooldown_ok(spec, secs_between(last, ctx.timestamp)) {
         return Err("weapon cooling down".into());
@@ -1131,11 +1175,12 @@ pub fn fire_weapon(ctx: &ReducerContext, match_id: u64, shot_id: u32, weapon: St
         mp = with_ammo(mp, spec.id, have - 1);
     }
     let mp = ctx.db.match_player().id().update(mp);
-    ctx.db.fire_event().insert(FireEvent {
+    let fire = ctx.db.fire_event().insert(FireEvent {
         id: 0, match_id, shooter_mp: mp.id, shot_id, weapon: spec.id.into(), ox, oy, oz,
         dx: dir[0], dy: dir[1], dz: dir[2], target_mp, fired_at: ctx.timestamp,
     });
-    Ok(())
+    rivals::warn(ctx, &fire);
+    Ok(fire)
 }
 
 /// Shooter reports that its shot `shot_id` hit `victim_mp` for `damage` (the client computes
@@ -1149,6 +1194,7 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
         return Err("match is not live".into());
     }
     require_armed(ctx, &m)?;
+    if shot_id & 0x8000_0000 != 0 { return Err("reserved shot".into()); }
     let shooter = my_mp(ctx, match_id)?;
     let fire = ctx.db.fire_event().by_shooter_shot().filter((shooter.id, shot_id)).next()
         .ok_or("unknown shot")?;
@@ -1279,6 +1325,7 @@ fn apply_damage(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, attack
 }
 
 fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, attacker: Option<u64>, weapon: &str, amount: f32) {
+    if let Some(id) = attacker { rivals::grudge(ctx, victim.id, id); }
     let health = victim.health - amount;
     ctx.db.damage_event().insert(DamageEvent {
         id: 0, match_id: m.id, attacker_mp: attacker, victim_mp: victim.id, weapon: weapon.into(), amount, at: ctx.timestamp,
@@ -1303,6 +1350,9 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
     });
     if let Some(k) = killer {
         let kid = k.id;
+        if !k.connected && !rivals::synthetic(k.identity) && rivals::controlled(ctx, kid) {
+            rivals::substitute_kill(ctx, &k);
+        }
         ctx.db.match_player().id().update(MatchPlayer { kills: k.kills + 1, score: k.score + killer_delta, ..k });
         ctx.db.kill_event().insert(KillEvent { id: 0, match_id: m.id, killer_mp: Some(kid), victim_mp: vid,
             weapon: weapon.into(), x: pos[0], y: pos[1], z: pos[2], at: ctx.timestamp });
@@ -1337,6 +1387,10 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     require_armed(ctx, &m)?;
     let pad = ctx.db.pickup_pad().match_id().filter(match_id).find(|p| p.pad_id == pad_id)
         .ok_or_else(|| format!("no pad {pad_id}"))?;
+    take_pad(ctx, mp, pad)
+}
+
+fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(), String> {
     if !pad.ready {
         return Err("pad not ready".into());
     }
@@ -1392,6 +1446,11 @@ pub fn collect_salvage(ctx: &ReducerContext, match_id: u64, drop_id: u64) -> Res
         return Err("dead cars cannot collect".into());
     }
     require_armed(ctx, &m)?;
+    take_salvage(ctx, mp, drop_id)
+}
+
+fn take_salvage(ctx: &ReducerContext, mp: MatchPlayer, drop_id: u64) -> Result<(), String> {
+    let match_id = mp.match_id;
     let d = ctx.db.salvage_drop().id().find(drop_id).filter(|d| d.match_id == match_id).ok_or("salvage is gone")?;
     let c = ctx.db.car_state().mp_id().find(mp.id).ok_or("no car")?;
     if rules::dist(car_pos(&c), [d.x, d.y, d.z]) > rules::SALVAGE_REACH_M {
@@ -1410,6 +1469,10 @@ pub fn buy_upgrade(ctx: &ReducerContext, match_id: u64, stat: String) -> Result<
     if !mp.alive && get_match(ctx, match_id)?.mode_id == royale::ID {
         return Err("eliminated drivers cannot upgrade".into());
     }
+    purchase(ctx, mp, stat)
+}
+
+fn purchase(ctx: &ReducerContext, mp: MatchPlayer, stat: String) -> Result<(), String> {
     let up = upgrades(ctx, mp.id);
     let level = match stat.as_str() {
         "armor" => up.armor, "speed" => up.speed, "firepower" => up.firepower,

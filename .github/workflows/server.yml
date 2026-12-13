@@ -19,6 +19,8 @@ jobs:
   module:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SMOKE_WASM: ${{ github.workspace }}/server/carcombat/target/wasm32-unknown-unknown/release/carcombat.wasm
     defaults:
       run:
         working-directory: server/carcombat
@@ -61,6 +63,13 @@ jobs:
           set -eo pipefail
           ../smoke_test.sh --royale 2>&1 | tee /tmp/royale.log
           grep -q "ROYALE_SMOKE_DONE fails=0" /tmp/royale.log
+
+      - name: Server rivals, protected shots, co-op and takeover
+        shell: bash
+        run: |
+          set -eo pipefail
+          bash ../smoke_test.sh --rivals 2>&1 | tee /tmp/rivals.log
+          grep -q "RIVALS_SMOKE_DONE fails=0" /tmp/rivals.log
 
       - name: Public lobby admission, Live drop-in and cleanup
         shell: bash

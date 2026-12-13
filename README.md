@@ -170,12 +170,17 @@ Drive over a wreck's brass salvage nut to earn two points. Spend on **F** armor,
 Tiers cost 2, 4 and 6. Upgrades survive a respawn and reset each round.
 Offline bots collect and spend salvage too.
 
+**Two friends against the yard.** Choose **Online → Co-op / vs AI** and leave **AI Fill** at eight.
+Two friends get two AI teammates and four opponents. Enable **Split Screen** on either PC for a second local driver.
+**Dust Crown** fills Wafra to 32 with one life each. Get everyone in before the countdown.
+[Online rivals, driver styles, setup and test instructions](docs/ONLINE-RIVALS.md)
+
 For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Online → Host Room** and
 shares the code with **C** or **Square**. Friends paste it in **Online** and select **Join Room**.
 The arena and mode follow the host. Choose cars and ready up with **Enter** or **Cross**.
 **Find Open Game** searches public lobbies on the selected arena and mode.
 An online match keeps running when you open the menu.
-Heatball, Couch Clash and 965 Rush run locally. Deploy the updated server module for the new maps, pads and Dust Crown.
+Heatball, Couch Clash and 965 Rush run locally. Publish the matching SpacetimeDB module before updating clients.
 
 ## Development
 

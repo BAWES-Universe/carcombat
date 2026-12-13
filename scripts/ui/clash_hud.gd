@@ -240,8 +240,14 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 		var local := camera.to_local(pos)
 		var p := camera.unproject_position(pos) * size / camera.get_viewport().get_visible_rect().size
 		if local.z >= 0 or not Rect2(Vector2(42, 71), size - Vector2(84, 159)).has_point(p):
+			# Large online grids use the radar for distant traffic. Keep the
+			# remaining arrows inside this player's half of the shared screen.
+			if game is OnlineMode and local.length_squared() > 100.0 * 100.0:
+				continue
 			var dir := 1 if local.x >= 0 else -1
 			var side := int(dir > 0)
+			if separation[side] + 15 >= size.y * 0.5:
+				continue
 			var tip := size * 0.5 + Vector2((size.x * 0.5 - 19) * dir, separation[side])
 			separation[side] += 28
 			var path := PackedVector2Array([tip - Vector2(11 * dir, 11), tip, tip - Vector2(11 * dir, -11)])

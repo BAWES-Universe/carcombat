@@ -172,9 +172,22 @@ func _run() -> void:
 	for mode in ["deathmatch", "team_deathmatch", "bounty"]:
 		room.mode_id = mode
 		_check(NetSession.lobby_error(room, true).is_empty() and not NetSession.lobby_error(room).is_empty(), mode + " only by explicit friend request")
+	room.max_players = 2
+	var first := {"identity": PackedByteArray([1])}
+	var ally := {"identity": NetSession.rival_identity(0), "team": 1}
+	var enemy := {"identity": NetSession.rival_identity(1), "team": 2}
+	room.mode_id = "team_deathmatch"
+	_check(NetSession.accepts_friend(room, [first, ally], true), "co-op invitation can replace an allied bot")
+	_check(not NetSession.accepts_friend(room, [first, enemy], true), "co-op opponent is reserved")
+	_check(NetSession.accepts_friend(room, [first, enemy], false), "mixed teams can replace either bot")
+	_check(not NetSession.accepts_friend(room, [first, first], false), "no space in a human-only grid")
 	room.mode_id = "royale"
 	room.map_id = "wafra"
 	_check(NetSession.lobby_error(room, true) != "", "no late Dust Crown")
+	_check(not NetSession.accepts_friend(room, [first, ally], false), "live royale AI seats locked")
+	room.state = CarcombatTypes.MatchState.Lobby
+	_check(NetSession.accepts_friend(room, [first, ally], false), "royale invites before countdown")
+
 	room.mode_id = "deathmatch"
 	for phase in [CarcombatTypes.MatchState.Countdown, CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished]:
 		room.state = phase

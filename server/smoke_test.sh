@@ -3,6 +3,7 @@
 # CLI against a throwaway local standalone server.
 #
 #   server/smoke_test.sh               # starts its own in-memory server on 127.0.0.1:3077
+#   server/smoke_test.sh --rivals      # room lifecycle, server authority and co-op on :3107
 #   server/smoke_test.sh --public      # drop-in, admission and cleanup suite on :3087
 #   LOBBY_SOAK=1 server/smoke_test.sh --public  # include 3-minute disconnected lobby expiry
 #   server/smoke_test.sh --royale      # separate 16- and 32-driver Dust Crown suite on :3097
@@ -18,6 +19,13 @@ cd "$(dirname "$0")/carcombat"
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 
 PORT=3077
+if [ "${1:-}" = --rivals ]; then
+  PORT=3107
+  if [ -n "${STDB_URL:-}" ]; then
+    echo "The rivals suite needs its own local server. Unset STDB_URL." >&2
+    exit 2
+  fi
+fi
 if [ "${1:-}" = --public ]; then PORT=3087; fi
 if [ "${1:-}" = --royale ]; then PORT=3097; fi
 URL="${STDB_URL:-http://127.0.0.1:$PORT}"
@@ -57,8 +65,12 @@ fi
 mkid() {
   local cfg="$WORK/$1.toml" tok
   tok=$(curl -sf -X POST "$URL/v1/identity" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
-  spacetime --config-path "$cfg" server add smoke --url "$URL" --default >/dev/null 2>&1
-  spacetime --config-path "$cfg" login --token "$tok" >/dev/null 2>&1
+  spacetime --config-path "$cfg" server add smoke --url "$URL" --default >/dev/null
+  # Do not echo the login command, token or login response, even on failure.
+  if ! spacetime --config-path "$cfg" login --token "$tok" >/dev/null 2>&1; then
+    echo "CLI could not sign in the isolated $1 identity on the local server." >&2
+    exit 2
+  fi
 }
 as()  { local who=$1 out rc=0; shift; out=$(spacetime --config-path "$WORK/$who.toml" call -s smoke -- "$DB" "$@" 2>&1) || rc=$?; echo "$out"; [ $rc -eq 0 ] || echo "  [$who $1 failed: $(echo "$out" | grep -v WARNING | tr '\n' ' ')]" >&2; return $rc; }
 # expect_err "<label>" "<error text>" <who> <reducer> args...: the call must fail with that message
@@ -74,12 +86,22 @@ opt() { sed -E 's/^\(some = (.*)\)$/\1/; s/^\(none = \(\)\)$/none/'; }
 
 say "build + publish"
 mkid owner; mkid alice; mkid bob
-spacetime build >/dev/null 2>&1
+BUILD_ARGS=()
+# CI already compiled the locked release. Exercise precisely that binary
+# in every local suite. A standalone invocation still builds from source.
+MODULE_WASM=${SMOKE_WASM:-}
+if [ "${1:-}" = --rivals ]; then MODULE_WASM=${RIVALS_WASM:-$MODULE_WASM}; fi
+if [ -n "$MODULE_WASM" ]; then
+  test -s "$MODULE_WASM" || { echo "Missing smoke-test WASM" >&2; exit 2; }
+  BUILD_ARGS=(--bin-path "$MODULE_WASM" --no-config)
+else
+  spacetime build
+fi
 if [ -n "${PREVIOUS_WASM:-}" ]; then
-  spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --yes=migrate >/dev/null
+  spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --delete-data=never --yes=migrate >/dev/null
   as owner set_name '"BeforeUpdate"' >/dev/null
 fi
-spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --yes=migrate >/dev/null
+spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke "${BUILD_ARGS[@]}" --delete-data=never --yes=migrate >/dev/null
 ok "published $DB to $URL"
 if [ -n "${PREVIOUS_WASM:-}" ]; then
   check "player profile survives upgrade" "$(val "SELECT name FROM player WHERE name = 'BeforeUpdate'")" BeforeUpdate
@@ -89,6 +111,12 @@ if [ "${1:-}" = --royale ]; then
   # Reuse the private server, isolated CLI identities and cleanup trap above.
   source ../tools/royale_smoke.sh
   echo "ROYALE_SMOKE_DONE fails=$FAILS"
+  exit "$FAILS"
+fi
+
+if [ "${1:-}" = --rivals ]; then
+  source ../rivals_test.sh
+  echo "RIVALS_SMOKE_DONE fails=$FAILS"
   exit "$FAILS"
 fi
 

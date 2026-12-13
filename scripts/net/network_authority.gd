@@ -9,6 +9,9 @@ class_name NetworkAuthority
 ##   own pickups -> claim_pickup(pad_id)
 ## Nothing is applied locally: health, kills, ammo and pads come back as rows (OnlineMode).
 
+## One global authority routes proposals to the seat that owns them. A second
+## instance keeps burst IDs, pad throttling and refused shots independent.
+var guest: NetworkAuthority
 var session: NetSession
 var local = null          ## the local player's Combatant
 var _shot_weapon := {}    ## shot_id -> server weapon id, for shots this client announced
@@ -36,7 +39,12 @@ func is_networked() -> bool:
 
 
 func submit_hit(victim, info: Dictionary) -> void:
+	if session.resyncing or session._leaving:
+		return
 	var env := str(info.get("env_key", ""))
+	if guest and (victim if env != "" else info.get("attacker")) == guest.local:
+		guest.submit_hit(victim, info)
+		return
 	if env != "":
 		# Landmark blast / hazard: each car reports only its own damage; the server checks the
 		# object is dangerous right now and credits whoever set it off.
@@ -57,6 +65,11 @@ func submit_hit(victim, info: Dictionary) -> void:
 
 
 func submit_pickup(_field, slot: Dictionary, car) -> void:
+	if session.resyncing or session._leaving:
+		return
+	if guest and car == guest.local.car:
+		guest.submit_pickup(_field, slot, car)
+		return
 	if local == null or car != local.car or session.match_id == 0:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -75,6 +88,11 @@ func may_respawn(_who) -> bool:
 
 
 func on_shot(shooter, p) -> void:
+	if session.resyncing or session._leaving:
+		return
+	if guest and shooter == guest.local:
+		guest.on_shot(shooter, p)
+		return
 	if local == null or shooter != local or session.match_id == 0:
 		return
 	var w := weapon_of(p)

@@ -23,6 +23,9 @@ enum TimerKind {
 	ResultsDone
 }
 const PickupPad = preload('res://spacetime_bindings/schema/types/carcombat_pickup_pad.gd')
+const Point = preload('res://spacetime_bindings/schema/types/carcombat_point.gd')
 const Player = preload('res://spacetime_bindings/schema/types/carcombat_player.gd')
+const RivalPoint = preload('res://spacetime_bindings/schema/types/carcombat_rival_point.gd')
+const RivalRoom = preload('res://spacetime_bindings/schema/types/carcombat_rival_room.gd')
 const SalvageDrop = preload('res://spacetime_bindings/schema/types/carcombat_salvage_drop.gd')
 const Unlock = preload('res://spacetime_bindings/schema/types/carcombat_unlock.gd')

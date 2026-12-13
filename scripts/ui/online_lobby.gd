@@ -20,6 +20,12 @@ const CARS := {
 }
 const ORDER := ["balanced", "speed", "armor"]
 const PORTRAIT := Vector2i(320, 200)
+# Correspond to the six driving styles in server/carcombat/src/rival_brain.rs.
+const TRAITS := {
+	"hero": "CLOSE PURSUIT", "raider": "WIDE PASSES", "scrap": "INSIDE LINE",
+	"desert": "HIT AND RUN", "police": "LEADER HUNTER", "toxic": "LOOT RUNNER"
+}
+const SKILLS := ["ROOKIE", "STREET", "ACE"]
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
@@ -93,27 +99,105 @@ func _exit_tree() -> void:
 
 
 ## Choose a car (the server clears ready on a change, like a real lobby).
-func pick(variant: String) -> void:
-	if session.match_id:
-		session.choose_car(variant)
+func pick(variant: String, seat := 0) -> void:
+	var target := session if seat == 0 else _guest()
+	if target and target.match_id and target.mp_id:
+		target.choose_car(variant)
 		_sound("cycle", 1.12)
 
 
-func set_ready(on: bool) -> void:
-	if session.match_id:
-		session.set_ready(on)
+func set_ready(on: bool, seat := 0) -> void:
+	# The host may otherwise start a full AI field while P2 is still joining.
+	if on and session.couch and not _guest_present():
+		return
+	var target := session if seat == 0 else _guest()
+	if target and target.match_id and target.mp_id:
+		target.set_ready(on)
 
 
-func me():
-	return session.player(session.mp_id) if session.mp_id else null
+func _guest() -> NetSession:
+	return get_parent().couch_session if session.couch and get_parent() is OnlineMode else null
+
+
+func _pad(seat: int) -> int:
+	var mode = get_parent()
+	if not mode is OnlineMode or mode.seats.size() < 2:
+		return -1
+	return mode.seats[seat].car.input_source.device()
+
+
+func _guest_present() -> bool:
+	var guest := _guest()
+	if not guest or guest.match_id != session.match_id or not guest.mp_id or guest.resyncing:
+		return false
+	var row = me(1)
+	return row != null and row.connected
+
+
+func _seat_notice() -> String:
+	if _pad(1) < 0:
+		return "CONNECT A CONTROLLER FOR P2"
+	if not _guest_present():
+		return "JOINING P2"
+	return ""
+
+
+func me(seat := 0):
+	var target := session if seat == 0 else _guest()
+	return target.player(target.mp_id) if target and target.mp_id else null
+
+
+func _cycle(seat: int, amount: int) -> void:
+	var row = me(seat)
+	if row:
+		pick(ORDER[posmod(ORDER.find(row.car_variant) + amount, ORDER.size())], seat)
+
+
+func _toggle(seat: int) -> void:
+	var row = me(seat)
+	if row and (row.ready or not session.couch or _seat_notice().is_empty()):
+		set_ready(not row.ready, seat)
+
+
+func _local_tag(row) -> String:
+	if row.id == session.mp_id:
+		return "P1" if session.couch else "YOU"
+	var guest := _guest()
+	return "P2" if guest and guest.mp_id == row.id else ""
+
+
+func _tag(row) -> String:
+	if not NetSession.is_bot(row):
+		return _local_tag(row)
+	var local = me()
+	if row.team and local and local.team:
+		return "AI ALLY" if row.team == local.team else "AI RIVAL"
+	return "AI"
+
+
+static func _look(row) -> String:
+	var driver := NetSession.bot_driver(row)
+	return driver if driver else stats(row.car_variant).look
 
 
 func _rows() -> Array:
 	if not session.match_id:
 		return []
 	var rows: Array = session.client.db.match_player.find_by_match_id(session.match_id)
-	rows.sort_custom(func(a, b): return a.id < b.id)
+	if session.bot_coop:
+		# Real teammates may replace an earlier AI seat and have a later ID.
+		rows.sort_custom(_team_order)
+	else:
+		rows.sort_custom(func(a, b): return a.id < b.id)
 	return rows
+
+
+static func _team_order(a, b) -> bool:
+	if a.team != b.team:
+		return a.team < b.team
+	if NetSession.is_bot(a) != NetSession.is_bot(b):
+		return not NetSession.is_bot(a)
+	return a.id < b.id
 
 
 ## A custom Maincloud publication can still be joined by pasting a
@@ -173,6 +257,13 @@ func _on_gui(ev: InputEvent) -> void:
 		if COPY_RECT.has_point(ev.position) or Rect2(580, 656, 212, 52).has_point(ev.position):
 			_copy_code()
 			return
+		if session.couch:
+			for seat in 2:
+				if _seat_card(seat).has_point(ev.position):
+					_cycle(seat, 1)
+				elif _seat_ready(seat).has_point(ev.position):
+					_toggle(seat)
+			return
 		for i in _tiles.size():
 			if _tiles[i].has_point(ev.position):
 				pick(ORDER[i])
@@ -184,9 +275,18 @@ func _on_gui(ev: InputEvent) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if not visible or not ev.is_pressed() or ev.is_echo():
 		return
+	var seat := 0
+	if session.couch and (ev is InputEventJoypadButton or ev is InputEventJoypadMotion):
+		if ev.device == _pad(1):
+			seat = 1
+		elif ev.device != _pad(0):
+			return
 	if ev.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_exit()
+		if seat == 0 or session.error_message != "":
+			_exit()
+		elif me(1) and me(1).ready:
+			set_ready(false, 1)
 		return
 	if exiting:
 		return
@@ -195,8 +295,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_exit(true)
 		return
-	var m = me()
-	if m == null:
+	if not me(seat):
 		return
 	if _hub and _hub.connected and ((ev is InputEventKey and ev.keycode == KEY_F) or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_Y)):
 		get_viewport().set_input_as_handled()
@@ -206,13 +305,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_copy_code()
 		return
-	var i := ORDER.find(m.car_variant)
 	if ev.is_action_pressed("ui_left") or (ev is InputEventKey and ev.keycode == KEY_A):
-		pick(ORDER[(i + ORDER.size() - 1) % ORDER.size()])
+		_cycle(seat, -1)
 	elif ev.is_action_pressed("ui_right") or (ev is InputEventKey and ev.keycode == KEY_D):
-		pick(ORDER[(i + 1) % ORDER.size()])
+		_cycle(seat, 1)
 	elif ev.is_action_pressed("ui_accept"):
-		set_ready(not m.ready)
+		_toggle(seat)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -268,12 +366,13 @@ func _process(delta: float) -> void:
 			st.look(Vector3(5.2, 2.2, 6.4), Vector3(0, 0.4, 0))
 			add_child(st)
 			_stages[r.id] = st
-		if _shown.get(r.id, "") != r.car_variant:
+		var look := _look(r)
+		if _shown.get(r.id, "") != look:
 			var st2: CarStage = _stages[r.id]
 			st2.clear_cars()
 			_next_portrait = 0
-			st2.add_car(stats(r.car_variant).look, Vector3.ZERO, 0.0)
-			_shown[r.id] = r.car_variant
+			st2.add_car(look, Vector3.ZERO, 0.0)
+			_shown[r.id] = look
 	for id in _stages.keys():
 		if not ids.has(id):
 			_stages[id].queue_free()
@@ -320,8 +419,12 @@ func _waiting(ci: CanvasItem, c: Vector2, r: float) -> void:
 
 func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 	var info := stats(r.car_variant)
-	var you: bool = r.id == session.mp_id
-	var accent: Color = OnlineMode.TEAM_COLORS.get(int(r.team), info.accent)
+	var tag := _tag(r)
+	var ai := NetSession.is_bot(r)
+	var you := not ai and not tag.is_empty()
+	var look := _look(r)
+	var bio := CarRoster.info(look)
+	var accent: Color = OnlineMode.TEAM_COLORS.get(int(r.team), bio.accent)
 	var p := rc.position
 	var w := rc.size.x
 	var h := rc.size.y
@@ -331,12 +434,14 @@ func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 	ci.draw_rect(Rect2(p.x + 12, p.y, w - 12, 6), accent)
 	if CARS.has(r.car_variant):
 		var side := 44 if compact else 64
-		FACES.badge(ci, info.look, Rect2(p + Vector2(15, 15), Vector2.ONE * side))
-		D.type(ci, p + Vector2(side + 25, 34), CarRoster.info(info.look).driver, 19, D.IVORY, true)
-		D.type(ci, p + Vector2(side + 25, 52), info.label, 13, info.accent)
-	if you:
-		D.plate(ci, Rect2(p.x + w - 80, p.y + 19, 65, 23), D.GOLD, 6)
-		D.type(ci, p + Vector2(w - 69, 35), "YOU", 14, D.INK)
+		FACES.badge(ci, look, Rect2(p + Vector2(15, 15), Vector2.ONE * side))
+		D.type(ci, p + Vector2(side + 25, 34), bio.name if ai else bio.driver, 19, D.IVORY, true)
+		D.type(ci, p + Vector2(side + 25, 52), TRAITS[look] if ai else info.label, 13, bio.accent)
+	if not tag.is_empty():
+		var tint := D.GOLD if you else D.ICE
+		var chip := Rect2(p.x + w - 86, p.y + 19, 72, 23)
+		D.plate(ci, chip, tint, 6)
+		ci.draw_string(_big, chip.position + Vector2(0, 17), tag, HORIZONTAL_ALIGNMENT_CENTER, 72, 16, D.INK)
 	var st: CarStage = _stages.get(r.id)
 	if st:
 		var width := minf(w - 6, 163 if compact else 330)
@@ -397,7 +502,7 @@ func _connection_panel(ci: Control) -> void:
 		_waiting(ci, RETRY_RECT.get_center(), 19)
 
 
-func _header(ci: Control, mode: String, ready_count: int, total: int) -> void:
+func _header(ci: Control, mode: String, ready_count: int, total: int, bots: int) -> void:
 	D.heading(ci, "LOBBY", "")
 	var code := NetSession.room_code(session.match_id)
 	var copied := _copied_until > _clock
@@ -413,7 +518,10 @@ func _header(ci: Control, mode: String, ready_count: int, total: int) -> void:
 	var tally := "%s    /    %d OF %d READY" % [mode, ready_count, total]
 	ci.draw_string(_big, Vector2(762, 42), tally, HORIZONTAL_ALIGNMENT_RIGHT, 466, 19, D.IVORY)
 	var arena := MapRegistry.get_def(session.arena_id)
-	var info := "%s   /   %s   /   %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), session.database]
+	var extra := session.database
+	if bots:
+		extra = "%d AI   /   %s" % [bots, SKILLS[clampi(session.bot_skill, 0, 2)]]
+	var info := "%s   /   %s   /   %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), extra]
 	ci.draw_string(ThemeDB.fallback_font, Vector2(762, 68), info, HORIZONTAL_ALIGNMENT_RIGHT, 466, 13, D.SOFT)
 
 
@@ -429,7 +537,10 @@ func _draw() -> void:
 	var need: int = gm.min_players if gm else 2
 	var mine = me()
 	var ready_count := 0
+	var bots := 0
 	for r in rows:
+		if NetSession.is_bot(r):
+			bots += 1
 		if r.ready and r.connected:
 			ready_count += 1
 	var mode := "TEAM DEATHMATCH" if gm and gm.mode_id == "team_deathmatch" else "DEATHMATCH"
@@ -438,7 +549,9 @@ func _draw() -> void:
 	var royale: bool = gm != null and gm.mode_id == "royale"
 	if royale:
 		mode = "DUST CROWN" if session.arena_id == BRIEF.FRONTIER else "CROWN SPRINT"
-	_header(ci, mode, ready_count, maxi(need, rows.size()))
+	if session.bot_coop:
+		mode = "CO-OP   /   VS AI"
+	_header(ci, mode, ready_count, maxi(need, rows.size()), bots)
 	if royale:
 		_royale(ci, gm, rows, mine)
 	else:
@@ -514,7 +627,7 @@ static func grid_slot_rect(i: int, capacity: int) -> Rect2:
 func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> void:
 	var compact := rc.size.y < 30
 	var p := rc.position + Vector2(0, -9 if compact else 0)
-	var mine: bool = r != null and r.id == session.mp_id
+	var mine: bool = r != null and not _local_tag(r).is_empty()
 	D.plate(ci, rc, D.GOLD if mine else Color("1c3044") if r else Color(D.IVORY, 0.035), 7)
 	var muted := D.INK if mine else D.SOFT
 	D.type(ci, p + Vector2(9, 23), "%02d" % [i + 1], 13 if compact else 15, muted, true)
@@ -525,15 +638,20 @@ func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> voi
 	# At 32 seats a row is only 18 pixels tall. Keep the high-contrast class
 	# glyph on that grid and show the full portrait on the selection tile.
 	if not compact and CARS.has(r.car_variant):
-		FACES.badge(ci, info.look, Rect2(p + Vector2(34, 2), Vector2(31, 31)))
+		FACES.badge(ci, _look(r), Rect2(p + Vector2(34, 2), Vector2(31, 31)))
 	else:
 		if mine:
 			ci.draw_circle(p + Vector2(50, 18), 9, D.INK)
-		HudIcons.draw_emblem(ci, info.emblem, p + Vector2(50, 18), 6, info.accent)
+		var bio := CarRoster.info(_look(r))
+		HudIcons.draw_emblem(ci, bio.emblem, p + Vector2(50, 18), 6, bio.accent)
 	var driver: String = r.name if r.connected else "OFFLINE"
 	var color := D.INK if mine else D.IVORY if r.connected else D.SOFT
 	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 14 if compact else 16, color)
-	if r.identity == host:
+	if NetSession.is_bot(r):
+		D.type(ci, p + Vector2(240, 23), "AI", 14, D.ICE, true)
+	elif mine and session.couch:
+		D.type(ci, p + Vector2(240, 23), _local_tag(r), 14, D.INK, true)
+	elif r.identity == host:
 		HudIcons.draw(ci, "crown", p + Vector2(248, 17), 7 if compact else 9, D.INK if mine else D.GOLD)
 	if compact and r.ready and r.connected:
 		var c := p + Vector2(285, 18)
@@ -548,6 +666,9 @@ func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> voi
 
 func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	_tiles.clear()
+	if session.couch:
+		_couch_controls(ci)
+		return
 	D.type(ci, Vector2(50, 512), "CHOOSE YOUR CAR", 16, D.SOFT)
 	var night := session.series
 	var series_hint := "DIWANIYA    /    FIRST TO 3 WINS"
@@ -562,7 +683,9 @@ func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	elif mine and mine.ready:
 		hint = "WAITING FOR THE OTHER DRIVERS"
 	elif session.mode_id == "royale" and session.create:
-		hint = "READY LAST WHEN YOUR WHOLE CREW HAS JOINED"
+		hint = "READY LAST   /   ROSTER LOCKS AT COUNTDOWN"
+	elif session.bot_count > 0:
+		hint = "READY TO START   /   AI DRIVERS ARE READY"
 	ci.draw_string(ThemeDB.fallback_font, Vector2(543, 512), hint, HORIZONTAL_ALIGNMENT_RIGHT, 685, 15, D.ICE)
 	for i in ORDER.size():
 		var v: String = ORDER[i]
@@ -594,3 +717,52 @@ func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	if _hub and _hub.connected:
 		D.prompt(ci, Vector2(803, 682), "Y" if pad else "F", "FRIENDS", D.ICE)
 	D.prompt(ci, Vector2(980, 682), "A" if pad else "ENTER", "TOGGLE READY", D.GOLD)
+
+static func _seat_card(seat: int) -> Rect2:
+	return Rect2(50 + seat * 599, 529, 380, 110)
+
+
+static func _seat_ready(seat: int) -> Rect2:
+	return Rect2(439 + seat * 599, 529, 190, 110)
+
+
+func _couch_controls(ci: Control) -> void:
+	var notice := _seat_notice()
+	var tip := notice
+	if tip == "":
+		tip = "ROSTER LOCKS AT COUNTDOWN" if session.mode_id == "royale" else "BOTH DRIVERS MUST READY UP"
+	D.type(ci, Vector2(50, 510), "SPLIT SCREEN   /   CHOOSE YOUR CARS", 18, D.IVORY, true)
+	ci.draw_string(ThemeDB.fallback_font, Vector2(610, 510), tip, HORIZONTAL_ALIGNMENT_RIGHT, 618, 16, D.GOLD)
+	for seat in 2:
+		var row = me(seat)
+		var panel := _seat_card(seat)
+		var p := panel.position
+		var pad := _pad(seat)
+		var accent := D.GOLD if seat == 0 else D.ICE
+		D.plate(ci, panel, accent)
+		D.plate(ci, panel.grow(-2), Color("152335"))
+		if row:
+			var bio := stats(row.car_variant)
+			FACES.badge(ci, bio.look, Rect2(p + Vector2(14, 15), Vector2(80, 80)))
+			D.type(ci, p + Vector2(110, 32), "P%d    /    %s" % [seat + 1, CarRoster.info(bio.look).driver], 24, accent, true)
+			D.type(ci, p + Vector2(110, 56), bio.label, 16, D.IVORY)
+			if seat == 1 and pad < 0:
+				D.type(ci, p + Vector2(110, 87), "CONNECT CONTROLLER", 16, D.GOLD)
+			else:
+				D.prompt(ci, p + Vector2(110, 82), "D-PAD" if pad >= 0 else "A / D", "CHANGE CAR", D.IVORY, pad)
+		else:
+			_waiting(ci, panel.get_center(), 18)
+		var ready := _seat_ready(seat)
+		var active: bool = row != null and row.ready
+		var locked := not active and not notice.is_empty()
+		D.plate(ci, ready, D.SOFT if locked else (D.ICE if active else accent))
+		var label := "WAIT" if locked else ("UNREADY" if active else "READY")
+		ci.draw_string(_big, ready.position + Vector2(0, 51), label, HORIZONTAL_ALIGNMENT_CENTER, 190, 30, D.INK)
+		if not locked and (seat == 0 or pad >= 0):
+			D.PADS.draw_key(ci, ready.get_center() + Vector2(0, 24), D.pad_label("A", pad) if pad >= 0 else "ENTER", D.INK)
+	ci.draw_rect(Rect2(50, 648, 1178, 1), Color(D.IVORY, 0.24))
+	var primary := _pad(0)
+	D.prompt(ci, Vector2(365, 682), "B" if primary >= 0 else "ESC", "LEAVE", D.IVORY, primary)
+	D.prompt(ci, Vector2(595, 682), "X" if primary >= 0 else "C", "COPY CODE", D.ICE, primary)
+	if _hub and _hub.connected:
+		D.prompt(ci, Vector2(803, 682), "Y" if primary >= 0 else "F", "FRIENDS", D.ICE, primary)

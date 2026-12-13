@@ -9,6 +9,11 @@ other third-party material. See [Steam editions and disclosure](../docs/STEAM_RI
 - `tools/steam_badges.gd` contains original geometric achievement icon artwork for Junkyard Heat, released under CC0 1.0. Godot rasterizes the artwork locally with no external fonts or images.
 - The project captures in `docs/evidence/steam-store` use the game's own scenes in Godot 4.6.3 with Mesa llvmpipe, Xvfb and FFmpeg. Existing artwork, music and typefaces retain their credits below.
 
+## Online rivals
+
+- Original server navigation and blast visibility data under `server/carcombat/src/nav/` comes from the project's own Godot map collision and hazard nodes. Rebuild it with the [survey scripts](../docs/ONLINE-RIVALS.md#reproduce-the-checks). No external maps, models or datasets are used.
+- [Multiplayer evidence](../docs/evidence/rivals/ui.md) uses Godot 4.6.3, Xvfb and Mesa llvmpipe. The game reuses the existing six portraits, voices, liveries, music, sound effects and fonts under their existing terms. No additional media or services are required.
+
 ## The Six · 0.12.0
 
 - The keepsake meshes, motion, atlas shapes, typography layouts and marker artwork (including `assets/ui/navigation.svg`) are original work for Junkyard Heat. The visual assets are CC0 1.0. Godot 4.6.3 (MIT) rasterizes local map geometry and authored survey features with its SVG loader. There are no tile providers, map downloads or asset packs.

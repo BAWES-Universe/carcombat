@@ -48,8 +48,10 @@ spacetime login                                   # spacetimedb.com account (Git
 spacetime publish junkyard-heat -s https://maincloud.spacetimedb.com --no-config --delete-data=never
 ```
 
-This rule update changes no tables, indexes, reducer signatures or client bindings.
-Publish in place to activate the public lobby protections. See the [Steam Playtest operations guide](../docs/STEAM_PUBLIC.md) for deployment gates, retention and remaining risks.
+[Online rivals](../docs/ONLINE-RIVALS.md) adds a public room policy, private simulation tables
+and a creation reducer. Existing table layouts and reducer signatures stay intact.
+Publish the module in place, then distribute the matching client with the updated bindings.
+See the [Steam Playtest operations guide](../docs/STEAM_PUBLIC.md) for deployment gates and remaining risks.
 The smoke test's optional `PREVIOUS_WASM` step publishes a previous build to a disposable
 database, creates a profile, publishes this version and checks that profile still exists.
 
@@ -122,6 +124,8 @@ All tables are `public` unless marked private. They are readable by every client
 **Per match**
 | table | key | columns |
 |---|---|---|
+| `rival_room` | match_id | bot_count (minimum total), bot_skill (0–2), bot_coop |
+| AI simulation (private) | per match, seat, object or flight | rival_clock, pilot, absent, departed, substitute_score, rival_flight, rival_exposure |
 | `game_match` | id | map_id, mode_id, state `Lobby → Countdown → Live → Results → Finished`, host, seed, kill_target, time_limit_s, min/max_players, state_changed_at, phase_ends_at, winner_mp, winner_team |
 | `match_player` | id ("mp id") | match_id, identity, name, team (0 FFA, 1/2), car_variant, ready, connected, alive, health, heat, kills, deaths, score, salvage, ammo_{homing,napalm,power,mines,freeze}, shield_until, frozen_until, respawn_at, spawn_id, last_*_at cooldowns |
 | `car_state` | mp_id | match_id, owner, pos x/y/z, rot quaternion qx/qy/qz/qw, vel vx/vy/vz, client_tick, updated_at, **spawn_seq**, **correction_seq** |
@@ -147,8 +151,9 @@ refuse to run unless the caller is the database itself.
 | `set_name` | name | 256 bytes of input, trimmed, at most 20 characters after control and bidi override filtering. Updates profile and active seat only |
 | `equip_cosmetic` | item_id | must be in your `unlock` rows |
 | `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 uses the default (10 kills / 300 s, or Dust Crown at 420 s on Wafra and 150 s elsewhere without a kill target). Creates the pads and seats the host |
+| `create_rival_match` | map_id, mode_id, bot_count, bot_skill, bot_coop | Default clock and kill target. Seats ready AI up to the total grid size. Co-op requires team_deathmatch and 4, 6 or 8 seats. |
 | `join_match` | match_id | Free seat in an open match, with no other active match. During Countdown only existing seats reconnect. Up to 8 players with team auto-balance and drop-in spawning, or 32 in Dust Crown on Wafra and 16 in sprints with seats locked at countdown |
-| `leave_match` | | lobby/countdown: seat removed. Live: seat kept for the scoreboard, car removed. An explicit leaver cannot re-enter that round. Empty pre-game rooms are removed |
+| `leave_match` | | In AI rooms, refill unless Dust Crown is live or the round is over. In human-only rooms retain the original live scoreboard seat. Close when everyone leaves and remove unplayed rooms. |
 | `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (server health and speed limits) |
 | `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
 | `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
@@ -188,7 +193,7 @@ See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tes
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 17, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
   - A second report for the same shot can only use the rest of that cap.
-- **Not checked yet:** line of sight (there's no level geometry on the server), general projectile travel times beyond the MG pose estimate, and a client lying about its own position within the speed envelope. See the risks section.
+- **Not checked yet:** line of sight for human hit reports, general projectile travel times beyond the MG pose estimate, and a client lying about its own position within the speed envelope. See the risks section.
 
 ## Godot client (implemented, step 3)
 
@@ -259,6 +264,7 @@ SELECT * FROM player WHERE identity = :sender      -- own profile (xp, level, cu
 SELECT * FROM unlock WHERE owner = :sender
 SELECT * FROM game_match WHERE id = M              -- known invite ID. Open search can read the directory
 -- once seated in match M:
+SELECT * FROM rival_room WHERE match_id = M
 SELECT * FROM match_player WHERE match_id = M
 SELECT * FROM car_state    WHERE match_id = M
 SELECT * FROM pickup_pad   WHERE match_id = M
@@ -310,14 +316,16 @@ SELECT * FROM map_object   WHERE match_id = M
 - `bash server/smoke_test.sh --public` checks long inputs, Live drop-in and reconnect, explicit leave, room isolation, name history and cleanup. Set `LOBBY_SOAK=1` to exercise real-time expiry.
 - CI configuration for the server lives in `.github/workflows/server.yml`.
 
+- [Server rivals and co-op tests](../docs/ONLINE-RIVALS.md#reproduce-the-checks) use disposable CLI identities and separate Godot processes.
+
 ## Risks and open decisions
 
 - **Maincloud capacity.** Measure latency from Kuwait and check the owner's current billing limits before admitting a public cohort. See [Steam Playtest operations](../docs/STEAM_PUBLIC.md).
 - **Anti-cheat limits.** These come from the client-authoritative model:
   - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
-  - The server can't check walls or line of sight.
+  - Server rivals check baked cover. Human hit reports still use the existing geometric validation.
   - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
 - **Match visibility.** Every client can read every public match row. Add row-level security or views once the client lands.
-- **Lobby expiry.** If a driver drops before countdown, their seat is eligible for cleanup after 180 s. Reconnecting refreshes the grace period. Once the seat clears, remaining drivers can toggle READY. A connected idle player still occupies a seat.
+- **Lobby expiry.** If a driver drops before countdown, their seat is eligible for cleanup after 60 s in AI rooms or 180 s in human-only rooms. Reconnecting refreshes the grace period. Once the seat clears, remaining drivers can toggle READY. A connected idle player still occupies a seat.
 - **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
 - **MG traffic.** Clients announce one burst and report each hit. During the burst, each accepted movement adds a private pose and prunes expired samples for that driver. At 15–20 Hz, 32 drivers continuously firing could add 480–640 inserts/s plus expirations. Measure Maincloud energy before a public beta. The server still depends on owner-reported orientation and timing.

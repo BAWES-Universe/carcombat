@@ -1,6 +1,6 @@
 # Steam Playtest · public server operations
 
-**Republish the server in place** to enable the admission and cleanup protections. The module uses the existing SpacetimeDB 2.18 schema, indexes, reducer signatures and client bindings. Steam distribution doesn't deploy this module. No credentials or Steam IDs are needed to build or test it.
+**Republish the server in place** to enable the admission and cleanup protections. The [online rivals update](ONLINE-RIVALS.md) adds tables and a creation reducer to the SpacetimeDB 2.18 module. Ship the matching client bindings. Steam distribution doesn't deploy this module. No credentials or Steam IDs are needed to build or test it.
 
 ## What a room allows
 
@@ -9,8 +9,8 @@
 | Accept a room invite before the round | Same public seat and capacity checks as joining by number. A Steam party reserves no seats. |
 | Arrive during the countdown | Existing seats reconnect. New arrivals must wait until Live for modes that allow drop-in. |
 | Join an in-progress round | A new identity can spawn during Live Deathmatch, Teams or Bounty if there is space. For Dust Crown the roster locks at countdown. |
-| Lose the connection | Reconnect with the same SpacetimeDB identity to recover the existing seat. Repeating a join during play grants no additional spawn. A disconnected car remains vulnerable, including to the storm. |
-| Explicitly leave during Live | The seat stays on the scoreboard and counts against capacity. Its owner cannot send more input or create another seat in that round. A new room remains available immediately. |
+| Lose the connection | Reconnect with the same SpacetimeDB identity to recover the existing seat. Repeating a join during play grants no additional spawn. A disconnected car remains vulnerable, including to the storm. In AI rooms a substitute can take over after five seconds. |
+| Explicitly leave during Live | In human-only matches and live Dust Crown, the seat stays on the scoreboard and counts against capacity. Other AI rooms refill it. Its owner cannot send more input or create another seat in that round. A new room remains available immediately. |
 | Play again | A fresh room has a new ID. Closing the old round never detaches someone who already moved on. |
 
 A room code is **public routing information**. Everyone can read public match rows. Friends-only Steam visibility doesn't make the underlying game private. Steam status, a persona name or an invite are insufficient evidence of account ownership. The server uses the existing SpacetimeDB identity. Keep its token out of presence strings, URLs, diagnostics and cloud saves.
@@ -30,7 +30,7 @@ A room code is **public routing information**. Everyone can read public match ro
    The migration check creates a profile on the older module, publishes the new module over it and checks the profile survives. The public suite exercises Live drop-in, reconnect, leave, scoreboard isolation, cleanup and input bounds. The optional soak uses real time to confirm that a later disconnect resets only that driver's deadline. The CLI clients are parked between calls.
 3. Use a separate, owner-controlled staging database for the first Steam cohort. Give the build its own endpoint and test profiles. Verify the destination from two clients before inviting players. Test an explicit leave, a network drop, an expired invite, the final open seat, a Dust Crown lockout and a rematch.
 4. After the gates below, the database owner can use the [owner release kit](WINDOWS.md#database-owner-only) or the [source publish instructions](../server/README.md#publish-to-maincloud-later) for `junkyard-heat`. Keep deletion disabled. Stop if the CLI reports an unexpected schema migration. Check a returning profile's XP and cosmetics and play one real match before expanding access.
-5. If the rollout fails, stop admitting new Playtest cohorts, capture anonymized failure counts and revert to the saved module with the same database and data-preserving publish options. A code rollback cannot restore expired lobby seats. Never reset the public database as a troubleshooting step.
+5. If the rollout fails, stop admitting new Playtest cohorts, capture anonymized failure counts and use a backward-compatible module that preserves the additive schema on the same database. Review its migration with deletion disabled. A code rollback cannot restore expired lobby seats. Never reset the public database as a troubleshooting step.
 
 ## Cost and retention
 
@@ -45,7 +45,7 @@ The client sends poses at [20 Hz](../scripts/game/modes/online_mode.gd). For N c
 These are planning counts. Actual bytes depend on batching, compression, reconnect snapshots and other activity. Continuous MG bursts can also add up to one private history insert per accepted pose. There is no comparable WAN or billing measurement in the CLI tests.
 
 - New room cleanup uses match and player indexes. Name changes touch the profile and active seat only. Closing a round removes car poses, upgrades, pads, objects, drops and short-lived combat data. Pending timers with missing targets become harmless.
-- The existing five-second sweep checks Lobby rows for seats disconnected for at least 180 seconds. It modifies at most 16 lobbies per pass to spread recovery writes after an outage. Empty unplayed rooms disappear. A backlogged sweep can take longer. Countdown, Live and Results follow the existing match timers.
+- The existing five-second sweep checks human-only Lobby rows for seats disconnected for at least 180 seconds. It modifies at most 16 lobbies per pass to spread recovery writes after an outage. Empty unplayed rooms disappear. A backlogged sweep can take longer. AI rooms use a separate budget of 16 cleanups per sweep for offline lobby seats and abandoned rooms after 60 seconds. Countdown, Live and Results follow the match timers.
 - Profiles, unlocks, played rounds, scoreboard names at the time and kill history persist. Older leftover rows from prior releases are untouched. Open searches can still read historical directory rows. Set a retention and deletion policy and measure directory snapshot size before an unrestricted release.
 
 ## Gates before increasing access

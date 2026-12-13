@@ -4,6 +4,7 @@ extends RefCounted
 ## Static silhouettes come from the level's actual collision shapes. Roads
 ## follow the play surfaces (which are mostly painted by world shaders).
 const LAND := preload("res://scripts/world/wafra_land.gd")
+const JAL := preload("res://scripts/world/jal_land.gd")
 const CACHE := &"arena_atlas"
 const ROUTES := {
 	"shuwaikh": ["Hoist"],
@@ -53,12 +54,16 @@ static func for_game(game) -> Dictionary:
 
 func render(def: MapDef, world: Node) -> Image:
 	_radius = def.bounds_radius
-	var pixels := 1024 if def.id == "wafra" else 640
+	var large := def.id in ["wafra", "jal"]
+	var pixels := 1024 if large else 640
+	var hill := _ground(world) if world and (large or def.id == "mutla") else null
+	var terrain := _relief(hill, pixels, def.id == "jal") if large and hill else null
 	_ink.clear()
 	_names.clear()
 	_ink.append('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="%s %s %s %s">' % [
 		pixels, pixels, -_radius, -_radius, 2 * _radius, 2 * _radius])
-	_ink.append('<rect x="-2000" y="-2000" width="4000" height="4000" fill="%s"/>' % PAPER)
+	if not terrain:
+		_ink.append('<rect x="-2000" y="-2000" width="4000" height="4000" fill="%s"/>' % PAPER)
 	_ink.append('<defs>
 		<radialGradient id="sand">
 			<stop stop-color="#2b4350"/>
@@ -72,21 +77,33 @@ func render(def: MapDef, world: Node) -> Image:
 	if def.id == "furnace":
 		_pitch()
 	else:
-		_circle(Vector2.ZERO, _radius, "url(#sand)")
-		if world and def.id in ["wafra", "mutla"]:
-			_ridges(world)
+		if not terrain:
+			_circle(Vector2.ZERO, _radius, "url(#sand)")
+		if hill:
+			_ridges(hill, def.id)
 		_survey(def)
 		if world:
-			_structures(world)
+			_structures(world, def.id == "jal")
 		_tunnels(def.id)
+		if large:
+			_circle(Vector2.ZERO, _radius * 1.09, "none", PAPER, _radius * 0.2)
 		_circle(Vector2.ZERO, _radius * 0.99, "none", EDGE, _radius * 0.012)
+		if def.id == "jal":
+			# The Bay is outside the guardrail along the southern rim.
+			_path("M-1234 631 A1386 1386 0 0 0 1234 631", "none", "#54bfd1", 16)
+			_path("M-1234 678 A1408 1408 0 0 0 1234 678", "none", "#265b73", 8)
 	_ink.append('</svg>')
 	var bitmap := Image.new()
 	if bitmap.load_svg_from_string("".join(_ink)) != OK:
 		# Custom templates can compile out the SVG module. Retain a clean
 		# backing plate and the independently projected names and symbols.
+		if terrain:
+			return terrain
 		bitmap = Image.create(4, 4, false, Image.FORMAT_RGBA8)
 		bitmap.fill(Color(GROUND))
+	elif terrain:
+		terrain.blend_rect(bitmap, Rect2i(Vector2i.ZERO, bitmap.get_size()), Vector2i.ZERO)
+		return terrain
 	return bitmap
 
 
@@ -117,13 +134,13 @@ func _quad(c: Vector2, side: Vector2, along: Vector2) -> String:
 
 func _street(d: String, width: float, dash := "3 3") -> void:
 	_path(d, "none", "#162a36", width * 1.17)
-	_path(d, "none", ROAD, width)
-	_path(d, "none", LANE, width * 0.07, dash)
+	_path(d, "none", "#5d8290" if _radius > 500 else ROAD, width)
+	_path(d, "none", LANE, width * (0.13 if _radius > 500 else 0.07), dash)
 
 
 func _ring(r: float, width: float) -> void:
 	_circle(Vector2.ZERO, r, "none", "#162a36", width * 1.18)
-	_circle(Vector2.ZERO, r, "none", ROAD, width)
+	_circle(Vector2.ZERO, r, "none", "#5d8290" if _radius > 500 else ROAD, width)
 	_circle(Vector2.ZERO, r, "none", LANE, width * 0.07)
 
 
@@ -142,26 +159,62 @@ func _overpass(x: float, length: float, span: float) -> void:
 		_chevrons(Vector2(x, side * (length - 9)), Vector2.UP * side, span * 0.69)
 
 
-## Trace two elevation bands on the terrain grid. Sample every third cell
-## on Wafra and every second cell on the smaller escarpment.
-func _ridges(world: Node) -> void:
+func _ground(world: Node) -> CollisionShape3D:
 	var ground := world.get_node_or_null("Ground")
 	if not ground or not ground.get_child_count():
-		return
+		return null
 	var node := ground.get_child(0) as CollisionShape3D
-	if not node or not node.shape is HeightMapShape3D:
-		return
+	return node if node and node.shape is HeightMapShape3D else null
+
+
+## Bake shaded relief at the collision grid's native resolution, once per
+## match. Light from the NW picks out which side of a ridge faces the road.
+## Heights come straight from the gameplay samples, including the salt flats.
+func _relief(node: CollisionShape3D, pixels: int, jal: bool) -> Image:
+	var map := node.shape as HeightMapShape3D
+	var n := map.map_width
+	var heights := map.map_data
+	var step := node.scale.x
+	var grid := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	grid.fill(Color(PAPER))
+	var middle := (n - 1) / 2
+	var low := Color("3e636f") if jal else Color("132531")
+	var sand := Color("273e49") if jal else Color("1f3a44")
+	var crest := Color("5f5145") if jal else Color("465b57")
+	var summit := 30.0 if jal else 19.0
+	for z in range(1, n - 1):
+		var dy := (z - middle) * step
+		if absf(dy) > _radius:
+			continue
+		var span := mini(middle - 1, ceili(sqrt(_radius * _radius - dy * dy) / step))
+		for x in range(middle - span, middle + span + 1):
+			var i := z * n + x
+			var h := heights[i] * step
+			var slope := (heights[i + 1] - heights[i - 1] + heights[i + n] - heights[i - n]) * 0.5
+			var ink := sand.lerp(crest, smoothstep(0, summit, h)) if h >= 0 else sand.lerp(low, smoothstep(0, 9, -h))
+			ink *= 1.0 + clampf(slope * 0.7, -0.35, 0.48)
+			ink.a = 1.0
+			grid.set_pixel(x, z, ink)
+	# Keep the sample at the centre of the odd grid on the world origin.
+	var extent := 2 * ceili(n * step * pixels / (4.0 * _radius))
+	grid.resize(extent, extent, Image.INTERPOLATE_BILINEAR)
+	var border := (extent - pixels) / 2
+	return grid.get_region(Rect2i(border, border, pixels, pixels))
+
+
+## Trace relief contours on the same grid. Mutla uses filled bands.
+func _ridges(node: CollisionShape3D, id: String) -> void:
 	var map := node.shape as HeightMapShape3D
 	var heights := map.map_data
-	var stride := 3 if _radius > 500 else 2
+	var stride := 2 if id == "mutla" else 3
 	var pitch := node.scale.x * stride
 	var side := ceili(float(map.map_width) / stride)
 	var offset := Vector2.ONE * (float(map.map_width - 1) / stride + 1) * 0.5
 	var band := BitMap.new()
-	var step_h := 5.0 if _radius > 500 else 2.0
-	for level: int in [1, 2]:
+	var levels := [2, 4] if id == "mutla" else ([8, 18, 27] if id == "jal" else [5, 12])
+	for level: int in levels:
 		band.create(Vector2i(side, side))
-		var threshold := level * step_h / node.scale.y
+		var threshold := level / node.scale.y
 		for z in side:
 			var row := z * stride * map.map_width
 			for x in side:
@@ -181,14 +234,18 @@ func _ridges(world: Node) -> void:
 				last = corner
 			var close := _point((last + (area[0] - offset) * pitch) * 0.5)
 			areas.append("M" + " ".join(outline) + " " + close + " Z")
-		if areas:
-			_path("".join(areas), "#314753" if level == 1 else "#3a505b", "#465b64", pitch * 0.16)
+		if areas and id == "mutla":
+			_path("".join(areas), "#314753" if level == 2 else "#3a505b", "#465b64", pitch * 0.16)
+		elif areas:
+			_path("".join(areas), "none", "#826b52" if id == "jal" else "#4b6863", 2.0)
 
 
 func _survey(def: MapDef) -> void:
 	match def.id:
 		"wafra":
 			_frontier(def)
+		"jal":
+			_escarpment(def)
 		"junkyard":
 			_ring(74, 10)
 			_ring(33, 9)
@@ -294,6 +351,12 @@ func _survey(def: MapDef) -> void:
 
 ## A dashed line under a cyan deck traces a ground-level crossing.
 func _tunnels(id: String) -> void:
+	if id == "jal":
+		# Both spans run north-south. East-west traffic stays below.
+		var cuts := "M-24 0 H24 M-24 832 H24"
+		_path(cuts, "none", PAPER, 8.0)
+		_path(cuts, "none", "#bbd5d9", 3.5, "7 6")
+		return
 	var crossings := {
 		"corniche": "M-35 -74 H35 M-12 -83 V-65 M12 -83 V-65",
 		"desal": "M1 0 H17",
@@ -326,6 +389,25 @@ func _pitch() -> void:
 	_mark("ORANGE GOAL", 0, -59)
 
 
+func _escarpment(def: MapDef) -> void:
+	# The eight towns and the central interchange have level aprons.
+	for zone in def.zones_of_type("district"):
+		var c := Vector2(zone.pos.x, zone.pos.z)
+		_mark(zone.name, c.x, c.y)
+		_circle(c, zone.radius, YARD, "#607481", 3)
+	# Twin gravel tracks cross the cardinal highways and the perimeter
+	# road. Warm dashed centres make them distinct at full-map scale.
+	var edge := _radius / sqrt(2.0)
+	var trails := "M%s L%s M%s L%s" % [
+		_point(Vector2(-edge, -edge)), _point(Vector2(edge, edge)),
+		_point(Vector2(-edge, edge)), _point(Vector2(edge, -edge))]
+	_path(trails, "none", "#302f31", 25)
+	_path(trails, "none", "#806957", 18)
+	_path(trails, "none", "#d1ac77", 3.5, "18 16")
+	_ring(832, 22)
+	_street("M-%s 0 H%s M0 -%s V%s" % [_radius, _radius, _radius, _radius], 22, "14 14")
+
+
 func _frontier(def: MapDef) -> void:
 	# Sample the very same dry channels which deform the terrain. Dry beds
 	# have dark banks. A light cyan rail signals a bridge above the bed.
@@ -334,16 +416,14 @@ func _frontier(def: MapDef) -> void:
 		for z in range(-1008, 1009, 16):
 			coords.append(_point(Vector2(side * LAND.wadi(z), z)))
 		var wadi := "M" + " ".join(coords)
-		_path(wadi, "none", "#334d55", 120)
-		_path(wadi, "none", "#1d333e", 100)
-		_path(wadi, "none", "#142632", 70)
+		_path(wadi, "none", "#39515a", 52)
+		_path(wadi, "none", "#142632", 46)
 
 		for z: int in [-356, 356]:
 			var pivot := Vector2(side * 640, z)
 			_circle(pivot, 63, "#27544f", "#456e65", 4)
 			for r in [17, 32, 47]:
 				_circle(pivot, r, "none", "#386960", 5)
-	_circle(Vector2.ZERO, _radius * 1.1, "none", PAPER, _radius * 0.2)
 	for zone in def.zones_of_type("district"):
 		var c := Vector2(zone.pos.x, zone.pos.z)
 		_mark(zone.name, c.x, c.y)
@@ -362,7 +442,7 @@ func _frontier(def: MapDef) -> void:
 			_path("M%s v36" % _point(p - Vector2(0, 18)), "none", PAPER, 3, "6 5")
 
 
-func _structures(world: Node) -> void:
+func _structures(world: Node, jal: bool) -> void:
 	var palms := PackedStringArray()
 	var decks := PackedStringArray()
 	var walls := PackedStringArray()
@@ -383,24 +463,31 @@ func _structures(world: Node) -> void:
 			continue
 		if shape is BoxShape3D:
 			var size: Vector3 = shape.size
+			# Jal's shelf is 26 m above the interchange. Classify a town
+			# wall or canopy by its height above the local ground.
+			var y := tf.origin.y - JAL.height(c.x, c.y) if jal else tf.origin.y
 			# Slanted slabs have a matching wedge, handled below.
-			if absf(tf.basis.y.y) < 0.99 or tf.origin.y + size.y * 0.5 <= 0.01:
+			if absf(tf.basis.y.y) < 0.99 or y + size.y * 0.5 <= 0.01:
 				continue
 			# Overhead canopies and parapets would bury travel lanes at
 			# chart scale. The bridges already have bright edge rails.
-			if (tf.origin.y > 12 and size.y < 1.5) or (frontier and size.y < 1.1 and size.x * size.z < 20):
+			if (y > 12 and size.y < 1.5) or (frontier and size.y < 1.1 and size.x * size.z < 20):
 				continue
 			if size.x * size.z < 0.6 or size.x > _radius * 2 or size.z > _radius * 2:
 				continue
 			var a := Vector2(tf.basis.x.x, tf.basis.x.z) * (size.x * 0.5)
 			var b := Vector2(tf.basis.z.x, tf.basis.z.z) * (size.z * 0.5)
 			var d := _quad(c, a, b)
-			if (size.y < 1.5 and tf.origin.y >= 4) or body.name in [&"CrownDeck", &"SpineDeck"]:
+			if (size.y < 1.5 and y >= 4) or body.name in [&"CrownDeck", &"SpineDeck"]:
 				decks.append(d)
-			elif tf.origin.y - size.y * 0.5 < 3:
+			elif y - size.y * 0.5 < 3:
 				walls.append(d)
 		elif shape is CylinderShape3D:
-			if shape.radius >= 1.0:
+			if jal and shape.radius > 3:
+				# Natural limestone cover, distinct from the buildings.
+				_circle(c, shape.radius, "#352f30", "#9a8267", 2.3)
+				_circle(c - Vector2.ONE * shape.radius * 0.18, shape.radius * 0.62, "#886c51")
+			elif shape.radius >= 1.0:
 				_circle(c, shape.radius, ROOF, PAPER, 1.0)
 				_circle(c, shape.radius * 0.72, "none", "#b6c8ce", 0.65)
 			elif frontier:

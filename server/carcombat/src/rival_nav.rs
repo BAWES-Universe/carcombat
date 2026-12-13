@@ -4,7 +4,7 @@
 //!
 //! Coordinates are metres. Gates remain closed in this approximation.
 //! The survey excludes moving props, jumps and changing hazard state.
-//! Wafra uses 4 m cells. Smaller maps use 2 m cells. The little-endian
+//! Wafra and Jal use 4 m cells. Smaller maps use 2 m cells. The little-endian
 //! header is width (u16), spacing (u8), format version (u8), followed
 //! by one u16 per tile and the indexable 64-byte height blocks.
 
@@ -36,6 +36,7 @@ fn field(map: &str) -> Option<Field> {
         "safat" => include_bytes!("nav/safat.nav"),
         "shuwaikh" => include_bytes!("nav/shuwaikh.nav"),
         "souq" => include_bytes!("nav/souq.nav"),
+        "jal" => include_bytes!("nav/jal.nav"),
         "wafra" => include_bytes!("nav/wafra.nav"),
         _ => return None,
     };
@@ -152,6 +153,72 @@ pub fn steer(map_id: &str, from: Point, goal: Point) -> Point {
     f.route(from, start, y, end, goal[1]).unwrap_or(from)
 }
 
+// Jal has a continuous ring road, eight spokes and sheer cliffs along the
+// southern approaches. Pick a short-term aim in constant space. The same
+// bounded local planner handles the actual terrain, cover and overpasses.
+fn jal_road([x, y, z]: Point, goal: Point) -> Point {
+    const BELT: f32 = 832.;
+    let [gx, gy, gz] = goal;
+    // Don't divert close fights, the final circle or trips along the open
+    // northern plateau. The highway is for crossing between districts.
+    let dx = gx - x;
+    let dz = gz - z;
+    if dx * dx + dz * dz < 265. * 265. || (z < -235. && gz < -235.) {
+        return goal;
+    }
+    let r = (x * x + z * z).sqrt();
+    let g = (gx * gx + gz * gz).sqrt();
+    if r < 265. || g < 200. || r.max(g) < 548. {
+        return goal;
+    }
+    let along = x * gx + z * gz;
+    let spoke = x.abs().min(z.abs()).min((x.abs() - z.abs()).abs());
+    if r.max(g) < 740. && spoke < 30. && along < 0.84 * r * g {
+        return [128. * x / r, 0., 128. * z / r]; // cut through Gate 80
+    }
+
+    // Unit direction of the belt junction. Stay 40 m beside Sabiya Span
+    // when turning onto the belt. On the southern bluffs, use the gentle
+    // shoulders about six degrees off the cardinal roads.
+    let junction = |x: f32, y: f32, z: f32, r: f32| {
+        if z > 0. && x.abs() < 56. && y < 8. {
+            (0.048 * x.signum(), 0.99885)
+        } else if z < 0. || y < 8. {
+            (x / r, z / r)
+        } else if x.abs() > z {
+            (0.9945 * x.signum(), 0.105)
+        } else {
+            (0.105 * x.signum(), 0.9945)
+        }
+    };
+    let (tx, tz) = junction(gx, gy, gz, g);
+    let on_belt = (r - BELT).abs() <= 30.;
+    if tx * x + tz * z > 0.9997 * r {
+        // Aligned to within 20 m. Clear the outer cliff before turning.
+        if (802.0..956.0).contains(&r) && g > 964. {
+            return [964. * tx, y, 964. * tz];
+        }
+        if on_belt && g < 700. {
+            return [700. * tx, 0., 700. * tz];
+        }
+    }
+    if !on_belt {
+        let (sx, sz) = junction(x, y, z, r);
+        let same_side = (r - BELT) * (g - BELT) > 0.;
+        if same_side && (along > 0.982 * r * g || tx * sx + tz * sz > 0.995) {
+            return goal;
+        }
+        // Reach the shoulder on the high side before descending.
+        let high = z > 0. && y > 8. && sx * x + sz * z < 0.999 * r;
+        let lane = if high { BELT + 139. * (r - BELT).signum() } else { BELT };
+        return [lane * sx, y, lane * sz];
+    }
+    // Advance 30 m around the shorter arc, without trig or a waypoint list.
+    let s = BELT / r;
+    let v = 0.036 * (x * tz - z * tx).signum();
+    [s * (0.99935 * x - v * z), y, s * (0.99935 * z + v * x)]
+}
+
 // Long detours that start outside the local search window. Follow the
 // ramp toes and underpass mouths from the corresponding MapDef.route.
 // These are aims only: the collision field still validates every step.
@@ -167,6 +234,15 @@ fn approach(map: &str, [x, y, z]: Point, goal: Point) -> Point {
         }
     };
     match map {
+        "jal" => {
+            let mid = if gz.abs() < 100. { 0. } else { 832. };
+            let deck = (gy - 10.).abs() < 0.1 && gx.abs() < 1. && y < 9.;
+            // Switch to climbing just before reaching the 132 m ramp aim.
+            let aim = if deck && (x.abs() > 10. || (z - mid).abs() > 136.) {
+                [0., 0., mid + sign(z - mid) * 132.]
+            } else { goal };
+            jal_road([x, y, z], aim)
+        }
         "wafra" if gy <= -8. && y > -6. && (gx.abs() - 224.).abs() < 10.
             && (gz % 480.).abs() < 0.01 && (x - gx).abs() < 80. && (z - gz).abs() < 36. =>
             [gx, -9., gz + sign(z - gz) * 48.],
@@ -407,7 +483,7 @@ mod tests {
     fn every_arena_is_bounded_with_driveable_ground() {
         let mut bytes = 0;
         for map in ["junkyard", "canyon", "corniche", "desal", "flare_field", "furnace",
-            "mutla", "safat", "shuwaikh", "souq", "wafra"]
+            "mutla", "safat", "shuwaikh", "souq", "wafra", "jal"]
         {
             let f = field(map).unwrap();
             bytes += f.data.len();
@@ -427,7 +503,8 @@ mod tests {
             assert_eq!(surface(map, [2000., 1., 0.]), None);
             assert!(!clear(map, [f32::NAN, 0., 0.], [0.; 3]));
         }
-        assert!(bytes < 350_000, "review WASM footprint before raising this budget");
+        // 297 KB for the existing eleven surveys + 392 KB for the escarpment.
+        assert!(bytes < 725_000, "review WASM footprint before raising this budget");
         assert_eq!(surface("unknown", [0.; 3]), None);
     }
 
@@ -436,6 +513,8 @@ mod tests {
         for (map, x, z, low, high) in [
             ("souq", 0., 0., 0., 8.),
             ("mutla", 0., 0., -3., 7.5),
+            ("jal", 0., 0., 0., 10.),
+            ("jal", 0., 832., 0., 10.),
             ("wafra", 224., 0., -9., 0.),
             ("safat", 0., -54., 0., 10.),
         ] {
@@ -489,7 +568,10 @@ mod tests {
         let distance = |a: Point, b: Point| (a[0] - b[0]).hypot(a[2] - b[2]);
         let budget = (distance(p, goal) * 2.3 + 80.).max(120.);
         let mut travel = 0.;
-        for _ in 0..240 {
+        // The old 240-plan ceiling covered only 1,920 m of a 2,800 m map.
+        // Allow enough planning ticks for the unchanged travel budget.
+        let steps = ((budget / 8.).ceil() as usize).max(240);
+        for _ in 0..steps {
             let aim = steer(map, p, goal);
             let d = distance(p, aim);
             if d < 0.01 {
@@ -515,6 +597,20 @@ mod tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn jal_crosses_the_belt_and_climbs_both_decks() {
+        // Cross-map road, bluff descent, Gate 80 and Sabiya Span.
+        let east = [1216., 1.3, 0.];
+        for (start, goal) in [
+            (east, [-1152., 0., 0.]),
+            ([-536., 28.803, 224.], [592., 26., -512.]),
+            (east, [0., 10., -24.]),
+            ([0., 1.3, 1216.], [0., 10., 808.]),
+        ] {
+            assert!(reaches_pad("jal", start, goal), "{start:?} -> {goal:?}");
+        }
     }
 
     #[test]

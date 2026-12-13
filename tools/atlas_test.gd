@@ -2,6 +2,7 @@ extends SceneTree
 ## Real level geometry, no GPU readback. Run with
 ## godot --headless --path . -s tools/atlas_test.gd
 const ATLAS := preload("res://scripts/ui/arena_atlas.gd")
+const CHART := preload("res://scripts/ui/frontier_chart.gd")
 
 class Session:
 	var main: Node3D
@@ -41,15 +42,45 @@ func _run() -> void:
 		_check(sheet.routes.size() == expected.get(def.id, 0), def.id + " live gates")
 		for route in sheet.routes:
 			_check(world.is_ancestor_of(route), def.id + " current gate")
-		if def.id == "wafra":
-			_check(titles.size() == 9, "all Wafra towns")
-			for zone in def.zones_of_type("district"):
-				_check(titles.get(zone.name) == Vector2(zone.pos.x, zone.pos.z), zone.name)
+		if def.id in ["wafra", "jal"]:
+			_verify_labels(game, sheet, titles)
 		_verify_projection(ATLAS.new().render(def, world), def)
 		game.main.queue_free()
 		await process_frame
 	print("ATLAS_TEST maps=", MapRegistry.ids().size(), " failures=", _failed)
 	quit(_failed)
+
+
+func _verify_labels(game: Session, sheet: Dictionary, titles: Dictionary) -> void:
+	var id := game.map.id
+	_check(sheet.texture.get_width() >= 1024, id + " large-map detail")
+	_check(titles.size() == 9, id + " all towns")
+	# Check P2's moving caption independent of a storm or any P1 position.
+	var chart := CHART.new(null, game, 1, true)
+	chart._sheet = sheet
+	for zone in game.map.zones_of_type("district"):
+		chart._here = Vector2(zone.pos.x, zone.pos.z)
+		_check(titles.get(zone.name) == chart._here and chart._location() == zone.name, zone.name)
+	if id == "jal":
+		chart._here = Vector2(16, 352)
+		_check(chart._location() == "SALT BASIN", "salt flats")
+		chart._here = Vector2(180, -640)
+		_check(chart._location() == "NORTH SHELF", "northern high ground")
+		chart._here = Vector2.from_angle(0.4) * 832
+		_check(chart._location() == "RIDGE ROAD", "ridge loop outside town")
+		chart._here = Vector2(900, 930)
+		_check(chart._location() == "BAY RIM", "Kuwait Bay")
+	else:
+		chart._here = Vector2(640, 356)
+		_check(chart._location() == "PIVOT FIELDS", "farm belt")
+		chart._here = Vector2(224, -480)
+		chart._car = Node3D.new()
+		game.main.add_child(chart._car)
+		chart._car.position = Vector3(224, -8, -480)
+		_check(chart._location() == "WADI", "under the bridge")
+		chart._car.position.y = 1
+		_check(chart._location() == "CAUSEWAY", "on the bridge")
+	chart.free()
 
 
 func _at(image: Image, radius: float, x: float, z: float) -> Color:
@@ -77,3 +108,16 @@ func _verify_projection(image: Image, def: MapDef) -> void:
 			var bridge := _at(image, r, 224, -480)
 			var riverbed := _at(image, r, 224, -460)
 			_check(bridge.g > riverbed.g, "causeway above the dry channel")
+		"jal":
+			var crest := _at(image, r, 180, -640)
+			var basin := _at(image, r, 16, 352)
+			_check(crest.r > crest.b and basin.b > basin.r, "warm shelf and cool salt flats")
+			_check(_at(image, r, 56, -888).get_luminance() > 0.45, "Sky Array above the shelf")
+			var trail := _at(image, r, 380, 380)
+			var road := _at(image, r, 350, 0)
+			_check(trail.r > trail.g and road.g > road.r, "gravel and tarmac distinguished")
+			for z: int in [0, 832]:
+				var span := _at(image, r, 0, z + 50)
+				var ramp := _at(image, r, 0, z + 90)
+				var cut := _at(image, r, 0, z)
+				_check(span.g > cut.g and ramp.r > ramp.b, "flyover, ramp and underpass at %d" % z)

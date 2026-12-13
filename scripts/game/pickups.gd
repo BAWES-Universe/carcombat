@@ -33,12 +33,16 @@ var slots: Array = []        ## [{kind, position, node, ready_at, ready}]
 const CELL_SIZE := 24.0
 const CULL_DISTANCE := 180.0
 var _clock := 0.0
+var _run_pad := ""
+var _run_end := 0.0
+var _salvage
 var _cells := {}
 var _by_id := {}
 var _visible_slots: Array = []
 var _next_cull := 0.0
 var _rearming: Array = []
 var _badges := ShaderMaterial.new()
+var _views: Array[Camera3D] = [null, null]
 
 
 func _ready() -> void:
@@ -52,6 +56,7 @@ func _ready() -> void:
 ## Don't hide a car behind a pad marker. Update one shared material per
 ## viewer, not every pad. The two couch cameras share the same World3D.
 func set_sight(seat: int, camera: Camera3D, viewer: Combatant) -> void:
+	_views[seat] = camera
 	var focus := Vector4.ZERO
 	if viewer.alive and is_instance_valid(viewer.target) and viewer.target.alive:
 		var point: Vector3 = viewer.target.car.global_position + Vector3.UP * 0.6
@@ -110,6 +115,22 @@ func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) ->
 	s.ready_at = 0.0 if is_ready else _clock + seconds_left
 	_set_armed(s, is_ready)
 	return true
+
+
+## Tag an existing Heat pad. Only local authority calls apply_pickup. The
+## replicated pad timer and salvage rows are authoritative for online play.
+func supply_run(id: String, seconds: float, bank) -> void:
+	if _run_pad in _by_id:
+		var old: Dictionary = _by_id[_run_pad]
+		old.icon.scale = Vector3.ONE
+		old.icon.remove_meta(&"supply_run")
+	_run_pad = id
+	_run_end = _clock + seconds
+	_salvage = bank
+	if id in _by_id:
+		var slot: Dictionary = _by_id[id]
+		slot.icon.scale = Vector3.ONE * 1.65
+		slot.icon.set_meta(&"supply_run", true)
 
 
 func _make_pad(kind: String) -> Node3D:
@@ -225,9 +246,21 @@ func _clip_beams() -> void:
 # also skip hidden nodes' script updates. Server timers and claims never pause.
 func _update_visible() -> void:
 	_visible_slots.clear()
+	var views: Array[Vector3] = []
 	var camera := get_viewport().get_camera_3d()
+	if camera:
+		views.append(camera.global_position)
+	# In split-screen the main viewport may retain its menu camera. Cull
+	# against the union of active seat views, including a spectator seat.
+	for seat in _views:
+		if is_instance_valid(seat) and seat != camera and seat.is_inside_tree():
+			views.append(seat.global_position)
 	for slot in slots:
-		var near := camera == null or camera.global_position.distance_squared_to(slot.position) < 196.0 * 196.0
+		var near := views.is_empty()
+		for eye in views:
+			if eye.distance_squared_to(slot.position) < 196.0 * 196.0:
+				near = true
+				break
 		slot.node.visible = near
 		if near:
 			_visible_slots.append(slot)
@@ -257,18 +290,25 @@ func _physics_process(delta: float) -> void:
 			continue
 		for s in _cells[key]:
 			if s.ready and pos.distance_squared_to(s.position) < RADIUS * RADIUS:
-				if _car_on_pad(s.position, cars) == car:
+				if _can_collect(s, car):
 					_collect(s, car)
 
 
-func _car_on_pad(pos: Vector3, cars: Array) -> RigidBody3D:
-	for c in cars:
-		if c is RigidBody3D and c.global_position.distance_to(pos) < RADIUS \
-				and c.global_position.y >= pos.y - 1.0 and c.global_position.y - pos.y < MIN_Y:
-			var combat = c.get_node_or_null("Combat")
-			if combat != null and combat.alive and not combat.get("ceasefire"):
-				return c
-	return null
+## A parked full car must neither monopolize a pad nor spam claims online.
+## The outer cell loop already visits overlapping cars in collection order.
+func _can_collect(slot: Dictionary, car: RigidBody3D) -> bool:
+	var height: float = car.global_position.y - slot.position.y
+	if height < -1.0 or height >= MIN_Y:
+		return false
+	var combat := car.get_node_or_null("Combat") as Combatant
+	if not combat or not combat.alive or combat.ceasefire:
+		return false
+	if slot.kind == "repair":
+		return combat.health < combat.max_health
+	if SpecialWeapons.is_weapon(slot.kind):
+		var sp := car.get_node_or_null("Specials") as SpecialWeapons
+		return not sp or sp.count(slot.kind) < SpecialWeapons.ammo_cap(slot.kind)
+	return true
 
 
 ## A car is on an armed pad: the match authority decides who gets it (local: this car, now).
@@ -280,7 +320,7 @@ func _collect(s: Dictionary, car: RigidBody3D) -> void:
 func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	var def: Dictionary = KINDS[s.kind]
 	var combat = car.get_node_or_null("Combat")
-	if combat == null or combat.get("ceasefire"):
+	if not s.get("ready", true) or combat == null or combat.get("ceasefire"):
 		return
 	var applied := false
 	if SpecialWeapons.is_weapon(s.kind):
@@ -297,6 +337,9 @@ func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	if not applied:
 		return
 	s.ready_at = _clock + float(def.get("respawn", RESPAWN_S))
+	if _salvage and s.id == _run_pad and _clock < _run_end:
+		_salvage.set_balance(combat, combat.salvage + 2)
+		s.ready_at = maxf(s.ready_at, _run_end + 0.1)
 	_set_armed(s, false)
 	celebrate(s.kind, s.position, car, 2.0 if combat.is_player else -3.0)
 	picked.emit(s.kind, combat, s.position)
@@ -332,6 +375,7 @@ func _set_armed(s: Dictionary, on: bool) -> void:
 
 ## Re-arm every pad (new round, or a tool setting up a deterministic test).
 func reset() -> void:
+	supply_run("", 0.0, null)
 	for s in slots:
 		s.ready_at = 0.0
 		_set_armed(s, true)

@@ -89,6 +89,8 @@ pub fn synthetic(who: Identity) -> bool {
 }
 
 fn valid(count: u32, cap: u32, skill: u8, coop: bool, mode: &str) -> bool {
+    if mode == heatball::ID { return count == 4 && skill <= 2; }
+    if mode == duos::ID && (count < 4 || count % 2 != 0) { return false; }
     (2..=cap).contains(&count) && skill <= 2
         && (!coop || (mode == "team_deathmatch" && count >= 4 && count % 2 == 0))
 }
@@ -128,20 +130,27 @@ fn fill(ctx: &ReducerContext, m: &GameMatch, room: &RivalRoom, mut vacancy: Opti
             if room.bot_coop {
                 return (if (slot as u32) < room.bot_count / 2 { 2 } else { 1 }, 0);
             }
+            if m.mode_id == duos::ID { return (1 + (rows.len() / 2) as u8, 0); }
             let counts: Vec<_> = (1..=teams).map(|t| rows.iter().filter(|r| r.team == t).count() as u32).collect();
             (rules::pick_team(teams, &counts), 0)
         });
-        let i = slot as usize % NAMES.len();
-        let mut name = NAMES[i].to_string();
-        if slot >= 6 { name.push_str(&format!(" {:02}", slot + 1)); }
-        let mp = insert_seat(ctx, m, who, name, team, CARS[i], score);
-        ctx.db.pilot().insert(new_pilot(mp.id, m.id, i as u8, m.seed ^ mp.id));
+        let mp = insert_bot(ctx, m, slot, team, score);
         if deployed {
             spawn(ctx, m, mp);
             break; // one vacancy during play
         }
         rows.push(mp);
     }
+    duos::pair(ctx, m);
+}
+
+fn insert_bot(ctx: &ReducerContext, m: &GameMatch, slot: u8, team: u8, score: i32) -> MatchPlayer {
+    let i = slot as usize % NAMES.len();
+    let mut name = NAMES[i].to_string();
+    if slot >= 6 { name.push_str(&format!(" {:02}", slot + 1)); }
+    let mp = insert_seat(ctx, m, identity(slot), name, team, CARS[i], score);
+    ctx.db.pilot().insert(new_pilot(mp.id, m.id, i as u8, m.seed ^ mp.id));
+    mp
 }
 
 // Keep the team's earned points across swaps. Personal kills, salvage, upgrades
@@ -169,8 +178,24 @@ pub fn admit(ctx: &ReducerContext, m: &GameMatch) -> Result<Option<(u8, i32)>, S
 pub fn vacate(ctx: &ReducerContext, m: &GameMatch, mp: &MatchPlayer) -> bool {
     let Some(room) = ctx.db.rival_room().match_id().find(m.id) else { return false };
     if matches!(m.state, MatchState::Results | MatchState::Finished)
-        || (m.mode_id == royale::ID && m.state == MatchState::Live) {
+        || (royale::survival(&m.mode_id) && m.state == MatchState::Live) {
         return false;
+    }
+    if m.mode_id == duos::ID && m.state == MatchState::Countdown {
+        // Preserve the original partner and start instead of respawning across
+        // the map when a human leaves during the three-second grid countdown.
+        let pose = ctx.db.car_state().mp_id().find(mp.id);
+        remove_seat(ctx, mp.id);
+        let roster = players_in(ctx, m.id);
+        let slot = (0..m.max_players as u8).find(|&i| !roster.iter().any(|p| p.identity == identity(i))).unwrap();
+        let bot = insert_bot(ctx, m, slot, mp.team, 0);
+        if let Some(c) = pose {
+            let id = map_of(m).spawns.iter().find(|s| s.id == mp.spawn_id).map_or("", |s| s.id);
+            let spawn = maps::SpawnInfo { id, group: "ffa", pos: car_pos(&c) };
+            let yaw = 2. * c.qy.atan2(c.qw);
+            place_car(ctx, bot, &spawn, yaw, rules::SPAWN_SHIELD_S);
+        }
+        return true;
     }
     if m.state != MatchState::Lobby {
         ctx.db.departed().insert(Departed { mp_id: mp.id, match_id: m.id, identity: mp.identity });
@@ -366,7 +391,7 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
             margin += mp.kills as i32 - mp.deaths as i32;
             count += 1;
         }
-        if !mp.alive { return None; }
+        if !(mp.alive || (m.mode_id == duos::ID && mp.respawn_at.is_some())) { return None; }
         ctx.db.car_state().mp_id().find(mp.id).map(|c| (mp, c))
     }).collect();
     let skill = difficulty(room.bot_skill, margin, count);
@@ -376,7 +401,7 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
     } else { Vec::new() };
     let drops: Vec<_> = ctx.db.salvage_drop().match_id().filter(id).collect();
     for (me, prev) in &field {
-        if me.connected && !synthetic(me.identity) { continue; }
+        if !me.alive || (me.connected && !synthetic(me.identity)) { continue; }
         if field.len() > 12 && (timer.step as u64 + me.id) % 2 == 0
             && !field.iter().any(|(p, c)| p.connected && !synthetic(p.identity)
                 && rules::dist_xz(car_pos(prev), car_pos(c)) < 120.) { continue; }
@@ -445,6 +470,10 @@ mod tests {
     #[test]
     fn host_bounds_and_cooperative_capacity() {
         assert!(valid(32, 32, 2, false, "royale"));
+        for n in 0..=33 {
+            assert_eq!(valid(n, 32, 1, false, duos::ID), (4..=32).contains(&n) && n % 2 == 0);
+        }
+        assert!(!valid(8, 16, 0, true, duos::ID));
         assert!(!valid(32, 16, 2, false, "royale"));
         assert!(!valid(4, 8, 0, true, "deathmatch"));
         for n in 0..12 {

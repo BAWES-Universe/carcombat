@@ -287,7 +287,7 @@ func _draw_overlay() -> void:
 		return
 	var cam := _overlay.get_viewport().get_camera_3d()
 	var live: bool = game.state == game.PLAYING
-	var royale: bool = game.mode_id() == "royale"
+	var royale: bool = game.mode_id() in ["royale", "duos"]
 	if royale and live and not p.alive:
 		_draw_feed()
 		return
@@ -546,16 +546,12 @@ func _draw_round_info(vp: Vector2, p) -> void:
 	var right := 0
 	var ours := D.HOT
 	var rival := D.CYAN
-	var team_game: bool = game is OnlineMode and game.session and p.team in [1, 2]
-	if team_game and game.session.match_id:
+	if game is OnlineMode and game.mode_id() == "team_deathmatch" and p.team in [1, 2]:
 		ours = OnlineMode.TEAM_COLORS[p.team]
 		rival = OnlineMode.TEAM_COLORS[3 - p.team]
-		left = 0
-		for row in game.session.client.db.match_player.find_by_match_id(game.session.match_id):
-			if row.team == p.team:
-				left += row.kills
-			elif row.team == 3 - p.team:
-				right += row.kills
+		var scores := OnlineMode.team_scores(game.combatants)
+		left = scores[p.team - 1]
+		right = scores[2 - p.team]
 	else:
 		# A single scan avoids sorting the entire standings every rendered frame.
 		var best := -1
@@ -676,7 +672,10 @@ func _draw_countdown(center: Vector2) -> void:
 			_overlay.draw_polyline(points, Color(D.INK, 0.7), 11, true)
 			_overlay.draw_polyline(points, col if i < count else Color(D.STEEL, 0.3), 7, true)
 	D.label(_overlay, c, str(count), roundi(87 * scale), D.IVORY)
-	if game.mode_id() == "royale":
+	if game.mode_id() == "duos":
+		D.field(_overlay, Rect2(c + Vector2(-181,78),Vector2(362,37)))
+		D.label(_overlay,c+Vector2(0,96),"REVIVE   /   PARK WITHIN 10 M FOR 3 S",21,D.GOLD)
+	elif game.mode_id() == "royale":
 		D.field(_overlay, Rect2(c + Vector2(-145,78),Vector2(290,37)))
 		D.label(_overlay,c+Vector2(0,96),"ONE LIFE   /   STAY IN THE EYE",22,D.GOLD)
 	else:

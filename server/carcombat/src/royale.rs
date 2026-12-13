@@ -5,7 +5,9 @@ use crate::rules::{ModeRules, Outcome, Standing, Vec3, dist_xz};
 use std::cmp::Ordering;
 
 pub const ID: &str = "royale";
+pub fn survival(id: &str) -> bool { matches!(id, ID | crate::duos::ID) }
 pub struct Profile {
+    ridge: bool,
     pub seats: u32,
     pub duration: u32,
     pub truce: f32,
@@ -16,6 +18,7 @@ pub struct Profile {
 }
 
 const SPRINT: Profile = Profile {
+    ridge: false,
     seats: 16,
     duration: 150,
     truce: 12.0,
@@ -27,6 +30,7 @@ const SPRINT: Profile = Profile {
 };
 
 const WAFRA: Profile = Profile {
+    ridge: false,
     seats: 32,
     duration: 420,
     truce: 20.0,
@@ -37,20 +41,27 @@ const WAFRA: Profile = Profile {
     damage: &[(0., 2.), (165., 5.), (275., 10.), (355., 20.)],
 };
 
+const JAL: Profile = Profile { ridge: true, ..WAFRA };
+
 pub fn profile(map_id: &str) -> &'static Profile {
-    if map_id == "wafra" { &WAFRA } else { &SPRINT }
+    match map_id { "jal" => &JAL, "wafra" => &WAFRA, _ => &SPRINT }
 }
 
 /// Legacy arenas have too few FFA starts for a full sprint, so include
 /// team starts too. Wafra has a dedicated widely dispersed royale grid.
 pub fn starts(map: &crate::maps::MapInfo) -> Vec<&'static crate::maps::SpawnInfo> {
-    if map.id == "wafra" { map.spawns_in("ffa") } else { map.spawns.iter().collect() }
+    if matches!(map.id, "wafra" | "jal") { map.spawns_in("ffa") } else { map.spawns.iter().collect() }
 }
 
 pub struct Storm {
     pub center: Vec3,
     pub radius: f32,
     pub damage: f32,
+}
+
+fn bearing(n: u64) -> (f32, f32) {
+    use std::f32::consts::FRAC_1_SQRT_2 as D;
+    [(1.,0.), (D,D), (0.,1.), (-D,D), (-1.,0.), (-D,-D), (0.,-1.), (D,-D)][(n & 7) as usize]
 }
 
 impl Profile {
@@ -67,15 +78,52 @@ impl Profile {
             }
         }
         let offset = (1.0 - fraction) * bounds * 0.25;
-        let center = match seed & 3 {
+        let center = if self.ridge {
+            // Bent path, nested circles. The last hold reaches one of the eight districts.
+            let (x, z) = bearing(seed);
+            let along = (1. - fraction) * bounds * (832. / 1400.);
+            let bend = fraction.min(1. - fraction) * bounds * if seed & 8 == 0 { 0.44 } else { -0.44 };
+            [x * along - z * bend, 0., z * along + x * bend]
+        } else { match seed & 3 {
             0 => [offset, 0.0, 0.0],
             1 => [0.0, 0.0, offset],
             2 => [-offset, 0.0, 0.0],
             _ => [0.0, 0.0, -offset],
-        };
+        }};
         let damage = self.damage.iter().rev().find(|(start, _)| time >= *start).unwrap().1;
         Storm { center, radius: bounds * fraction, damage }
     }
+}
+
+// Same pad order, ranking and half-open windows as storm_rules.gd. Only
+// publish through the existing pad transaction, never a client-supplied bonus.
+const WINDOWS: [(u32,u32); 4] = [(28,78), (100,160), (180,240), (270,320)];
+
+pub fn supply_run(m: &crate::GameMatch, age: f32) -> Option<(&'static str, f32)> {
+    if !survival(&m.mode_id) || !matches!(m.map_id.as_str(), "jal" | "wafra") { return None; }
+    let seconds = m.time_limit_s.max(1) as f32 / WAFRA.duration as f32;
+    let phase = WINDOWS.iter().position(|&(a,b)| age >= a as f32 * seconds && age < b as f32 * seconds)?;
+    let id = supply_pads(crate::map_of(m), m.seed)[phase];
+    if id.is_empty() { return None; }
+    Some((id, WINDOWS[phase].1 as f32 * seconds - age))
+}
+
+fn supply_pads(map: &crate::maps::MapInfo, seed: u64) -> [&'static str; 4] {
+    let mut picks = [""; 4];
+    for (phase, &(_, end)) in WINDOWS.iter().enumerate().rev() {
+        let safe = profile(map.id).storm(seed, map.bounds_radius, end, WAFRA.duration);
+        let mut score = -1;
+        for (i, pad) in map.pads.iter().enumerate() {
+            if pad.kind != "heat" || picks.contains(&pad.id) { continue; }
+            if dist_xz(pad.pos, safe.center).round() + 40. > safe.radius.round() { continue; }
+            let rank = ((((i + 1) * 1543) ^ (seed as usize & 65535)) + phase * 2345) as i32 % 8191;
+            if rank > score {
+                score = rank;
+                picks[phase] = pad.id;
+            }
+        }
+    }
+    picks
 }
 
 impl Storm {
@@ -139,6 +187,33 @@ mod tests {
                 assert!(dist_xz([0.; 3], position) <= map.bounds_radius, "{}", map.id);
                 occupied.push(position);
             }
+        }
+    }
+
+    #[test]
+    fn ridge_stays_nested_and_supplies_are_distinct_and_reachable() {
+        for id in ["jal", "wafra"] {
+            let map = crate::maps::find(id).unwrap();
+            let p = profile(id);
+            for seed in 0..128 {
+                let mut last = p.storm(seed, map.bounds_radius, 0, 420);
+                for t in 1..=420 {
+                    let s = p.storm(seed, map.bounds_radius, t, 420);
+                    assert!(dist_xz(last.center, s.center) + s.radius <= last.radius + 0.001);
+                    last = s;
+                }
+                if id == "jal" { assert!((dist_xz(last.center, [0.; 3]) - 832.).abs() < 0.01); }
+                let pads = supply_pads(map, seed);
+                for (i, pad) in pads.iter().enumerate() {
+                    assert!(!pad.is_empty() && !pads[..i].contains(pad), "{id} {seed} {pads:?}");
+                }
+            }
+            // Golden vector shared with tools/supply_run_test.gd.
+            assert_eq!(supply_pads(map, 965), if id == "jal" {
+                ["heat_094", "heat_076", "heat_080", "heat_003"]
+            } else {
+                ["heat_009", "heat_008", "heat_060", "heat_032"]
+            });
         }
     }
 

@@ -36,52 +36,7 @@ static func surface() -> ShaderMaterial:
 
 
 static func build(parent: Node3D) -> void:
-	var n := int(HALF * 2.0 / CELL) + 1
-	var heights := PackedFloat32Array()
-	heights.resize(n * n)
-	for iz in n:
-		for ix in n:
-			heights[iz*n + ix] = height(ix * CELL - HALF, iz * CELL - HALF) / CELL
-	var body := StaticBody3D.new()
-	body.name = "Ground"
-	var shape := HeightMapShape3D.new()
-	shape.map_width = n
-	shape.map_depth = n
-	shape.map_data = heights
-	var collision := CollisionShape3D.new()
-	collision.shape = shape
-	collision.scale = Vector3.ONE * CELL
-	body.add_child(collision)
-	parent.add_child(body)
-	if DisplayServer.get_name() == "headless":
-		return
-	var paving := surface()
-	_horizon(body, paving)
-	var tile := 68
-	for tx in 4:
-		for tz in 4:
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for iz in tile + 1:
-				for ix in tile + 1:
-					var x := ix + tx * tile
-					var z := iz + tz * tile
-					var i := z*n + x
-					var dx := heights[z*n + maxi(0,x-1)] - heights[z*n + mini(n-1,x+1)]
-					var dz := heights[maxi(0,z-1)*n + x] - heights[mini(n-1,z+1)*n + x]
-					st.set_normal(Vector3(dx, 2.0, dz).normalized())
-					st.set_tangent(Plane(Vector3(1.0, -dx * 0.5, 0.0).normalized(), 1.0))
-					st.add_vertex(Vector3(x * CELL - HALF, heights[i] * CELL, z * CELL - HALF))
-			for iz in tile:
-				for ix in tile:
-					var a := iz * (tile + 1) + ix
-					for vertex in [a, a + 1, a + tile + 1, a + 1, a + tile + 2, a + tile + 1]:
-						st.add_index(vertex)
-			var render := MeshInstance3D.new()
-			render.mesh = st.commit()
-			render.material_override = paving
-			render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			body.add_child(render)
+	preload("res://scripts/world/frontier_surface.gd").build(parent, HALF, CELL, 68, height, surface, _horizon)
 
 
 static func _horizon(body: Node3D, paving: Material) -> void:

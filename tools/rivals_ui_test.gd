@@ -130,6 +130,20 @@ func _desk() -> void:
 			complete = complete and (count in [4, 6, 8] if mode == DESK.COOP else
 				count == 0 or (count >= 2 and count <= expected))
 		_check(complete, "all valid seat totals for " + DESK.LABELS[mode])
+	_set_mode(d, 5)
+	_check(d.arenas.get_selected_metadata() == "jal" and d._total() == 32, "Duos opens on the ridge")
+	var pairs := {}
+	for i in 16:
+		pairs[d._total()] = true
+		d._step(-1)
+	_check(pairs.size() == 16 and pairs.has(0) and pairs.keys().all(func(n): return n != 2 and n % 2 == 0),
+		"pair grids from four to thirty-two, or players only")
+	_set_mode(d, 6)
+	_check(d.arenas.item_count == 1 and d.arenas.get_selected_metadata() == "furnace", "Heatball venue")
+	d._step(-1)
+	_check(d._total() == 0 and not d._coop, "players-only Heatball")
+	_set_mode(d, DESK.BALL_COOP)
+	_check(d._total() == 4 and d._coop and d._fill.disabled, "Heatball co-op locks the two teams of two")
 	_set_mode(d, 0)
 	d._toggle_fill()
 	_set_mode(d, 3)
@@ -301,6 +315,15 @@ func _lobby() -> void:
 	await process_frame
 	_check(room._stages.size() == 1 and room._tag(host.seats[31]) == "AI",
 		"full Dust Crown grid uses only the local 3D portrait")
+	host.seats[16].name = "Rashed15"
+	for n in [3, 9, 15, 21, 27]:
+		var bot = host.seats[n + 1]
+		_check(OnlineLobby._grid_name(bot) == "Rashed" and NetSession.bot_number(bot) == n,
+			"AI %02d has a dedicated number independent of spacing or grid order" % n)
+	host.seats[1].name = "Rashed15"
+	_check(OnlineLobby._grid_name(host.seats[1]) == "Rashed15" and NetSession.bot_number(host.seats[1]) == 0,
+		"human names retain digits")
+	host.seats[1].name = "FAHAD"
 	await _capture("roster")
 	room.queue_free()
 	await process_frame

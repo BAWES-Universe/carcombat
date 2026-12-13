@@ -77,7 +77,7 @@ func _run() -> void:
 
 
 func _survey(def: MapDef) -> void:
-	_pitch = 4 if def.id == "wafra" else 2
+	_pitch = 4 if def.id in ["wafra", "jal"] else 2
 	_width = ceili((def.bounds_radius + _pitch) * 2 / (_pitch * TILE)) * TILE
 	_layers.resize(_width * _width * 2)
 	_layers.fill(0)

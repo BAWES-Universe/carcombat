@@ -133,6 +133,7 @@ func draw_sight_meter(ci: CanvasItem, c: Vector2) -> void:
 func draw(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, marked = null, scale := 1.0) -> void:
 	if cam == null:
 		return
+	_draw_ice_warning(ci, cam, bounds, scale)
 	_draw_numbers(ci, cam, xf, bounds, scale)
 	_draw_kills(ci, cam, xf, bounds, scale)
 	var t = _target()
@@ -190,6 +191,52 @@ func _corners(ci: CanvasItem, c: Vector2, half: Vector2, size: float, rot: float
 			var opacity := 0.56 if sy > 0 else 1.0
 			ci.draw_polyline(path, Color(D.INK, 0.78 * opacity), width + 2.5, true)
 			ci.draw_polyline(path, Color(col, opacity), width, true)
+
+
+## One cue per seat, even under a volley. Losing lock removes it immediately.
+## Only flag a closing bolt that could actually stun this driver on arrival.
+func incoming_ice() -> SpecialOrdnance:
+	if not is_instance_valid(viewer) or not viewer.alive or viewer.ceasefire:
+		return null
+	var tree: SceneTree = viewer.get_tree()
+	if not tree.has_group("freeze_flight"):
+		return null
+	var protection := maxf(viewer.shield, SpecialWeapons.guard_left(viewer))
+	var soonest := 1.1
+	var incoming: SpecialOrdnance
+	for bolt: SpecialOrdnance in tree.get_nodes_in_group("freeze_flight"):
+		if bolt.target != viewer or bolt.is_queued_for_deletion():
+			continue
+		var to_car: Vector3 = viewer.car.global_position - bolt.global_position
+		var motion: Vector3 = bolt.velocity - viewer.car.linear_velocity
+		var closing := motion.dot(to_car.normalized())
+		if closing <= 0:
+			continue
+		var eta := maxf(0.0, to_car.length() - SpecialOrdnance.FREEZE_FUSE) / closing
+		if eta < soonest and eta >= protection and eta <= bolt.life:
+			incoming = bolt
+			soonest = eta
+	return incoming
+
+
+func _draw_ice_warning(ci: CanvasItem, cam: Camera3D, bounds: Rect2, scale: float) -> void:
+	var bolt := incoming_ice()
+	if not bolt:
+		return
+	var offset: Vector3 = bolt.global_position - viewer.car.global_position
+	var local: Vector3 = cam.global_basis.inverse() * offset
+	var bearing := Vector2(local.x, local.z).normalized()
+	if bearing == Vector2.ZERO:
+		bearing = Vector2.UP
+	var radius := 15.0 * scale
+	var at := bounds.get_center() + bearing * 68 * scale
+	var tip := at + bearing * (radius + 10 * scale)
+	var side := bearing.orthogonal() * 9.0 * scale
+	ci.draw_circle(at, radius + 2, D.INK)
+	ci.draw_arc(at, radius, 0, TAU, 24, D.CYAN, 2.0, true)
+	HudIcons.draw(ci, "freeze", at, radius * 0.64, D.IVORY)
+	ci.draw_colored_polygon(PackedVector2Array([tip, at + bearing * radius + side,
+		at + bearing * radius - side]), D.CYAN)
 
 
 ## Lead belongs to the selected missile, independent of simultaneous MG fire.

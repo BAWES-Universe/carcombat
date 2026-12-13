@@ -291,7 +291,7 @@ func _destination(pad: bool) -> void:
 		ci.draw_texture_rect(art, picture, false)
 	D.fade(ci, picture, Color(D.INK, 0), Color(D.INK, 0.85), false)
 	HudIcons.draw(ci, "crown", Vector2(825, 372), 14, D.GOLD)
-	var rule := BRIEF.format_storm(next_arena) if _session.mode_id == "royale" else BRIEF.diameter(arena)
+	var rule := BRIEF.format_storm(next_arena) if _session.mode_id in ["royale", "duos"] else BRIEF.diameter(arena)
 	D.type(ci, Vector2(854, 379), rule, 20, D.IVORY, true)
 	ci.draw_rect(Rect2(792, 397, 416, 3), D.GOLD)
 	var choose := _host and _venues.size() > 1

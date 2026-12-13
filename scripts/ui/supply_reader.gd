@@ -70,7 +70,7 @@ func benefit(driver: Combatant) -> String:
 		return "HEAT FULL"
 	if SpecialWeapons.is_weapon(kind):
 		var sp: SpecialWeapons = driver.car.get_node_or_null("Specials")
-		var cap: int = SpecialWeapons.WEAPONS[kind].ammo * SpecialWeapons.AMMO_CAP_MULT
+		var cap := SpecialWeapons.ammo_cap(kind)
 		if sp and sp.count(kind) >= cap:
 			return "AMMO FULL"
 	return LABELS.TIPS.get(kind, "")
@@ -116,7 +116,7 @@ func draw(ci: CanvasItem, camera: Camera3D, size: Vector2, driver: Combatant, sp
 		var radar := c.x + width * 0.5 > size.x - 218
 		c.y = maxf(229.0 if radar else 158.0, c.y)
 	var tint := D.GOLD if kind == "salvage" else HudIcons.color_for(kind)
-	var tip := benefit(driver)
+	var tip := "+2 SALVAGE" if _anchor.has_meta(&"supply_run") else benefit(driver)
 	var value := int(_anchor.get_meta("amount", 0))
 	var elbow := c + Vector2(-side * (width * 0.5 - 11), h * 0.5 - 2)
 	var tail := p.move_toward(elbow, minf(42, size.y / near))

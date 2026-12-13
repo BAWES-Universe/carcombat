@@ -18,7 +18,7 @@ func mode_id() -> String:
 func _ready() -> void:
 	if map == null:
 		map = MapRegistry.active()
-	_frontier = map.id == "wafra"
+	_frontier = RULES.is_frontier(map.id)
 	options["round_time"] = maxf(1.0, options.get("round_time", RULES.duration(_frontier)))
 	super._ready()
 	setup_storm()
@@ -121,7 +121,7 @@ func _step_clock(delta: float) -> void:
 
 func _apply_exposure(age: float) -> void:
 	var radius := map.bounds_radius * RULES.fraction(age, _frontier)
-	var center := RULES.eye(match_seed + round_index - 1, map.bounds_radius, radius)
+	var center := RULES.eye(match_seed + round_index - 1, map.bounds_radius, radius, map.id)
 	var exposed := []
 	for c in combatants:
 		if c.alive and RULES.flat(c.car.global_position).distance_to(center) > radius:

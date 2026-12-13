@@ -41,6 +41,11 @@ func create_match(map_id: String, mode_id: String, kill_target: int, time_limit_
 func create_rival_match(map_id: String, mode_id: String, bot_count: int, bot_skill: int, bot_coop: bool) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('create_rival_match', [map_id, mode_id, bot_count, bot_skill, bot_coop], [&'string', &'string', &'u32', &'u8', &'bool'], &'')
 
+## 0. match_id: int [br]
+## 1. partner: int [br]
+func duos_partner(match_id: int, partner: int) -> SpacetimeDBReducerCall:
+	return _client.call_reducer('duos_partner', [match_id, partner], [&'u64', &'u64'], &'')
+
 ## 0. item_id: String [br]
 func equip_cosmetic(item_id: String) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('equip_cosmetic', [item_id], [&'string'], &'')

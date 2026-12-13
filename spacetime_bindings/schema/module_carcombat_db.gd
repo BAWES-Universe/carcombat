@@ -2,13 +2,16 @@
 # FILE WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 class_name CarcombatModuleDb extends RefCounted
 
-const table_names : Array[StringName] = [&"car_state", &"car_upgrade", &"damage_event", &"fire_event", &"game_match", &"kill_event", &"map_object", &"match_player", &"pickup_pad", &"player", &"rival_room", &"salvage_drop", &"unlock"]
+const table_names : Array[StringName] = [&"car_state", &"car_upgrade", &"damage_event", &"duos_rescue", &"fire_event", &"game_match", &"heatball_state", &"heatball_stats", &"kill_event", &"map_object", &"match_player", &"pickup_pad", &"player", &"rival_room", &"salvage_drop", &"unlock"]
 
 var car_state: CarcombatCarStateTable
 var car_upgrade: CarcombatCarUpgradeTable
 var damage_event: CarcombatDamageEventTable
+var duos_rescue: CarcombatDuosRescueTable
 var fire_event: CarcombatFireEventTable
 var game_match: CarcombatGameMatchTable
+var heatball_state: CarcombatHeatballStateTable
+var heatball_stats: CarcombatHeatballStatsTable
 var kill_event: CarcombatKillEventTable
 var map_object: CarcombatMapObjectTable
 var match_player: CarcombatMatchPlayerTable
@@ -22,8 +25,11 @@ func _init(p_local_db: LocalDatabase) -> void:
 	car_state = preload('res://spacetime_bindings/schema/tables/carcombat_car_state_table.gd').new(p_local_db)
 	car_upgrade = preload('res://spacetime_bindings/schema/tables/carcombat_car_upgrade_table.gd').new(p_local_db)
 	damage_event = preload('res://spacetime_bindings/schema/tables/carcombat_damage_event_table.gd').new(p_local_db)
+	duos_rescue = preload('res://spacetime_bindings/schema/tables/carcombat_duos_rescue_table.gd').new(p_local_db)
 	fire_event = preload('res://spacetime_bindings/schema/tables/carcombat_fire_event_table.gd').new(p_local_db)
 	game_match = preload('res://spacetime_bindings/schema/tables/carcombat_game_match_table.gd').new(p_local_db)
+	heatball_state = preload('res://spacetime_bindings/schema/tables/carcombat_heatball_state_table.gd').new(p_local_db)
+	heatball_stats = preload('res://spacetime_bindings/schema/tables/carcombat_heatball_stats_table.gd').new(p_local_db)
 	kill_event = preload('res://spacetime_bindings/schema/tables/carcombat_kill_event_table.gd').new(p_local_db)
 	map_object = preload('res://spacetime_bindings/schema/tables/carcombat_map_object_table.gd').new(p_local_db)
 	match_player = preload('res://spacetime_bindings/schema/tables/carcombat_match_player_table.gd').new(p_local_db)

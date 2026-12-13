@@ -16,7 +16,9 @@
 | Co-op | 4, 6 or 8 total. All humans join the same team. No one takes a seat on the opposing team. |
 | Team Battle | Two teams with human and AI drivers. A replacement inherits the side and preserves earned team points. |
 | Free For All and Bounty | Everyone competes individually. Rival slots yield to friends with a room code. |
-| Dust Crown | One life each. Up to 32 on Wafra Frontier, 16 on sprint maps. Join during the lobby. Once countdown starts, entrants cannot displace a rival. Reconnecting drivers keep their car or their spectator placement. |
+| Dust Crown | One life each. Up to 32 on Wafra Frontier or Jal Al-Zor, 16 on sprint maps. Join during the lobby. Once countdown starts, entrants cannot displace a rival. Reconnecting drivers keep their car or their spectator placement. |
+| Dust Duos | 4 to 32 in complete pairs, or up to 16 in a Sprint. Same lobby lock as Dust Crown. Park within 10 m for three seconds to rescue a stranded teammate. |
+| Heatball | Furnace Bay. Four cars with bot fill. Players Only supports two to four drivers. Heatball Co-op keeps both friends on cyan. |
 
 Outside co-op, the grid controls minimum attendance. More humans can grow it to the map limit. Under **Settings**, select the driver count to switch to **Players Only**. **Find Game** checks lobbies across arenas for enough open seats. It keeps Co-op and Team Battle separate. A room code can also join a live non-royale fight. Countdown is locked. Dropping into an ongoing fight gives a fresh spawn without replaying earlier attacks. Leaving forfeits the seat for this round. Friends can still invite you to the next one.
 
@@ -49,7 +51,7 @@ The server owns rival decisions, movement, fire, hits, pickups, purchases, storm
 
 ### Limits
 
-The server drives a kinematic car over static, layered map surveys. It approximates contact and blast cover. It cannot match every rigid-body bounce, opening gate, moving prop, aerial shortcut or vertical impulse. Rivals can trigger plates and suffer active hazards and landmark blasts. They do not deliberately demolish scenery. All seven **online** weapons participate. Offline driver signatures, Heatball, 965 Rush and Couch Clash remain local. Dust Crown is solo survival with bots. There is no squads or revive rule.
+The server drives a kinematic car over static, layered map surveys. It approximates contact and blast cover. It cannot match every rigid-body bounce, opening gate, moving prop, aerial shortcut or vertical impulse. Rivals can trigger plates and suffer active hazards and landmark blasts. They do not deliberately demolish scenery. All seven **online** weapons participate. Driver signatures, 965 Rush and local split-screen challenges remain offline. [Ridge Run](RIDGE-RUN.md) adds Heatball online and a separate two-driver squad playlist with revives.
 
 As before, human clients propose their own motion and hits, subject to server validation. Server control prevents a client from steering a rival, claiming its shots or advancing its clock. It does not solve all client fraud, public-table visibility, multiple anonymous identities or denial of service.
 

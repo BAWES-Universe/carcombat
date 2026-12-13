@@ -271,7 +271,7 @@ func deployment_time() -> float:
 	# Scripted instant-action scenes skip both countdown and deployment.
 	if not options.has("online") and float(options.get("countdown", 3.0)) <= 0.0:
 		return 0.0
-	return 20.0 if mode_id() == "royale" and map.id == "wafra" else 12.0
+	return 20.0 if mode_id() in ["royale", "duos"] and preload("res://scripts/game/storm_rules.gd").is_frontier(map.id) else 12.0
 
 
 func ceasefire_left() -> float:
@@ -296,6 +296,10 @@ func setup_storm() -> void:
 	if storm == null:
 		storm = preload("res://scripts/game/crown_storm.gd").new(self)
 		add_child(storm)
+
+
+func _starting_grid() -> Array[Vector3]:
+	return GRID.spread(_spawn_points, combatants.size())
 
 
 func start_round() -> void:
@@ -323,7 +327,7 @@ func start_round() -> void:
 	if pickups:
 		pickups.reset()
 	time_left = round_time
-	var pts := GRID.spread(_spawn_points, combatants.size())
+	var pts := _starting_grid()
 	var space := main.get_world_3d().direct_space_state
 	for i in combatants.size():
 		var c = combatants[i]

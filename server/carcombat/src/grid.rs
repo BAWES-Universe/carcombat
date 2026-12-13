@@ -87,13 +87,23 @@ pub fn layout(map: &MapInfo, mode: &dyn ModeRules, teams: &[u8], salt: u64) -> L
         let mut occupied = Vec::with_capacity(teams.len());
         let mut starts = Vec::with_capacity(teams.len());
         for &team in teams {
-            let candidates = if mode.id() == royale::ID {
+            let candidates = if royale::survival(mode.id()) {
                 royale::starts(map)
             } else {
                 map.spawns_in(mode.spawn_group(team))
             };
             let points: Vec<_> = candidates.iter().map(|s| s.pos).collect();
-            let start = candidates[rules::pick_spawn(&points, &occupied, seed)];
+            // The lobby grid arrives sorted into pairs for duos. On smaller
+            // arenas keep the nearest unoccupied verified start for the wing.
+            let paired = mode.id() == crate::duos::ID && occupied.len() % 2 == 1;
+            let closest = if paired {
+                points.iter().enumerate().filter(|(_, p)| occupied.iter().all(|&o| dist_xz(o, **p) >= 5.))
+                    .min_by(|(_, a), (_, b)| {
+                        let anchor = *occupied.last().unwrap();
+                        dist_xz(**a, anchor).total_cmp(&dist_xz(**b, anchor))
+                    }).map(|(i, _)| i)
+            } else { None };
+            let start = candidates[closest.unwrap_or_else(|| rules::pick_spawn(&points, &occupied, seed))];
             occupied.push(start.pos);
             grid.push(Driver { pos: start.pos, team, nose: [0.; 3] });
             starts.push(start);

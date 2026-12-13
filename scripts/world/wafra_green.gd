@@ -10,6 +10,7 @@ var _scrub_cells := {}
 var _tree: Mesh
 var _grass: Mesh
 var _material := ShaderMaterial.new()
+var _height_at := LAND.height
 
 
 func build(parent: Node3D, districts: Array, starts: Array) -> void:
@@ -100,7 +101,7 @@ func _place(groups: Dictionary, p: Vector3, scale: Vector3) -> void:
 	if not groups.has(tile):
 		groups[tile] = []
 	var rot := Basis(Vector3.UP, _rng.randf() * TAU)
-	p.y = LAND.height(p.x, p.z)
+	p.y = _height_at.call(p.x, p.z)
 	groups[tile].append(Transform3D(rot.scaled_local(scale), p))
 
 

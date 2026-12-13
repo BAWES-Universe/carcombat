@@ -7,6 +7,10 @@ const OVERLAY := preload("res://scripts/ui/storm_instruments.gd")
 
 var game
 var frontier := false
+var supply := {}
+var run_left := 0
+var _runs: Array[String] = []
+var _window := -1
 var times := RULES.TIMES
 var radii := RULES.RADII
 var duration := RULES.DURATION
@@ -31,7 +35,7 @@ var _layer: CanvasLayer
 func _init(owner_game) -> void:
 	game = owner_game
 	name = "Shamal"
-	frontier = game.map.id == "wafra"
+	frontier = RULES.is_frontier(game.map.id)
 	if frontier:
 		times = RULES.FRONTIER_TIMES
 		radii = RULES.FRONTIER_RADII
@@ -79,10 +83,15 @@ func _ready() -> void:
 
 
 func reset() -> void:
+	_runs.clear()
+	_window = -1
+	supply = {}
+	if game.pickups:
+		game.pickups.supply_run("", 0, null)
 	center = Vector2.ZERO
 	radius = game.map.bounds_radius
 	next_radius = radius * radii[2]
-	next_center = RULES.eye(_seed(), radius, next_radius)
+	next_center = RULES.eye(_seed(), radius, next_radius, game.map.id)
 	age = 0.0
 	stage = 0
 	exposed = false
@@ -112,12 +121,14 @@ func _process(delta: float) -> void:
 	var seconds_per_unit: float = maxf(1.0, game.round_time) / duration
 	age = clampf(duration - game.time_left / seconds_per_unit, 0.0, duration)
 	stage = RULES.stage(age, frontier)
+	if frontier and game.pickups:
+		_supply_window(seconds_per_unit)
 	radius = outer * RULES.fraction(age, frontier)
-	center = RULES.eye(_seed(), outer, radius)
+	center = RULES.eye(_seed(), outer, radius, game.map.id)
 	closing = radii[stage + 1] < radii[stage]
 	remaining = (times[stage + 1] - age) * seconds_per_unit
 	next_radius = radii[stage + (1 if closing else 2)] * outer
-	next_center = RULES.eye(_seed(), outer, next_radius)
+	next_center = RULES.eye(_seed(), outer, next_radius, game.map.id)
 	exposed = game.player.alive and distance_outside(game.player_car.global_position) > 0.0
 	if _wall:
 		_wall.position = Vector3(center.x, 21, center.y)
@@ -129,6 +140,11 @@ func _process(delta: float) -> void:
 		_guest_dead_time += delta
 		if _guest_dead_time > 1.35 and (not is_instance_valid(watching_guest) or not watching_guest.alive):
 			switch_view(1, 1)
+	elif watching_guest != null:
+		watching_guest = null
+		game.cameras[1].target = game.seats[1].car
+		game.cameras[1].snap_to_target()
+		_guest_dead_time = 0.0
 	if not game.player.alive:
 		_dead_time += delta
 		if _dead_time > 1.35 and (not is_instance_valid(watching) or not watching.alive):
@@ -137,7 +153,26 @@ func _process(delta: float) -> void:
 		# Covers a reconnect where the server restored a living seat.
 		watching = null
 		game.cam.target = game.player_car
+		game.cam.snap_to_target()
 		_dead_time = 0.0
+
+
+func _supply_window(seconds_per_unit: float) -> void:
+	var phase := RULES.run_index(age)
+	if phase != _window:
+		_window = phase
+		if _runs.is_empty():
+			_runs = RULES.supplies(game.map, _seed())
+		supply = {}
+		if phase < 0:
+			game.pickups.supply_run("", 0, null)
+		else:
+			var left: float = (RULES.WINDOWS[phase].y - age) * seconds_per_unit
+			game.pickups.supply_run(_runs[phase], left, game.salvage)
+	if phase >= 0:
+		run_left = ceili((RULES.WINDOWS[phase].y - age) * seconds_per_unit)
+		var pad: Dictionary = game.pickups.slot_by_id(_runs[phase])
+		supply = pad if pad.get("ready", false) else {}
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -168,6 +203,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func switch_view(direction: int, seat := 0) -> void:
 	var seats := survivors()
+	if game.mode_id() == "duos":
+		# Do not let an eliminated player scout opponents for a living ally.
+		var owner_car = game.player if seat == 0 else game.seats[1]
+		var ally = preload("res://scripts/game/duos.gd").partner(game, owner_car)
+		if ally and ally.alive:
+			seats = [ally]
 	if seats.is_empty() or not game.cam:
 		return
 	var current = watching if seat == 0 else watching_guest
@@ -219,6 +260,9 @@ func loot_for(c, target: Dictionary, dist: float, aggression: float) -> Dictiona
 	# Repairs beat salvage. Otherwise risk a short diversion for a free upgrade.
 	if not pick.is_empty() and (pick.kind == "repair" or pick.kind == "power"):
 		return pick
+	if not supply.is_empty() and dist > 90 and c.health > c.max_health * 0.5 and aggression > 0.9:
+		if pos.distance_to(supply.position) < minf(500.0, run_left * 14.0):
+			return supply
 	var detour := minf(31.0, dist * 0.72 / aggression)
 	for drop in game.salvage.drops.values():
 		var d := pos.distance_to(drop.pos)

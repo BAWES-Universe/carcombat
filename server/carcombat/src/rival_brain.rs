@@ -54,7 +54,7 @@ struct Ring {
 impl Ring {
     fn forecast(m: &GameMatch, elapsed: f32, driver: u8) -> Self {
         let bounds = map_of(m).bounds_radius;
-        if m.mode_id != royale::ID {
+        if !royale::survival(&m.mode_id) {
             return Self { center: ZERO, radius: bounds };
         }
         // Plan against the actual upcoming eye, including seed offset and
@@ -120,7 +120,7 @@ fn choose_target<'a>(
     // Match Bounty::score_elimination, including its stable positive-score tie break.
     let mut leader = (0, Reverse(u64::MAX));
     let clock = secs_between(m.state_changed_at, now);
-    let open_frontier = ring.radius > 320. && m.mode_id == royale::ID;
+    let open_frontier = ring.radius > 320. && royale::survival(&m.mode_id);
     // On the wide frontier, break off after a pass to raid and reposition.
     // A close ambush or recent hit can still interrupt this supply window.
     let regroup = (clock + sample(brain.seed, 0) * 17.) % 17. > 6. * style(brain.driver).pace;
@@ -265,15 +265,38 @@ fn plan(
     } else { None };
     let range = rival.map_or(f32::INFINITY, |(_, c)| dist_xz(pos,car_pos(c)));
     let pickup = if live { supply(me, pos, pads, &ring, hp, range, brain.driver, now) } else { None };
+    // Commit a few nearby crews to the advertised supply run. A close
+    // fight, emergency repair, rescue or retreat always takes priority.
+    let run = if live && hp > 0.5 && range > 90. && brain.driver % 2 == 0 {
+        royale::supply_run(m, age).and_then(|(id, left)| {
+            let p = pads.iter().find(|p| p.ready && p.pad_id == id)?;
+            let goal = [p.x, p.y, p.z];
+            (dist_xz(pos, goal) < (left * 14.).min(500.)).then_some(goal)
+        })
+    } else { None };
+    let pickup = run.or(pickup);
     brain.target = rival.map_or(0, |(p, _)| p.id);
-    let goal = if let Some(p) = pickup {
+    // Stay within one rescue run of the partner on the wide frontier.
+    // Overwrite the plan to help a downed ally unless the eye is taking it.
+    let partner = if m.mode_id == crate::duos::ID {
+        field.iter().find(|(p, _)| p.team == me.team && p.id != me.id)
+    } else { None };
+    let rescue = partner.filter(|(p, c)| !p.alive && p.respawn_at.is_some()
+        && dist_xz(car_pos(c), ring.center) <= ring.radius);
+    let regroup = partner.filter(|(p, c)| p.alive && dist_xz(pos, car_pos(c)) > 85.);
+    let goal = if let Some((p, ally)) = rescue {
+        brain.target = p.id;
+        car_pos(ally)
+    } else if let Some((_, ally)) = regroup {
+        add(car_pos(ally), side(nose(ally)), hand * 12.)
+    } else if let Some(p) = pickup {
         p
     } else if let Some((_, other)) = rival {
         intercept(pos, forward, car_pos(other), car_vel(other), hp, skill, brain.driver, hand)
     } else {
         ring.sweep(pos, forward, hand, brain.seed, age)
     };
-    brain.goal = ring.route(pos, car_vel(car), goal, hand).into();
+    brain.goal = if rescue.is_some() { goal } else { ring.route(pos, car_vel(car), goal, hand) }.into();
     brain.waypoint = nav::steer(&m.map_id, pos, brain.goal.into()).into();
     // One path query at most every 500 ms. Different reaction times spread
     // expensive searches over the room ticks, including immediately after spawn.
@@ -355,6 +378,19 @@ fn steer_car(
     demand = demand.min(8. + d * 0.75).min(9. + 34. / (1. + 4. * error.abs()));
     if d < 2. { demand = 6.; }
     if recovering { demand = -9.; }
+    let mut stopped_for_partner = false;
+    if m.mode_id == crate::duos::ID {
+        if let Some((_, c)) = field.iter().find(|(p, _)| p.id == brain.target && p.team == me.team && !p.alive) {
+            let gap = rules::dist(pos, car_pos(c));
+            if gap < crate::duos::RADIUS * 0.8 && nav::clear(&m.map_id, pos, car_pos(c)) {
+                stopped_for_partner = true;
+                brain.reverse = 0.;
+                demand = 0.;
+            } else if !recovering {
+                demand = demand.min((gap * 0.68).max(5.));
+            }
+        }
+    }
     let accel = if old_speed * demand < 0. || old_speed.abs() > demand.abs() {
         26.
     } else if recovering { 10. } else { 15.5 };
@@ -381,7 +417,9 @@ fn steer_car(
     car.vx = if blocked { 0. } else { motion[0] };
     car.vy = ((p[1] - pos[1]) / dt).clamp(-22.,22.);
     car.vz = if blocked { 0. } else { motion[2] };
-    if blocked && recovering {
+    if stopped_for_partner {
+        brain.stuck = 0.;
+    } else if blocked && recovering {
         brain.reverse = 0.;
         brain.stuck = 0.;
     } else if !recovering && (blocked || speed.abs() < 1.) {
@@ -491,6 +529,24 @@ mod tests {
             id, match_id: 1, pad_id: kind.into(), kind: kind.into(), x: 0., y: 0., z,
             respawn_s: 12., ready: true, respawn_at: None, last_taken_by: None,
         }
+    }
+
+    #[test]
+    fn duos_bot_parks_to_recover_partner_then_resumes_pursuit() {
+        let m = room("wafra", crate::duos::ID);
+        let (me, mut car) = seat(1, 3, 0., 200.);
+        let mut brain = new_pilot(me.id, 1, 1, 965);
+        let mut field = [seat(2, 3, 0., 173.), seat(3, 2, 0., 155.)];
+        field[0].0.alive = false;
+        field[0].0.respawn_at = Some(at_plus(epoch(), 55.));
+        for t in 0..110 {
+            assert_eq!(drive(&m, at_plus(epoch(), 30. + t as f32 * 0.1), 0.1, &me, &mut car, &mut brain, &field, &[], 0.5), None);
+        }
+        assert!(rules::dist(car_pos(&car),car_pos(&field[0].1)) < crate::duos::RADIUS);
+        assert_eq!(car_vel(&car), ZERO);
+        field[0].0.alive = true;
+        field[0].0.respawn_at = None;
+        assert_eq!(drive(&m, at_plus(epoch(), 44.), 0.1, &me, &mut car, &mut brain, &field, &[], 0.5), Some(3));
     }
 
     #[test]

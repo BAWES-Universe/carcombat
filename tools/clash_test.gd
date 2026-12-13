@@ -182,7 +182,53 @@ func _run() -> void:
 	await _frames(6)
 	g = current_scene.game
 	_check(g.bots.size() == 2 and g.combatants.size() == 4 and g.state == GameMode.PLAYING, "four-car FFA")
+	_check(g.combatants.all(func(c): return c.team == 0), "FFA seats remain independent")
+	await _coop()
 	unload_current_scene()
 	await _frames(3)
 	print("CLASH_DONE failures=", failures)
 	quit(int(failures > 0))
+
+
+func _coop() -> void:
+	MatchMenu.launch(self, {"mode": "clash", "map": "junkyard", "seed": 44, "coop": true,
+		"countdown": 0.0, "kill_target": 2, "career": false})
+	await _frames(6)
+	var g = current_scene.game
+	var p1: Combatant = g.seats[0]
+	var p2: Combatant = g.seats[1]
+	_check(g.bots.size() == 2 and Combatant.allied(p1, p2) and Combatant.allied(g.bots[0], g.bots[1])
+		and not Combatant.allied(p1, g.bots[0]), "split co-op 2v2")
+	_check(g.combatants.all(func(c): return SpecialWeapons.of(c).signature != null),
+		"both teams have signature moves")
+	_check(p1.car.global_position.distance_to(p2.car.global_position)
+		< p1.car.global_position.distance_to(g.bots[0].car.global_position), "team grid")
+	var before := p2.health
+	p2.take_hit({"amount": 250.0, "attacker": p1})
+	_check(p2.health == before and p1.find_target() != p2 and p1.kills == 0, "allies immune and never locked")
+	for bot in g.bots:
+		var ai = bot.car.get_node("Brain")
+		ai._pick_target()
+		_check(ai.goal_target in g.seats, "AI hunts opposing drivers")
+	p1.set_meta("team_points", -1)
+	p2.set_meta("team_points", 3)
+	g.bots[0].set_meta("team_points", 2)
+	_check(OnlineMode.team_scores(g.combatants) == Vector2i(3, 2),
+		"online score uses inherited seat points without negative debt")
+	g.bots[0].take_hit({"amount": 250.0, "attacker": p1})
+	_check(g.team_score(1) == 1 and g.state == GameMode.PLAYING, "co-op first point")
+	g.bots[1].take_hit({"amount": 250.0, "attacker": p2})
+	_check(g.state == GameMode.ENDED and g.series.get("CREW") == 1 and g.team_score(1) == 2,
+		"individual KOs pool into a shared victory")
+	g.start_round()
+	await _frames(6)
+	g = current_scene.game
+	_check(g.coop and g.series.get("CREW") == 1 and g.team_score(1) == 0, "team tally survives rematch")
+	g.seats[1].kills = 1
+	g.bots[1].kills = 1
+	g.time_left = 0.0
+	await _frames(2)
+	_check(g.overtime and g.state == GameMode.PLAYING, "tied team scores enter sudden death")
+	g.seats[0].take_hit({"amount": 250.0, "attacker": g.bots[0]})
+	_check(g.state == GameMode.ENDED and g.series.get("RIVALS") == 1 and g.winner in g.bots,
+		"rivals can win sudden death")

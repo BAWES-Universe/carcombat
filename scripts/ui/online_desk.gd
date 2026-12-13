@@ -8,14 +8,18 @@ signal launch(options: Dictionary)
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
-const RULES := NetSession.ONLINE_MODES
+# UI order includes the two co-op presets. Mode IDs are the wire values.
+const RULES := ["deathmatch", "team_deathmatch", "bounty", "royale", "team_deathmatch", "duos", "heatball", "heatball"]
+const BALL_COOP := 7
 # Co-op uses the existing team rules and a different seat policy.
 const COOP := 4
-const LABELS := ["FREE FOR ALL", "TEAM BATTLE", "BOUNTY", "DUST CROWN", "CO-OP VS BOTS"]
+const LABELS := ["FREE FOR ALL", "TEAM BATTLE", "BOUNTY", "DUST CROWN", "CO-OP VS BOTS",
+	"DUST DUOS", "HEATBALL", "HEATBALL CO-OP"]
 const BRIEFS := [
 	"EVERY DRIVER FOR THEMSELVES", "TWO TEAMS   /   ONE SCORE",
 	"HUNT THE LEADER   /   TRIPLE POINTS", "ONE LIFE   /   OUTRUN THE STORM",
-	"ALL HUMAN DRIVERS ON ONE TEAM"
+	"ALL HUMAN DRIVERS ON ONE TEAM", "REVIVE YOUR PARTNER   /   LAST PAIR WINS",
+	"FIRST TO FIVE   /   MIXED TEAMS", "TEAM UP   /   SCORE FIVE AGAINST BOTS"
 ]
 const NAMES := ["VIPER", "RACER", "COMET", "ROVER", "STORM", "FALCON"]
 var arenas := OptionButton.new()
@@ -133,6 +137,8 @@ func _setup_host(cfg: ConfigFile) -> void:
 	var last := RULES.find(str(cfg.get_value("online", "playlist", "royale")))
 	if last == RULES.find("team_deathmatch") and cfg.get_value("online", "bot_coop", false):
 		last = COOP
+	if last == RULES.find("heatball") and cfg.get_value("online", "bot_coop", false):
+		last = BALL_COOP
 	_rule.select(last if last >= 0 else RULES.find("royale"))
 	_rule.item_selected.connect(_show_arenas)
 	_option(_rule, Rect2(50, 159, 250, 54))
@@ -156,11 +162,9 @@ func _setup_host(cfg: ConfigFile) -> void:
 	_first = _button(_host_page, "HOST ROOM", Rect2(50, 535, 561, 65), _go.bind(true))
 	_last_arena = MapRegistry.active().id
 	_show_arenas(_rule.selected)
-	_first.focus_neighbor_top = _first.get_path_to(_fill)
 	for b in [_less, _fill, _more]:
 		b.focus_neighbor_top = b.get_path_to(_rule)
 		b.focus_neighbor_bottom = b.get_path_to(_first)
-	_rule.focus_neighbor_bottom = _rule.get_path_to(_fill)
 	_rule.focus_neighbor_top = _rule.get_path_to(_couch)
 	_skill.focus_neighbor_top = _skill.get_path_to(arenas)
 	_skill.focus_neighbor_bottom = _skill.get_path_to(_first)
@@ -270,7 +274,7 @@ func _total() -> int:
 	var cap := _capacity()
 	if _target < 0:
 		return cap
-	if _coop:
+	if _coop or (_listing_mode in ["duos", "heatball"] and _target > 0):
 		return clampi(_target - _target % 2, 4, cap)
 	return 0 if not _target else clampi(_target, 2, cap)
 
@@ -285,16 +289,17 @@ func _scroll_grid(event: InputEvent) -> void:
 func _step(amount: int) -> void:
 	# OFF is one step below a duel. Tapping the center also jumps to it.
 	var n := _total()
+	var minimum := 4 if _listing_mode in ["duos", "heatball"] else 2
 	if n == 0:
-		_target = 2 if amount > 0 else -1
-	elif n == 2 and amount < 0:
+		_target = minimum if amount > 0 else -1
+	elif n == minimum and amount < 0 and not _coop:
 		_target = 0
 	elif n == _capacity() and amount > 0:
 		_target = 4 if _coop else 0
 	elif n == 4 and amount < 0 and _coop:
 		_target = -1
 	else:
-		_target = n + amount * (2 if _coop else 1)
+		_target = n + amount * (2 if _coop or _listing_mode == "duos" else 1)
 	_sync_grid()
 
 
@@ -306,7 +311,14 @@ func _toggle_fill() -> void:
 func _sync_grid() -> void:
 	var count := _total()
 	_fill.text = "%d V %d" % [count / 2, count / 2] if _coop else ("%d DRIVERS" % count if count else "PLAYERS ONLY")
-	_fill.tooltip_text = "Switch between four and eight cars" if _coop else "Turn bots on or off"
+	_fill.tooltip_text = "Change team size" if _coop else "Turn bots on or off"
+	var fixed := _coop and _listing_mode == "heatball"
+	for button in [_less, _more, _fill]:
+		button.disabled = fixed
+	if fixed:
+		_fill.tooltip_text = "Two players or one player and a bot against two bots"
+	_rule.focus_neighbor_bottom = _rule.get_path_to(_skill if fixed else _fill)
+	_first.focus_neighbor_top = _first.get_path_to(_skill if fixed else _fill)
 	_fill.accessibility_name = "Fill to %d cars including players" % count if count else "Players only"
 	_fill.accessibility_description = _fill.tooltip_text
 	_skill.disabled = count == 0
@@ -316,16 +328,18 @@ func _sync_grid() -> void:
 
 
 func _mode(index: int) -> String:
-	return "team_deathmatch" if index == COOP else RULES[index]
+	return RULES[index]
 
 
 func _show_arenas(rule_index: int) -> void:
 	_listing_mode = _mode(rule_index)
-	_coop = rule_index == COOP
+	_coop = rule_index in [COOP, BALL_COOP]
 	if _coop or _target != 0:
 		_target = -1
-	var crown := _listing_mode == "royale"
+	var crown := _listing_mode in ["royale", "duos"]
 	var target := BRIEF.crown_default() if crown else _last_arena
+	if _listing_mode == "duos":
+		target = "jal"
 	arenas.clear()
 	var maps := MapRegistry.maps_for_mode(_listing_mode)
 	if crown:
@@ -333,10 +347,10 @@ func _show_arenas(rule_index: int) -> void:
 		maps.erase(first)
 		maps.push_front(first)
 	for arena in maps:
-		if not crown and arena.id == BRIEF.FRONTIER:
+		if not crown and BRIEF.RULES.is_frontier(arena.id):
 			continue
 		var title: String = arena.display_name.to_upper()
-		if crown and arena.id != BRIEF.FRONTIER:
+		if crown and not BRIEF.RULES.is_frontier(arena.id):
 			title += "   /   SPRINT"
 		arenas.add_item(title)
 		var i := arenas.item_count - 1
@@ -348,7 +362,7 @@ func _show_arenas(rule_index: int) -> void:
 
 func _preview(i: int) -> void:
 	var id: String = arenas.get_item_metadata(i)
-	if _listing_mode != "royale":
+	if _listing_mode not in ["royale", "duos", "heatball"]:
 		_last_arena = id
 	var path: String = MapRegistry.get_def(id).thumbnail
 	_thumb = load(path) if ResourceLoader.exists(path) else null
@@ -440,7 +454,7 @@ func _go(create: bool, quick := false) -> void:
 	cfg.set_value("online", "driver", driver)
 	if create or quick:
 		# OptionButton.select() doesn't emit item_selected on programmatic changes.
-		if _listing_mode != _mode(_rule.selected) or _coop != (_rule.selected == COOP):
+		if _listing_mode != _mode(_rule.selected) or _coop != (_rule.selected in [COOP, BALL_COOP]):
 			_show_arenas(_rule.selected)
 		cfg.set_value("online", "playlist", _listing_mode)
 		cfg.set_value("online", "bot_coop", _coop)
@@ -460,7 +474,7 @@ func _go(create: bool, quick := false) -> void:
 		opts.bot_coop = _coop
 	elif quick:
 		opts.filter_mode = true
-		if _listing_mode == "team_deathmatch":
+		if _listing_mode in ["team_deathmatch", "heatball"]:
 			opts.bot_coop = _coop
 	else:
 		opts.code = _code
@@ -589,8 +603,10 @@ func _draw_host() -> void:
 	if _thumb:
 		draw_texture_rect(_thumb, scene, false)
 	D.fade(self, scene, Color(D.INK, 0), D.INK, false)
-	var crown := _listing_mode == "royale"
+	var crown := _listing_mode in ["royale", "duos"]
 	var detail := BRIEF.format_storm(arena.id) if crown else BRIEF.best(arena, true)
+	if _listing_mode == "heatball":
+		detail = "CAR SOCCER    /    UP TO 4 DRIVERS"
 	D.type(self, Vector2(672, 350), arena.display_name.to_upper(), 51, D.IVORY, true)
 	D.type(self, Vector2(674, 386), BRIEF.diameter(arena) + "    /    " + detail, 18, D.ICE)
 	draw_rect(Rect2(649, 418, 579, 182), Color("101c2b"))
@@ -606,6 +622,12 @@ func _draw_host() -> void:
 		hint = "Both players can start together." if split_enabled() else "Invite another player before starting."
 	if crown:
 		hint = "Join before countdown. One life per driver."
+	if _listing_mode == "duos":
+		hint = "Stop within 10 m for 3 s to revive your partner."
+		if not n:
+			tip = "Invite an even number of drivers, at least four."
+	elif _listing_mode == "heatball" and _coop:
+		tip = "Two seats per team. Boost only, no weapons."
 	D.type(self, Vector2(50, 386), "PUBLIC ROOM", 25, D.GOLD, true)
 	_note(Vector2(50, 420), "Share the room code from the lobby.", D.IVORY)
 	_note(Vector2(50, 451), hint, D.IVORY)

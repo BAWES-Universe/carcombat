@@ -21,6 +21,9 @@ var _controls: LocalCarInput
 var rounds := 0
 var rockets := 0
 var state := ""
+var ice_label := ""
+var ice_time := 0.0
+var _ice_span := 1.0
 var rocket_ready := false
 var needs_heat := false
 var _dry := 0.0
@@ -140,6 +143,37 @@ func update(driver: Combatant, delta: float) -> void:
 		state = "GET CLOSE"
 	else:
 		state = "READY"
+	_update_ice(driver, sp)
+
+
+## Warn a driver before they waste a second bolt. The trigger remains live
+## for chip damage or a shot at another rival. Keep each seat independent.
+func _update_ice(driver: Combatant, sp: SpecialWeapons) -> void:
+	ice_label = ""
+	ice_time = 0.0
+	if not driver.alive or driver.ceasefire:
+		return
+	if driver.stunned > 0.0:
+		ice_label = "THAW IN"
+		ice_time = driver.stunned
+		_ice_span = SpecialOrdnance.FREEZE_SECONDS
+		return
+	if selected == "freeze" and is_instance_valid(driver.target) and driver.target.alive:
+		var guard := SpecialWeapons.guard_left(driver.target)
+		if driver.target.shield > guard:
+			ice_label = "FOE SHIELDED"
+			ice_time = driver.target.shield
+			_ice_span = 3.0
+			return
+		if guard > 0.0:
+			ice_label = "FOE STUN IMMUNE"
+			ice_time = guard
+			_ice_span = SpecialOrdnance.FREEZE_SECONDS + SpecialWeapons.THAW_GUARD
+			return
+	if sp and sp.freeze_guard > 0.0:
+		ice_label = "STUN IMMUNE"
+		ice_time = sp.freeze_guard
+		_ice_span = SpecialWeapons.THAW_GUARD
 
 
 func _timer(seconds: float) -> String:
@@ -181,6 +215,14 @@ func draw(ci: CanvasItem, size: Vector2, driver: Combatant, split := false) -> v
 		D.field(ci, Rect2(origin, Vector2(246, 39)), PLATE)
 		_glyph(ci, empty, origin + Vector2(24, 19), 15)
 		D.label(ci, origin + Vector2(139, 19), text, 17, D.GOLD)
+	elif ice_time > 0.0 and (ice_label != "STUN IMMUNE" or _catch <= 0):
+		var origin := Vector2(26, 38) if split else strip + Vector2(WIDTH - 272, -51)
+		var color := D.GOLD if ice_label.begins_with("FOE") else D.CYAN
+		D.field(ci, Rect2(origin, Vector2(272, 43)), PLATE)
+		_glyph(ci, "freeze", origin + Vector2(24, 21), 15)
+		D.label(ci, origin + Vector2(121, 18), ice_label, 17, color)
+		D.label(ci, origin + Vector2(235, 18), _timer(ice_time), 20, D.IVORY)
+		_track(ci, origin + Vector2(46, 34), 211, clampf(ice_time / _ice_span, 0, 1), color)
 	elif _catch > 0 and not driver.ceasefire and _ammo.has(_picked):
 		_collection(ci, strip, info, split)
 

@@ -29,7 +29,7 @@ func finish() -> Dictionary:
 			won = game.improved
 			place = 1 if won else 4
 		"heatball":
-			won = game.winner == 0
+			won = game.winner == (game.player.team - 1 if game is OnlineMode else 0)
 			place = 1 if won else 2
 		_:
 			if not game.player:
@@ -44,12 +44,18 @@ func finish() -> Dictionary:
 				var gm = game.session.game_match()
 				if gm and gm.winner_team.is_some():
 					won = gm.winner_team.unwrap() == game.player.team
+					if gm.mode_id == "duos":
+						place = maxi(1, game.score_for(game.player))
 	var save: bool = bool(game.options.get("career", false)) and not game.options.get("player_autopilot", false)
 	var result := {}
 	if game.options.get("night_duel", false):
 		result.ms = roundi(1000.0 * (game.round_time - maxf(0, game.time_left)))
 		result.clean = game.player.deaths == 0 and kills >= game.kill_target
 	if game.mode_id() == "clash":
+		if game.coop:
+			won = game.winner.team == game.player.team
+			place = 1 if won else 2
+			kills = game.team_score(game.player.team)
 		# Either seat can earn the keepsake for the shared profile.
 		result.pearl_run = game.seats.any(func(c): return c.get_meta("pearl_run", false))
 	elif game.player and game.player.get_meta("pearl_run", false):

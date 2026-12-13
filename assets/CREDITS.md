@@ -161,6 +161,12 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 - The Wafra district chart, radar, rolling start and pickup labels are drawn in Godot. Regenerate the enamel supply badges in `assets/ui/supplies.png` with `godot --rendering-method gl_compatibility -s tools/bake_supplies.gd` using the project's own icons. The graphics reuse the credited fonts and materials above. The deployment cue reuses the original Heatball audio.
 - The comparison images and movies are captured from the project with Godot Movie Maker, Xvfb and Mesa, then encoded with FFmpeg and x264. No external game assets, footage, music or map imagery were imported.
 
+## Jal Al-Zor
+
+- The escarpment, outcrops, highway markings, flyovers, dishes, turbines, district architecture and landscape shaders are original procedural artwork, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). See `scripts/maps/jal_map.gd`, `scripts/world/jal_*.gd` and `scripts/shaders/jal_*.gdshader`. This fictional course uses no geographic survey or satellite imagery.
+- The scene reuses the project's Corniche towers, Wafra vegetation and street furniture, Mutla rock material and Kuwaiti lettering. The sand, concrete, Kloofendal partly cloudy HDRI and display font are credited above.
+- `assets/maps/jal_thumb.jpg` is a Godot 4.6.3 render of Sabiya Span from [the location capture script](../tools/jal_shots.gd), captured with Xvfb and Mesa llvmpipe and resized to 640 × 360 with [ImageMagick](https://imagemagick.org/script/license.php).
+
 ## Control Room
 
 - The belt, focus marks, weapon glyphs, wheel arrows and control diagrams are original Godot drawing code, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The fonts, badge sheet, vehicle art and synthesized selector sounds are existing project assets credited above.

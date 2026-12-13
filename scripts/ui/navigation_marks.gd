@@ -127,7 +127,8 @@ static func segment(ci: Control, a: Vector2, b: Vector2, center: Vector2, r: flo
 		ci.draw_line(a + d * start, a + d * end, tint, 1.8, true)
 
 
-static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float, car: Vector2, small: bool, pads: Array) -> void:
+static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float,
+		car: Vector2, small: bool, pads: Array, supply_box := Rect2()) -> void:
 	var px := 12 if small else 15
 	var occupied: Array[Rect2] = [Rect2(car - Vector2.ONE * 15, Vector2.ONE * 30)]
 	var names := PackedStringArray()
@@ -140,7 +141,8 @@ static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float
 			var center := loc + Vector2(0, rise * n)
 			box.position = center - box.size * 0.5
 			var edge := (center - at).abs() + box.size * 0.5
-			if edge.length() > r + 5:
+			# Even the most distant fallback label must clear the active run.
+			if edge.length() > r + 5 or (supply_box.has_area() and box.intersects(supply_box)):
 				continue
 			var ok := true
 			# Prefer a clear label, even if a longer leader line is needed.
@@ -172,11 +174,14 @@ static func caption(ci: Control, at: Vector2, r: float, key: String, place: Stri
 	var title := "MAP   /   " + place
 	var width := ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	width = maxf(164, width + UITheme.PADS.width(key, 20) + 34)
+	var what := ""
+	if not goal.is_empty():
+		what = "%s    %d M" % [goal.name, ceili(origin.distance_to(goal.pos))]
+		width = maxf(width, D.SMALL.get_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 20)
 	p.x = minf(p.x, at.x + r + 20 - width * 0.5)
 	D.field(ci, Rect2(p - Vector2(width * 0.5, 14), Vector2(width, 30)), PANEL)
 	UITheme.hint_row(ci, p, [key], [title], D.IVORY, 13)
 	if not goal.is_empty():
-		var what := "%s    %d M" % [goal.name, ceili(origin.distance_to(goal.pos))]
 		var foot := p + Vector2(-6, 27)
 		D.field(ci, Rect2(foot - Vector2(width * 0.5 - 4, 12), Vector2(width - 8, 24)), PANEL)
 		D.label(ci, foot, what, 15, goal.color, D.SMALL)
@@ -208,6 +213,8 @@ static func legend(ci: Control, p: Vector2, info: Dictionary) -> void:
 			D.label(ci, row + Vector2(91, 0), "MARK" if info.mode == "bounty" else "LOCK", 15, D.GOLD)
 	if not compact:
 		_details(ci, p, info)
+	elif info.storm and not info.storm.supply.is_empty():
+		_run_legend(ci, p - Vector2(0, 22), info.storm.run_left)
 	elif info.mode == "heatball":
 		ball(ci, p - Vector2(80, 22), 0)
 		D.label(ci, p - Vector2(45, 22), "BALL", 16, D.GOLD)
@@ -235,6 +242,11 @@ static func legend(ci: Control, p: Vector2, info: Dictionary) -> void:
 	UITheme.hint_row(ci, base + Vector2(0, 71), [info.key], [action], D.IVORY, 13)
 
 
+static func _run_legend(ci: Control, p: Vector2, seconds: int) -> void:
+	SIGNS.draw(ci, "salvage", p - Vector2(81, 0), 12)
+	D.label(ci, p + Vector2(14, 0), "+2 SALVAGE    /    %d S" % seconds, 17, D.GOLD)
+
+
 static func _details(ci: Control, p: Vector2, info: Dictionary) -> void:
 	ci.draw_line(p + Vector2(-109, -132), p + Vector2(109, -132), LINE)
 	if info.storm:
@@ -243,7 +255,10 @@ static func _details(ci: Control, p: Vector2, info: Dictionary) -> void:
 		_icon(ci, Icon.FORECAST, line + Vector2(105, 0))
 		D.label(ci, line + Vector2(41, 0), "STORM", 16, D.GOLD)
 		D.label(ci, line + Vector2(151, 0), "NEXT EYE", 16, SAFE)
-		D.label(ci, p - Vector2(0, 77), "RIVAL RANGE    /    200 M", 15, D.STEEL, D.SMALL)
+		if info.storm.supply.is_empty():
+			D.label(ci, p - Vector2(0, 77), "RIVAL RANGE    /    200 M", 15, D.STEEL, D.SMALL)
+		else:
+			_run_legend(ci, p - Vector2(0, 77), info.storm.run_left)
 	elif info.mode == "rush":
 		D.label(ci, p - Vector2(0, 87), "965 RUSH", 25, D.IVORY)
 		D.label(ci, p - Vector2(0, 41), "%02d    CLEARED" % info.cleared, 17, D.CYAN)

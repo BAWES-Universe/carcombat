@@ -507,7 +507,7 @@ func _specials(delta: float) -> void:
 		var a := absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z)))
 		if sp.count("power") > 0 and d < 55.0 and a < deg_to_rad(10.0):
 			pick = "power"
-		elif sp.count("freeze") > 0 and d < 50.0:
+		elif sp.count("freeze") > 0 and d < 50.0 and lock.shield <= 0.0 and SpecialWeapons.guard_left(lock) <= 0.0:
 			pick = "freeze"
 		elif sp.count("homing") > 0 and d < 80.0:
 			pick = "homing"

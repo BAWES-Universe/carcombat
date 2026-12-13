@@ -10,6 +10,7 @@ pub mod maps;
 pub mod objects;
 pub mod rules;
 mod royale;
+mod duos;
 mod grid;
 mod mg_history;
 mod rivals;
@@ -18,6 +19,8 @@ mod rival_combat;
 mod rival_nav;
 mod rival_hazards;
 mod traffic;
+mod heatball;
+mod heatball_physics;
 
 use rivals::rival_room;
 use rules::{MoveVerdict, Outcome, Standing, Vec3};
@@ -112,7 +115,7 @@ pub struct MatchPlayer {
     pub match_id: u64,
     pub identity: Identity,
     pub name: String,
-    /// 0 = free for all, 1 / 2 = team A / B.
+    /// 0 = free for all, 1 / 2 = team A / B, 1..16 in Dust Crown Duos.
     pub team: u8,
     pub car_variant: String,
     pub ready: bool,
@@ -369,11 +372,12 @@ fn epoch() -> Timestamp { Timestamp::from_micros_since_unix_epoch(0) }
 /// The rollout is part of Live, so movement works normally. Gate each
 /// combat/loot reducer against the same authoritative clock as the storm.
 fn armed(m: &GameMatch, now: Timestamp) -> bool {
-    let truce = if m.mode_id == royale::ID { royale::profile(&m.map_id).truce } else { 12.0 };
+    let truce = if royale::survival(&m.mode_id) { royale::profile(&m.map_id).truce } else { 12.0 };
     secs_between(m.state_changed_at, now) >= truce
 }
 
 fn require_armed(ctx: &ReducerContext, m: &GameMatch) -> Result<(), String> {
+    if m.mode_id == heatball::ID { return Err("Heatball has no weapons".into()); }
     if !armed(m, ctx.timestamp) {
         return Err("opening truce".into());
     }
@@ -570,8 +574,11 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
     if p.current_match.is_some() {
         return Err("leave your current match first".into());
     }
-    let survival = mode.id() == royale::ID;
-    let (default_duration, max_players) = if survival {
+    let survival = royale::survival(mode.id());
+    let sport = mode.id() == heatball::ID;
+    let (default_duration, max_players) = if sport {
+        (180, 4)
+    } else if survival {
         let profile = royale::profile(&map_id);
         (profile.duration, profile.seats.min(royale::starts(map).len() as u32))
     } else {
@@ -584,9 +591,9 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
         state: MatchState::Lobby,
         host: ctx.sender(),
         seed: ctx.random::<u64>(),
-        kill_target: if survival { 0 } else if kill_target == 0 { rules::DEFAULT_KILL_TARGET } else { kill_target.min(100) },
+        kill_target: if sport { heatball::GOALS } else if survival { 0 } else if kill_target == 0 { rules::DEFAULT_KILL_TARGET } else { kill_target.min(100) },
         time_limit_s: if time_limit_s == 0 { default_duration } else { time_limit_s.clamp(10, 3600) },
-        min_players: 2,
+        min_players: if mode.id() == duos::ID { 4 } else { 2 },
         max_players,
         created_at: ctx.timestamp,
         state_changed_at: ctx.timestamp,
@@ -595,9 +602,10 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
         winner_team: None,
     });
     for pad in map.pads {
+        if sport && pad.kind != "heat" { continue; }
         ctx.db.pickup_pad().insert(PickupPad {
             id: 0, match_id: m.id, pad_id: pad.id.into(), kind: pad.kind.into(),
-            x: pad.pos[0], y: pad.pos[1], z: pad.pos[2], respawn_s: pad.respawn_s,
+            x: pad.pos[0], y: pad.pos[1], z: pad.pos[2], respawn_s: if sport { 5.0 } else { pad.respawn_s },
             ready: true, respawn_at: None, last_taken_by: None,
         });
     }
@@ -626,7 +634,7 @@ pub fn join_match(ctx: &ReducerContext, match_id: u64) -> Result<(), String> {
     }
     // Reconnecting identities keep their existing seat above, even as spectators.
     // A fresh seat or a second life by leaving and rejoining is never allowed.
-    if m.mode_id == royale::ID && m.state != MatchState::Lobby {
+    if royale::survival(&m.mode_id) && m.state != MatchState::Lobby {
         return Err("royale roster locked at countdown".into());
     }
     // The starting grid has already been populated. A late arrival can use
@@ -653,6 +661,7 @@ fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player, replaced: Option<(u8, i3
     let (team, score) = replaced.unwrap_or_else(|| (rules::pick_team(mode.teams(), &counts), 0));
     let mp = insert_seat(ctx, m, ctx.sender(), p.name.clone(), team, "balanced", score);
     ctx.db.player().identity().update(Player { current_match: Some(m.id), ..p });
+    duos::pair(ctx, m);
     if m.state == MatchState::Live {
         spawn(ctx, m, mp);
     }
@@ -690,16 +699,16 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
             // A new seat gets a new id. Late packets cannot control the replacement.
         } else if matches!(m.state, MatchState::Lobby | MatchState::Countdown) {
             remove_seat(ctx, mp.id);
-            if m.mode_id == royale::ID && m.state == MatchState::Countdown {
+            if (royale::survival(&m.mode_id) || m.mode_id == heatball::ID) && m.state == MatchState::Countdown {
                 let remaining = players_in(ctx, mid);
-                if remaining.len() < m.min_players as usize {
+                if remaining.len() < m.min_players as usize || m.mode_id == duos::ID {
                     for other in remaining {
                         ctx.db.match_player().id().update(MatchPlayer { ready: false, alive: false, ..other });
                     }
                     set_state(ctx, m, MatchState::Lobby, None);
                 }
             }
-        } else if m.mode_id == royale::ID && m.state == MatchState::Live && mp.alive {
+        } else if royale::survival(&m.mode_id) && m.state == MatchState::Live && (mp.alive || mp.respawn_at.is_some()) {
             // A deliberate forfeit takes a place like an elimination. A lost socket
             // instead leaves a real car in the world, subject to hits and the storm.
             let hp = mp.health;
@@ -715,6 +724,7 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
             finish_match(ctx, m);
         } else {
             rivals::elect(ctx, &m);
+            duos::pair(ctx, &m);
             if m.state == MatchState::Live { check_win(ctx, mid); }
         }
     }
@@ -724,6 +734,7 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
 fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
     rival_combat::unseat(ctx, mp_id);
     rivals::unseat(ctx, mp_id);
+    duos::unseat(ctx, mp_id);
     mg_history::clear(ctx, mp_id);
     ctx.db.match_player().id().delete(mp_id);
     ctx.db.car_state().mp_id().delete(mp_id);
@@ -760,6 +771,7 @@ pub fn set_ready(ctx: &ReducerContext, match_id: u64, ready: bool) -> Result<(),
     }
     if !ready { return Ok(()); }
     let all = players_in(ctx, match_id);
+    if m.mode_id == duos::ID && all.len() % 2 != 0 { return Ok(()); }
     if all.len() as u32 >= m.min_players && all.iter().all(|p| p.ready) {
         let go = at_plus(ctx.timestamp, rules::COUNTDOWN_S);
         let m = set_state(ctx, m, MatchState::Countdown, Some(go));
@@ -783,16 +795,23 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
             if m.phase_ends_at.map(ScheduleAt::Time) != Some(t.scheduled_at) {
                 return Ok(());
             }
+            if m.mode_id == heatball::ID {
+                heatball::start(ctx, m);
+                return Ok(());
+            }
             let ends = at_plus(ctx.timestamp, m.time_limit_s as f32);
-            let next = if m.mode_id == royale::ID { at_plus(ctx.timestamp, 1.0) } else { ends };
+            let next = if royale::survival(&m.mode_id) { at_plus(ctx.timestamp, 1.0) } else { ends };
             set_state(ctx, m, MatchState::Live, Some(ends));
             rivals::start(ctx, t.match_id);
             schedule_match_timer(ctx, t.match_id, TimerKind::TimeLimit, next);
         }
-        (TimerKind::TimeLimit, MatchState::Live) if m.mode_id == royale::ID => {
+        (TimerKind::TimeLimit, MatchState::Live) if royale::survival(&m.mode_id) => {
             if let ScheduleAt::Time(due) = t.scheduled_at {
                 storm_tick(ctx, m, due);
             }
+        }
+        (TimerKind::TimeLimit, MatchState::Live) if m.mode_id == heatball::ID => {
+            heatball::tick(ctx, m);
         }
         (TimerKind::TimeLimit, MatchState::Live) => {
             let outcome = mode_of(&m).time_up(&standings(ctx, m.id));
@@ -810,6 +829,7 @@ pub fn match_timer_fire(ctx: &ReducerContext, t: MatchTimer) -> Result<(), Strin
 fn storm_tick(ctx: &ReducerContext, m: GameMatch, due: Timestamp) {
     let elapsed = secs_between(m.state_changed_at, due).round() as u32;
     let storm = royale::profile(&m.map_id).storm(m.seed, map_of(&m).bounds_radius, elapsed, m.time_limit_s);
+    if m.mode_id == duos::ID { duos::rescues(ctx, &m, &storm); }
     let mut drivers: Vec<_> = players_in(ctx, m.id).into_iter().filter(|p| p.alive).collect();
     // A tie on the same storm tick eliminates the weakest first. The normal
     // kill path seals results immediately when a single car remains.
@@ -818,10 +838,17 @@ fn storm_tick(ctx: &ReducerContext, m: GameMatch, due: Timestamp) {
     for driver in drivers {
         let Some(car) = ctx.db.car_state().mp_id().find(driver.id) else { continue };
         if storm.outside(car_pos(&car)) {
-            if driver.health <= storm.damage { remaining -= 1; }
+            // A previous squad wipe in this same tick can have credited
+            // this driver for an earlier knock. Never overwrite that KO.
+            let driver = if m.mode_id == duos::ID {
+                get_mp(ctx, driver.id).unwrap_or(driver)
+            } else { driver };
+            let lethal = driver.health <= storm.damage;
+            if lethal { remaining -= 1; }
             // Storm ignores armor and shield pads.
             apply_damage_raw(ctx, &m, driver, None, "storm", storm.damage);
-            if remaining <= 1 { return; }
+            if remaining <= 1 || (lethal && m.mode_id == duos::ID &&
+                get_match(ctx, m.id).is_ok_and(|row| row.state != MatchState::Live)) { return; }
         }
     }
     if elapsed >= m.time_limit_s {
@@ -856,7 +883,10 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
     let assisted = rivals::stop(ctx, m.id);
     // Persistent progress: XP is computed here, never from client-supplied numbers.
     let mut rows = players_in(ctx, m.id);
-    if m.mode_id == royale::ID {
+    if m.mode_id == duos::ID {
+        duos::podium(&mut rows);
+        duos::clear(ctx, m.id);
+    } else if m.mode_id == royale::ID {
         // Most rounds have a single survivor. A timeout can leave several.
         rows.sort_by(|a, b| royale::best_first(&standing(a), &standing(b)));
         for (place, driver) in rows.iter_mut().filter(|p| p.alive).enumerate() {
@@ -866,7 +896,7 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
     for mp in rows {
         let won = winner_mp == Some(mp.id) || (winner_team.is_some() && winner_team == Some(mp.team));
         if let Some(p) = ctx.db.player().identity().find(mp.identity)
-            .filter(|p| !assisted || (mp.connected && p.current_match == Some(m.id))) {
+            .filter(|p| (!assisted && m.mode_id != duos::ID) || (mp.connected && p.current_match == Some(m.id))) {
             let credited = if assisted { rivals::personal_kills(ctx, &mp) } else { mp.kills };
             let xp = p.xp + rules::match_xp(credited, won);
             let level = rules::level_for_xp(xp);
@@ -886,6 +916,8 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
 fn finish_match(ctx: &ReducerContext, m: GameMatch) {
     let mid = m.id;
     rivals::close(ctx, mid);
+    if m.mode_id == duos::ID { duos::clear(ctx, mid); }
+    if m.mode_id == heatball::ID { heatball::close(ctx, mid); }
     let unplayed = matches!(m.state, MatchState::Lobby | MatchState::Countdown);
     if unplayed {
         // Every seat left before play. There is no round or score to retain.
@@ -950,6 +982,8 @@ fn expire_lobby_seats(ctx: &ReducerContext) {
             finish_match(ctx, m);
         } else if remaining == count {
             continue;
+        } else {
+            duos::pair(ctx, &m);
         }
         budget -= 1;
         if budget == 0 { break; }
@@ -977,14 +1011,35 @@ pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), S
 
 /// Resolve the whole grid from one roster read, even in a full Wafra lobby.
 fn spawn_grid(ctx: &ReducerContext, m: &GameMatch, players: Vec<MatchPlayer>) {
+    if m.mode_id == heatball::ID {
+        heatball::grid(ctx, m, players);
+        return;
+    }
+    let mut players = players;
+    if m.mode_id == duos::ID { players.sort_by_key(|mp| (mp.team, mp.id)); }
     let teams: Vec<_> = players.iter().map(|mp| mp.team).collect();
     let starts = grid::layout(map_of(m), mode_of(m), &teams, m.seed);
-    for (mp, (start, heading)) in players.into_iter().zip(starts) {
+    let mut wing = None;
+    for (index, (mp, (start, heading))) in players.into_iter().zip(starts).enumerate() {
+        if m.mode_id == duos::ID && matches!(m.map_id.as_str(), "wafra" | "jal") {
+            if let Some((pos, yaw)) = wing.take() {
+                let site = maps::SpawnInfo { id: start.id, group: start.group, pos };
+                place_car(ctx, mp, &site, yaw, rules::SPAWN_SHIELD_S);
+                continue;
+            }
+            if index % 2 == 0 {
+                wing = duos::wing_start(map_of(m), start.pos, heading.yaw).map(|p| (p, heading.yaw));
+            }
+        }
         place_car(ctx, mp, start, heading.yaw, rules::SPAWN_SHIELD_S);
     }
 }
 
 fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
+    if m.mode_id == heatball::ID {
+        heatball::substitute(ctx, m, mp);
+        return;
+    }
     let candidates = map_of(m).spawns_in(mode_of(m).spawn_group(mp.team));
     let others: Vec<_> = players_in(ctx, m.id).iter()
         .filter(|o| o.id != mp.id && o.alive)
@@ -1021,7 +1076,7 @@ pub fn respawn_car(ctx: &ReducerContext, t: RespawnTimer) -> Result<(), String> 
     require_scheduler(ctx)?;
     let Some(mp) = ctx.db.match_player().id().find(t.mp_id) else { return Ok(()) };
     let Some(m) = ctx.db.game_match().id().find(mp.match_id) else { return Ok(()) };
-    if m.state != MatchState::Live || m.mode_id == royale::ID || mp.alive || mp.respawn_at.is_none() {
+    if m.state != MatchState::Live || royale::survival(&m.mode_id) || mp.alive || mp.respawn_at.is_none() {
         return Ok(());
     }
     spawn(ctx, &m, mp);
@@ -1044,11 +1099,16 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
         return Ok(()); // dropped silently: late packets around death / round end are normal
     }
     let Some(c) = ctx.db.car_state().mp_id().find(mp.id) else { return Ok(()) };
+    let mut since = m.state_changed_at;
+    if m.mode_id == heatball::ID {
+        let Some(kickoff) = heatball::started(ctx, &m) else { return Ok(()) };
+        since = kickoff;
+    }
     if client_tick <= c.client_tick && c.client_tick != 0 {
         return Ok(()); // out of order
     }
     // No accumulating movement slack or aiming on the countdown grid.
-    let dt = secs_between(c.updated_at.max(m.state_changed_at), ctx.timestamp);
+    let dt = secs_between(c.updated_at.max(since), ctx.timestamp);
     if dt < rules::MIN_UPDATE_INTERVAL_S {
         return Ok(()); // rate limit
     }
@@ -1064,10 +1124,13 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     let speed_mult = if frozen { speed_mult * 0.3 } else { speed_mult };
     let verdict = rules::validate_move(car_pos(&c), [x, y, z], [vx, vy, vz], dt, speed_mult,
                                        map.bounds_radius, map.kill_floor_y);
+    let verdict = if m.mode_id == heatball::ID {
+        heatball_physics::contact_motion(verdict, car_pos(&c), dt)
+    } else { verdict };
     let (q0, q1, q2, q3) = (qx / ql, qy / ql, qz / ql, qw / ql);
     match verdict {
         MoveVerdict::Accept { pos, vel } => {
-            if !frozen {
+            if !frozen && m.mode_id != heatball::ID {
                 mg_history::record(ctx, &mp, c.spawn_seq, pos, vel, rules::nose(q0, q1, q2, q3));
             }
             ctx.db.car_state().mp_id().update(CarState {
@@ -1150,7 +1213,16 @@ fn record_fire(ctx: &ReducerContext, match_id: u64, mp: MatchPlayer, shot_id: u3
                spec: &rules::WeaponSpec, [ox, oy, oz]: Vec3, dir: Vec3,
                target_mp: Option<u64>) -> Result<FireEvent, String> {
     let last = match spec.id { "mg" => mp.last_mg_at, "rocket" => mp.last_rocket_at, _ => mp.last_special_at };
-    if !rules::cooldown_ok(spec, secs_between(last, ctx.timestamp)) {
+    // Shared rack recovery belongs to the launch, even after switching.
+    // Look up the exact timestamp only inside the longest recovery window.
+    let elapsed = secs_between(last, ctx.timestamp);
+    let recovery = if spec.uses_ammo && elapsed < 1.0 {
+        ctx.db.fire_event().fired_at().filter(last)
+            .filter(|f| f.shooter_mp == mp.id)
+            .filter_map(|f| rules::weapon(&f.weapon))
+            .find(|s| s.uses_ammo).unwrap_or(spec)
+    } else { spec };
+    if !rules::cooldown_ok(recovery, elapsed) {
         return Err("weapon cooling down".into());
     }
     let mut mp = match spec.id {
@@ -1168,7 +1240,9 @@ fn record_fire(ctx: &ReducerContext, match_id: u64, mp: MatchPlayer, shot_id: u3
         mp = MatchPlayer { heat: heat - spec.heat_cost, ..mp };
     }
     if spec.uses_ammo {
-        let have = ammo_of(&mp, spec.id);
+        // A live room may predate a cap reduction. Normalize on first use
+        // without rewriting every player when the module is published.
+        let have = ammo_of(&mp, spec.id).min(rules::ammo_cap(spec.id));
         if have == 0 {
             return Err(format!("no {} ammo", spec.id));
         }
@@ -1210,10 +1284,16 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
     if !mode.friendly_fire() && victim.id != shooter.id && victim.team != 0 && victim.team == shooter.team {
         return Err("friendly fire is off".into());
     }
-    if us(victim.shield_until) > us(ctx.timestamp) {
+    let shielded = victim.shield_until > ctx.timestamp;
+    if shielded && spec.id != "freeze" {
         return Ok(()); // shielded: valid hit, no damage
     }
     let vc = ctx.db.car_state().mp_id().find(victim.id).ok_or("victim has no car")?;
+    // A bolt stops at first contact. Do not accept a second victim or a
+    // split report for this shot, even if its damage budget wasn't spent.
+    if spec.id == "freeze" && ctx.db.hit_ledger().by_fire_victim().filter(fire.id).next().is_some() {
+        return Err("freeze bolt already spent".into());
+    }
     let ledger = ctx.db.hit_ledger().by_fire_victim().filter((fire.id, victim.id)).next();
     let already = ledger.as_ref().map(|l| l.dealt).unwrap_or(0.0);
     let fp = rules::firepower_mult(upgrades(ctx, shooter.id).firepower);
@@ -1257,12 +1337,18 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
                     spec.id, (d * d - along * along).max(0.0).sqrt(), secs_between(fire.fired_at, ctx.timestamp),
                     fire.target_mp == Some(victim.id))
         })?;
+    // Even a shield consumes a valid bolt. A delayed repeat cannot steal
+    // control once the shield drops or redirect the bolt to another car.
+    if shielded {
+        ctx.db.hit_ledger().insert(HitLedger { id: 0, fire_id: fire.id, victim_mp: victim.id, dealt: 0.0 });
+        return Ok(());
+    }
     match ledger {
         Some(l) => { ctx.db.hit_ledger().id().update(HitLedger { dealt: l.dealt + dmg, ..l }); }
         None => { ctx.db.hit_ledger().insert(HitLedger { id: 0, fire_id: fire.id, victim_mp: victim.id, dealt: dmg }); }
     }
-    let victim = if spec.id == "freeze" {
-        ctx.db.match_player().id().update(MatchPlayer { frozen_until: at_plus(ctx.timestamp, rules::FREEZE_S), ..victim })
+    let victim = if spec.id == "freeze" && rules::freeze_ready(us(victim.frozen_until), us(ctx.timestamp)) {
+        MatchPlayer { frozen_until: at_plus(ctx.timestamp, rules::FREEZE_S), ..victim }
     } else { victim };
     apply_damage(ctx, &m, victim, Some(shooter.id), spec.id, dmg);
     Ok(())
@@ -1307,6 +1393,7 @@ pub fn report_ram(ctx: &ReducerContext, match_id: u64, victim_mp: u64, closing_s
 #[spacetimedb::reducer]
 pub fn report_self_destruct(ctx: &ReducerContext, match_id: u64) -> Result<(), String> {
     let m = get_match(ctx, match_id)?;
+    if m.mode_id == heatball::ID { return Err("Heatball has no knockouts".into()); }
     if m.state != MatchState::Live {
         return Err("match is not live".into());
     }
@@ -1334,18 +1421,29 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
         ctx.db.match_player().id().update(MatchPlayer { health, ..victim });
         return;
     }
-    // ---- kill
+    if m.mode_id == duos::ID {
+        duos::lethal(ctx, m, victim, attacker, weapon);
+        return;
+    }
+    record_kill(ctx, m, victim, attacker, weapon);
+    check_win(ctx, m.id);
+}
+
+fn record_kill(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, attacker: Option<u64>, weapon: &str) {
     let mode = mode_of(m);
     let killer = attacker.filter(|a| *a != victim.id).and_then(|a| ctx.db.match_player().id().find(a));
     let (killer_delta, victim_delta) = mode.score_elimination(
         killer.as_ref().map(|k| k.team), victim.team, victim.id,
         &|| players_in(ctx, m.id).iter().filter(|p| p.alive).map(|p| (p.id, p.score)).collect(),
     );
-    let respawn_at = (m.mode_id != royale::ID).then(|| at_plus(ctx.timestamp, rules::RESPAWN_DELAY_S));
+    let respawn_at = (!royale::survival(&m.mode_id)).then(|| at_plus(ctx.timestamp, rules::RESPAWN_DELAY_S));
     let pos = ctx.db.car_state().mp_id().find(victim.id).map(|c| car_pos(&c)).unwrap_or([0.0; 3]);
     let vid = victim.id;
     ctx.db.match_player().id().update(MatchPlayer {
-        health: 0.0, alive: false, deaths: victim.deaths + 1, score: victim.score + victim_delta,
+        health: 0.0, alive: false, deaths: victim.deaths + 1, score: mode.apply_score(victim.score, victim_delta),
+        // Match local racks on a wreck. Respawns start with MG and Heat weapons.
+        ammo_homing: 0, ammo_napalm: 0, ammo_power: 0, ammo_mines: 0, ammo_freeze: 0,
+        frozen_until: epoch(),
         respawn_at, ..victim
     });
     if let Some(k) = killer {
@@ -1353,7 +1451,7 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
         if !k.connected && !rivals::synthetic(k.identity) && rivals::controlled(ctx, kid) {
             rivals::substitute_kill(ctx, &k);
         }
-        ctx.db.match_player().id().update(MatchPlayer { kills: k.kills + 1, score: k.score + killer_delta, ..k });
+        ctx.db.match_player().id().update(MatchPlayer { kills: k.kills + 1, score: mode.apply_score(k.score, killer_delta), ..k });
         ctx.db.kill_event().insert(KillEvent { id: 0, match_id: m.id, killer_mp: Some(kid), victim_mp: vid,
             weapon: weapon.into(), x: pos[0], y: pos[1], z: pos[2], at: ctx.timestamp });
     } else {
@@ -1365,7 +1463,6 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
     if let Some(at) = respawn_at {
         ctx.db.respawn_timer().insert(RespawnTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(at), mp_id: vid });
     }
-    check_win(ctx, m.id);
 }
 
 // =============================================================================================
@@ -1384,7 +1481,11 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     if !mp.alive {
         return Err("dead cars cannot pick up".into());
     }
-    require_armed(ctx, &m)?;
+    if m.mode_id == heatball::ID {
+        if heatball::started(ctx, &m).is_none() { return Err("wait for kickoff".into()); }
+    } else {
+        require_armed(ctx, &m)?;
+    }
     let pad = ctx.db.pickup_pad().match_id().filter(match_id).find(|p| p.pad_id == pad_id)
         .ok_or_else(|| format!("no pad {pad_id}"))?;
     take_pad(ctx, mp, pad)
@@ -1400,7 +1501,7 @@ fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(),
     if rules::dist_xz(p, pp) > maps::PICKUP_RADIUS + 1.6 || p[1] < pp[1] - 1.0 || p[1] > pp[1] + 4.0 {
         return Err("too far from the pad".into());
     }
-    let mp = match pad.kind.as_str() {
+    let mut mp = match pad.kind.as_str() {
         "heat" => MatchPlayer { heat: (mp.heat + 45.0).min(rules::MAX_HEAT), ..mp },
         // Match local drive-over semantics. A full car leaves the pad
         // available to the next driver. Heat also powers local boost.
@@ -1417,9 +1518,19 @@ fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(),
             with_ammo(mp, k, n)
         }
     };
+    let mut cooldown = pad.respawn_s;
+    if pad.kind == "heat" {
+        let m = get_match(ctx, pad.match_id)?;
+        if let Some((id, remaining)) = royale::supply_run(&m, secs_between(m.state_changed_at, ctx.timestamp)) {
+            if id == pad.pad_id {
+                mp.salvage += 2;
+                cooldown = cooldown.max(remaining + 0.1);
+            }
+        }
+    }
     let who = mp.id;
     ctx.db.match_player().id().update(mp);
-    let at = at_plus(ctx.timestamp, pad.respawn_s);
+    let at = at_plus(ctx.timestamp, cooldown);
     let row = pad.id;
     ctx.db.pickup_pad().id().update(PickupPad { ready: false, respawn_at: Some(at), last_taken_by: Some(who), ..pad });
     ctx.db.pad_timer().insert(PadTimer { scheduled_id: 0, scheduled_at: ScheduleAt::Time(at), pad_row: row });
@@ -1430,6 +1541,8 @@ fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(),
 pub fn pad_respawn(ctx: &ReducerContext, t: PadTimer) -> Result<(), String> {
     require_scheduler(ctx)?;
     if let Some(pad) = ctx.db.pickup_pad().id().find(t.pad_row) {
+        // Heatball kickoffs may already have reset and reused this pad.
+        if pad.respawn_at.map(ScheduleAt::Time) != Some(t.scheduled_at) { return Ok(()); }
         ctx.db.pickup_pad().id().update(PickupPad { ready: true, respawn_at: None, ..pad });
     }
     Ok(())
@@ -1466,7 +1579,7 @@ fn take_salvage(ctx: &ReducerContext, mp: MatchPlayer, drop_id: u64) -> Result<(
 pub fn buy_upgrade(ctx: &ReducerContext, match_id: u64, stat: String) -> Result<(), String> {
     traffic::check_key(&stat)?;
     let mp = my_mp(ctx, match_id)?;
-    if !mp.alive && get_match(ctx, match_id)?.mode_id == royale::ID {
+    if !mp.alive && royale::survival(&get_match(ctx, match_id)?.mode_id) {
         return Err("eliminated drivers cannot upgrade".into());
     }
     purchase(ctx, mp, stat)
@@ -1607,6 +1720,9 @@ pub fn report_env_damage(ctx: &ReducerContext, match_id: u64, key: String, amoun
         return Err(format!("{key} is not dangerous right now"));
     }
     let attacker = o.by_mp.filter(|b| *b != me.id);
+    if m.mode_id == duos::ID && attacker.is_some_and(|id| get_mp(ctx, id).is_ok_and(|p| p.team == me.team)) {
+        return Ok(());
+    }
     apply_damage(ctx, &m, me, attacker, info.weapon, amount.min(info.damage_cap));
     Ok(())
 }

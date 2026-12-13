@@ -235,6 +235,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	var was_celebrating := _celebrating
 	_celebrating = game is HeatballMode and game.celebration > 0.0
+	if game is OnlineMode and game.pitch:
+		_celebrating = game.pitch.celebration > 0.0
 	var gate: int = game.index if game.mode_id() == "rush" else 0
 	for i in _channels.size():
 		var channel := _channels[i]

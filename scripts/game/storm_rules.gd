@@ -30,8 +30,53 @@ static func fraction(age: float, frontier := false) -> float:
 	return lerpf(radii[i], radii[i + 1], t)
 
 
-static func eye(seed_value: int, outer: float, current: float) -> Vector2:
+static func is_frontier(id: String) -> bool:
+	return id in ["wafra", "jal"]
+
+
+static func eye(seed_value: int, outer: float, current: float, id := "") -> Vector2:
+	if id == "jal":
+		var direction := Vector2.RIGHT.rotated((seed_value & 7) * PI / 4.0)
+		var turn := 0.44 if (seed_value & 8) == 0 else -0.44
+		var bend := minf(current, outer - current) * turn
+		return direction * ((outer - current) * (832.0 / 1400.0)) + Vector2(-direction.y, direction.x) * bend
 	return WIND[seed_value & 3] * (outer - current) * 0.25
+
+
+# Four one-claim supply runs. Rank pads by integer index in export order so
+# standings, network latency and the current pad cooldown cannot reroll loot.
+const WINDOWS := [Vector2(28, 78), Vector2(100, 160), Vector2(180, 240), Vector2(270, 320)]
+
+
+static func run_index(age: float) -> int:
+	for i in WINDOWS.size():
+		if age >= WINDOWS[i].x and age < WINDOWS[i].y:
+			return i
+	return -1
+
+
+static func supplies(arena: MapDef, seed_value: int) -> Array[String]:
+	var picks: Array[String] = []
+	if not is_frontier(arena.id):
+		return picks
+	# Reserve late pads first, since the last pocket has the fewest choices.
+	for phase in range(WINDOWS.size() - 1, -1, -1):
+		var safe := arena.bounds_radius * fraction(WINDOWS[phase].y, true)
+		var focus := eye(seed_value, arena.bounds_radius, safe, arena.id)
+		var score := -1
+		var selected := ""
+		for i in arena.pads.size():
+			var pad: Dictionary = arena.pads[i]
+			if pad.kind != "heat" or pad.id in picks:
+				continue
+			if roundi(flat(pad.pos).distance_to(focus)) + 40 > roundi(safe):
+				continue
+			var rank := (((i + 1) * 1543 ^ (seed_value & 65535)) + phase * 2345) % 8191
+			if rank > score:
+				selected = pad.id
+				score = rank
+		picks.push_front(selected)
+	return picks
 
 
 static func damage(age: float, frontier := false) -> float:

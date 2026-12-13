@@ -122,6 +122,11 @@ func _draw() -> void:
 		return
 	var seconds := ceili(maxf(0, game.time_left))
 	var clock := "OT" if game.overtime else "%d:%02d" % [seconds / 60, seconds % 60]
+	var goal := "SUDDEN DEATH" if game.overtime else "FIRST TO %d" % game.kill_target
+	if game.coop:
+		_team_strip(mid, clock, goal, Vector2i(game.team_score(1), game.team_score(2)),
+			["CREW", "RIVALS"], [D.CYAN, D.HOT])
+		return
 	var count: int = game.combatants.size()
 	var top: int = game.standings()[0].kills
 	for n in count:
@@ -139,11 +144,32 @@ func _draw() -> void:
 	D.label(
 		_ui,
 		mid + Vector2(0, 12),
-		"SUDDEN DEATH" if game.overtime else "FIRST TO %d" % game.kill_target,
+		goal,
 		12,
 		D.GOLD,
 		D.SMALL
 	)
+
+
+## Shared by offline co-op and online team battles. The outer chips show
+## personal KOs, since either local driver can be on either team online.
+func _team_strip(mid: Vector2, clock: String, goal: String, points: Vector2i, names: Array, colors: Array) -> void:
+	for i in 2:
+		var side := -1 if i == 0 else 1
+		var accent: Color = colors[i]
+		var pos := mid + Vector2(137 * side, 0)
+		D.field(_ui, Rect2(pos - Vector2(82, 18), Vector2(164, 36)))
+		var tally := pos - Vector2(42 * side, 0)
+		D.plate(_ui, Rect2(tally - Vector2(30, 18), Vector2(60, 36)), accent, accent.darkened(0.2))
+		D.label(_ui, tally, str(points[i]), 26, D.INK)
+		D.label(_ui, pos + Vector2(29 * side, 0), names[i], 19, accent.lightened(0.28))
+		var player: Combatant = game.seats[i]
+		var chip := mid + Vector2(283 * side, 0)
+		D.field(_ui, Rect2(chip - Vector2(62, 16), Vector2(124, 32)))
+		D.label(_ui, chip, "P%d    %d KO" % [i + 1, player.kills], 18, player.color.lightened(0.28))
+	D.field(_ui, Rect2(mid - Vector2(62, 23), Vector2(124, 46)))
+	D.label(_ui, mid - Vector2(0, 6), clock, 24, D.IVORY if game.time_left > 15 else D.GOLD)
+	D.label(_ui, mid + Vector2(0, 12), goal, 12, D.GOLD, D.SMALL)
 
 
 func _view(i: int, size: Vector2) -> void:
@@ -194,6 +220,8 @@ func _view(i: int, size: Vector2) -> void:
 		UITheme.hint_row(_ui, center + Vector2(0, 80),
 			[rack.label("mg_fire"), rack.label("weapon_fire"), rack.label("weapon_next"), rack.label("cam_target")],
 			["MG", "FIRE", "CYCLE", "TARGET CAM"], accent)
+	elif player.has_meta(&"duos_stranded"):
+		return
 	elif not player.alive or player.stunned > 0:
 		D.label(
 			_ui,
@@ -256,9 +284,11 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 			continue
 		var extent := clampf(870.0 / local.length(), 17.0, 47.0)
 		# Only bots have a 3D nameplate. A player's tag belongs on the other screen.
-		if c.is_player and _visible_rival[seat]:
+		var ally := Combatant.allied(player, c)
+		if c.is_player and (_visible_rival[seat] or ally):
 			var bar := p - Vector2(0, extent * 0.74 + 9)
-			D.label(_ui, bar - Vector2(0, 14), c.display_name, 18, c.color, null, 3)
+			var tag: String = "ALLY  " + c.display_name if ally else c.display_name
+			D.label(_ui, bar - Vector2(0, 14), tag, 18, c.color, null, 3)
 			_ui.draw_rect(Rect2(bar - Vector2(32, 4), Vector2(64, 8)), D.INK)
 			var life: float = clampf(c.health / c.max_health, 0, 1)
 			_ui.draw_rect(Rect2(bar - Vector2(30, 2), Vector2(60 * life, 4)), D.CYAN if c.shield > 0 else c.color)
@@ -280,35 +310,43 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 func _results(mid: Vector2) -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, mid * 2), Color("080e18e9"))
 	var win: Combatant = game.winner
-	if game.options.has("rivals") and win in game.seats:
+	if game.options.has("rivals") and win in game.seats and not game.coop:
 		var id: String = game.options.rivals[game.seats.find(win)]
 		var bio := CarRoster.info(id)
 		FACES.figure(_ui, id, Rect2(mid + Vector2(-461, -313), Vector2(239, 239)), game.flow.time_in_state)
 		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
 		D.label(_ui, mid + Vector2(-343, -80), bio.driver + "    /    " + bio.name, 21, D.INK)
-	D.label(_ui, mid - Vector2(0, 273), "SPLIT SCREEN    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
+	var title := "CO-OP VS AI" if game.coop else "SPLIT SCREEN"
+	D.label(_ui, mid - Vector2(0, 273), title + "    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
 	HudIcons.draw(_ui, "crown", mid - Vector2(0, 215), 28, D.GOLD)
-	D.label(_ui, mid - Vector2(0, 144), win.display_name + " WINS", 72, win.color)
+	var headline := win.display_name + " WINS"
+	if game.coop:
+		headline = "CREW WINS" if win in game.seats else "RIVALS WIN"
+		headline += "    %d - %d" % [game.team_score(win.team), game.team_score(3 - win.team)]
+	D.label(_ui, mid - Vector2(0, 144), headline, 72, win.color)
 	var ranks: Array = game.standings()
 	for j in 3:
 		D.label(_ui, mid + Vector2(26 + 129 * j, -69), ["KOS", "WRECKS", "WINS"][j], 15, D.STEEL, D.SMALL)
 	for rank in ranks.size():
 		var c: Combatant = ranks[rank]
 		var pos := mid + Vector2(0, rank * 57 - 19)
-		D.field(_ui, Rect2(pos - Vector2(350, 26), Vector2(700, 52)), c.color.darkened(0.6) if rank == 0 else D.PANEL)
+		var winning: bool = rank == 0 or Combatant.allied(win, c)
+		D.field(_ui, Rect2(pos - Vector2(350, 26), Vector2(700, 52)), c.color.darkened(0.6) if winning else D.PANEL)
 		D.plate(_ui, Rect2(pos - Vector2(350, 26), Vector2(70, 52)), c.color, c.color.darkened(0.25))
-		D.label(_ui, pos - Vector2(315, 0), str(rank + 1), 29, D.INK)
-		if game.options.has("rivals") and c in game.seats:
-			var id: String = game.options.rivals[game.seats.find(c)]
+		D.label(_ui, pos - Vector2(315, 0), str((rank / 2 if game.coop else rank) + 1), 29, D.INK)
+		if game.coop or (game.options.has("rivals") and c in game.seats):
+			var id: String = c.car.get_meta("visual_variant")
+			var driver: String = CarRoster.info(id).driver
+			var tag := c.display_name if c in game.seats else "AI"
 			FACES.badge(_ui, id, Rect2(pos + Vector2(-265, -23), Vector2(46, 46)))
-			D.label(_ui, pos - Vector2(122, 0), c.display_name + "    " + CarRoster.info(id).driver, 22, c.color)
+			D.label(_ui, pos - Vector2(122, 0), tag + "    " + driver, 22, c.color)
 		else:
 			D.label(_ui, pos - Vector2(166, 0), c.display_name, 26, c.color)
 		for j in 3:
 			D.label(
 				_ui,
 				pos + Vector2(26 + 129 * j, 0),
-				str([c.kills, c.deaths, game.series.get(c.display_name, 0)][j]),
+				str([c.kills, c.deaths, game.series.get(game.series_key(c), 0)][j]),
 				26,
 				D.IVORY
 			)

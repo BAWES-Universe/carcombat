@@ -22,6 +22,7 @@ var _camera
 var _car: Node3D
 var _view: LocalCarInput
 var _mode := ""
+var _pitch
 var _sheet := {}
 var _paper := ColorRect.new()
 var _ink := ShaderMaterial.new()
@@ -186,13 +187,14 @@ func _selection() -> Dictionary:
 		var dist := _cursor.distance_to(point)
 		if slot.ready and dist < best:
 			best = dist
-			result = {"name": slot.kind.to_upper(), "pos": point, "pad": slot}
+			result = {"name": "+2 SALVAGE" if slot.get("icon") and slot.icon.has_meta(&"supply_run") else slot.kind.to_upper(), "pos": point, "pad": slot}
 	return result
 
 
 func _bind_driver() -> void:
 	_mode = game.mode_id()
-	var split_drive := _split and _mode != "heatball"
+	_pitch = game.pitch if game is OnlineMode else game
+	var split_drive := _split and not game is HeatballMode
 	_subject = game.seats[_seat] if split_drive else game.player
 	_camera = game.cameras[_seat] if _split or _mode == "heatball" else game.cam
 	var owner_car: Node3D = _subject.car if split_drive else (_camera.target if _split else game.player_car)
@@ -299,13 +301,11 @@ func _scan() -> void:
 func _location() -> String:
 	var name_here: String = game.map.display_name.to_upper()
 	var nearest := INF
-	if storm and storm.frontier:
+	# Large arenas also support custom games without a storm. A town
+	# label takes precedence over its approach road on either seat.
+	if game.map.id in ["wafra", "jal"]:
 		nearest = 160.0
-		name_here = "OPEN DESERT"
-		if absf(absf(_here.x) - LAND.wadi(_here.y)) < 60:
-			name_here = "WADI"
-		elif absf(_here.length() - 792) < 32:
-			name_here = "RING ROAD"
+		name_here = _jal_land() if game.map.id == "jal" else _wafra_land()
 	for site in _sheet.landmarks:
 		var metres := _here.distance_to(site.pos)
 		if metres < nearest:
@@ -314,7 +314,42 @@ func _location() -> String:
 	return name_here
 
 
+func _jal_land() -> String:
+	var r := _here.length()
+	if absf(r - 832) < 26:
+		return "RIDGE ROAD"
+	if r > 1240 and _here.y > 630:
+		return "BAY RIM"
+	var h := preload("res://scripts/world/jal_land.gd").height(_here.x, _here.y)
+	if h < -7:
+		return "SALT BASIN"
+	if _here.y <= -465 and h > 19:
+		return "NORTH SHELF"
+	if h > 18:
+		return "BLUFFS"
+	if absf(absf(_here.x) - absf(_here.y)) < 28:
+		return "RIDGE TRAIL"
+	return "LOWLANDS"
+
+
+func _wafra_land() -> String:
+	if absf(absf(_here.x) - LAND.wadi(_here.y)) < 60:
+		var crossing := minf(absf(_here.y), absf(absf(_here.y) - 480))
+		if crossing < 10 and _car and _car.global_position.y >= 0:
+			return "CAUSEWAY"
+		return "WADI"
+	if absf(_here.length() - 792) < 32:
+		return "RING ROAD"
+	if _here.abs().distance_squared_to(Vector2(640, 356)) < 64 * 64:
+		return "PIVOT FIELDS"
+	return "OPEN DESERT"
+
+
 func _guidance() -> Dictionary:
+	if _mode == "duos":
+		var ally = preload("res://scripts/game/duos.gd").partner(game, _subject)
+		if ally and ally.has_meta(&"duos_stranded"):
+			return {"name": "REVIVE", "pos": RULES.flat(ally.car.global_position), "color": D.GOLD}
 	if storm:
 		var to_eye: Vector2 = storm.next_center - _here
 		if to_eye.length() > storm.next_radius and (_pin.is_empty() or storm.exposed):
@@ -323,11 +358,13 @@ func _guidance() -> Dictionary:
 	if not _pin.is_empty():
 		return {"name": _pin.name, "pos": _pin.pos, "color": MARK.PIN}
 	if _mode == "heatball":
-		return {"name": "BALL", "pos": RULES.flat(game.ball.global_position), "color": D.GOLD}
+		return {"name": "BALL", "pos": RULES.flat(_pitch.ball.global_position), "color": D.GOLD}
 	if _mode == "rush" and game.index < game.gates.size():
 		return {"name": "GATE %02d" % (game.index + 1), "pos": RULES.flat(game.gates[game.index]), "color": D.GOLD}
 	if is_instance_valid(_subject) and _subject.health < _subject.max_health * 0.35 and "repair" in _nearest:
 		return {"name": "REPAIR", "pos": _nearest.repair, "color": MARK.SAFE}
+	if storm and not storm.supply.is_empty():
+		return {"name": "+2 SALVAGE %dS" % storm.run_left, "pos": RULES.flat(storm.supply.position), "color": D.GOLD}
 	var marked = game.hud.get("_marked") if _mode == "bounty" else null
 	if is_instance_valid(marked) and marked != _subject and marked.alive:
 		return {"name": "BOUNTY", "pos": RULES.flat(marked.car.global_position), "color": D.GOLD}
@@ -358,6 +395,14 @@ func _symbols() -> void:
 	if _mode == "heatball":
 		_sport(ci)
 	var occupied := _supplies(ci)
+	var supply_box := Rect2()
+	if storm and not storm.supply.is_empty():
+		var cache := _project(RULES.flat(storm.supply.position))
+		if cache.distance_to(_at) < _radius - 12:
+			ci.draw_circle(cache, 13, D.INK)
+			ci.draw_arc(cache, 12, 0, TAU, 24, D.GOLD, 2.0, true)
+			SIGNS.draw(ci, "salvage", cache, 10)
+			supply_box = Rect2(cache - Vector2.ONE * 14, Vector2.ONE * 28)
 	for gate in _sheet.routes:
 		if not is_instance_valid(gate):
 			continue
@@ -366,7 +411,7 @@ func _symbols() -> void:
 			MARK.route(ci, pos, gate.is_broken)
 			occupied.append(Rect2(pos - Vector2.ONE * 10, Vector2.ONE * 20))
 	if expanded:
-		MARK.labels(ci, _sheet.landmarks, _at, _radius, _span, driver, _split, occupied)
+		MARK.labels(ci, _sheet.landmarks, _at, _radius, _span, driver, _split, occupied, supply_box)
 		_legend(ci, key)
 	else:
 		MARK.caption(ci, _at, _radius, key, _place, _goal, _here)
@@ -416,7 +461,7 @@ func _course(ci: Control) -> void:
 
 func _sport(ci: Control) -> void:
 	for i in 2:
-		var point := _project(RULES.flat(game.goals[i].pos))
+		var point := _project(RULES.flat(_pitch.goals[i].pos))
 		var tint: Color = FurnaceBay.COLORS[i]
 		var direction := Vector2.RIGHT.rotated(-_yaw) * 11
 		if point.distance_to(_at) < _radius - 5:
@@ -454,12 +499,19 @@ func _supplies(ci: Control) -> Array:
 
 func _contacts(ci: Control) -> void:
 	if _mode == "heatball":
-		for rival in game.cars:
+		for rival in _pitch.cars:
 			if rival != _car:
 				_contact(ci, rival, rival.get_meta("team") == _car.get_meta("team"), false, false)
 		return
 	var marked = game.hud.get("_marked") if _mode == "bounty" else null
 	for person in game.combatants:
+		if _mode == "duos" and person.has_meta(&"duos_stranded") and Combatant.allied(person, _subject):
+			var delta := _project(RULES.flat(person.car.global_position)) - _at
+			var target := _at + delta.limit_length(_radius - 9)
+			ci.draw_circle(target, 9, D.INK)
+			ci.draw_arc(target, 9, 0, TAU, 20, D.GOLD, 2, true)
+			for axis in [Vector2.RIGHT, Vector2.DOWN]:
+				ci.draw_line(target - axis * 5, target + axis * 5, D.GOLD, 3)
 		if person == _subject or not person.alive or not is_instance_valid(person.car):
 			continue
 		_contact(ci, person.car, Combatant.allied(person, _subject), person == _subject.target, person == marked)
@@ -467,7 +519,7 @@ func _contacts(ci: Control) -> void:
 
 func _contact(ci: Control, rival: Node3D, friendly: bool, locked: bool, crown: bool) -> void:
 	var p := RULES.flat(rival.global_position)
-	if not _within_radar(p):
+	if not (_mode == "duos" and friendly) and not _within_radar(p):
 		return
 	var delta := _project(p) - _at
 	var dir := delta.normalized()
@@ -490,8 +542,8 @@ func _waypoint(ci: Control, driver: Vector2) -> void:
 	if expanded and not _pin.is_empty():
 		MARK.pin(ci, _project(_pin.pos))
 	if not _pin.is_empty() and _mode == "heatball":
-		var ball := _project(RULES.flat(game.ball.global_position))
-		MARK.ball(ci, _at + (ball - _at).limit_length(_radius - 8), game.ball.global_position.y - _car.global_position.y)
+		var ball := _project(RULES.flat(_pitch.ball.global_position))
+		MARK.ball(ci, _at + (ball - _at).limit_length(_radius - 8), _pitch.ball.global_position.y - _car.global_position.y)
 	if _goal.is_empty():
 		return
 	var point := _project(_goal.pos)
@@ -503,7 +555,7 @@ func _waypoint(ci: Control, driver: Vector2) -> void:
 	if tint in [MARK.PIN, MARK.SAFE]:
 		MARK.segment(ci, driver, point, _at, _radius - 3, tint)
 	if _goal.name == "BALL":
-		MARK.ball(ci, point, game.ball.global_position.y - _car.global_position.y)
+		MARK.ball(ci, point, _pitch.ball.global_position.y - _car.global_position.y)
 	elif tint == MARK.PIN:
 		if not expanded:
 			MARK.pin(ci, point)

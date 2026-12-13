@@ -5,7 +5,7 @@ extends Node
 const DIAG := preload("res://scripts/steam/steam_diagnostics.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
 const TYPES := CarcombatTypes.MatchState
-const NAMES := {"deathmatch": "Free for all", "team_deathmatch": "Teams", "royale": "Dust Crown",
+const NAMES := {"deathmatch": "Free for all", "team_deathmatch": "Teams", "royale": "Dust Crown", "duos": "Dust Duos",
 	"bounty": "Bounty", "heatball": "Heatball", "rush": "965 Rush", "clash": "Split Screen"}
 
 var social = preload("res://scripts/steam/steam_social.gd").new()

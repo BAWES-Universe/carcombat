@@ -2,6 +2,7 @@ extends Control
 ## Shared storm clock and warning strip. The chart owns all spatial cues.
 const D := preload("res://scripts/ui/race_instruments.gd")
 const RULES := preload("res://scripts/game/storm_rules.gd")
+const DUOS := preload("res://scripts/game/duos.gd")
 const SAFE := Color("88ffd6")
 const CHART := preload("res://scripts/ui/frontier_chart.gd")
 var storm
@@ -38,8 +39,11 @@ func _draw() -> void:
 	var live: bool = game.state == GameMode.PLAYING
 	if live and storm.exposed:
 		_warning(vp, yaw)
-	_header(vp.x * 0.5, living.size(), live)
-	if live and spectating:
+	var duos: bool = game.mode_id() == "duos"
+	_header(vp.x * 0.5, DUOS.teams_alive(living) if duos else living.size(), live)
+	if duos and live:
+		DUOS.draw(self, game, player, Vector2(vp.x * 0.5, 151 if storm.exposed else 99))
+	if live and spectating and not player.has_meta(DUOS.DOWN):
 		_observe(vp * Vector2(0.5, 1), subject)
 
 
@@ -50,12 +54,12 @@ func _header(mid: float, count: int, live: bool) -> void:
 	D.plate(self, Rect2(mid - 114, 18, 228, 52), Color("253347"), D.INK, -13)
 	HudIcons.draw(self, "car", offset - Vector2(161, 5), 11.0, SAFE)
 	D.label(self, offset - Vector2(134, 5), "%02d" % count, 24, D.IVORY)
-	D.label(self, offset + Vector2(-149, 15), "ALIVE", 13, SAFE, D.SMALL)
+	D.label(self, offset + Vector2(-149, 15), "DUOS" if game.mode_id() == "duos" else "ALIVE", 13, SAFE, D.SMALL)
 	HudIcons.draw(self, "skull", offset + Vector2(136, -5), 11.0, D.GOLD)
 	D.label(self, offset + Vector2(162, -5), "%02d" % game.player.kills, 24, D.IVORY)
 	D.label(self, offset + Vector2(149, 15), "KNOCKOUTS", 13, D.GOLD, D.SMALL)
 	if not live:
-		D.label(self, offset, "DUST CROWN", 23, D.GOLD)
+		D.label(self, offset, "DUST DUOS" if game.mode_id() == "duos" else "DUST CROWN", 23, D.GOLD)
 		return
 	var phase := "CLOSING" if storm.closing else "CLOSES IN"
 	if storm.stage == storm.times.size() - 2:
@@ -131,6 +135,8 @@ func _observe(foot: Vector2, subject) -> void:
 		SAFE,
 		5
 	)
+	if game.mode_id() == "duos" and subject.team == game.player.team:
+		return
 	for sign_x in [-1, 1]:
 		draw_line(p + Vector2(sign_x * 101, 0), p + Vector2(sign_x * 93, 8), D.IVORY, 3, true)
 		draw_line(p + Vector2(sign_x * 101, 0), p + Vector2(sign_x * 93, -8), D.IVORY, 3, true)

@@ -73,7 +73,7 @@ func bot_start(i: int) -> Transform3D:
 
 
 func supports(mode_id: String) -> bool:
-	return mode_id in modes
+	return ("royale" if mode_id == "duos" else mode_id) in modes
 
 
 func spawns_in(group: String = GROUP_FFA) -> Array:

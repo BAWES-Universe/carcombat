@@ -201,7 +201,8 @@ pub(super) fn attack(ctx: &ReducerContext, m: &GameMatch, mp: &MatchPlayer, car:
         heat: (mp.heat + 10. * since(mp.last_rocket_at)).min(rules::MAX_HEAT),
         target_frozen: target.frozen_until > ctx.timestamp,
     };
-    let Some(id) = chance.choose(|w| ammo_of(mp, w) > 0) else { return };
+    let can_freeze = rules::freeze_ready(us(target.frozen_until), us(ctx.timestamp));
+    let Some(id) = chance.choose(|w| ammo_of(mp, w) > 0 && (w != "freeze" || can_freeze)) else { return };
     let spec = rules::weapon(id).unwrap();
     let (height, offset) = match id {
         "mg" => (0.58, 2.4),
@@ -258,12 +259,12 @@ fn contact(start: Vec3, end: Vec3, radius: f32) -> Option<f32> {
 }
 
 /// Rotate on the shortest arc up to the same angular budget as the cosmetic
-/// projectile. A hard turn loses missile lock permanently. Freeze has no break cone.
-fn steer(velocity: Vec3, to: Vec3, step: f32, freeze: bool) -> Option<Vec3> {
+/// projectile. A hard turn loses missile or Freeze lock permanently.
+fn steer(velocity: Vec3, to: Vec3, step: f32) -> Option<Vec3> {
     let cur = norm_dir(velocity)?;
     let Some(want) = norm_dir(to) else { return Some(velocity) };
     let cos = dot(cur, want).clamp(-1., 1.);
-    if !freeze && cos < 0.5 { return None; }
+    if cos < 0.5 { return None; }
     let angle = cos.acos();
     if angle <= step { return Some(scale(want, len(velocity))); }
     let Some(tangent) = norm_dir(moved(want, cur, -cos)) else { return Some(velocity) };
@@ -330,7 +331,7 @@ impl Frame<'_> {
         // Always hand apply_damage a current row, never the frame snapshot.
         let Ok(mut victim) = get_mp(self.ctx, b.mp.id) else { return };
         if !victim.alive || victim.match_id != self.room.id { return; }
-        if weapon == "freeze" {
+        if weapon == "freeze" && rules::freeze_ready(us(victim.frozen_until), us(self.ctx.timestamp)) {
             victim.frozen_until = at_plus(self.ctx.timestamp, rules::FREEZE_S);
             b.mp.frozen_until = victim.frozen_until;
         }
@@ -524,7 +525,7 @@ impl Frame<'_> {
                 b.car.spawn_seq == shot.target_spawn);
             let turned = target.and_then(|b| {
                 let want = up(b.position(dt * 0.5), if freeze { 0.4 } else { 0.3 });
-                steer(vel, sub(want, pos), spec.turn * dt, freeze)
+                steer(vel, sub(want, pos), spec.turn * dt)
             });
             if let Some(new_vel) = turned { vel = new_vel; } else { shot.lock = None; }
         }
@@ -642,11 +643,11 @@ mod tests {
         for (name, expected) in [("rocket", 52.), ("power", 34.), ("homing", 46.), ("freeze", 85.)] {
             let style = motion(name);
             let v = [expected, 0., 0.];
-            let next = steer(v, [1., 0., 1.], style.turn * 0.1, name == "freeze").unwrap();
+            let next = steer(v, [1., 0., 1.], style.turn * 0.1).unwrap();
             assert!((len(next) - expected).abs() < 0.0001);
             let angle = (dot(v, next) / (expected * expected)).acos();
             assert!((angle - style.turn * 0.1).abs() < 0.0001);
-            assert_eq!(steer(v, [0., 0., 1.], 0.1, name == "freeze").is_some(), name == "freeze");
+            assert!(steer(v, [0., 0., 1.], 0.1).is_none());
         }
     }
 

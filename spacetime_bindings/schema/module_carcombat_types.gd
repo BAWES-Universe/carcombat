@@ -5,6 +5,7 @@ class_name CarcombatTypes
 const CarState = preload('res://spacetime_bindings/schema/types/carcombat_car_state.gd')
 const CarUpgrade = preload('res://spacetime_bindings/schema/types/carcombat_car_upgrade.gd')
 const DamageEvent = preload('res://spacetime_bindings/schema/types/carcombat_damage_event.gd')
+const DuosRescue = preload('res://spacetime_bindings/schema/types/carcombat_duos_rescue.gd')
 const FireEvent = preload('res://spacetime_bindings/schema/types/carcombat_fire_event.gd')
 const GameMatch = preload('res://spacetime_bindings/schema/types/carcombat_game_match.gd')
 enum MatchState {
@@ -14,6 +15,8 @@ enum MatchState {
 	Results,
 	Finished
 }
+const HeatballState = preload('res://spacetime_bindings/schema/types/carcombat_heatball_state.gd')
+const HeatballStats = preload('res://spacetime_bindings/schema/types/carcombat_heatball_stats.gd')
 const KillEvent = preload('res://spacetime_bindings/schema/types/carcombat_kill_event.gd')
 const MapObject = preload('res://spacetime_bindings/schema/types/carcombat_map_object.gd')
 const MatchPlayer = preload('res://spacetime_bindings/schema/types/carcombat_match_player.gd')

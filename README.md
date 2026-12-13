@@ -57,13 +57,23 @@ Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her fa
 
 Choose **Controls** on the title screen for your live layout or **Settings** to rebind. [Read the design notes and compare recordings](docs/CONTROLS.md).
 
+## Ridge Run
+
+[How to play and verify the update](docs/RIDGE-RUN.md) · [Weapon timing and counters](docs/FAIR-FIGHT.md) · [Jal Al-Zor field guide](docs/JAL.md)
+
+![The Sabiya crossing on Jal Al-Zor](docs/evidence/ridge/span.jpg)
+
+**Freeze** carries two bolts. The first stun lasts 1.3 seconds. After that you can steer and fight for 4.5 seconds without another stun from any driver. Subsequent bolts still deal damage. Watch the targeting indicator and save the second shot for a vulnerable car.
+
 ## Dust Crown
 
 ![Wafra Market, the farm belt and the water towers](docs/evidence/long-road/market.jpg)
 
 Choose **Play → Offline → Dust Crown** for a 16-car field, or **Play → Online → Dust Crown → Host Room** for 2–32 drivers. Take the first 20 seconds to drive and scout. Weapons and loot unlock together. Cross under the wadi bridges, raid a rooftop and stay inside the moving eye. One life per driver. **M** opens the district map.
 
-For a short match, move right to the **Sprint** arenas. Safat Airfield has a 150-second storm and room for up to 16 online. The compact arenas have a 12-second drive-only opening.
+Select **Jal Al-Zor** for a 2.8 km run along Kuwait Bay. Both large maps offer four timed supply runs. Follow the gold salvage marker to a Heat pad and arrive first for two salvage. Play **Online → Dust Duos** to share your fight with a partner. Stop within 10 m for three seconds to revive them before the storm arrives or the 20-second window expires.
+
+For a short match, choose one of the **Sprint** arenas. Safat Airfield has a 150-second storm and room for up to 16 online. The compact arenas have a 12-second drive-only opening.
 
 [Read the field guide, see the measurements and compare recordings](docs/LONG-ROAD.md).
 
@@ -138,6 +148,7 @@ The ball lights up in the colour of the last car to touch it.
 - **Heatball** with one player puts you on cyan with one bot against two.
 - **Heatball Versus** gives each driver a bot teammate and their own half of the screen.
 - **Heatball Co-op** puts both local drivers on cyan against two bots.
+- **Online → Heatball** plays with friends on separate PCs. Choose **Settings → Heatball Co-op** for two players against bots. For team combat on the same PC choose **Add Player 2 → Co-op vs Bots**.
 
 ![Two players at kickoff](docs/evidence/heatball-split.jpg)
 
@@ -176,7 +187,7 @@ Offline bots collect and spend salvage too.
 
 **Two friends against the yard.** Choose **Play → Online → Co-op vs Bots → Host Room** for a 4v4.
 Two friends get two AI teammates and four opponents. Enable **Split Screen** on either PC for a second local driver.
-**Dust Crown** fills Wafra to 32 with one life each. Get everyone in before the countdown.
+**Dust Crown** fills Wafra or Jal Al-Zor to 32 with one life each. Get everyone in before the countdown.
 [Online rivals, driver styles, setup and test instructions](docs/ONLINE-RIVALS.md)
 
 For [online play](docs/WINDOWS.md#host-and-join), one driver chooses **Play → Online**, a mode and **Host Room** and
@@ -184,7 +195,7 @@ shares the code with **C** or **Square**. Friends paste it in **Join by Code** a
 The arena and mode follow the host. Choose cars and ready up with **Enter** or **Cross**.
 **Find Game** looks across arenas for a public lobby in the selected mode with room for both local drivers if needed.
 An online match keeps running when you open the menu.
-Heatball, Duel and 965 Rush run locally. Publish the matching SpacetimeDB module before updating clients.
+Duel and 965 Rush run locally. Publish the matching SpacetimeDB module before updating clients.
 
 ## Development
 

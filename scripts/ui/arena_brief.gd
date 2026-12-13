@@ -15,6 +15,7 @@ const FIT := {
 	"souq": ["4-6", "BOUNTY", "BOUNTY"],
 	"mutla": ["4-8", "FREE FOR ALL", "TEAM BATTLE"],
 	"safat": ["6-12", "CROWN SPRINT", "CROWN SPRINT"],
+	"jal": ["8-32", "DUST CROWN", "DUST CROWN"],
 	"wafra": ["8-32", "DUST CROWN", "DUST CROWN"]
 }
 
@@ -33,8 +34,8 @@ static func best(arena: MapDef, online := false) -> String:
 
 
 static func format_storm(id: String) -> String:
-	var seconds := roundi(RULES.duration(id == FRONTIER))
-	var variant := "STORM" if id == FRONTIER else "SPRINT"
+	var seconds := roundi(RULES.duration(RULES.is_frontier(id)))
+	var variant := "STORM" if RULES.is_frontier(id) else "SPRINT"
 	return "%d:%02d %s" % [seconds / 60, seconds % 60, variant]
 
 
@@ -43,6 +44,8 @@ static func crown_default() -> String:
 
 
 static func capacity(id: String, mode: String) -> int:
-	if mode == "royale":
-		return 32 if id == FRONTIER else 16
+	if mode == "heatball":
+		return 4
+	if mode in ["royale", "duos"]:
+		return 32 if RULES.is_frontier(id) else 16
 	return 8

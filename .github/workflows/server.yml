@@ -19,6 +19,8 @@ jobs:
   module:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      SMOKE_WASM: ${{ github.workspace }}/server/carcombat/target/wasm32-unknown-unknown/release/carcombat.wasm
     defaults:
       run:
         working-directory: server/carcombat
@@ -66,6 +68,5 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          RIVALS_WASM="$PWD/target/wasm32-unknown-unknown/release/carcombat.wasm" \
-            bash ../smoke_test.sh --rivals 2>&1 | tee /tmp/rivals.log
+          bash ../smoke_test.sh --rivals 2>&1 | tee /tmp/rivals.log
           grep -q "RIVALS_SMOKE_DONE fails=0" /tmp/rivals.log

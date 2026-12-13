@@ -62,8 +62,12 @@ fi
 mkid() {
   local cfg="$WORK/$1.toml" tok
   tok=$(curl -sf -X POST "$URL/v1/identity" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
-  spacetime --config-path "$cfg" server add smoke --url "$URL" --default >/dev/null 2>&1
-  spacetime --config-path "$cfg" login --token "$tok" >/dev/null 2>&1
+  spacetime --config-path "$cfg" server add smoke --url "$URL" --default >/dev/null
+  # Do not echo the login command, token or login response, even on failure.
+  if ! spacetime --config-path "$cfg" login --token "$tok" >/dev/null 2>&1; then
+    echo "CLI could not sign in the isolated $1 identity on the local server." >&2
+    exit 2
+  fi
 }
 as()  { local who=$1 out rc=0; shift; out=$(spacetime --config-path "$WORK/$who.toml" call -s smoke -- "$DB" "$@" 2>&1) || rc=$?; echo "$out"; [ $rc -eq 0 ] || echo "  [$who $1 failed: $(echo "$out" | grep -v WARNING | tr '\n' ' ')]" >&2; return $rc; }
 # expect_err "<label>" "<error text>" <who> <reducer> args...: the call must fail with that message
@@ -80,10 +84,15 @@ opt() { sed -E 's/^\(some = (.*)\)$/\1/; s/^\(none = \(\)\)$/none/'; }
 say "build + publish"
 mkid owner; mkid alice; mkid bob
 BUILD_ARGS=()
-if [ "${1:-}" = --rivals ] && [ -n "${RIVALS_WASM:-}" ]; then
-  BUILD_ARGS=(--bin-path "$RIVALS_WASM" --no-config)
+# CI already compiled the locked release. Exercise precisely that binary
+# in every local suite. A standalone invocation still builds from source.
+MODULE_WASM=${SMOKE_WASM:-}
+if [ "${1:-}" = --rivals ]; then MODULE_WASM=${RIVALS_WASM:-$MODULE_WASM}; fi
+if [ -n "$MODULE_WASM" ]; then
+  test -s "$MODULE_WASM" || { echo "Missing smoke-test WASM" >&2; exit 2; }
+  BUILD_ARGS=(--bin-path "$MODULE_WASM" --no-config)
 else
-  spacetime build >/dev/null 2>&1
+  spacetime build
 fi
 if [ -n "${PREVIOUS_WASM:-}" ]; then
   spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --delete-data=never --yes=migrate >/dev/null

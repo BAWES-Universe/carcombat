@@ -79,7 +79,9 @@ func _initialize() -> void:
 	for i in 32:
 		fleet.append(_seat(17, i + 151, i + 1))
 	full.record(_room(17, 151), fleet)
-	_check(full.venues("royale") == [MapRegistry.get_def("wafra")], "protect the full Wafra field")
+	for mode in ["royale", "duos"]:
+		_check(full.venues(mode) == [MapRegistry.get_def("wafra"), MapRegistry.get_def("jal")],
+			"rotate a full field without dropping any seats in " + mode)
 	_check(card.venues("royale").has(MapRegistry.get_def("corniche")), "small parties can rotate")
 	var guest := NetSession.new()
 	guest.rematch_after = 11

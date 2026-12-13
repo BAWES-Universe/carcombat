@@ -284,7 +284,7 @@ static func thunder() -> void:
 func _allocate() -> void:
 	_game = get_parent().get_node_or_null("Game")
 	_locals.clear()
-	if _game and _game.mode_id() == "heatball":
+	if _game and _game.mode_id() == "heatball" and not _game is OnlineMode:
 		for index in _game.seats:
 			_locals.append(_game.cars[index])
 	elif _game and (_game.mode_id() == "clash" or (_game is OnlineMode and _game.couch_session)):
@@ -314,7 +314,7 @@ func _allocate() -> void:
 				continue
 			var combat := local.get_node_or_null("Combat") as Combatant
 			if combat and combat.alive:
-				_deploying = _deploying or combat.ceasefire
+				_deploying = _deploying or (combat.ceasefire and _game.mode_id() != "heatball")
 				if combat.health <= .25 * combat.max_health:
 					_stakes = maxf(_stakes, .33)
 	var traffic := []

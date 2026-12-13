@@ -30,9 +30,11 @@ func configure(mode: String, current_map: String, current_weather: int) -> void:
 	_textures.clear()
 	_records.clear()
 	for arena: MapDef in MapRegistry.maps_for_mode(mode):
-		if arena.id == BRIEF.FRONTIER and mode != "royale":
+		if BRIEF.RULES.is_frontier(arena.id) and mode != "royale":
 			continue
-		if arena.id in ["safat", BRIEF.FRONTIER]:
+		if arena.id == "jal":
+			_ids.insert(2, arena.id)
+		elif arena.id in ["safat", BRIEF.FRONTIER]:
 			_ids.push_front(arena.id)
 		else:
 			_ids.append(arena.id)
@@ -70,27 +72,22 @@ func _columns() -> int:
 
 func _tile(i: int) -> Rect2:
 	var cols := _columns()
-	var span := 1 if _mode == "royale" else 0
-	var cell := i + span if i > 0 else 0
-	var pitch := Vector2(1190.0 / cols, 416.0 / ceili(float(_ids.size() + span) / cols))
+	var cell := i
+	var pitch := Vector2(1190.0 / cols, 416.0 / ceili(float(_ids.size()) / cols))
 	return Rect2(Vector2(51, 142) + Vector2(cell % cols, cell / cols) * pitch,
-		pitch * Vector2(1 + span if i == 0 else 1, 1) - Vector2(14, 14))
+		pitch - Vector2(14, 14))
 
 
 func _move(dx: int, dy: int) -> void:
-	# Wafra spans the first two cells. Moving up from either column returns to it.
 	var cols := _columns()
-	var span := 1 if _mode == "royale" else 0
-	var cell := index + span if index > 0 else 0
-	if index == 0 and dx > 0:
-		cell += span
+	var cell := index
 	if dx and _mode != "rush" and (cell % cols + dx < 0 or cell % cols + dx >= cols):
 		return
 	cell += dx + dy * cols
 	if _mode == "rush":
 		cell = posmod(index + dx + dy, _ids.size())
-	if cell >= 0 and cell < _ids.size() + span:
-		_focus(maxi(0, cell - span))
+	if cell >= 0 and cell < _ids.size():
+		_focus(cell)
 
 
 func _focus(i: int) -> void:
@@ -193,7 +190,7 @@ func _draw() -> void:
 func _card(i: int) -> void:
 	var r := _tile(i)
 	var arena := MapRegistry.get_def(_ids[i])
-	var flagship := arena.id == BRIEF.FRONTIER
+	var flagship := BRIEF.RULES.is_frontier(arena.id)
 	if index == i:
 		draw_rect(r.grow(4), D.GOLD)
 	var tex := _textures[i]
@@ -208,7 +205,7 @@ func _card(i: int) -> void:
 	D.type(self, r.position + Vector2(21, 31), tag, 17, D.INK if flagship else D.IVORY, true)
 	var base := r.position + Vector2(14, r.size.y - 38)
 	var big := flagship or _mode == "rush"
-	D.type(self, base, arena.display_name.to_upper(), 35 if big else 24, D.GOLD if i == index else D.IVORY, true)
+	D.type(self, base, arena.display_name.to_upper(), 29 if big else 24, D.GOLD if i == index else D.IVORY, true)
 	var note: String = AIR.CLIMATE.get(arena.id, "clear") if weather == 0 else AIR.CHOICES[weather]
 	var tint := D.ICE
 	if _mode == "rush":

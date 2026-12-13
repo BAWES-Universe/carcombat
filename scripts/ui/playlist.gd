@@ -126,12 +126,14 @@ func _preview(i: int) -> void:
 	mode = _keys[i]
 	_last[_context()] = mode
 	var path := "res://assets/%s.jpg" % M.ART[mode]
+	if mode in ["duos", "royale"]:
+		path = MapRegistry.get_def(arena_id()).thumbnail
 	_art = load(path) if ResourceLoader.exists(path) else load(MapRegistry.get_def(arena_id()).thumbnail)
 	_art_size = _art.get_size()
 	_focus_time = 0.0
 	_actions[0].accessibility_name = M.action(mode, online, split)
 	_actions[1].visible = online
-	_actions[2].visible = online or mode in ["ffa", "duel", "bounty", "royale", "rush"]
+	_actions[2].visible = online or mode in ["ffa", "duel", "local_coop", "bounty", "royale", "rush"]
 	_actions[2].accessibility_name = "Match settings" if online else ("Change course" if mode == "rush" else "Change arena")
 	var choices := _actions.filter(func(b): return b.visible)
 	for n in choices.size():
@@ -163,13 +165,14 @@ func restore_online(id: String, arena: String, pair: bool) -> void:
 	split = pair
 	if id in M.ONLINE:
 		_last[2] = id
-	if id != "royale" and arena != BRIEF.FRONTIER and MapRegistry.has(arena):
+	if id not in ["duos", "royale", "heatball"] and not BRIEF.RULES.is_frontier(arena) and MapRegistry.has(arena):
 		_road = arena
 	_refresh()
 
 
 func focus_arena(id: String) -> void:
-	if id == BRIEF.FRONTIER:
+	if BRIEF.RULES.is_frontier(id):
+		_frontier = id
 		_last[0] = "royale"
 	elif MapRegistry.has(id):
 		_road = id
@@ -179,6 +182,7 @@ func focus_arena(id: String) -> void:
 func arena_id() -> String:
 	match mode:
 		"royale": return BRIEF.FRONTIER if online else _frontier
+		"duos": return "jal"
 		"rush": return _course
 		"heatball", "soccer_vs", "soccer_coop": return "furnace"
 		"tour": return PASS.CUP[0].map
@@ -222,6 +226,8 @@ func confirm(pads: Array = Input.get_connected_joypads()) -> void:
 		var opts := {"mode": "deathmatch" if mode == "ffa" else mode, "map": arena_id(), "weather": AIR.CHOICES[weather]}
 		if split:
 			opts.mode = "clash"
+			if mode == "local_coop":
+				opts.coop = true
 			opts.bots = 0 if mode == "duel" else 2
 		selected.emit(opts)
 
@@ -370,7 +376,7 @@ func _details() -> String:
 	if online:
 		if _browsing(1):
 			return "OPEN LOBBIES     /     HOST CHOOSES THE RULES"
-		var count := BRIEF.capacity(arena.id, "royale" if mode == "royale" else "")
+		var count := BRIEF.capacity(arena.id, mode)
 		var party := "2 PLAYERS" if split else "YOU"
 		var local := 2 if split else 1
 		var field := "%s + %d BOTS" % [party, count - local]
@@ -419,7 +425,7 @@ func _draw_poster() -> void:
 	ci.draw_texture_rect_region(_art, POSTER, Rect2((size - src) * 0.5, src))
 	D.fade(ci, Rect2(469, 310, 757, 155), Color(D.INK, 0), Color("060912fa"), false)
 	D.plate(ci, Rect2(490, 147, 174, 38), Color("08121ef5"), 7)
-	var badge := M.format(mode, online, split, arena_id() == BRIEF.FRONTIER)
+	var badge := M.format(mode, online, split, BRIEF.RULES.is_frontier(arena_id()))
 	if online and (_browsing(1)):
 		badge = "2 SEATS" if split else "1 SEAT"
 	ci.draw_string(_big, Vector2(490, 174), badge,

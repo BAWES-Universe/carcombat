@@ -25,7 +25,8 @@ const WEAPONS := {
 	"freeze": {"name": "FREEZE", "ammo": 2, "color": Color(0.55, 0.95, 1.0), "cd": 1.0},
 }
 const ORDER := ["power", "homing", "freeze", "napalm", "mines", "special"]
-const AMMO_CAP_MULT := 2      ## grabbing more of the same tops up to 2x a pad's ammo
+# The victim owns this window. Even two different attackers cannot refresh it.
+const THAW_GUARD := 4.5
 
 var combat
 var car: RigidBody3D
@@ -33,6 +34,8 @@ var ammo := {}                 ## kind -> rounds left
 var current := ""
 var want_fire := false
 var frozen := 0.0
+var freeze_guard := 0.0         ## seconds to next possible freeze, including current stun
+var _server_thaw_us := 0
 
 var _cd := 0.0
 var _prev_fire := false
@@ -55,6 +58,17 @@ static func of(p_combat) -> SpecialWeapons:
 
 static func is_weapon(kind: String) -> bool:
 	return kind != "special" and WEAPONS.has(kind)
+
+
+## Only light Homing rounds can stack two full pickups. Leave high-impact
+## pads on the map for the next driver, including teammates.
+static func ammo_cap(kind: String) -> int:
+	return WEAPONS[kind].ammo * (2 if kind == "homing" else 1) if is_weapon(kind) else 0
+
+
+static func guard_left(driver) -> float:
+	var rack: SpecialWeapons = driver.car.get_node_or_null("Specials")
+	return rack.freeze_guard if rack else 0.0
 
 
 static func ensure_actions() -> void:
@@ -103,8 +117,7 @@ func signature_in_range() -> bool:
 
 
 func _on_died(_victim, _killer, _weapon) -> void:
-	clear()
-	_end_freeze()
+	reset_for_round()
 
 
 ## Remove every special (death, new round).
@@ -120,6 +133,8 @@ func reset_for_round() -> void:
 	clear()
 	_cd = 0.0
 	want_fire = false
+	freeze_guard = 0.0
+	_server_thaw_us = 0
 	if frozen > 0.0:
 		_end_freeze()
 
@@ -140,7 +155,7 @@ func give(kind: String, amount: int = -1) -> int:
 	if amount < 0:
 		amount = base
 	var have := count(kind)
-	var add := mini(amount, base * AMMO_CAP_MULT - have)
+	var add := mini(amount, ammo_cap(kind) - have)
 	if add <= 0:
 		return 0
 	ammo[kind] = have + add
@@ -183,6 +198,7 @@ func held_list() -> Array:
 
 func _physics_process(delta: float) -> void:
 	_cd = maxf(_cd - delta, 0.0)
+	freeze_guard = maxf(freeze_guard - delta, 0.0)
 	if frozen > 0.0:
 		frozen -= delta
 		combat.stunned = maxf(frozen, 0.0)
@@ -253,7 +269,7 @@ func fire() -> bool:
 
 ## Best enemy for a special: the current lock, else the nearest visible enemy in a wide cone.
 func pick_target(cone_deg: float = 60.0, max_d: float = 120.0):
-	if combat.target != null and is_instance_valid(combat.target) and combat.target.alive:
+	if is_instance_valid(combat.target) and combat.target.alive and not Combatant.allied(combat, combat.target):
 		return combat.target
 	var fwd := -car.global_transform.basis.z
 	fwd.y = 0.0
@@ -366,11 +382,44 @@ func _fire_freeze() -> bool:
 	return true
 
 
-## Hit by a FREEZE bolt: no driving, no shooting for `secs`.
-func apply_freeze(secs: float) -> void:
-	if combat == null or not combat.alive or combat.ceasefire:
+## Local bolts and Whiteout share one lockout. An immune hit still does
+## normal damage but buys neither an extra stun nor extra protection.
+func apply_freeze(secs: float) -> bool:
+	if combat == null or not combat.alive or combat.ceasefire or combat.shield > 0.0:
+		return false
+	if secs <= 0.0 or freeze_guard > 0.0:
+		return false
+	_show_freeze(minf(ORD.FREEZE_SECONDS, secs))
+	freeze_guard = frozen + THAW_GUARD
+	return true
+
+
+## Server time is absolute. Repeated match_player updates for ammo, damage
+## or score cannot restart either timer. A late join may see only recovery.
+func sync_freeze(thaw_us: int, now_us: int) -> void:
+	if thaw_us == 0:
+		_server_thaw_us = 0
+		freeze_guard = 0.0
+		if frozen > 0.0:
+			_end_freeze()
 		return
-	frozen = maxf(frozen, secs)
+	if thaw_us < _server_thaw_us:
+		return
+	var remaining := minf((thaw_us - now_us) / 1_000_000.0, ORD.FREEZE_SECONDS)
+	if thaw_us == _server_thaw_us:
+		remaining = minf(remaining, freeze_guard - THAW_GUARD)
+	_server_thaw_us = thaw_us
+	freeze_guard = maxf(0.0, remaining + THAW_GUARD)
+	if remaining > 0.0 and combat.alive and not combat.ceasefire:
+		_show_freeze(remaining)
+	elif frozen > 0.0:
+		_end_freeze()
+
+
+func _show_freeze(secs: float) -> void:
+	if secs <= 0.0:
+		return
+	frozen = secs
 	combat.stunned = frozen
 	car.input_enabled = false
 	if _ice == null:

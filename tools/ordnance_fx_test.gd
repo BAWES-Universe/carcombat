@@ -41,15 +41,17 @@ func _run() -> void:
 	for i in 6:
 		await physics_frame
 	_check(coat._coat.get_shader_parameter("growth") > growth, "crystals grow over time")
-	rack.apply_freeze(0.35)
-	_check(rack._ice == coat and rack.frozen > 0.3, "re-freeze extends one existing layer")
+	var left := rack.frozen
+	_check(not rack.apply_freeze(0.35) and rack._ice == coat and rack.frozen == left,
+		"re-freeze cannot refresh the coat or extend a stun")
 	for i in 27:
 		await physics_frame
 	await process_frame
 	_check(not is_instance_valid(coat) and rack.frozen == 0 and car.input_enabled,
 		"thaw releases ice and steering")
 	_check(parts.all(func(m): return m.material_overlay == null), "thaw restores paint")
-	rack.apply_freeze(2.2)
+	rack.reset_for_round()
+	_check(rack.apply_freeze(SpecialOrdnance.FREEZE_SECONDS), "new round accepts a fresh freeze")
 	combat._die(null, "RAM")
 	await process_frame
 	await process_frame

@@ -155,7 +155,7 @@ func _proximity_fuse() -> bool:
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if c == shooter or not c.alive or Combatant.allied(c, shooter):
 			continue
-		if c.car.global_position.distance_to(global_position) < 2.3:
+		if c.car.global_position.distance_to(global_position) < 2.3 and c.exposed_to(global_position):
 			_explode(global_position, c, -velocity.normalized())
 			return true
 	return false
@@ -210,6 +210,8 @@ func _explode(pos: Vector3, direct, normal: Vector3) -> void:
 		var d := cpos.distance_to(pos)
 		var is_direct: bool = c == direct
 		if d > splash_radius and not is_direct:
+			continue
+		if not is_direct and c != shooter and not c.exposed_to(pos):
 			continue
 		var fall := clampf(1.0 - d / splash_radius, 0.0, 1.0)
 		if is_direct:

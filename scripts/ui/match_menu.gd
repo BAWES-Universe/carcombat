@@ -91,6 +91,8 @@ func _draw_venue(ci: Control) -> void:
 		"clash": ["SPLIT SCREEN", "Race your rival to %d knockouts." % game.kill_target],
 		"rush": ["965 RUSH", "Hit every gate in order to set your time."],
 	}.get(mode, ["DEATHMATCH", "Hunt down your rivals and lead the field."])
+	if mode == "clash" and game.coop:
+		brief = ["CO-OP VS AI", "First team to %d KOs wins. Friendly fire is off." % game.kill_target]
 	var art := Rect2(0, 0, 540, 300)
 	UITheme.plate(ci, Rect2(Vector2.ZERO, ci.size), Color("142231"), 14)
 	if ResourceLoader.exists(game.map.thumbnail):

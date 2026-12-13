@@ -10,9 +10,11 @@
 |---|---|---|
 | Jump into a fight | Play → Offline → Free For All → Choose Driver | You and four bots compete individually. |
 | Face a friend on one PC | Play → Add Player 2 → Duel | One against one. Choose Free For All for two more rivals, or Driver Duel to pick signatures. |
-| Play on the same side offline | Add Player 2 → Heatball Co-op | Both of you against two bots. Heatball Versus gives each player a bot teammate. |
+| Play on the same side offline | Add Player 2 → Co-op vs Bots or Heatball Co-op | Both of you against two bots. Choose combat for ten KOs or soccer for five goals. Heatball Versus gives each player a bot teammate. |
 | Fight together online | Play → Online → Co-op vs Bots → Host Room | All humans on one team. Each friend takes the place of an ally. Add Player 2 on either PC before hosting or joining. |
 | Play against other people | Play → Online → Team Battle, Free For All, Bounty or Dust Crown | Pick Find Game or host. Team Battle can put friends on opposite sides. Dust Crown is individual survival. |
+| Survive as a pair | Online → Dust Duos | Both seats on a shared PC stay together. Other drivers pair by join order, with bots filling gaps. The lobby shows pair numbers. |
+| Score goals together online | Online → Heatball → Settings → Heatball Co-op | One or two people against two bots. Regular Heatball allows mixed teams or players only. |
 | Play without bots online | Pick a competitive mode → Settings → select the driver count | The field switches to Players Only. In Co-op, pick 2v2, 3v3 or 4v4 instead. |
 | Join an invitation | Join by Code on the title or in Play | Enter the digits including leading zeroes or paste the full invite. The host determines the mode and arena. |
 | Practice or play the campaign | Play → Offline with one driver | 965 Rush is a time trial. Night Shift opens the six drivers' stories. Final Call is the three-round cup. |
@@ -32,7 +34,7 @@
 | A second player was several mode names and another switch online. | [Adding player two](evidence/play/split.jpg) changes the available games. [Heatball](evidence/play/soccer.jpg) explains which side you're on. These captures show the missing-controller state. |
 | Finding a game depended on picking the same arena as another host. | [Find Game](evidence/play/find.jpg) checks the playlist across arenas. It looks for one or two seats together, including replaceable allied bots in co-op. |
 
-Rooms are public. The code identifies the room and offers no access protection. Find Game looks for open lobbies with a connected human. It skips locked rounds. A direct code may join an eligible live fight, except Dust Crown. A matched room is checked again after loading its arena. A competing party can still take the last seat before the server admits you. Search checks the local party only. It cannot reserve places for separate PCs in a Steam party.
+Rooms are public. The code identifies the room and offers no access protection. Find Game looks for open lobbies with a connected human. It skips locked rounds. A direct code may join an eligible live fight, except Dust Crown and Dust Duos. A matched room is checked again after loading its arena. A competing party can still take the last seat before the server admits you. Search checks the local party only. It cannot reserve places for separate PCs in a Steam party.
 
 The default highlighted online action is **Host Room**. This lets two friends start a full game even when there are no open lobbies. Creating a public room always requires an explicit action. Backing out of a search returns to the selected mode with your local seats. A search never silently creates a room. Check the displayed roster before hosting. Settings opens a separate custom host flow and Back discards the draft rules.
 
@@ -51,9 +53,7 @@ These are documented flows for specific releases and platforms. We still need to
 
 ## Release and evaluation
 
-This change only updates clients. Use the server from [Online Rivals #77](https://github.com/BAWES-Universe/carcombat/pull/77). If that module is live, there is no database migration or republish. If it is missing, follow [the server instructions](WINDOWS.md#host-and-join) before testing online bots.
-
-The menu reflects the current game. Offline team combat against bots, online Heatball and squad royale would need additional gameplay support. As new formats arrive, extend the activity lists in `scripts/ui/play_modes.gd` and add a routing check. Reserve the words Co-op for a guaranteed shared team.
+Ridge Run extends the menu from [Play Together #78](https://github.com/BAWES-Universe/carcombat/pull/78). The earlier captures show the previous selection. [Publish the new server once](RIDGE-RUN.md#deployment) and update all clients. Offline team combat works without a server. Co-op always guarantees a shared team.
 
 ### Reproduce
 

@@ -13,6 +13,7 @@ class_name OnlineMode
 ## A friend code selects exactly one lobby. The authoritative mode and arena
 ## come from game_match. No player needs the host's local map selection.
 
+const DUOS := preload("res://scripts/game/duos.gd")
 const SEND_HZ := 20.0
 ## Team deathmatch: team 1 / 2 colours (UI) and body paint.
 const TEAM_COLORS := {1: Color(1.0, 0.45, 0.1), 2: Color(0.25, 0.6, 1.0)}
@@ -36,6 +37,7 @@ var _drivers: Array[DRIVER] = []
 var _split_hud: SPLIT_HUD
 var _guest_upgrades: SEAT_UPGRADES
 var bounty: RefCounted
+var pitch   ## Shared online Heatball presentation, created once we know the actual playlist.
 var session: NetSession
 var authority: NetworkAuthority
 var remotes := {}            ## mp_id -> Combatant
@@ -58,6 +60,16 @@ var sent := 0                ## car updates sent
 
 func mode_id() -> String:
 	return session.mode_id if session and session.match_id else "deathmatch"
+
+
+## Team points belong to the server seat. Personal kills reset on replacement.
+## Older rooms may contain negative seats. Match TeamDeathmatch::apply_score.
+static func team_scores(drivers: Array) -> Vector2i:
+	var points := Vector2i.ZERO
+	for c in drivers:
+		if c.team in [1, 2]:
+			points[c.team - 1] += maxi(0, int(c.get_meta("team_points", 0)))
+	return points
 
 
 func score_for(c) -> int:
@@ -260,6 +272,11 @@ func _guest_joined(mid: int, mp: int) -> void:
 	var pose = couch_session.car_state(mp)
 	if pose:
 		_on_car_row(pose)
+	if session.mode_id == "duos":
+		session.duos_paired = await DUOS.pair(session, couch_session)
+		if not session.duos_paired:
+			_guest_failed("Could not pair both drivers. Retry before countdown.")
+			return
 	if state == PLAYING:
 		_enable_guest()
 
@@ -275,7 +292,7 @@ func _bind_guest(mp: int) -> void:
 	seats[1].net_id = mp
 	NetIds.register(mp, seats[1])
 	seats[1].car.show()
-	seats[1].car.freeze = false
+	seats[1].car.freeze = pitch != null and (not seats[1].alive or not pitch._live)
 
 
 func _enable_guest() -> void:
@@ -402,6 +419,8 @@ func _leave_lobby(retry: bool) -> void:
 
 func _on_failed(reason: String) -> void:
 	lobby_status = reason
+	if pitch:
+		pitch.hud.hide()
 	print("NET failed: ", reason)
 	# The menu state has no pause menu. Keep a real, navigable error panel
 	# until the player chooses Retry or Back, even when the connection fails early.
@@ -472,7 +491,7 @@ func _on_object_row(row) -> void:
 func _on_connection_lost() -> void:
 	# A disconnected driver's server car stays in play. Re-anchor to that
 	# pose even if the server did not issue a correction during the outage.
-	if (storm or session.bot_count > 0) and state == PLAYING:
+	if (storm or pitch or session.bot_count > 0) and state == PLAYING:
 		_drivers[0].forget_pose()
 	if couch_session:
 		_set_guest_neutral(true)
@@ -500,9 +519,11 @@ func _on_joined(_mid: int, mp: int) -> void:
 	NetIds.register(mp, player)
 	# Joiners discover the playlist from the subscribed match, never a local hint.
 	var gm = session.game_match()
+	if gm and gm.mode_id == "heatball":
+		pitch = preload("res://scripts/heatball/online_pitch.gd").new(self)
 	if gm and gm.mode_id == "bounty":
 		bounty = preload("res://scripts/game/bounty_board.gd").new()
-	if gm and gm.mode_id == "royale":
+	if gm and gm.mode_id in ["royale", "duos"]:
 		match_seed = int(gm.seed)
 		round_index = 1
 		round_time = float(gm.time_limit_s)
@@ -534,6 +555,9 @@ func _on_match_state(s: int) -> void:
 		_sync_time(room.state_changed_at)
 	if lobby:
 		lobby.visible = s == CarcombatTypes.MatchState.Lobby
+	if pitch:
+		pitch.phase(s)
+		return
 	if upgrades_ui:
 		upgrades_ui.visible = s == CarcombatTypes.MatchState.Live
 	if couch_session:
@@ -565,7 +589,7 @@ func _on_match_state(s: int) -> void:
 				if menu and menu.visible:
 					player.read_player_input = false
 				if storm and hud and not _rolling:
-					hud.flash_message("LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
+					hud.flash_message("LAST DUO STANDING" if mode_id() == "duos" else "LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
 		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:
 			if state != ENDED:
 				_end_round()
@@ -619,6 +643,10 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	flow.tick(delta)
+	if pitch:
+		pitch.update(delta)
+		_interpolate_remotes()
+		return
 	var gm = session.game_match() if session else null
 	if gm and gm.phase_ends_at.is_some():
 		var left := (int(gm.phase_ends_at.unwrap()) - _now_us()) / 1_000_000.0
@@ -678,6 +706,8 @@ func _sync_salvage(_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not session or not session.match_id or session.error_message or state not in [COUNTDOWN, PLAYING]:
 		return
+	if pitch and not pitch._live:
+		return  # The grid and goal celebration belong to the referee.
 	_send_acc += delta
 	if _send_acc >= 1.0 / SEND_HZ - 0.0001:
 		_send_acc = 0.0
@@ -698,7 +728,8 @@ static func sync_inventory(sp: SpecialWeapons, row) -> void:
 	for k in SpecialWeapons.ORDER:
 		if not SpecialWeapons.is_weapon(k):
 			continue
-		var n: int = row.get("ammo_" + k)
+		# A room can survive a module update with an older, larger magazine.
+		var n := mini(row.get("ammo_" + k), SpecialWeapons.ammo_cap(k))
 		if n > 0:
 			sp.ammo[k] = n
 		else:
@@ -726,12 +757,17 @@ func _on_player_row(row) -> void:
 	if str(c.get_meta("net_car", "")) != row.car_variant or c.team != row.team:
 		c.team = row.team
 		_apply_car(c, row.car_variant)
+	if pitch:
+		pitch.participant(c, row)
+		return
 	c.health = row.health
 	c.kills = row.kills
 	c.deaths = row.deaths
+	if mode_id() == "duos":
+		DUOS.update(self, c, row)
 	if row.team:
 		c.set_meta("team_points", row.score)   # a replacement inherits team points, never personal KOs
-	if storm and not row.alive and c.alive and row.deaths > 0:
+	if storm and not row.alive and (c.alive or c.has_meta(DUOS.DOWN)) and row.deaths > 0:
 		# kill_event normally arrives in the same transaction. Quits and
 		# reconnect snapshots may only give us a dead match_player.
 		_confirm_elimination.call_deferred(row.id)
@@ -749,9 +785,9 @@ func _on_player_row(row) -> void:
 			c._tag_visible(true)
 		else:
 			c.respawn()   # remote revived: wreck left behind, pose follows its car_state
-	if row.alive and row.frozen_until > now_us:
-		var left := clampf((row.frozen_until - now_us) / 1_000_000.0, 0.0, ORD.FREEZE_SECONDS)
-		SpecialWeapons.of(c).apply_freeze(left)
+	if row.alive and (row.frozen_until > now_us - int(SpecialWeapons.THAW_GUARD * 1_000_000)
+			or c.car.has_node("Specials")):
+		SpecialWeapons.of(c).sync_freeze(row.frozen_until, now_us)
 	c._update_tag()
 
 
@@ -767,7 +803,7 @@ func _apply_car(c, variant: String) -> void:
 		car.set_meta("visual_variant", look)
 		vis.apply_variant(look)
 		if c.team != 0:
-			vis.set_paint(TEAM_PAINT[c.team])
+			vis.set_paint(DUOS.color(c.team).darkened(0.25) if mode_id() == "duos" else TEAM_PAINT[c.team])
 		elif c.has_meta("bot_driver"):
 			vis.set_paint(c.color.darkened(0.28))
 		elif _link_for(c) and couch_session:
@@ -775,9 +811,9 @@ func _apply_car(c, variant: String) -> void:
 		elif c != player:
 			vis.set_paint(BOT_DEFS[c.net_id % BOT_DEFS.size()].paint)
 	if c.team != 0:
-		c.color = TEAM_COLORS[c.team]
+		c.color = DUOS.color(c.team) if mode_id() == "duos" else TEAM_COLORS[c.team]
 	var driver := _driver_for(c)
-	if driver:
+	if driver and not pitch:
 		driver.apply_speed()
 
 
@@ -821,6 +857,8 @@ func _on_player_left(row) -> void:
 		bounty.forget(row.id)
 	var c = remotes.get(row.id)
 	if c:
+		if pitch:
+			pitch.cars.erase(c.car)
 		combatants.erase(c)
 		NetIds.unregister(row.id)
 		c.car.queue_free()
@@ -840,7 +878,9 @@ func _on_car_row(row) -> void:
 		c = _local_driver(row.mp_id)
 	if c:
 		var driver := _driver_for(c)
-		if driver and driver.sync_pose(row, storm != null):
+		if driver and driver.sync_pose(row, storm != null or pitch != null):
+			if pitch and driver.camera:
+				driver.camera.snap()
 			snaps += 1
 		return
 	c = remotes[row.mp_id]
@@ -1006,8 +1046,9 @@ func _on_damage_row(row) -> void:
 
 func _on_kill_row(row) -> void:
 	var victim = combatant_by_net_id(row.victim_mp)
-	if victim == null or not victim.alive:
+	if victim == null or (not victim.alive and not victim.has_meta(DUOS.DOWN)):
 		return
+	DUOS.release(victim)
 	var killer = combatant_by_net_id(int(row.killer_mp.unwrap())) if row.killer_mp.is_some() else null
 	victim.health = 0.0
 	victim._die(killer, str(row.weapon).to_upper())
@@ -1017,8 +1058,9 @@ func _on_kill_row(row) -> void:
 
 func _confirm_elimination(id: int) -> void:
 	var victim = combatant_by_net_id(id)
-	if not victim or not victim.alive:
+	if not victim or (not victim.alive and not victim.has_meta(DUOS.DOWN)):
 		return
+	DUOS.release(victim)
 	# A disconnected player may have missed the explosion. Do not replay
 	# old kill effects, salvage or notifications when resubscribing.
 	victim.alive = false
@@ -1066,3 +1108,9 @@ func _on_hit(info: Dictionary, victim) -> void:
 	var source := seats.find(info.get("attacker"))
 	if source >= 0:
 		_split_hud.on_hit_dealt(source, victim, info)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if pitch and state == ENDED and event.is_action_pressed("ui_accept"):
+		get_viewport().set_input_as_handled()
+		start_round()

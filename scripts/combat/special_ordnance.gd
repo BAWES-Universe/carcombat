@@ -39,8 +39,9 @@ const MINE_LIFE := 40.0
 ## Freeze
 const FREEZE_SPEED := 85.0
 const FREEZE_TURN := 4.5        ## rad/s
-const FREEZE_SECONDS := 2.2
+const FREEZE_SECONDS := 1.3
 const FREEZE_DAMAGE := 6.0
+const FREEZE_FUSE := 2.6
 
 var _exclude: Array[RID] = []
 var _done := false
@@ -91,6 +92,7 @@ func _ready() -> void:
 					old._detonate(null)
 			_mines[shooter] = list
 		FREEZE:
+			add_to_group("freeze_flight")
 			life = 1.8
 			SKIN.ice_bolt(self)
 			_wake = WAKE.new()
@@ -118,7 +120,7 @@ func _physics_process(delta: float) -> void:
 			if _sweep(delta):
 				return
 			for c in _enemies():
-				if c.car.global_position.distance_to(global_position) < 2.6:
+				if c.car.global_position.distance_to(global_position) < FREEZE_FUSE and c.exposed_to(global_position):
 					_freeze_hit(c, global_position)
 					return
 		MINE:
@@ -126,7 +128,7 @@ func _physics_process(delta: float) -> void:
 			_blink.visible = _age < MINE_ARM_S or fmod(_age, 0.8) < 0.15
 			if _age >= MINE_ARM_S:
 				for c in _enemies():
-					if c.car.global_position.distance_to(global_position) < MINE_TRIGGER_R:
+					if c.car.global_position.distance_to(global_position) < MINE_TRIGGER_R and c.exposed_to(global_position + Vector3.UP * 0.3):
 						_detonate(c)
 						return
 		FIRE_POOL:
@@ -138,7 +140,8 @@ func _physics_process(delta: float) -> void:
 						continue
 					var d := Vector2(c.car.global_position.x - global_position.x,
 						c.car.global_position.z - global_position.z).length()
-					if d < POOL_RADIUS and absf(c.car.global_position.y - global_position.y) < 3.0:
+					if d < POOL_RADIUS and absf(c.car.global_position.y - global_position.y) < 3.0 \
+							and c.exposed_to(global_position + Vector3.UP * 0.15):
 						c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": POOL_DPS * 0.25, "point": c.car.global_position,
 							"normal": Vector3.UP, "dir": Vector3.UP, "impulse": Vector3.ZERO, "weapon": "NAPALM"})
 						if c.alive and c.shield <= 0.0 and not MatchAuthority.current().is_networked():
@@ -168,6 +171,10 @@ func _home(delta: float) -> void:
 		return
 	var want: Vector3 = (target.car.global_position + Vector3.UP * 0.4 - global_position).normalized()
 	var cur := velocity.normalized()
+	# Like Homing, crossing the 60° pursuit cone breaks lock for good.
+	if cur.dot(want) < 0.5:
+		target = null
+		return
 	var ang := cur.angle_to(want)
 	if ang > 0.0001:
 		var axis := cur.cross(want)
@@ -200,25 +207,28 @@ func _sweep(delta: float) -> bool:
 			_finish()
 		return true
 	# Napalm: burst on whatever it hits; the pool lands on the floor under the impact.
-	_ignite(point)
+	_ignite(point, hit.normal)
 	return true
 
 
 func _freeze_hit(victim, point: Vector3) -> void:
+	if not victim.alive or victim == shooter or victim.ceasefire or Combatant.allied(victim, shooter):
+		SKIN.FROST.spray(get_parent(), point, 14)
+		_finish()
+		return
 	victim.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": FREEZE_DAMAGE, "point": point, "normal": Vector3.UP,
 		"dir": velocity.normalized(), "impulse": Vector3.ZERO, "weapon": "FREEZE"})
-	var sp = SpecialWeapons.of(victim)
 	# Replicated projectiles can visually connect even after a dodge. Only
 	# the server's frozen_until is allowed to take online controls away.
-	if sp and not MatchAuthority.current().is_networked():
-		sp.apply_freeze(FREEZE_SECONDS)
+	if victim.alive and not MatchAuthority.current().is_networked():
+		SpecialWeapons.of(victim).apply_freeze(FREEZE_SECONDS)
 	FX.burst(get_parent(), point, {"amount": 26, "lifetime": 0.7, "size": 0.8, "vel_min": 3.0, "vel_max": 9.0,
 		"ramp": FX._ramp([[0.0, Color(0.8, 1.0, 1.0, 1.0)], [1.0, Color(0.4, 0.8, 1.0, 0.0)]])})
 	AudioDirector.play_sfx("freeze_hit", point, 2.0)
 	_finish()
 
 
-func _ignite(point: Vector3) -> void:
+func _ignite(point: Vector3, normal := Vector3.ZERO) -> void:
 	if _done:
 		return
 	var parent := get_parent()
@@ -231,7 +241,7 @@ func _ignite(point: Vector3) -> void:
 		floor_p.y = maxf(floor_p.y - 1.0, 0.0)
 	SKIN.fire_burst(parent, point)
 	AudioDirector.play_sfx("napalm", point, 3.0)
-	_splash(point, POOL_RADIUS, NAPALM_SPLASH, 3500.0, "NAPALM")
+	_splash(point, POOL_RADIUS, NAPALM_SPLASH, 3500.0, "NAPALM", null, normal)
 	var pool := SpecialOrdnance.spawn(FIRE_POOL, shooter, floor_p, Vector3.ZERO)
 	# The burn belongs to this napalm shot (server: one napalm fire event covers splash + burn).
 	pool.shot_id = shot_id
@@ -259,13 +269,15 @@ func _exit_tree() -> void:
 			_mines.erase(shooter)
 
 
-func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon: String, direct = null) -> void:
+func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon: String, direct = null, normal := Vector3.ZERO) -> void:
 	for c in get_tree().get_nodes_in_group("combatant"):
 		if not c.alive or Combatant.allied(c, shooter):
 			continue
 		var cpos: Vector3 = c.car.global_position
 		var d := cpos.distance_to(pos)
 		if d > radius and c != direct:
+			continue
+		if c != direct and c != shooter and not c.exposed_to(pos + normal * 0.05):
 			continue
 		var fall := clampf(1.0 - d / radius, 0.0, 1.0)
 		if c == direct:

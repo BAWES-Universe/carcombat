@@ -56,7 +56,7 @@ func record(room: CarcombatGameMatch, players: Array) -> void:
 			complete = complete or driver.wins >= TARGET
 	var result := "DRAW"
 	if team:
-		result = "TEAM %d" % team
+		result = "DUO %02d" % team if room.mode_id == "duos" else "TEAM %d" % team
 	elif not victors.is_empty():
 		result = victors[0]
 	history.append({"round": rounds, "map": room.map_id, "result": result, "draw": not team and not winner})

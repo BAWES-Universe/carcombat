@@ -314,6 +314,14 @@ func has_line_of_sight(other) -> bool:
 	return space.intersect_ray(q).is_empty()
 
 
+## Hard cover blocks blast waves and proximity sensors. Call only after
+## the cheap radius check so the cost scales with nearby drivers.
+func exposed_to(origin: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(origin, car.global_position + Vector3.UP * 0.45, 1)
+	ray.exclude = [car.get_rid()]
+	return car.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
 func _muzzle(local: Vector3) -> Vector3:
 	return car.global_transform * local
 

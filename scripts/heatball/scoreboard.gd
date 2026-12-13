@@ -84,9 +84,9 @@ func _draw() -> void:
 
 func _results(c: Vector2) -> void:
 	_ui.draw_rect(Rect2(Vector2.ZERO, _ui.size), Color("080e18ea"))
-	var win: Color = COLORS[game.winner]
+	var win: Color = COLORS[game.winner] if game.winner >= 0 else GOLD
 	_text(c - Vector2(0, 271), "HEATBALL    /    FURNACE BAY", 18, GOLD, D.SMALL)
-	_text(c - Vector2(0, 207), "CYAN WINS" if game.winner == 0 else "ORANGE WINS", 76, win)
+	_text(c - Vector2(0, 207), ["CYAN WINS", "ORANGE WINS", "DRAW"][game.winner], 76, win)
 	for team in 2:
 		var x := -235 if team == 0 else 235
 		var col: Color = COLORS[team]
@@ -109,7 +109,10 @@ func _results(c: Vector2) -> void:
 			for i in 4:
 				var n: int = [st.goals, st.assists, st.touches, st.fastest][i]
 				_text(line + Vector2(-47 + 73 * i, 0), str(n), 27)
-	_text(c + Vector2(0, 197), "SERIES     %d   -   %d" % game.series, 27, GOLD)
+	if game is HeatballMode:
+		_text(c + Vector2(0, 197), "SERIES     %d   -   %d" % game.series, 27, GOLD)
+	else:
+		_text(c + Vector2(0, 197), "REMATCH TO KEEP YOUR PARTY TOGETHER", 24, GOLD)
 	var buttons := ["ENTER", "ESC"]
 	if UITheme.using_pad():
 		buttons = [UITheme.pad_label("A"), UITheme.pad_label("START")]

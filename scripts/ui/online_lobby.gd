@@ -130,6 +130,8 @@ func _guest_present() -> bool:
 	var guest := _guest()
 	if not guest or guest.match_id != session.match_id or not guest.mp_id or guest.resyncing:
 		return false
+	if session.mode_id == "duos" and not session.duos_paired:
+		return false
 	var row = me(1)
 	return row != null and row.connected
 
@@ -184,7 +186,7 @@ func _rows() -> Array:
 	if not session.match_id:
 		return []
 	var rows: Array = session.client.db.match_player.find_by_match_id(session.match_id)
-	if session.bot_coop:
+	if session.bot_coop or session.mode_id in ["duos", "heatball"]:
 		# Real teammates may replace an earlier AI seat and have a later ID.
 		rows.sort_custom(_team_order)
 	else:
@@ -344,7 +346,7 @@ func _process(delta: float) -> void:
 				_sound("cycle", 0.83)
 		_previous_ready = count
 		_previous_total = rows.size()
-	var royale := session.mode_id == "royale"
+	var royale := session.mode_id in ["royale", "duos"]
 	if royale and not _venue:
 		var arena := MapRegistry.get_def(session.arena_id)
 		if arena and ResourceLoader.exists(arena.thumbnail):
@@ -425,6 +427,8 @@ func _driver(ci: Control, r, rc: Rect2, compact: bool) -> void:
 	var look := _look(r)
 	var bio := CarRoster.info(look)
 	var accent: Color = OnlineMode.TEAM_COLORS.get(int(r.team), bio.accent)
+	if session.mode_id == "heatball":
+		accent = D.ICE if r.team == 1 else Color("ff9138")
 	var p := rc.position
 	var w := rc.size.x
 	var h := rc.size.y
@@ -548,11 +552,15 @@ func _draw() -> void:
 	var mode := "TEAM BATTLE" if gm and gm.mode_id == "team_deathmatch" else "FREE FOR ALL"
 	if gm and gm.mode_id == "bounty":
 		mode = "BOUNTY   /   KO +3"
-	var royale: bool = gm != null and gm.mode_id == "royale"
+	var royale: bool = gm != null and gm.mode_id in ["royale", "duos"]
 	if royale:
-		mode = "DUST CROWN" if session.arena_id == BRIEF.FRONTIER else "CROWN SPRINT"
+		mode = "DUST CROWN" if BRIEF.RULES.is_frontier(session.arena_id) else "CROWN SPRINT"
 	if session.bot_coop:
 		mode = "CO-OP VS BOTS"
+	if session.mode_id == "heatball":
+		mode = "HEATBALL CO-OP" if session.bot_coop else "HEATBALL"
+	elif session.mode_id == "duos":
+		mode = "DUST DUOS"
 	_header(ci, mode, ready_count, maxi(need, rows.size()), bots)
 	if royale:
 		_royale(ci, gm, rows, mine)
@@ -592,9 +600,10 @@ func _royale(ci: Control, gm, rows: Array, mine) -> void:
 	D.fade(ci, Rect2(50, 112, 521, 251), Color(D.INK, 0.95), Color(D.INK, 0), false)
 	D.fade(ci, Rect2(50, 192, 521, 215), Color(D.INK, 0), D.INK, false)
 	HudIcons.draw(ci, "crown", Vector2(89, 157), 21, D.GOLD)
-	D.type(ci, Vector2(128, 172), "DUST CROWN", 43, D.IVORY, true)
+	var paired := session.mode_id == "duos"
+	D.type(ci, Vector2(128, 172), "DUST DUOS" if paired else "DUST CROWN", 43, D.IVORY, true)
 	var time := BRIEF.format_storm(session.arena_id)
-	D.type(ci, Vector2(78, 204), "ONE LIFE   /   LAST CAR WINS   /   " + time, 16, D.GOLD)
+	D.type(ci, Vector2(78, 204), ("REVIVE   /   3 S WITHIN 10 M   /   " if paired else "ONE LIFE   /   LAST CAR WINS   /   ") + time, 16, D.GOLD)
 	ci.draw_set_transform(Vector2(center.x, 365), 0, Vector2(1, 0.20))
 	for i in 3:
 		ci.draw_arc(Vector2.ZERO, 155 + i * 22, 0, TAU, 64, Color(info.accent, 0.75 - 0.2 * i), 7, true)
@@ -611,13 +620,16 @@ func _royale(ci: Control, gm, rows: Array, mine) -> void:
 	_bar_row(ci, "armor", Vector2(349, 420), bars(mine.car_variant).armor if mine else 3, info.accent, 1.0)
 	_bar_row(ci, "speed", Vector2(349, 445), bars(mine.car_variant).speed if mine else 3, info.accent, 1.0)
 	# Keep positions stable when toggling Ready in both the 16- and 32-car grids.
-	D.type(ci, Vector2(608, 135), "STARTING GRID", 23, D.IVORY, true)
+	D.type(ci, Vector2(608, 135), "SQUADS   /   LAST PAIR WINS" if paired else "STARTING GRID", 23, D.IVORY, true)
 	var count := "%02d   /   %02d" % [rows.size(), gm.max_players]
 	ci.draw_string(_big, Vector2(1014, 135), count, HORIZONTAL_ALIGNMENT_RIGHT, 210, 23, D.GOLD)
 	for i in gm.max_players:
 		var rc := grid_slot_rect(i, gm.max_players)
 		var r = rows[i] if i < rows.size() else null
 		_grid_slot(ci, rc, i, r, gm.host)
+		if paired and r:
+			var stripe := D.GOLD if mine and r.team == mine.team else D.ICE if r.team % 2 == 1 else D.SOFT
+			ci.draw_rect(Rect2(rc.position - Vector2(5, 0), Vector2(4, rc.size.y)), stripe)
 
 
 static func grid_slot_rect(i: int, capacity: int) -> Rect2:
@@ -626,17 +638,26 @@ static func grid_slot_rect(i: int, capacity: int) -> Rect2:
 	return Rect2(607 + (i / seats) * 315, 149 + (i % seats) * pitch, 306, 18 if seats == 16 else 35)
 
 
+static func _grid_name(row) -> String:
+	if not row.connected:
+		return "OFFLINE"
+	var id := NetSession.bot_driver(row)
+	return CarRoster.info(id).driver.capitalize() if not id.is_empty() else row.name
+
+
 func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> void:
 	var compact := rc.size.y < 30
 	var p := rc.position + Vector2(0, -9 if compact else 0)
 	var mine: bool = r != null and not _local_tag(r).is_empty()
 	D.plate(ci, rc, D.GOLD if mine else Color("1c3044") if r else Color(D.IVORY, 0.035), 7)
+	var number_on_grid := i + 1
+	if session.mode_id == "duos":
+		number_on_grid = r.team if r else i / 2 + 1
 	var muted := D.INK if mine else D.SOFT
-	D.type(ci, p + Vector2(9, 23), "%02d" % [i + 1], 13 if compact else 15, muted, true)
+	D.type(ci, p + Vector2(9, 23), "%02d" % [number_on_grid], 13 if compact else 15, muted, true)
 	if r == null:
 		ci.draw_line(p + Vector2(61, 18), p + Vector2(281, 18), Color(D.IVORY, 0.06), 2)
 		return
-	var info := stats(r.car_variant)
 	# At 32 seats a row is only 18 pixels tall. Keep the high-contrast class
 	# glyph on that grid and show the full portrait on the selection tile.
 	if not compact and CARS.has(r.car_variant):
@@ -646,11 +667,13 @@ func _grid_slot(ci: Control, rc: Rect2, i: int, r, host: PackedByteArray) -> voi
 			ci.draw_circle(p + Vector2(50, 18), 9, D.INK)
 		var bio := CarRoster.info(_look(r))
 		HudIcons.draw_emblem(ci, bio.emblem, p + Vector2(50, 18), 6, bio.accent)
-	var driver: String = r.name if r.connected else "OFFLINE"
 	var color := D.INK if mine else D.IVORY if r.connected else D.SOFT
-	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), driver, HORIZONTAL_ALIGNMENT_LEFT, 155, 14 if compact else 16, color)
-	if NetSession.is_bot(r):
-		D.type(ci, p + Vector2(240, 23), "AI", 14, D.ICE, true)
+	ci.draw_string(ThemeDB.fallback_font, p + Vector2(75, 23), _grid_name(r), HORIZONTAL_ALIGNMENT_LEFT, 155, 14 if compact else 16, color)
+	var number := NetSession.bot_number(r)
+	if number:
+		# Give every AI a dedicated number column, even the first six.
+		D.type(ci, p + Vector2(227, 23), "AI", 14, D.ICE, true)
+		D.type(ci, p + Vector2(248, 23), "%02d" % number, 14, D.IVORY, true)
 	elif mine and session.couch:
 		D.type(ci, p + Vector2(240, 23), _local_tag(r), 14, D.INK, true)
 	elif r.identity == host:
@@ -680,11 +703,13 @@ func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	var hint := "READY UP TO START"
 	if session.resyncing:
 		hint = "RECONNECTING"
+	elif session.mode_id == "duos" and (rows.size() < need or rows.size() % 2):
+		hint = "INVITE A PARTNER   /   AT LEAST TWO FULL PAIRS"
 	elif rows.size() < need:
 		hint = "SHARE THE CODE WITH A FRIEND"
 	elif mine and mine.ready:
 		hint = "WAITING FOR THE OTHER DRIVERS"
-	elif session.mode_id == "royale" and session.create:
+	elif session.mode_id in ["royale", "duos"] and session.create:
 		hint = "READY LAST   /   ROSTER LOCKS AT COUNTDOWN"
 	elif session.bot_count > 0:
 		hint = "READY TO START   /   AI DRIVERS ARE READY"
@@ -732,7 +757,7 @@ func _couch_controls(ci: Control) -> void:
 	var notice := _seat_notice()
 	var tip := notice
 	if tip == "":
-		tip = "ROSTER LOCKS AT COUNTDOWN" if session.mode_id == "royale" else "BOTH DRIVERS MUST READY UP"
+		tip = "ROSTER LOCKS AT COUNTDOWN" if session.mode_id in ["royale", "duos"] else "BOTH DRIVERS MUST READY UP"
 	D.type(ci, Vector2(50, 510), "SPLIT SCREEN   /   CHOOSE YOUR CARS", 18, D.IVORY, true)
 	ci.draw_string(ThemeDB.fallback_font, Vector2(610, 510), tip, HORIZONTAL_ALIGNMENT_RIGHT, 618, 16, D.GOLD)
 	for seat in 2:

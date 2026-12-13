@@ -2,6 +2,13 @@ extends RefCounted
 ## Palette, solar direction and reflections are authored as a unit. Key angles in
 ## degrees clockwise from -Z. Sky colours below are scene-linear radiances.
 const PROFILES := {
+	"jal": {
+		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(-65, 22), "elev": 48,
+		"tint": Vector3(0.7, 1.06, 1.26), "horizon": Vector3(1.34, 1.17, 1.0),
+		"power": 1.04, "warmth": 0.61, "haze": 0.68,
+		"sun": Color("ffd195"), "energy": 1.86, "fill": Color("8aceff"),
+		"bounce": 0.7, "fog": Color("e5be99"), "density": 0.00125,
+	},
 	"wafra": {
 		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(115, 22), "elev": 48,
 		"tint": Vector3(0.8, 1.11, 1.38), "horizon": Vector3(1.58, 1.18, 0.78),

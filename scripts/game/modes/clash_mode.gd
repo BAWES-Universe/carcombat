@@ -1,14 +1,17 @@
 extends DeathmatchMode
-## Short local rounds on one physics world. Two seats, with optional FFA opponents.
+## Short local rounds on one physics world. Duel, four-way FFA or two against AI.
 ## Players bank series wins until they leave. A tied clock goes to sudden death.
 const CHASE := preload("res://scripts/camera/chase_camera.gd")
 const SEAT := preload("res://scripts/input/clash_input.gd")
 const OVERLAY := preload("res://scripts/ui/clash_hud.gd")
+const CREW := 1
+const RIVALS := 2
 
 var seats: Array[Combatant] = []
 var cameras: Array[CHASE] = []
 var series := {}
 var overtime := false
+var coop := false
 var _leaving := false
 
 
@@ -19,8 +22,13 @@ func mode_id() -> String:
 func _ready() -> void:
 	NetIds.clear()
 	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
-	kill_target = options.get("kill_target", 5)
-	round_time = options.get("round_time", 120.0)
+	coop = options.get("coop", false)
+	if coop and not options.has("rivals"):
+		# The two split-screen chassis already correspond to these drivers.
+		# Give both seats their portraits and signatures, just like the AI.
+		options["rivals"] = ["hero", "raider"]
+	kill_target = options.get("kill_target", 10 if coop else 5)
+	round_time = options.get("round_time", 180.0 if coop else 120.0)
 	series = options.get("series", {}).duplicate()
 	add_to_group("explosion_listener")
 	_build_spawn_points()
@@ -34,6 +42,9 @@ func _ready() -> void:
 		person.display_name = "P%d" % (i + 1)
 		person.is_player = true
 		person.color = FurnaceBay.COLORS[i]
+		if coop:
+			person.team = CREW
+			person.color = Color("5bf2ff") if i == 0 else Color("60a6ff")
 		person.spawn_provider = _spawn_for
 		car.add_child(person)
 		_wire(person)
@@ -44,7 +55,7 @@ func _ready() -> void:
 			var id: String = options.rivals[i]
 			car.set_meta("visual_variant", id)
 			visual.apply_variant(id)
-			if options.rivals[1-i] == id:
+			if coop or options.rivals[1-i] == id:
 				visual.set_paint(person.color.darkened(0.15))
 			else:
 				CarRoster.paint_driver(visual, id)
@@ -55,9 +66,11 @@ func _ready() -> void:
 		if options.get("player_autopilot", false):
 			car.add_child(BOT.new())
 	player = seats[0]
-	for i in clampi(int(options.get("bots", 0)), 0, 2):
-		# Green and purple distinguish the bots from cyan and orange.
-		_spawn_bot(BOT_DEFS[i * 2], i)
+	if coop:
+		_spawn_rivals()
+	else:
+		for i in clampi(int(options.get("bots", 0)), 0, 2):
+			_spawn_bot(BOT_DEFS[i * 2], i)
 	pickups = PICKUP_FIELD.new()
 	main.add_child(pickups)
 	main.hud.hide()
@@ -72,6 +85,28 @@ func _ready() -> void:
 	cam.queue_free()
 	cam = cameras[0]
 	main.cam = cam
+
+
+func _spawn_rivals() -> void:
+	# Rotate through the other Night Shift drivers on rematch.
+	var field := CarRoster.ORDER.filter(func(id): return id not in options.rivals)
+	for i in 2:
+		var id: String = field[posmod(match_seed + i, field.size())]
+		var model := preload("res://scripts/game/night_shift.gd").rival(id, BOT_DEFS[i])
+		model.color = Color("ff9147") if i == 0 else Color("ff6056")
+		model.paint = model.color.darkened(0.28)
+		_spawn_bot(model, i)
+		bots.back().team = RIVALS
+		CarRoster.equip_signature(bots.back(), id)
+
+
+func _starting_grid() -> Array[Vector3]:
+	if coop:
+		var crew := GRID.spread(map.spawn_points(MapDef.GROUP_TEAM_A), 2)
+		var rivals := GRID.spread(map.spawn_points(MapDef.GROUP_TEAM_B), 2)
+		if crew.size() == 2 and rivals.size() == 2:
+			return crew + rivals
+	return super._starting_grid()
 
 
 func _add_view(i: int, car: CarController) -> void:
@@ -146,9 +181,38 @@ func _process(delta: float) -> void:
 			_resolve_clock()
 
 
+func team_score(team: int) -> int:
+	var total := 0
+	for c in combatants:
+		if c.team == team:
+			total += c.kills
+	return total
+
+
+func series_key(c: Combatant) -> String:
+	if coop:
+		return "CREW" if c.team == CREW else "RIVALS"
+	return c.display_name
+
+
+func _ranks_before(a, b) -> bool:
+	if coop and a.team != b.team:
+		var diff := team_score(a.team) - team_score(b.team)
+		return diff > 0 if diff != 0 else a.team < b.team
+	return super._ranks_before(a, b)
+
+
+func _on_kill_scored(victim, killer, weapon: String) -> void:
+	if not coop:
+		super._on_kill_scored(victim, killer, weapon)
+	elif killer != null and team_score(killer.team) >= kill_target:
+		_end_round()
+
+
 func _resolve_clock() -> void:
 	var ranked := standings()
-	if ranked[0].kills == ranked[1].kills:
+	var tied: bool = team_score(CREW) == team_score(RIVALS) if coop else ranked[0].kills == ranked[1].kills
+	if tied:
 		overtime = true
 	else:
 		_end_round()
@@ -199,7 +263,8 @@ func _end_round() -> void:
 	if state != PLAYING:
 		return
 	super._end_round()
-	series[winner.display_name] = int(series.get(winner.display_name, 0)) + 1
+	var key := series_key(winner)
+	series[key] = int(series.get(key, 0)) + 1
 	# Protect the tally from in-flight shots after the final knockout.
 	for c in combatants:
 		c.read_player_input = false

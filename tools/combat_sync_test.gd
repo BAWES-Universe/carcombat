@@ -46,8 +46,10 @@ func _run() -> void:
 	var other = mode.combatants[1]
 	var rack := SpecialWeapons.of(mode.player)
 	var row := CarcombatMatchPlayer.new()
-	row.ammo_freeze = 2
+	row.ammo_freeze = 4
 	mode.sync_inventory(rack, row)
+	_check(rack.count("freeze") == 2, "live pre-update rack respects the lower carry limit")
+	row.ammo_freeze = 2
 	_check(rack.current == "freeze", "first authoritative round arms the trigger")
 	row.ammo_power = 1
 	mode.sync_inventory(rack, row)

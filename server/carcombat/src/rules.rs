@@ -21,7 +21,14 @@ pub const MAX_HEAT: f32 = 100.0;
 pub const MAX_PLAYERS: u32 = 8;
 pub const DEFAULT_KILL_TARGET: u32 = 10;
 pub const DEFAULT_TIME_LIMIT_S: u32 = 300;
-pub const FREEZE_S: f32 = 2.2;
+pub const FREEZE_S: f32 = 1.3;
+pub const THAW_GUARD_US: i64 = 4_500_000;
+
+/// Humans and rivals share each victim's deadline. A protected hit does
+/// chip damage but never moves that deadline in either direction.
+pub fn freeze_ready(thaw_us: i64, now_us: i64) -> bool {
+    thaw_us == 0 || now_us >= thaw_us.saturating_add(THAW_GUARD_US)
+}
 
 // ---------------------------------------------------------------- movement validation
 /// Game top speed is 44-46 m/s; boost, flips, ramps and falls go above it. This is the hard cap.
@@ -140,7 +147,7 @@ pub fn weapon(id: &str) -> Option<&'static WeaponSpec> { WEAPONS.iter().find(|w|
 pub fn pad_ammo(kind: &str) -> u32 {
     match kind { "homing" => 4, "napalm" => 3, "power" => 1, "mines" => 3, "freeze" => 2, _ => 0 }
 }
-pub fn ammo_cap(kind: &str) -> u32 { pad_ammo(kind) * 2 }
+pub fn ammo_cap(kind: &str) -> u32 { pad_ammo(kind) * if kind == "homing" { 2 } else { 1 } }
 
 /// Seconds a cooldown check tolerates for network jitter (fraction of the cooldown).
 pub const COOLDOWN_TOLERANCE: f32 = 0.85;
@@ -366,6 +373,7 @@ pub trait ModeRules: Sync {
                          _living: &dyn Fn() -> Vec<(u64, i32)>) -> (i32, i32) {
         self.on_kill(killer_team, victim_team)
     }
+    fn apply_score(&self, current: i32, delta: i32) -> i32 { current + delta }
     /// Checked after every kill: Some(winner) ends the match.
     fn check_win(&self, standings: &[Standing], kill_target: u32) -> Option<Outcome>;
     /// Called when the clock runs out.
@@ -387,7 +395,7 @@ fn best_player(standings: &[Standing]) -> Outcome {
 }
 
 fn team_kills(standings: &[Standing], team: u8) -> i32 {
-    standings.iter().filter(|s| s.team == team).map(|s| s.score).sum()
+    standings.iter().filter(|s| s.team == team).map(|s| s.score.max(0)).sum()
 }
 
 impl ModeRules for Deathmatch {
@@ -407,6 +415,9 @@ impl ModeRules for Deathmatch {
 impl ModeRules for TeamDeathmatch {
     fn id(&self) -> &'static str { "team_deathmatch" }
     fn teams(&self) -> u8 { 2 }
+    // Losing a point to the arena can only spend points earned by this seat.
+    // Treat negative pre-update seats as empty, including on their first KO.
+    fn apply_score(&self, current: i32, delta: i32) -> i32 { (current.max(0) + delta).max(0) }
     fn on_kill(&self, killer_team: Option<u8>, victim_team: u8) -> (i32, i32) {
         match killer_team {
             Some(t) if t != victim_team => (1, 0),
@@ -455,7 +466,9 @@ static TEAM_DEATHMATCH: TeamDeathmatch = TeamDeathmatch;
 pub fn mode(id: &str) -> Option<&'static dyn ModeRules> {
     match id {
         crate::royale::ID => Some(&crate::royale::DustCrown),
+        crate::duos::ID => Some(&crate::duos::Duos),
         "deathmatch" => Some(&DEATHMATCH),
+        crate::heatball::ID => Some(&crate::heatball::Heatball),
         "bounty" => Some(&BOUNTY),
         "team_deathmatch" => Some(&TEAM_DEATHMATCH),
         _ => None,
@@ -603,6 +616,24 @@ mod tests {
     }
 
     #[test]
+    fn freeze_window_is_owned_by_the_target() {
+        assert!(freeze_ready(0, 1));
+        let thaw = 10_000_000 + (FREEZE_S * 1_000_000.) as i64;
+        for at in [10_000_000, 11_000_000, thaw, 12_000_000, 13_000_000, 15_799_999] {
+            assert!(!freeze_ready(thaw, at));
+        }
+        assert!(freeze_ready(thaw, 15_800_000));
+    }
+
+    #[test]
+    fn only_light_seekers_stack_two_pickups() {
+        for (kind, expected) in [("power", 1), ("freeze", 2), ("napalm", 3), ("mines", 3), ("homing", 8)] {
+            assert_eq!(ammo_cap(kind), expected);
+            assert!(pad_ammo(kind) > 0 && pad_ammo(kind) <= expected);
+        }
+    }
+
+    #[test]
     fn cooldowns_and_muzzle() {
         let r = rocket();
         assert!(!cooldown_ok(r, 0.3));
@@ -666,11 +697,19 @@ mod tests {
         assert!(!tdm.friendly_fire());
         assert_eq!(tdm.on_kill(Some(1), 2), (1, 0));
         assert_eq!(tdm.on_kill(Some(1), 1), (0, -1));
+        let penalty = tdm.on_kill(None, 1).1;
+        assert_eq!(tdm.apply_score(0, penalty), 0);
+        assert_eq!(tdm.apply_score(2, penalty), 1);
+        assert_eq!(tdm.apply_score(-1, 1), 1);
+        assert_eq!(Deathmatch.apply_score(0, penalty), -1);
         let s = [Standing { mp_id: 1, team: 1, kills: 3, deaths: 0, score: 3, health: MAX_HEALTH },
                  Standing { mp_id: 2, team: 1, kills: 2, deaths: 0, score: 2, health: MAX_HEALTH },
                  Standing { mp_id: 3, team: 2, kills: 4, deaths: 0, score: 4, health: MAX_HEALTH }];
         assert_eq!(tdm.check_win(&s, 5), Some(Outcome::Team(1)));
         assert_eq!(tdm.time_up(&s), Outcome::Team(1));
+        let mut legacy = s;
+        legacy[0].score = -1;
+        assert_eq!(team_kills(&legacy, 1), 2);
         assert_eq!(pick_team(2, &[2, 1]), 2);
         assert_eq!(pick_team(2, &[1, 1]), 1);
         assert_eq!(pick_team(0, &[]), 0);

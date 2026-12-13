@@ -2,12 +2,12 @@ extends SceneTree
 # One online client for the two-client smoke test (tools/online_smoke.sh). Joins the local
 # SpacetimeDB module, lets the autopilot brain drive and fight, and prints what it saw.
 #   godot --headless --path . -s tools/online_client.gd -- --role=host|join [--host=URL]
-#         [--live=12] [--shot=res://online_shot.png]   (--shot needs a renderer, not --headless)
+#         [--live=25] [--observe-fire] [--shot=res://online_shot.png]   (--shot needs a renderer)
 # Exit code = failed checks.
 
 var _role := "host"
 var _host := "http://127.0.0.1:3000"
-var _live_s := 12.0
+var _live_s := 25.0
 var _shot := ""
 var _scene
 var _game
@@ -17,7 +17,11 @@ var _fails := 0
 var _shot_done := false
 var _remote_moved := 0.0
 var _remote_last := Vector3.INF
-var _fire_rows := 0
+var _own_rows := 0
+var _peer_rows := 0
+var _observe_fire := false
+var _trigger_presses := 0
+var _next_press := 19.0
 var _dropped := false
 var _lobby_shot := ""
 var _mode := "deathmatch"
@@ -51,6 +55,8 @@ func _initialize() -> void:
 			_host = a.substr(7)
 		elif a.begins_with("--live="):
 			_live_s = float(a.substr(7))
+		elif a == "--observe-fire":
+			_observe_fire = true
 		elif a.begins_with("--mode="):
 			_mode = a.substr(7)
 		elif a.begins_with("--lobbyshot="):
@@ -62,7 +68,37 @@ func _initialize() -> void:
 		"mode": _mode},
 		"player_autopilot": true, "hitstop": false}
 	root.add_child(_scene)
+	physics_frame.connect(_exercise_fire)
 	print("ONLINE_CLIENT_START role=", _role)
+
+
+## The scripted disconnect at 10 s, deployment truce and forced fall at
+## 15 s leave little time for the two autopilots to acquire a moving target.
+## If this driver hasn't fired by the respawn, press the normal MG trigger.
+## Combatant still enforces every gate and NetworkAuthority batches the shots.
+func _exercise_fire() -> void:
+	if _observe_fire or _own_rows or _live_t < _next_press or _game.state != GameMode.PLAYING:
+		return
+	var s: NetSession = _game.session
+	var driver: Combatant = _game.player
+	if s.resyncing or not s.client.is_connected_db() or not driver.alive or driver.ceasefire \
+			or driver.stunned > 0.0 or driver.get_mg_cooldown() > 0.0:
+		return
+	driver.want_mg = true
+	_trigger_presses += 1
+	_next_press = _live_t + 1.2  # Beyond the 0.95 s burst interval if the first attempt was refused.
+
+
+## The match subscription includes our own accepted shots and can include
+## other drivers. Only a shot from the opposite test role proves delivery.
+func _on_fire(row) -> void:
+	var s: NetSession = _game.session
+	if row.shooter_mp == s.mp_id:
+		_own_rows += 1
+	else:
+		var peer = s.player(row.shooter_mp)
+		if peer and not NetSession.is_bot(peer) and peer.name == ("JOIN" if _role == "host" else "HOST"):
+			_peer_rows += 1
 
 
 func _process(delta: float) -> bool:
@@ -70,7 +106,7 @@ func _process(delta: float) -> bool:
 	if _game == null:
 		_game = _scene.get_node_or_null("Game")
 		if _game:
-			_game.session.fire_row.connect(func(_r): _fire_rows += 1)
+			_game.session.fire_row.connect(_on_fire)
 			_game.session.player_row.connect(func(row):
 				if row.match_id == _game.session.match_id and row.salvage > 0:
 					_credited = true
@@ -169,7 +205,7 @@ func _process(delta: float) -> bool:
 				others.append("%s hp=%.0f k=%d d=%d" % [r.name, r.health, r.kills, r.deaths])
 		print("ONLINE_RESULT role=", _role, " match=", s.match_id, " mp=", s.mp_id, " sent=", _game.sent,
 			" snaps=", _game.snaps, " remotes=", _game.remotes.size(), " remote_moved=%.1f" % _remote_moved,
-			" fire_rows_from_others=", _fire_rows, " hits_ok=", s.hits_ok, " hits_rejected=", s.hits_rejected,
+			" fire_rows_from_others=", _peer_rows, " hits_ok=", s.hits_ok, " hits_rejected=", s.hits_rejected,
 			" hits_raced=", s.hits_raced, " hits_lost=", s.hits_lost,
 			" last_reject=", s.last_reject,
 			" me=", ("hp=%.0f k=%d d=%d" % [me.health, me.kills, me.deaths]) if me else "none", " others=", others)
@@ -230,7 +266,10 @@ func _process(delta: float) -> bool:
 		_check("sent car state at ~20 Hz", _game.sent >= int(_live_s * 15.0 * 0.8))
 		_check("sees the other car", _game.remotes.size() >= 1)
 		_check("the other car moves (interpolated from its rows)", _remote_moved > 5.0)
-		_check("received the other client's shots", _fire_rows > 0)
+		print("ONLINE_FIRE role=", _role, " scripted_presses=", _trigger_presses,
+			" launched=", _game.player.shot_seq, " local_rows=", _own_rows, " peer_rows=", _peer_rows)
+		_check("server confirmed this client's shots", _own_rows > 0)
+		_check("received the other client's shots", _peer_rows > 0)
 		var dmg := false
 		if me and (me.health < OnlineLobby.stats(me.car_variant).health or me.deaths > 0):
 			dmg = true

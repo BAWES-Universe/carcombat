@@ -2,6 +2,7 @@ extends "res://scripts/ui/clash_hud.gd"
 
 ## Share the established two-seat weapons, controls and targeting. Only two
 ## personal scores belong on the seam, even in a 32-car royale.
+const DUOS := preload("res://scripts/game/duos.gd")
 var _notice := ""
 var _until := 0
 
@@ -24,6 +25,8 @@ func _draw() -> void:
 		_view(i, Vector2(screen.x, mid.y))
 		if game.storm and game.state == GameMode.PLAYING:
 			_exposure(i, mid.x)
+			if game.mode_id() == "duos":
+				DUOS.draw(_ui, game, game.seats[i], Vector2(mid.x, 28))
 	_ui.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * factor)
 	_ui.draw_rect(Rect2(0, mid.y - 2, screen.x, 4), D.INK)
 	if game.session.resyncing or game.couch_session.resyncing or Time.get_ticks_msec() < _until:
@@ -38,16 +41,18 @@ func _draw() -> void:
 	var seconds := ceili(maxf(0, game.time_left))
 	var middle := "%d:%02d" % [seconds / 60, seconds % 60]
 	if game.storm:
-		middle = "%02d ALIVE   /   %s %02ds" % [game.storm.survivors().size(),
+		var living: Array = game.storm.survivors()
+		var count := "%02d DUOS" % DUOS.teams_alive(living) if game.mode_id() == "duos" else "%02d ALIVE" % living.size()
+		middle = "%s   /   %s %02ds" % [count,
 			"CLOSING" if game.storm.closing else "EYE IN", ceili(maxf(0, game.storm.remaining))]
 	elif game.bounty:
 		middle += "   /   BOUNTY"
 	elif game.mode_id() == "team_deathmatch":
-		var scores := [0, 0, 0]
-		for c in game.combatants:
-			if c.team in [1, 2]:
-				scores[c.team] += int(c.get_meta("team_points", 0))
-		middle = "%02d   /   %s   /   %02d" % [scores[1], middle, scores[2]]
+		var gm = game.session.game_match()
+		var goal := "FIRST TO %d" % gm.kill_target if gm else "TEAM BATTLE"
+		_team_strip(mid, middle, goal, OnlineMode.team_scores(game.combatants),
+			["ORANGE", "BLUE"], [OnlineMode.TEAM_COLORS[1], OnlineMode.TEAM_COLORS[2]])
+		return
 	D.field(_ui, Rect2(mid - Vector2(152, 18), Vector2(304, 36)))
 	D.label(_ui, mid, middle, 23, D.IVORY)
 	for i in 2:

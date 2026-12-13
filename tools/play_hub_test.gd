@@ -141,10 +141,10 @@ func _choose(hub: Playlist, id: String) -> void:
 
 
 func _routes(hub: Playlist) -> void:
-	var rules := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4}
+	var rules := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4, "duos": 5, "heatball": 6}
 	for id in rules:
 		_choose(hub, id)
-		var arena := "wafra" if id == "royale" else "safat"
+		var arena: String = {"royale":"wafra", "duos":"jal", "heatball":"furnace"}.get(id, "safat")
 		_check(not _online.is_empty() and _online.back() == ["host", rules[id], arena, false], "host maps correctly for " + id)
 	hub.set_online(false)
 	for id in ["ffa", "bounty", "royale", "heatball", "rush", "tour", "story"]:
@@ -155,8 +155,8 @@ func _routes(hub: Playlist) -> void:
 		"all solo routes retain gameplay options")
 	_local.clear()
 	hub.toggle_split()
-	for id in ["duel", "ffa", "soccer_coop", "soccer_vs", "rivals"]:
+	for id in ["duel", "ffa", "soccer_coop", "soccer_vs", "rivals", "local_coop"]:
 		_choose(hub, id)
-	_check(_local.size() == 4 and _local[0].mode == "clash" and _local[0].bots == 0
+	_check(_local.size() == 5 and _local[4].coop and _local[4].mode == "clash" and _local[0].mode == "clash" and _local[0].bots == 0
 		and _local[1].mode == "clash" and _local[1].bots == 2 and _local[2].seats == "coop"
 		and _local[3].seats == "duel" and _stories == [false, true], "split rivals, bots and Heatball teams")

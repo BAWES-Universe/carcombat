@@ -53,6 +53,7 @@ pub fn find(id: &str) -> Option<&'static MapInfo> {
 
 impl MapInfo {
     pub fn supports(&self, mode_id: &str) -> bool {
+        let mode_id = if mode_id == crate::duos::ID { crate::royale::ID } else { mode_id };
         self.modes.iter().any(|m| *m == mode_id)
     }
 

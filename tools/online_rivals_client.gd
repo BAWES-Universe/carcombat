@@ -484,7 +484,7 @@ func _finish_round() -> void:
 	var alive := _rows().filter(func(row): return row.alive).size()
 	print("RIVALS_PODIUM duration_s=", (room.state_changed_at - _live_start) / 1e6,
 		" winner=", result, " alive=", alive, " scoreboard=", digest, " weapons=", _weapons)
-	if _case == "wafra":
+	if _case in ["wafra", "jal"]:
 		_check(alive <= 1 and board.size() == 32, "32 starters and at most one survivor")
 	var next := _s.rematch_options()
 	_check(not next.is_empty() and next.online.bot_count == _size and next.online.bot_skill == 1 \

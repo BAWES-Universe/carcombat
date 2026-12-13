@@ -9,6 +9,7 @@ const RADIUS := 2.15
 const MAX_SPEED := 54.0
 const NEUTRAL := Color("ffbe22")
 var last_touch: CarController
+var remote_motion := false   ## A frozen network replica still carries a trail.
 var _core := StandardMaterial3D.new()
 var _ring: MeshInstance3D
 var _light := OmniLight3D.new()
@@ -79,7 +80,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _process(_delta: float) -> void:
 	_ring.global_position = Vector3(global_position.x, 0.08, global_position.z)
 	_ring.scale = Vector3.ONE * (1.0 + global_position.y * 0.016)
-	_trail.emitting = not freeze and linear_velocity.length_squared() > 324.0
+	_trail.emitting = remote_motion or (not freeze and linear_velocity.length_squared() > 324.0)
 
 
 func _tint(color: Color) -> void:

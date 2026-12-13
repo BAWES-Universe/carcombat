@@ -9,7 +9,7 @@ const KINDS := [
 const TIPS := {
 	"homing": "TRACK A RIVAL",
 	"power": "HEAVY BLAST",
-	"freeze": "STUN A RIVAL",
+	"freeze": "1.3 S STUN • MAX 2",
 	"napalm": "SET A FIRE",
 	"mines": "TRAP A CHASER",
 	"heat": "BOOST + ROCKETS",

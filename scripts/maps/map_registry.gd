@@ -30,6 +30,7 @@ const MAPS := [
 	"res://scripts/maps/mutla_map.gd",
 	"res://scripts/maps/safat_map.gd",
 	"res://scripts/maps/wafra_map.gd",
+	"res://scripts/maps/jal_map.gd",
 ]
 
 static var current: MapDef = null

@@ -29,6 +29,7 @@ var _headline := "ROUND OVER"
 var _accent := D.IVORY
 var _map_name := ""
 var _bounty := false
+var _duos := false
 var _champion := ""
 var _cup_driver := ""
 var _crowned := false
@@ -113,7 +114,10 @@ func _build_podium() -> void:
 		_stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		AudioDirector.play_ending()
 	_bounty = game.mode_id() == "bounty"
-	if game.mode_id() == "royale":
+	_duos = game.mode_id() == "duos"
+	if _duos:
+		_map_name = "DUST DUOS    /    " + _map_name
+	elif game.mode_id() == "royale":
 		_map_name = "DUST CROWN    /    " + _map_name
 	if _bounty:
 		_map_name = "BOUNTY   /   " + _map_name
@@ -130,6 +134,9 @@ func _build_podium() -> void:
 			var team := int(gm.winner_team.unwrap())
 			_headline = "TEAM VICTORY" if team == game.player.team else "TEAM DEFEAT"
 			_accent = OnlineMode.TEAM_COLORS.get(team, D.IVORY)
+			if game.mode_id() == "duos":
+				_headline = "DUO VICTORY" if team == game.player.team else "DUO %02d WINS" % team
+				_accent = preload("res://scripts/game/duos.gd").color(team)
 	if _receipt.get("tour", -1) == 2:
 		_headline = "CUP CHAMPION" if _receipt.cup else "TOUR COMPLETE"
 		_accent = D.GOLD if _receipt.cup else D.CYAN
@@ -149,6 +156,7 @@ func _build_podium() -> void:
 		_rows.append(
 			{
 				"driver": str(c.display_name),
+				"place": maxi(1, game.score_for(c)) if _duos else i + 1,
 				"face": id,
 				"color": c.color,
 				"score": game.score_for(c) if _bounty else c.kills,
@@ -156,15 +164,15 @@ func _build_podium() -> void:
 				"local": c == game.player
 			}
 		)
-		if i >= SLOTS.size():
+		if i >= (2 if _duos else SLOTS.size()):
 			continue
 		var x: float = SLOTS[i].x
-		if _receipt.get("duel", false):
+		if _duos or _receipt.get("duel", false):
 			x = -2.35 if i == 0 else 2.35
 		var h: float = SLOTS[i].y
-		if _headline == "DEAD HEAT":
+		if _duos or _headline == "DEAD HEAT":
 			h = 1.65
-		var accent: Color = MEDALS[i]
+		var accent: Color = D.GOLD if _duos else MEDALS[i]
 		var steel := Color("212b37")
 		_stage.add_block(Vector3(x, h * 0.5 - 1, 0), Vector3(4.15, h + 1.8, 4.15), D.INK)
 		_stage.add_block(Vector3(x, h - 0.04, 0), Vector3(4.23, 0.12, 4.23), steel)
@@ -345,7 +353,7 @@ func _draw_overlay() -> void:
 	for i in cols:
 		var width := minf(196, (vp.x - 170) / cols - 9)
 		var x := mid + (i - (cols - 1) * .5) * (width + 9)
-		_draw_plate(i + 3 + start, Vector2(x, vp.y - 130), width)
+		_draw_plate(i + _podium.size() + start, Vector2(x, vp.y - 130), width)
 	if _pages() > 1:
 		var nav := Rect2(vp.x - 112, vp.y - 150, 96, 43)
 		_page_rect = Rect2(nav.position * scale_ui, nav.size * scale_ui)
@@ -395,7 +403,10 @@ func _draw_overlay() -> void:
 			var contract: String = _receipt.goal
 			if _receipt.award:
 				contract += "     +40 XP"
-			D.label(ci, pos - Vector2(365, 0), "#%d    /    %d DRIVERS" % [place, _rows.size()], 22, D.GOLD)
+			var finish := "#%d    /    %d DRIVERS" % [place, _rows.size()]
+			if _duos:
+				finish = "#%d    /    %d DUOS" % [place, _rows.size() / 2]
+			D.label(ci, pos - Vector2(365, 0), finish, 22, D.GOLD)
 			D.label(ci, pos, contract, 20, D.CYAN if _receipt.award else D.STEEL)
 			D.label(
 				ci,
@@ -426,7 +437,7 @@ func _draw_overlay() -> void:
 
 
 func _pages() -> int:
-	return maxi(1, ceili((_rows.size() - 3) / 5.0))
+	return maxi(1, ceili((_rows.size() - _podium.size()) / 5.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -471,22 +482,23 @@ func _unhandled_input(event: InputEvent) -> void:
 func _draw_plate(i: int, p: Vector2, width: float) -> void:
 	var ci := _overlay
 	var row: Dictionary = _rows[i]
-	var medal: Color = MEDALS[i] if i < 3 else D.STEEL
+	var medal: Color = MEDALS[row.place - 1] if row.place <= 3 else D.STEEL
 	if _headline == "DEAD HEAT":
 		medal = D.STEEL
-	var height := 70 if i < 3 else 52
+	var winner := i < _podium.size()
+	var height := 70 if winner else 52
 	var box := Rect2(p - Vector2(width, height) * 0.5, Vector2(width, height))
 	D.field(ci, box, Color("172535") if not row.local else Color("193642"), 11)
-	var tab := Rect2(box.position, Vector2(50 if i < 3 else 38, height))
+	var tab := Rect2(box.position, Vector2(50 if winner else 38, height))
 	D.plate(ci, tab, medal, medal.darkened(0.3), 11)
-	D.label(ci, tab.get_center(), "=" if _headline == "DEAD HEAT" else str(i + 1), 34 if i < 3 else 26, D.INK)
+	D.label(ci, tab.get_center(), "=" if _headline == "DEAD HEAT" else str(row.place), 34 if winner else 26, D.INK)
 	var left := tab.end.x
 	if row.face != "" and width >= 190:
-		var side := 60 if i < 3 else 36
+		var side := 60 if winner else 36
 		FACES.badge(ci, row.face, Rect2(left, p.y - side * 0.5, side, side))
 		left += side
 	var label := str(row.driver).left(12)
-	var px := 22 if i < 3 else 16
+	var px := 22 if winner else 16
 	var span := HudIcons.display_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	px = clampi(int(px * (box.end.x - left - 17) / maxf(1, span)), 10, px)
 	var x := (left + box.end.x - 10) * 0.5

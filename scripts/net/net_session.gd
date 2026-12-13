@@ -27,7 +27,7 @@ signal reconnected                                ## back, subscriptions re-appl
 const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
 const RELEASE := preload("res://scripts/release_info.gd")
-const ONLINE_MODES := ["deathmatch", "team_deathmatch", "bounty", "royale"]
+const ONLINE_MODES := ["deathmatch", "team_deathmatch", "bounty", "royale", "duos", "heatball"]
 const CONNECT_TIMEOUT_MS := 16000
 const SETTINGS := "user://settings.cfg"
 
@@ -69,6 +69,7 @@ var bot_skill := 1
 var bot_coop := false
 var couch := false
 var couch_guest := false
+var duos_paired := false
 var couch_owner := PackedByteArray()
 var join_live := false  ## Explicit room codes only. No drop-in during deployment countdown.
 ## A rematch guest follows the last host, even when a newer public lobby exists.
@@ -113,6 +114,11 @@ static func is_bot(row) -> bool:
 
 static func bot_driver(row) -> String:
 	return CarRoster.ORDER[row.identity[31] % CarRoster.ORDER.size()] if is_bot(row) else ""
+
+
+## Stable across team sorting and human arrivals. Never parse a player's name.
+static func bot_number(row) -> int:
+	return int(row.identity[31]) + 1 if is_bot(row) else 0
 
 
 ## Exactly one printable representation per ID. Reject non-ASCII digits, signs,
@@ -307,7 +313,7 @@ func _on_reconnected() -> void:
 	# A resubscription may skip unchanged car rows. Dust Crown has no
 	# respawn, so restore the live seat from the authoritative snapshot
 	# before the first new local movement update can overwrite it.
-	if (mode_id == "royale" or bot_count > 0) and gm.state == CarcombatTypes.MatchState.Live and player(mp_id).alive:
+	if (mode_id in ["royale", "duos", "heatball"] or bot_count > 0) and gm.state == CarcombatTypes.MatchState.Live and player(mp_id).alive:
 		var pose = car_state(mp_id)
 		if pose != null:
 			car_row.emit(pose)
@@ -330,7 +336,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	var qs := PackedStringArray([LOBBY_QUERIES[0]] if couch_guest else LOBBY_QUERIES)
 	if requested_id:
 		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
-		if filter_mode and mode_id == "team_deathmatch":
+		if filter_mode and mode_id in ["team_deathmatch", "heatball"]:
 			qs.append("SELECT * FROM rival_room WHERE match_id = %d" % requested_id)
 	elif create:
 		qs.append("SELECT * FROM game_match WHERE host = :sender")
@@ -341,7 +347,7 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 			qs.append("SELECT * FROM game_match WHERE mode_id = '%s'" % mode_id)
 		else:
 			qs.append("SELECT * FROM game_match")
-		if filter_mode and mode_id == "team_deathmatch":
+		if filter_mode and mode_id in ["team_deathmatch", "heatball"]:
 			qs.append("SELECT * FROM rival_room")
 	var sub := client.subscribe(qs)
 	if sub.error != OK or (await sub.wait_for_applied(10)) != OK:
@@ -436,6 +442,11 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		# Retain the match subscription across host migration.
 		match_qs.append("SELECT * FROM game_match WHERE id = %d" % seated)
 	match_qs.append("SELECT * FROM rival_room WHERE match_id = %d" % seated)
+	if mode_id == "duos" and not couch_guest:
+		match_qs.append("SELECT * FROM duos_rescue WHERE match_id = %d" % seated)
+	if mode_id == "heatball" and not couch_guest:
+		match_qs.append("SELECT * FROM heatball_state WHERE match_id = %d" % seated)
+		match_qs.append("SELECT * FROM heatball_stats WHERE match_id = %d" % seated)
 	for q in GUEST_QUERIES if couch_guest else MATCH_QUERIES:
 		match_qs.append(q % seated)
 	match_sub = client.subscribe(match_qs)
@@ -482,8 +493,8 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 
 
 static func lobby_error(room: CarcombatGameMatch, explicit_friend := false) -> String:
-	var live := explicit_friend and room.state == CarcombatTypes.MatchState.Live and room.mode_id != "royale"
-	if explicit_friend and room.mode_id == "royale" and room.state in [CarcombatTypes.MatchState.Live, CarcombatTypes.MatchState.Countdown]:
+	var live := explicit_friend and room.state == CarcombatTypes.MatchState.Live and room.mode_id not in ["royale", "duos"]
+	if explicit_friend and room.mode_id in ["royale", "duos"] and room.state in [CarcombatTypes.MatchState.Live, CarcombatTypes.MatchState.Countdown]:
 		return "Dust Crown has started. Join the party for the next round."
 	if explicit_friend and room.state == CarcombatTypes.MatchState.Countdown:
 		return "The grid is locked. Retry once the fight starts."
@@ -548,7 +559,7 @@ func _follows_host(m: CarcombatGameMatch) -> bool:
 func _matches_playlist(room: CarcombatGameMatch) -> bool:
 	if not room or room.mode_id != mode_id or lobby_error(room) != "":
 		return false
-	if mode_id != "team_deathmatch":
+	if mode_id not in ["team_deathmatch", "heatball"]:
 		return true
 	var policy = client.db.rival_room.first_by_match_id(room.id)
 	return bot_coop == (policy != null and policy.bot_coop)
@@ -779,7 +790,8 @@ func set_ready(on: bool) -> void:
 
 
 func collect_salvage(drop_id: int) -> void:
-	client.reducers.collect_salvage(match_id, drop_id)
+	if match_state == CarcombatTypes.MatchState.Live and not _leaving and client.is_connected_db():
+		client.reducers.collect_salvage(match_id, drop_id)
 
 
 func buy_upgrade(stat: String) -> void:

@@ -64,8 +64,10 @@ func _ready() -> void:
 	fov = fov_base
 	near = 0.1
 	far = 400.0
-	if MapRegistry.current and MapRegistry.current.id == "wafra":
+	if MapRegistry.current and MapRegistry.current.id in ["wafra", "jal"]:
 		far = 850.0 if PostFX.quality() == "performance" else 1200.0
+		if MapRegistry.current.id == "jal":
+			far = 1100.0 if PostFX.quality() == "performance" else 1700.0
 	_noise.frequency = 0.9
 	if target:
 		_look = target.global_position

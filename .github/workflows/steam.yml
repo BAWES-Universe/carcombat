@@ -1,0 +1,52 @@
+name: Steam depot checks
+on:
+  pull_request:
+    branches: [feat/integration]
+    paths:
+      - '.github/workflows/steam.yml'
+      - 'tools/release/**'
+      - 'assets/**'
+      - 'scripts/steam/**'
+      - 'scripts/release_info.gd'
+      - 'steam/**'
+      - 'project.godot'
+      - 'export_presets.cfg'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  depot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check channel boundaries, VDF and payload allowlist
+        run: python -B tools/release/steam_test.py
+      - name: Check cast inventory and public release gates
+        run: python -B tools/release/content_audit_test.py
+
+  export:
+    if: github.event_name == 'workflow_dispatch'
+    needs: depot
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the pinned engine and native App 480 export without publishing
+        run: python -B tools/release/steam.py

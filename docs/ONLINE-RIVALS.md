@@ -22,6 +22,8 @@ Outside co-op, the grid controls minimum attendance. More humans can grow it to 
 
 Diwaniya follows named rivals by stable driver slot across room codes. A new human takes their own identity. Alternate cars or duplicate names do not transfer personal kills, inventory or wins. The scorecard remains local to the session. P2 uses a separate local profile tied to P1 and that server, so both keep their own identity across rematches.
 
+In the Steam edition the friends panel counts a replaceable bot as an open seat. Co-op only offers allied seats, and a live Dust Crown room never advertises a drop-in. Server rivals stay out of the Steam group count and recent players. Both local drivers follow a Steam invitation together when split-screen is enabled. The standalone Windows builds use room invites directly.
+
 ## The drivers
 
 | Driver | Approach |

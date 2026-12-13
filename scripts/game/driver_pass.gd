@@ -42,6 +42,18 @@ static func book() -> ConfigFile:
 	return _record
 
 
+## Write beside the destination first. An interrupted save never truncates
+## the previous profile, and Steam Auto-Cloud only watches the final name.
+static func save() -> Error:
+	var pending := save_path + ".pending"
+	var err := book().save(pending)
+	if err == OK:
+		err = DirAccess.rename_absolute(pending, save_path)
+	if err != OK and FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
+	return err
+
+
 static func value(key: String) -> int:
 	return clampi(int(book().get_value("career", key, 0)), 0, 9999999)
 
@@ -105,7 +117,7 @@ static func settle(placement: int, kills: int, won: bool, opts: Dictionary, comm
 			book().set_value("career", pair[0], value(pair[0]) + pair[1])
 		if tour == 2:
 			book().set_value("career", "personal_best", maxi(points, value("personal_best")))
-		receipt.saved = book().save(save_path) == OK
+		receipt.saved = save() == OK
 	return receipt
 
 

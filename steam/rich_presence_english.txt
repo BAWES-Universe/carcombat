@@ -1,0 +1,8 @@
+"lang"
+{
+    "Language" "english"
+    "Tokens"
+    {
+        "#JH_Status" "%status%"
+    }
+}

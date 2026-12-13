@@ -53,6 +53,12 @@ func _ready() -> void:
 	_make_btn("ONLINE", "car", col).pressed.connect(_on_online)
 	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
 	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
+	var hub = get_node_or_null("/root/SteamHub")
+	if hub and hub.connected:
+		col.add_theme_constant_override("separation", 5)
+		var friends := _make_btn("FRIENDS", "crown", col)
+		friends.pressed.connect(hub.open_friends)
+		col.move_child(friends, 2)
 	var md := MapRegistry.active()
 	if md != null and ResourceLoader.exists(md.thumbnail):
 		_map_thumb = load(md.thumbnail)

@@ -5,6 +5,12 @@ Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Insta
 For development, open `project.godot` and press **F5**.
 Choose **Play** for the local playlists or **Online** to host or join a SpacetimeDB match.
 
+## Steam playtesting
+
+[Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. Steam editions use the original helmet illustrations and radio cues by default. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.
+
+[![Junkyard Heat Steam key art](docs/evidence/steam/capsules.jpg)](docs/STEAM_ART.md)
+
 ## The Six · 0.12.0
 
 [![The Night Shift drivers together](docs/evidence/six/lineup.jpg)](docs/THE-SIX.md)

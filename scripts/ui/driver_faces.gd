@@ -10,6 +10,7 @@ const CROPS := {
 	"police": Rect2(0.207, 0.0, 0.525, 0.525),
 	"toxic": Rect2(0.206, 0.055, 0.46, 0.46),
 }
+static var field_cast := OS.has_feature("steam_field_cast")
 static var _prints := {}
 
 
@@ -26,7 +27,7 @@ static func badge(ci: CanvasItem, id: String, box: Rect2) -> void:
 		return
 	var ink: Color = CarRoster.info(id).accent
 	var art := print_for(id)
-	var crop: Rect2 = CROPS[id]
+	var crop: Rect2 = Rect2(0.075, 0.025, 0.85, 0.85) if field_cast else CROPS[id]
 	D.fade(ci, box, D.INK, ink.darkened(0.44))
 	ci.draw_texture_rect_region(art, box, Rect2(crop.position * art.get_size(), crop.size * art.get_size()))
 	ci.draw_rect(Rect2(box.position.x, box.end.y - 2, box.size.x, 2), ink)
@@ -64,7 +65,7 @@ static func figure(ci: CanvasItem, id: String, box: Rect2, age: float) -> void:
 	shadow.position.x -= box.size.x * 0.013
 	ci.draw_texture_rect(art, shadow, false, Color(0, 0, 0, 0.65))
 	ci.draw_texture_rect(art, box, false)
-	if moving and box.size.y >= 205:
+	if moving and box.size.y >= 205 and not field_cast:
 		_motion(ci, id, box, t)
 
 

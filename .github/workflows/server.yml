@@ -70,3 +70,10 @@ jobs:
           set -eo pipefail
           bash ../smoke_test.sh --rivals 2>&1 | tee /tmp/rivals.log
           grep -q "RIVALS_SMOKE_DONE fails=0" /tmp/rivals.log
+
+      - name: Public lobby admission, Live drop-in and cleanup
+        shell: bash
+        run: |
+          set -eo pipefail
+          ../smoke_test.sh --public 2>&1 | tee /tmp/public.log
+          grep -q "PUBLIC_SMOKE_DONE fails=0" /tmp/public.log

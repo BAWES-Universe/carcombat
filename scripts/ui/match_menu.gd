@@ -54,6 +54,9 @@ func _ready() -> void:
 	rule.color = UITheme.HOT
 	col.add_child(rule)
 	_first = _button(col, "resume", "RESUME", resume)
+	var hub = get_node_or_null("/root/SteamHub")
+	if hub and hub.connected:
+		_button(col, "friends", "STEAM FRIENDS", hub.open_friends)
 	_button(col, "settings", "SETTINGS", _on_settings)
 	if not game is OnlineMode:
 		_button(col, "restart", "RESTART", _on_restart)

@@ -68,7 +68,7 @@ static func use_pearl() -> bool:
 static func choose_pearl(enabled: bool) -> void:
 	if pearl_unlocked():
 		PASS.book().set_value("garage", "pearl", enabled)
-		PASS.book().save(PASS.save_path)
+		PASS.save()
 
 
 static func health_mult(variant: String) -> float:
@@ -96,7 +96,7 @@ static func cycle_finish(id: String) -> void:
 	var chosen: String = options[(options.find(finish(id)) + 1) % options.size()]
 	PASS.book().set_value("driver_" + id, "wrap", chosen == "NIGHT")
 	PASS.book().set_value("garage", "pearl", chosen == "PEARL")
-	PASS.book().save(PASS.save_path)
+	PASS.save()
 
 
 static func paint_driver(visual, id: String) -> void:

@@ -29,6 +29,8 @@ spacetime sql carcombat "SELECT * FROM game_match" -s local
 spacetime logs carcombat -s local -f
 cd ../..                                      # repo root
 bash server/smoke_test.sh                     # legacy smoke on its own in-memory server (:3077)
+bash server/smoke_test.sh --public            # admission and cleanup (:3087)
+LOBBY_SOAK=1 bash server/smoke_test.sh --public   # add an unscaled lobby timeout + reconnect
 bash server/smoke_test.sh --royale            # 16- and 32-driver Dust Crown suite (:3097)
 WAFRA_SOAK=1 bash server/smoke_test.sh --royale    # add a full unscaled storm against 32 parked cars
 PREVIOUS_WASM=/absolute/path/old.wasm bash server/smoke_test.sh  # verify a profile survives a local update
@@ -49,6 +51,7 @@ spacetime publish junkyard-heat -s https://maincloud.spacetimedb.com --no-config
 [Online rivals](../docs/ONLINE-RIVALS.md) adds a public room policy, private simulation tables
 and a creation reducer. Existing table layouts and reducer signatures stay intact.
 Publish the module in place, then distribute the matching client with the updated bindings.
+See the [Steam Playtest operations guide](../docs/STEAM_PUBLIC.md) for deployment gates and remaining risks.
 The smoke test's optional `PREVIOUS_WASM` step publishes a previous build to a disposable
 database, creates a profile, publishes this version and checks that profile still exists.
 
@@ -136,7 +139,7 @@ All tables are `public` unless marked private. They are readable by every client
 | `hit_ledger` *(private)* | id | fire_id, victim_mp, dealt. Enforces the per-shot damage cap |
 
 **Schedules** (private): `match_timer` (CountdownDone / TimeLimit / ResultsDone, one-shot), `pad_timer`
-(pad re-arm), `respawn_timer`, `housekeeping_timer` (every 5 s, prunes old events). Scheduled reducers
+(pad re-arm), `respawn_timer`, `housekeeping_timer` (every 5 s, prunes old events and disconnected lobby seats). Scheduled reducers
 refuse to run unless the caller is the database itself.
 
 ## Reducers
@@ -144,13 +147,13 @@ refuse to run unless the caller is the database itself.
 | reducer | args | what it does / checks |
 |---|---|---|
 | *(connect)* | | creates `player` ("Driver-xxxx", level 1, `paint_stock`). Marks online and re-flags the match seat connected |
-| *(disconnect)* | | marks offline / seat disconnected. Keeps the seat, car and score so the player can reconnect |
-| `set_name` | name | trimmed, at most 20 chars, not empty |
+| *(disconnect)* | | marks offline / seat disconnected. Keeps the seat, car and score through the round. In Lobby only, disconnected seats expire after 180 s |
+| `set_name` | name | 256 bytes of input, trimmed, at most 20 characters after control and bidi override filtering. Updates profile and active seat only |
 | `equip_cosmetic` | item_id | must be in your `unlock` rows |
 | `create_match` | map_id, mode_id, kill_target, time_limit_s | the map must exist and the mode must be implemented and supported by the map. 0 uses the default (10 kills / 300 s, or Dust Crown at 420 s on Wafra and 150 s elsewhere without a kill target). Creates the pads and seats the host |
 | `create_rival_match` | map_id, mode_id, bot_count, bot_skill, bot_coop | Default clock and kill target. Seats ready AI up to the total grid size. Co-op requires team_deathmatch and 4, 6 or 8 seats. |
-| `join_match` | match_id | Free seat in an open match, with no other active match. Up to 8 players with team auto-balance and drop-in spawning, or 32 in Dust Crown on Wafra and 16 in sprints with seats locked at countdown |
-| `leave_match` | | In AI rooms, refill unless Dust Crown is live or the round is over. In human-only rooms retain the original live scoreboard seat. Close when everyone leaves. |
+| `join_match` | match_id | Free seat in an open match, with no other active match. During Countdown only existing seats reconnect. Up to 8 players with team auto-balance and drop-in spawning, or 32 in Dust Crown on Wafra and 16 in sprints with seats locked at countdown |
+| `leave_match` | | In AI rooms, refill unless Dust Crown is live or the round is over. In human-only rooms retain the original live scoreboard seat. Close when everyone leaves and remove unplayed rooms. |
 | `choose_car` | match_id, variant | lobby only: `balanced` / `speed` / `armor` (server health and speed limits) |
 | `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
 | `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
@@ -245,8 +248,8 @@ The upgrade bay (`OnlineUpgrades`, keys 1/2/3 or click) calls `buy_upgrade`.
 Lobby: `OnlineLobby` lists the seated drivers, `choose_car` (balanced / speed / armor; the server
 owns the stats in `rules::car_stats`: max health at spawn/repair, movement speed cap) and a READY
 button (`set_ready`); the countdown starts when all seated players (2+) are ready.
-The client subscribes to its own player and unlock rows plus `game_match`, then (once seated) only
-its match's rows (`NetSession.LOBBY_QUERIES` / `MATCH_QUERIES`). MG rounds after the first in a
+The client subscribes to its own player/unlock rows and a room query. Once seated, its gameplay
+subscription filters by match ID (`NetSession.LOBBY_QUERIES` / `MATCH_QUERIES`). MG rounds after the first in a
 burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,
 `rules::MG_REAIM_CONE_DEG`); before that fix about a third of MG reports were rejected `OffLine`.
 
@@ -259,9 +262,8 @@ burst are checked from the shooter's current pose inside the game's 26° aim-ass
 ```sql
 SELECT * FROM player WHERE identity = :sender      -- own profile (xp, level, current_match)
 SELECT * FROM unlock WHERE owner = :sender
-SELECT * FROM game_match                            -- server browser: show state Lobby (filter client-side)
--- once in match M:
-SELECT * FROM game_match   WHERE id = M
+SELECT * FROM game_match WHERE id = M              -- known invite ID. Open search can read the directory
+-- once seated in match M:
 SELECT * FROM rival_room WHERE match_id = M
 SELECT * FROM match_player WHERE match_id = M
 SELECT * FROM car_state    WHERE match_id = M
@@ -271,6 +273,7 @@ SELECT * FROM damage_event WHERE match_id = M
 SELECT * FROM kill_event   WHERE match_id = M
 SELECT * FROM salvage_drop WHERE match_id = M
 SELECT * FROM car_upgrade  WHERE match_id = M
+SELECT * FROM map_object   WHERE match_id = M
 ```
 
 **Each frame or tick:**
@@ -310,18 +313,19 @@ SELECT * FROM car_upgrade  WHERE match_id = M
   ordering. It also starts a full 32-seat Wafra room, rejects seat 33 and verifies the
   20-second truce. Set `WAFRA_SOAK=1` to observe real-time eliminations and all 32 ranks.
   This exercises server rules. Test bandwidth and rendering with real clients separately.
+- `bash server/smoke_test.sh --public` checks long inputs, Live drop-in and reconnect, explicit leave, room isolation, name history and cleanup. Set `LOBBY_SOAK=1` to exercise real-time expiry.
 - CI configuration for the server lives in `.github/workflows/server.yml`.
 
 - [Server rivals and co-op tests](../docs/ONLINE-RIVALS.md#reproduce-the-checks) use disposable CLI identities and separate Godot processes.
 
 ## Risks and open decisions
 
-- **Maincloud vs self-hosting.** Maincloud has no Middle East region. Measure the latency from Kuwait first. If it's over about 150 ms, self-host `spacetimedb-standalone` in the Gulf (BSL 1.1 licence: self-hosting a single instance is allowed). The free tier is enough for development and a small beta.
+- **Maincloud capacity.** Measure latency from Kuwait and check the owner's current billing limits before admitting a public cohort. See [Steam Playtest operations](../docs/STEAM_PUBLIC.md).
 - **Anti-cheat limits.** These come from the client-authoritative model:
   - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
   - Server rivals check baked cover. Human hit reports still use the existing geometric validation.
   - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
 - **Match visibility.** Every client can read every public match row. Add row-level security or views once the client lands.
-- **Unready disconnects.** An AI room releases unready offline lobby seats after 60 seconds. A human-only room keeps them. If that driver cannot reconnect to ready or leave, open a fresh lobby and send the new code.
+- **Lobby expiry.** If a driver drops before countdown, their seat is eligible for cleanup after 60 s in AI rooms or 180 s in human-only rooms. Reconnecting refreshes the grace period. Once the seat clears, remaining drivers can toggle READY. A connected idle player still occupies a seat.
 - **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
 - **MG traffic.** Clients announce one burst and report each hit. During the burst, each accepted movement adds a private pose and prunes expired samples for that driver. At 15–20 Hz, 32 drivers continuously firing could add 480–640 inserts/s plus expirations. Measure Maincloud energy before a public beta. The server still depends on owner-reported orientation and timing.

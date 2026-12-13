@@ -1,6 +1,6 @@
 # Local multiplayer verification
 
-These are real-time matches on isolated SpacetimeDB 2.18 standalone servers. Each peer is a separate Godot 4.6.3 process using the game scene, SpacetimeDB SDK, ordinary reducers and its own identity store. Human slots use autopilot or synthetic input. The timings below come from the server's Live → Results timestamps. They exclude map loading and the countdown. Match duration varies by seed and play style.
+The table and screenshots here cover the initial rivals implementation at `9d5a448`, before Steam integration landed. See [PR 77](https://github.com/BAWES-Universe/carcombat/pull/77) for combined-build checks. These are real-time matches on isolated SpacetimeDB 2.18 standalone servers. Each peer is a separate Godot 4.6.3 process using the game scene, SpacetimeDB SDK, ordinary reducers and its own identity store. Human slots use autopilot or synthetic input. The timings below come from the server's Live → Results timestamps. They exclude map loading and the countdown. Match duration varies by seed and play style.
 
 | Scenario | Live time | Observations |
 | --- | ---: | --- |

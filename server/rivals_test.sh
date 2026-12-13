@@ -27,6 +27,7 @@ for entry in 'alice Alice' 'bob Bob' 'guest Guest' 'owner Owner'; do
 done
 PROFILES=$(count_rows "SELECT name FROM player")
 UNLOCKS=$(count_rows "SELECT id FROM unlock")
+expect_err "bounded map key" "identifier too long" alice create_rival_match "$(printf '"%0129d"' 0)" '"deathmatch"' 4 1 false
 expect_err "unknown arena rejected" "unsupported map or mode" alice create_rival_match '"void"' '"deathmatch"' 4 1 false
 expect_err "unsupported playlist rejected" "unsupported map or mode" alice create_rival_match '"junkyard"' '"heatball"' 4 1 false
 expect_err "no empty field" "invalid rival settings" alice create_rival_match '"junkyard"' '"deathmatch"' 1 1 false
@@ -122,6 +123,7 @@ if [ "${RIVALS_IDLE_SOAK:-0}" = 1 ]; then
   MID=$(current_room)
   check "full Wafra field" "$(seats "$MID")" 32
   sleep 67
+  check "no abandoned seats" "$(seats "$MID")" 0
   check "disconnected profile released" "$(current_room)" none
   check_closed "$MID"
 fi
@@ -161,4 +163,13 @@ check "vacancy above minimum still backfilled" "$(seats "$MID")" 3
 check "vacated team still has two seats" "$(count_rows "SELECT id FROM match_player WHERE match_id = $MID AND team = 1")" 2
 as bob leave_match >/dev/null
 as alice leave_match >/dev/null
+check_closed "$MID"
+
+
+say "unplayed AI rooms do not leave orphan roster entries"
+as alice create_rival_match '"wafra"' '"royale"' 32 1 false >/dev/null
+MID=$(current_room)
+as alice leave_match >/dev/null
+check "unplayed room removed" "$(count_rows "SELECT id FROM game_match WHERE id = $MID")" 0
+check "unplayed seats removed" "$(seats "$MID")" 0
 check_closed "$MID"

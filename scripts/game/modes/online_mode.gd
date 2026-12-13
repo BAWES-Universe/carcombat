@@ -551,6 +551,9 @@ func _on_match_state(s: int) -> void:
 				_begin_fight()
 				if couch_session and couch_session.mp_id:
 					_enable_guest()
+				var menu = main.get_node_or_null("MatchMenu")
+				if menu and menu.visible:
+					player.read_player_input = false
 				if storm and hud and not _rolling:
 					hud.flash_message("LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
 		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:

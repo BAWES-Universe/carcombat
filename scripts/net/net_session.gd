@@ -133,10 +133,10 @@ static func parse_code(text: String) -> int:
 	return id if room_code(id) == code else 0
 
 
-static func token_path(endpoint: String, db: String) -> String:
+static func token_path(endpoint: String, db: String, account := "") -> String:
 	# The SDK keys credentials by generated module, which is identical on every
 	# deployment. Isolate the store so switching hosts cannot forward a token.
-	return "user://online/%s.dat" % (endpoint.rstrip("/") + "/" + db.to_lower()).sha256_text()
+	return "user://online/%s.dat" % (endpoint.rstrip("/") + "/" + db.to_lower() + account).sha256_text()
 
 
 static func saved_host() -> String:
@@ -206,7 +206,9 @@ func _ready() -> void:
 func _begin_connection() -> void:
 	if _leaving or not is_inside_tree() or error_message != "" or _subscribed:
 		return
-	client.token_save_path = token_path(host, database)
+	var hub = get_node_or_null("/root/SteamHub")
+	var account := "/steam/%d" % hub.social.user if hub and hub.connected else ""
+	client.token_save_path = token_path(host, database, account)
 	if couch_guest:
 		# Separate the second local profile by server, database and P1 account.
 		# Save it only under the same policy as P1 so Diwaniya recognises P2.
@@ -472,6 +474,17 @@ static func lobby_error(room: CarcombatGameMatch, explicit_friend := false) -> S
 	if not def or room.mode_id not in ONLINE_MODES or not def.supports(room.mode_id):
 		return "Unsupported arena or playlist. Update to the same version as your friend."
 	return ""
+
+
+## Mirror the room's admission rule for friend invites. A filled grid can
+## still yield an AI seat. Only allied seats may be replaced in co-op.
+static func accepts_friend(room: CarcombatGameMatch, roster: Array, coop: bool) -> bool:
+	if lobby_error(room, true) != "":
+		return false
+	for row in roster:
+		if is_bot(row) and (not coop or row.team == 1):
+			return true
+	return not coop and roster.size() < room.max_players
 
 
 ## Explicit opt-in from the podium. Keep the last choice, clear Ready and

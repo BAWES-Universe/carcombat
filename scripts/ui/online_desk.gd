@@ -76,7 +76,12 @@ static func valid_host(value: String) -> bool:
 	return port.to_int() > 0 and port.to_int() <= 65535
 
 
+func split_enabled() -> bool:
+	return _seat_count == 2
+
+
 func _ready() -> void:
+	add_to_group("online_desk")
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_host = NetSession.saved_host()
 	_db = NetSession.saved_database()
@@ -134,6 +139,9 @@ func _ready() -> void:
 		_button(_main, key, Rect2(790 + 139 * (i % 3), 255 + 51 * (i / 3), 132, 45), _press.bind(key))
 	_join = _button(_main, "JOIN ROOM", Rect2(790, 528, 410, 54), _go.bind(false))
 	_button(_main, "BACK", Rect2(50, 633, 162, 51), func(): cancelled.emit())
+	var hub = get_node_or_null("/root/SteamHub")
+	if hub and hub.connected:
+		_button(_main, "STEAM FRIENDS", Rect2(782, 633, 248, 51), hub.open_friends).name = "SteamLink"
 	_button(_main, "SERVER", Rect2(1048, 633, 180, 51), _edit_server)
 	_first.focus_neighbor_top = _first.get_path_to(_fill)
 	_fill.focus_neighbor_top = _fill.get_path_to(_rule)
@@ -511,4 +519,4 @@ func _draw() -> void:
 	_note(Vector2(790, 482), "Type or paste the host's room code.", D.IVORY, 410)
 	_note(Vector2(790, 506), "Rooms are public. The host picks the rules.", D.SOFT, 410)
 	var server := "MAINCLOUD" if _host == RELEASE.HOST else "CUSTOM SERVER"
-	_note(Vector2(242, 666), _error if _error else server + "   /   " + _db, D.GOLD if _error else D.IVORY, 766)
+	_note(Vector2(242, 666), _error if _error else server + "   /   " + _db, D.GOLD if _error else D.IVORY, 520 if _main.has_node("SteamLink") else 766)

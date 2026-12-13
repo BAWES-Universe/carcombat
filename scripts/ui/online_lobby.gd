@@ -32,6 +32,8 @@ const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const FACES := preload("res://scripts/ui/driver_faces.gd")
 
 var session: NetSession
+var _hub
+const SOCIAL_RECT := Rect2(796, 656, 174, 52)
 var _big: Font
 var _venue: Texture2D
 var _cue: AudioStreamPlayer
@@ -70,6 +72,7 @@ func _init(s: NetSession) -> void:
 
 
 func _ready() -> void:
+	_hub = get_node_or_null("/root/SteamHub")
 	# The opaque lobby covers the whole arena. Only the separate car
 	# portrait viewports need to render 3D until the countdown starts.
 	if not get_viewport().disable_3d:
@@ -248,6 +251,9 @@ func _on_gui(ev: InputEvent) -> void:
 			return
 		if not session.match_id or exiting:
 			return
+		if _hub and _hub.connected and SOCIAL_RECT.has_point(ev.position):
+			_hub.open_friends()
+			return
 		if COPY_RECT.has_point(ev.position) or Rect2(580, 656, 212, 52).has_point(ev.position):
 			_copy_code()
 			return
@@ -290,6 +296,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_exit(true)
 		return
 	if not me(seat):
+		return
+	if _hub and _hub.connected and ((ev is InputEventKey and ev.keycode == KEY_F) or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_Y)):
+		get_viewport().set_input_as_handled()
+		_hub.open_friends()
 		return
 	if (ev is InputEventKey and ev.keycode == KEY_C) or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_X):
 		get_viewport().set_input_as_handled()
@@ -704,6 +714,8 @@ func _controls(ci: Control, rows: Array, mine, need: int) -> void:
 	D.prompt(ci, Vector2(50, 682), "D-PAD" if pad else "A / D", "CHANGE CAR")
 	D.prompt(ci, Vector2(365, 682), "B" if pad else "ESC", "LEAVE")
 	D.prompt(ci, Vector2(595, 682), "X" if pad else "C", "COPY CODE", D.ICE)
+	if _hub and _hub.connected:
+		D.prompt(ci, Vector2(803, 682), "Y" if pad else "F", "FRIENDS", D.ICE)
 	D.prompt(ci, Vector2(980, 682), "A" if pad else "ENTER", "TOGGLE READY", D.GOLD)
 
 static func _seat_card(seat: int) -> Rect2:
@@ -752,3 +764,5 @@ func _couch_controls(ci: Control) -> void:
 	var primary := _pad(0)
 	D.prompt(ci, Vector2(365, 682), "B" if primary >= 0 else "ESC", "LEAVE", D.IVORY, primary)
 	D.prompt(ci, Vector2(595, 682), "X" if primary >= 0 else "C", "COPY CODE", D.ICE, primary)
+	if _hub and _hub.connected:
+		D.prompt(ci, Vector2(803, 682), "Y" if primary >= 0 else "F", "FRIENDS", D.ICE, primary)

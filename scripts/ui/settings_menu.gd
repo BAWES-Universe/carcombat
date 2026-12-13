@@ -12,6 +12,13 @@ signal closed
 
 var scene_root: Node   ## main scene node, for live graphics apply (set by FrontEnd)
 
+const SUPPORT := preload("res://scripts/ui/support_panel.gd")
+var _support: SUPPORT
+var _support_button: Button
+var _reset: Button
+var _reset_until := 0
+var _slider_dirty := false
+
 const DESIGN := Vector2(1600, 900)
 var _tabs: Array[Button] = []
 var _seat := 0
@@ -95,6 +102,8 @@ func _ready() -> void:
 	_modal.hide()
 	_panel.add_child(_modal)
 
+	for button in _quality_btns.values():
+		button.focus_neighbor_top = _support_button.get_path()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 	_refresh_all()
@@ -107,6 +116,28 @@ func _layout() -> void:
 	var s := minf(vp.x / DESIGN.x, vp.y / DESIGN.y)
 	_panel.scale = Vector2(s, s)
 	_panel.position = (vp - DESIGN * s) * 0.5
+	if _support:
+		_support.scale = _panel.scale
+		_support.position = _panel.position
+
+
+func _open_support() -> void:
+	if not _support:
+		_support = SUPPORT.new()
+		_support.size = DESIGN
+		_support.scene_root = _root()
+		_support.closed.connect(_close_support)
+		add_child(_support)
+		_layout()
+	_panel.hide()
+	_support.open()
+
+
+func _close_support() -> void:
+	_support.hide()
+	_panel.show()
+	_refresh_all()
+	_support_button.grab_focus()
 
 
 func _draw_bg(ci: Control) -> void:
@@ -122,7 +153,9 @@ func _draw_bg(ci: Control) -> void:
 	var key := UITheme.pad_label("B") if UITheme.using_pad() else "ESC"
 	UITheme.PADS.draw_key(ci, Vector2(90, 865), key, UITheme.IVORY, 34)
 	UITheme.type(ci, Vector2(133, 872), "BACK", 20, UITheme.IVORY)
-	UITheme.type(ci, Vector2(1345, 872), "SAVED AUTOMATICALLY", 19, UITheme.SOFT)
+	var failed := UserSettings.save_error != OK
+	UITheme.type(ci, Vector2(1310, 872), "SAVE FAILED" if failed else "SAVED AUTOMATICALLY",
+		19, UITheme.HOT if failed else UITheme.SOFT)
 	var prev := UITheme.pad_label("LB") if UITheme.using_pad() else "PGUP"
 	var next := UITheme.pad_label("RB") if UITheme.using_pad() else "PGDN"
 	UITheme.PADS.draw_key(ci, Vector2(631, 865), prev, UITheme.IVORY, 32)
@@ -133,17 +166,21 @@ func _draw_bg(ci: Control) -> void:
 # ------------------------------------------------------------------ sections
 
 func _build_controller_strip() -> void:
+	_support_button = _button("DISPLAY + SUPPORT", 23)
+	_support_button.pressed.connect(_open_support)
 	_prompts = _button("", 23)
 	_rumble = _button("", 23)
 	_lights = _button("", 23)
 	_prompts.pressed.connect(_cycle_prompts)
 	_rumble.pressed.connect(_cycle_rumble)
 	_lights.pressed.connect(_toggle_lights)
-	var x := 730.0
-	for item in [[_prompts, "BUTTON PROMPTS", 324], [_rumble, "RUMBLE", 224], [_lights, "LIGHTBAR", 224]]:
+	var x := 432.0
+	var notice := SUPPORT.DIAG.interrupted
+	for item in [[_support_button, "SESSION INTERRUPTED" if notice else "QUICK SETUP", 282],
+			[_prompts, "BUTTON PROMPTS", 324], [_rumble, "RUMBLE", 224], [_lights, "LIGHTBAR", 224]]:
 		var title := _label(item[1], 20)
 		title.position = Vector2(x, 22)
-		title.add_theme_color_override("font_color", UITheme.SOFT)
+		title.add_theme_color_override("font_color", UITheme.GOLD if notice and item[0] == _support_button else UITheme.SOFT)
 		_panel.add_child(title)
 		var button: Button = item[0]
 		button.position = Vector2(x, 51)
@@ -159,14 +196,14 @@ func _devices_changed(_device: int, _connected: bool) -> void:
 func _cycle_prompts() -> void:
 	var styles := UserSettings.PROMPT_STYLES
 	UserSettings.prompt_style = styles[(styles.find(UserSettings.prompt_style) + 1) % styles.size()]
-	UserSettings.save_settings()
+	_save()
 	_refresh_controller()
 
 
 func _cycle_rumble() -> void:
 	var steps := [1.0, 0.65, 0.3, 0.0]
 	UserSettings.rumble = steps[(steps.find(UserSettings.rumble) + 1) % steps.size()]
-	UserSettings.save_settings()
+	_save()
 	for id in Input.get_connected_joypads():
 		if UserSettings.rumble > 0:
 			Input.start_joy_vibration(id, UserSettings.rumble * 0.4, UserSettings.rumble * 0.6, 0.14)
@@ -177,7 +214,7 @@ func _cycle_rumble() -> void:
 
 func _toggle_lights() -> void:
 	UserSettings.pad_light = not UserSettings.pad_light
-	UserSettings.save_settings()
+	_save()
 	_refresh_controller()
 
 
@@ -272,13 +309,16 @@ func _slider_row(col: VBoxContainer, text: String, low: int, high: int, step: in
 	label.custom_minimum_size.x = 145
 	row.add_child(label)
 	var slider := _slider()
+	slider.accessibility_name = text
 	slider.min_value = low
 	slider.max_value = high
 	slider.step = step
 	slider.custom_minimum_size = Vector2(318, 37)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value_changed.connect(changed)
-	slider.drag_ended.connect(func(_changed): UserSettings.save_settings())
+	slider.value_changed.connect(func(_next): _slider_dirty = true)
+	slider.drag_ended.connect(_flush_slider.unbind(1))
+	slider.focus_exited.connect(_flush_slider)
 	row.add_child(slider)
 	var pct := _label("%d%%" % low, 26)
 	pct.custom_minimum_size.x = 104
@@ -348,10 +388,11 @@ func _build_controls() -> VBoxContainer:
 	col.add_child(_hint)
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 16)
-	var reset := _button("RESET DEFAULTS", 28)
-	reset.custom_minimum_size = Vector2(392, 52)
-	reset.pressed.connect(_on_reset)
-	brow.add_child(reset)
+	_reset = _button("RESET DEFAULTS", 28)
+	_reset.custom_minimum_size = Vector2(392, 52)
+	_reset.pressed.connect(_request_reset)
+	_reset.focus_exited.connect(_disarm_reset)
+	brow.add_child(_reset)
 	var back := _button("BACK", 28)
 	back.custom_minimum_size = Vector2(392, 52)
 	back.pressed.connect(close)
@@ -369,7 +410,7 @@ func _select_seat(index: int) -> void:
 func _use_p1() -> void:
 	UserSettings.p2_layout.clear()
 	UserSettings.apply_controls()
-	UserSettings.save_settings()
+	_save()
 	_refresh_keys()
 	_pads[1].grab_focus()
 
@@ -389,7 +430,7 @@ func _select_tab(index: int) -> void:
 
 func _on_quality(q: String) -> void:
 	UserSettings.quality = q
-	UserSettings.save_settings()   # PostFX.quality() reads the file
+	_save()   # PostFX.quality() reads the file
 	UserSettings.apply_graphics(_root())
 	_refresh_quality()
 
@@ -402,14 +443,15 @@ func _on_volume(value: float, key: String) -> void:
 func _on_driver_audio() -> void:
 	UserSettings.driver_voices = _voices.button_pressed
 	UserSettings.driver_captions = _captions.button_pressed
-	UserSettings.save_settings()
+	_save()
 	_refresh_driver_audio()
 
 
 func _refresh_driver_audio() -> void:
 	_voices.set_pressed_no_signal(UserSettings.driver_voices)
 	_captions.set_pressed_no_signal(UserSettings.driver_captions)
-	_voices.text = "VOICES  ON" if UserSettings.driver_voices else "VOICES  OFF"
+	var label := "RADIO" if OS.has_feature("steam_field_cast") else "VOICES"
+	_voices.text = label + ("  ON" if UserSettings.driver_voices else "  OFF")
 	_captions.text = "CAPTIONS  ON" if UserSettings.driver_captions else "CAPTIONS  OFF"
 
 
@@ -427,38 +469,38 @@ func _on_stick_look(value: float) -> void:
 
 func _on_stick_invert(on: bool) -> void:
 	UserSettings.stick_invert_y = on
-	UserSettings.save_settings()
+	_save()
 	_refresh_invert()
 
 
 func _toggle_screen() -> void:
 	UserSettings.fullscreen = not UserSettings.fullscreen
 	UserSettings.apply_window()
-	UserSettings.save_settings()
+	_save()
 	_refresh_fps()
 
 
 func _on_fps(on: bool) -> void:
 	UserSettings.show_fps = on
-	UserSettings.save_settings()
+	_save()
 	_refresh_fps()
 
 
 func _on_motion(on: bool) -> void:
 	UserSettings.reduced_motion = on
-	UserSettings.save_settings()
+	_save()
 	_refresh_fps()
 
 
 func _on_invert(on: bool) -> void:
 	UserSettings.invert_y = on
-	UserSettings.save_settings()
+	_save()
 	_refresh_invert()
 
 
 func _on_mouse_invert(on: bool) -> void:
 	UserSettings.mouse_invert_y = on
-	UserSettings.save_settings()
+	_save()
 	_refresh_invert()
 
 
@@ -525,6 +567,37 @@ func _draw_binding(ci: Control, action: String) -> void:
 		UITheme.PADS.draw_key(ci, Vector2(700, y), label, tint, 30 if _tab == 2 else 36)
 
 
+func _flush_slider() -> void:
+	if _slider_dirty:
+		_save()
+
+
+func _save() -> void:
+	_slider_dirty = false
+	UserSettings.save_settings()
+	_bg.queue_redraw()
+
+
+func _request_reset() -> void:
+	if _reset_until > Time.get_ticks_msec():
+		_disarm_reset()
+		_on_reset()
+		return
+	_reset_until = Time.get_ticks_msec() + 5000
+	_reset.text = "PRESS AGAIN TO RESET"
+	get_tree().create_timer(5, true, false, true).timeout.connect(_expire_reset.bind(_reset_until))
+
+
+func _expire_reset(expires: int) -> void:
+	if _reset_until == expires:
+		_disarm_reset()
+
+
+func _disarm_reset() -> void:
+	_reset_until = 0
+	_reset.text = "RESET DEFAULTS"
+
+
 func _on_reset() -> void:
 	_capturing = ""
 	UserSettings.reset_defaults()
@@ -533,7 +606,7 @@ func _on_reset() -> void:
 
 
 func close() -> void:
-	UserSettings.save_settings()
+	_save()
 	closed.emit()
 	queue_free()
 
@@ -549,6 +622,11 @@ func _input(event: InputEvent) -> void:
 		if style != _last_style:
 			_last_style = style
 			_refresh_controller()
+	if _support and _support.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_close_support()
+			get_viewport().set_input_as_handled()
+		return
 	if _capturing.is_empty():
 		var step := 0
 		if event is InputEventJoypadButton and event.pressed:
@@ -617,14 +695,14 @@ func _bind(pad: bool, code: int) -> void:
 	var action := _capturing
 	UserSettings.rebind(action, pad, empty if code == old else code, _seat)
 	UserSettings.apply_controls()
-	UserSettings.save_settings()
+	_save()
 	_finish_capture()
 	if other != "" and old != empty and not linked:
 		_hint.text = "Swapped %s and %s." % [UserSettings.ACTIONS[action][0], UserSettings.ACTIONS[other][0]]
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _capturing != "":
+	if _capturing != "" or (_support and _support.visible):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		close()
@@ -641,6 +719,7 @@ func _refresh_all() -> void:
 	_steering.value = UserSettings.sensitivity * 100.0
 	_mouse_look.value = UserSettings.mouse_sensitivity * 100.0
 	_stick_look.value = UserSettings.stick_sensitivity * 100.0
+	_slider_dirty = false
 	_invert_stick.set_pressed_no_signal(UserSettings.stick_invert_y)
 	_invert_box.set_pressed_no_signal(UserSettings.invert_y)
 	_invert_mouse.set_pressed_no_signal(UserSettings.mouse_invert_y)

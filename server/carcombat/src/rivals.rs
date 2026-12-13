@@ -96,6 +96,8 @@ fn valid(count: u32, cap: u32, skill: u8, coop: bool, mode: &str) -> bool {
 #[spacetimedb::reducer]
 pub fn create_rival_match(ctx: &ReducerContext, map_id: String, mode_id: String,
                           bot_count: u32, bot_skill: u8, bot_coop: bool) -> Result<(), String> {
+    traffic::check_key(&map_id)?;
+    traffic::check_key(&mode_id)?;
     if !maps::find(&map_id).is_some_and(|map| map.supports(&mode_id)) {
         return Err("unsupported map or mode".into());
     }
@@ -228,13 +230,16 @@ pub fn resume(ctx: &ReducerContext, mp: &MatchPlayer) {
 // No background AI when the last socket is gone. An offline lobby owner
 // cannot strand the remaining players indefinitely behind an unready seat.
 pub fn expire(ctx: &ReducerContext) {
+    let mut budget = LOBBY_CLEANUPS_PER_TICK;
     for a in ctx.db.absent().deadline().filter(..=ctx.timestamp).collect::<Vec<_>>() {
+        if budget == 0 { break; }
         let Ok(m) = get_match(ctx, a.match_id) else { continue };
         if !matches!(m.state, MatchState::Lobby | MatchState::Live) { continue; }
         let rows = players_in(ctx, m.id);
         if !rows.iter().any(|p| !synthetic(p.identity) && p.connected) {
             if ctx.db.absent().match_id().filter(m.id).all(|r| r.deadline <= ctx.timestamp) {
                 finish_match(ctx, m);
+                budget -= 1;
             }
         } else if m.state == MatchState::Lobby {
             if let Some(p) = rows.iter().find(|p| p.id == a.mp_id && !p.connected) {
@@ -242,6 +247,7 @@ pub fn expire(ctx: &ReducerContext) {
                     ctx.db.player().identity().update(Player { current_match: None, ..user });
                 }
                 vacate(ctx, &m, p);
+                budget -= 1;
             }
         }
     }
@@ -298,7 +304,6 @@ pub fn close(ctx: &ReducerContext, id: u64) {
     if stop(ctx, id) {
         clear_credit(ctx, id);
         ctx.db.rival_room().match_id().delete(id);
-        ctx.db.map_object().match_id().delete(id);
     }
 }
 

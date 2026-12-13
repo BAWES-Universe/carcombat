@@ -245,14 +245,19 @@ func _play() -> void:
 	var text := _line(id, cue)
 	_current.text = text
 	_remaining = maxf(2.1, text.length() / 17.0)
-	if UserSettings.driver_voices and AudioDirector.playback_enabled() \
+	# DriveFeedback already plays the driver's cabin tone for a signature.
+	var play_radio := UserSettings.driver_voices and not (FACE.field_cast and cue == "skill")
+	if play_radio and AudioDirector.playback_enabled() \
 			and UserSettings.volumes.sfx > 0 and UserSettings.volumes.master > 0:
-		_voice.stream = AudioDirector.load_stream("drivers/%s_%s" % [id, cue])
+		var sound := "cabin_" + id if FACE.field_cast else "drivers/%s_%s" % [id, cue]
+		_voice.stream = AudioDirector.load_stream(sound)
 		if _voice.stream:
+			_voice.volume_db = -6.0 if FACE.field_cast else 0.0
 			_remaining = maxf(_remaining, _voice.stream.get_length() + 0.24)
 			_voice.play()
-			_ducking = true
-			AudioDirector.radio_active(true)
+			if not FACE.field_cast:
+				_ducking = true
+				AudioDirector.radio_active(true)
 	if not _voice.playing and (text.is_empty() or not UserSettings.driver_captions):
 		_silence()
 		return

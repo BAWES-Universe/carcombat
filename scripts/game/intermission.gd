@@ -55,6 +55,9 @@ func finish() -> Dictionary:
 	elif game.player and game.player.get_meta("pearl_run", false):
 		result.pearl_run = true
 	receipt = PASS.settle(place, kills, won, game.options, save, result)
+	var hub = get_node_or_null("/root/SteamHub") if is_inside_tree() else null
+	if hub and hub.connected and receipt.get("saved", false):
+		hub.progress.after_round()
 	return receipt
 
 

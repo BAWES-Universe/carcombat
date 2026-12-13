@@ -3,12 +3,35 @@ extends MeshInstance3D
 ## One draw per shot, including the hot core, contrail and the light at its
 ## leading end. Record in world space at the simulation rate, not render FPS.
 const WAKE := preload("res://scripts/shaders/missile_wake.gdshader")
+const FIRE := preload("res://scripts/shaders/flying_fire.gdshader")
 const SAMPLES := 25
 enum Style { ROCKET, HOMING, POWER, ICE, EMBER }
 
 static var _strips := {}
+static var _fireballs := {}
 var _points := PackedVector3Array()
 var _mat: ShaderMaterial
+var _samples := 0
+
+
+## A wake of rolling flame, a molten centre and falling beads. One shared
+## mesh, with the same history as a missile, expanded per viewport.
+static func _pyro() -> ArrayMesh:
+	var lean := UserSettings.quality == "performance" or "--quality=performance" in OS.get_cmdline_user_args()
+	if _fireballs.has(lean):
+		return _fireballs[lean]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 37:
+		if lean and i % 2 == 1:
+			continue
+		for v in [0, 1, 2, 1, 3, 2]:
+			var uv := Vector2(v % 2, v / 2)
+			st.set_uv(uv)
+			st.set_uv2(Vector2(i, 0))
+			st.add_vertex(Vector3(uv.x, uv.y, 0))
+	_fireballs[lean] = st.commit()
+	return _fireballs[lean]
 
 
 static func _mesh(twin: bool) -> ArrayMesh:
@@ -38,12 +61,13 @@ static func _mesh(twin: bool) -> ArrayMesh:
 
 
 func ignite(parent: Node3D, origin: Vector3, style: Style, body_scale := 1.0) -> void:
-	mesh = _mesh(style == Style.HOMING)
+	mesh = _pyro() if style == Style.EMBER else _mesh(style == Style.HOMING)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mat = ShaderMaterial.new()
-	_mat.shader = WAKE
+	_mat.shader = FIRE if style == Style.EMBER else WAKE
 	_mat.set_shader_parameter("style", style)
-	_mat.set_shader_parameter("body_scale", body_scale)
+	if style != Style.EMBER:
+		_mat.set_shader_parameter("body_scale", body_scale)
 	_mat.set_shader_parameter("field", CombatFX.cloud_mat().get_shader_parameter("turbulence"))
 	# The flare must read against transparent smoke and floating pickup art.
 	# All three layers still depth test against cars, terrain and cover.
@@ -64,6 +88,9 @@ func advance(tail: Vector3) -> void:
 		_points[i] = _points[i - 1]
 	_points[0] = tail
 	_mat.set_shader_parameter("path", _points)
+	if _mat.shader == FIRE:
+		_mat.set_shader_parameter("ticks", float(_samples))
+		_samples += 1
 	global_position = tail
 
 

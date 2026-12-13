@@ -1,7 +1,7 @@
 extends RefCounted
 class_name CombatFX
 
-## Procedural combat effects: explosion stack (#5), impact sparks (#4), muzzle flash, tracers,
+## Procedural combat effects: explosion stack (#5), impact sparks (#4), muzzle flash,
 ## smoke trails and wreck fire. All the cloud layers share the same small noise texture.
 const ART := preload("res://scripts/fx/shot_art.gd")
 const WRECK := preload("res://scripts/fx/wreck_shell.gd")
@@ -363,7 +363,7 @@ static func muzzle_flash(parent: Node3D, local_pos: Vector3, accent := Color(1.0
 
 
 static func _flash(parent: Node, pos: Vector3, accent: Color, width: float, duration: float) -> void:
-	var q := ART.lens(ART.Shape.FLASH, accent, width)
+	var q := ART.lens(accent, width)
 	parent.add_child(q)
 	q.global_position = pos
 	var tw := q.create_tween()
@@ -414,8 +414,3 @@ static func trail(kind: String) -> CPUParticles3D:
 	# "ball" that trailed rockets). Pre-warm so every particle is live from the first frame.
 	p.preprocess = p.lifetime
 	return p
-
-
-## Tracer: a thin glowing streak aligned to travel; projectile owns and moves it.
-static func tracer_mesh(color: Color, length: float = 3.2) -> MeshInstance3D:
-	return ART.lens(ART.Shape.TRACER, color, 0.60, length)

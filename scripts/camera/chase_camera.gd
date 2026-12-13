@@ -233,6 +233,12 @@ func _physics_process(delta: float) -> void:
 		shake = maxf(shake - shake_decay * delta, 0.0)
 
 	look_at(_orbit * _look, Vector3.UP)
+	# A short lift for each shot, local to this seat. The camera spring
+	# and the physical aim direction are unaffected.
+	var gun := target.get_node_or_null("Combat") as Combatant
+	if gun and gun.alive and not UserSettings.reduced_motion and not _rear:
+		var pulse := clampf(gun.get_mg_cooldown() * gun.mg_rate, 0.0, 1.0)
+		rotate_object_local(Vector3.RIGHT, 0.0029 * pulse * pulse)
 	var extra := _wake.advance(self, target as CarController, delta)
 	var gain := 0.0 if UserSettings.reduced_motion else speed * fov_per_ms
 	_speed_fov = lerpf(_speed_fov, minf(fov_base + gain, fov_max), 1.0 - exp(-3.0 * delta))

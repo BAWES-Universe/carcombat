@@ -3,7 +3,6 @@ extends RefCounted
 ## per missile family. All effect geometry is visual, outside collision queries.
 const LENS := preload("res://scripts/shaders/shot_lens.gdshader")
 const WAVE := preload("res://scripts/shaders/pressure.gdshader")
-enum Shape { TRACER, FLASH }
 static var _quad: QuadMesh
 static var _inks := {}
 static var _bodies := {}
@@ -23,23 +22,20 @@ static func _panel() -> MeshInstance3D:
 	return _instance(_quad)
 
 
-## CPU bounds cover the width and length even when the shader turns the
-## quad into a ribbon running down local +Z.
-static func lens(kind: Shape, color: Color, width: float, reach: float = 1.0) -> MeshInstance3D:
+static func lens(color: Color, width: float) -> MeshInstance3D:
 	var mi := _panel()
-	var key := Vector2i(kind, color.to_rgba32() >> 8)
+	var key := color.to_rgba32() >> 8
 	var mat: ShaderMaterial = _inks.get(key)
 	if not mat:
 		mat = ShaderMaterial.new()
 		mat.shader = LENS
-		mat.set_shader_parameter("kind", kind)
 		mat.set_shader_parameter("ink", color)
 		# Visible above our own smoke, still occluded by scenery.
 		mat.render_priority = 1
 		if _inks.size() < 64:
 			_inks[key] = mat
 	mi.material_override = mat
-	mi.scale = Vector3(width, width, reach)
+	mi.scale = Vector3(width, width, 1.0)
 	mi.custom_aabb = AABB(-Vector3.ONE * 0.75, Vector3.ONE * 1.5)
 	return mi
 

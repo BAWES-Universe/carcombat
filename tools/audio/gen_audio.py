@@ -82,7 +82,8 @@ def write(directory, name, data, level=.82):
 # Crossfades align to an integer number of four-stroke firing cycles on every engine.
 LOOPS = {"engine_idle": .25, "engine_low": .25, "engine_high": .25,
          "tire_squeal": .2, "tire_gravel": .2, "boost_hold": .2, "road": .2,
-         "scrape": .2, "wind_loop": .5, "rain_roof": .4}
+         "scrape": .2, "wind_loop": .5, "rain_roof": .4,
+         "napalm_air": .24, "napalm_ground": .4}
 
 
 def engine(rpm, load):
@@ -189,16 +190,37 @@ def shell(length, pitch):
 
 
 def rapid(out, suffix, ratio):
+    # Retain the original three seeded draws per take. The rest of the
+    # driving instruments share this RNG. Keep the transient short enough
+    # to expose a pocket of silence before the next round at 10 Hz.
     t = time(.39)
-    mech = band(noise(t), 1820, 6300) * (env(t, .006) + env(abs(t - .068), .005))
-    kick = sweep(t, 301 * ratio, 83, .012) * env(t, .052)
-    brass = sum(.17 * wave(f * ratio, t) for f in [311, 697, 1440, 2311])
-    pop = band(noise(t), 285, 2200) * env(t, .031)
-    write(out, "mg_shot" + suffix, echo(np.tanh(kick * 1.23 + mech * 1.16
-          + pop * 2.75 + brass * env(t, .043))), .88)
-    strike = band(noise(t), 1550, 9000) * env(t, .019, .00025)
-    write(out, "bullet_hit" + suffix, np.tanh(strike + .38 * sweep(t, 3411 * ratio, 1320, .027)
-          * env(t, .038) + brass * env(t, .087) + .73 * kick), .78)
+    edge, body, metal = noise(t), noise(t), noise(t)
+    crack = band(edge, 1700, 11000) * env(t, .009, .00014)
+    kick = sweep(t, 402 * ratio, 76 * ratio, .006) * env(t, .031, .00035)
+    chest = band(body, 130, 970) * env(t, .029)
+    bark = band(body, 650, 3600) * env(t, .019, .00023)
+    slam = 2.05 * kick + 4.6 * chest + 1.8 * bark + 2.1 * crack
+    # Two short body reflections and an off-beat spring return. The dry
+    # snap stays up front while the quieter plate rings into the gap.
+    snap = band(metal, 920, 6700) * env(t, .006, .00018)
+    ring = sum(wave(f * ratio, t) for f in [422, 997, 2081]) * env(t, .012, .0002)
+    put(slam, .012 / ratio, .62 * snap + .27 * ring)
+    put(slam, .052 * ratio, .51 * snap + .11 * ring)
+    put(slam, .032, .19 * band(slam, 240, 1240))
+    write(out, "mg_shot" + suffix, echo(np.tanh(slam)), .91)
+    # Armoured plate, with a brief travelling zing and a lower panel knock.
+    ding = sum(.27 * wave(f * ratio, t) * env(t, d, .00024)
+               for f, d in [(283, .035), (782, .042), (1827, .069), (3180, .026)])
+    glance = sweep(t, 4460 * ratio, 1290, .031) * env(t, .038, .003)
+    strike = band(metal, 1350, 9100) * env(t, .011, .00012)
+    write(out, "bullet_hit" + suffix, np.tanh(1.75 * strike + ding + .28 * glance
+          + .78 * sweep(t, 535, 108, .008) * env(t, .035)), .84)
+    if not suffix:
+        # Concrete grit has a duller tick and three diminishing chips.
+        grit = band(edge, 540, 7200) * env(t, .008, .00016)
+        for delay, gain in [(.013, .56), (.037, .29), (.074, .17)]:
+            put(grit, delay, gain * snap)
+        write(out, "ground_hit", np.tanh(grit * 2.0 + chest * 2.4 + .36 * kick), .77)
 
 
 def transients(out):

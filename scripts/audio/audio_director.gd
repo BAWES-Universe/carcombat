@@ -18,6 +18,7 @@ signal sound_played(id: String, pos: Vector3)
 
 const DIR := "res://assets/audio/"
 const VOICES := 24
+const FIRE_GROUPS := [&"napalm_air", &"napalm_ground"]
 
 static var _inst: AudioDirector
 
@@ -39,6 +40,10 @@ var _take := {"mg_shot": 0, "bullet_hit": 0}
 var _foreground := 0
 var _next := 0
 var _heavy := 0
+var _fire_sources: Array[Node3D] = [null, null]
+var _last_round := {}
+var _clock := 0.0
+var _next_ground := 0.0
 var _dice := RandomNumberGenerator.new()
 var _music: AudioStreamPlayer
 var _score: AudioStreamSynchronized
@@ -151,6 +156,7 @@ func _ready() -> void:
 		"explosion_small",
 		"impact_metal",
 		"bullet_hit",
+		"ground_hit",
 		"boost",
 		"pickup",
 		"pickup_power",
@@ -193,6 +199,14 @@ func _ready() -> void:
 		p.panning_strength = 0.85
 		add_child(p)
 		_pool.append(p)
+	# Two of the 24 spatial voices track the nearest live fire sources.
+	# A field of overlapping hazards still plays just one crackle bed.
+	for i in FIRE_GROUPS.size():
+		var p := _pool[VOICES - FIRE_GROUPS.size() + i]
+		p.stream = load_stream(FIRE_GROUPS[i], true)
+		p.max_distance = 75.0 if i == 0 else 48.0
+		p.max_db = -5.0 if i == 0 else -9.0
+		p.unit_size = 14.0
 	_score = AudioStreamSynchronized.new()
 	_score.stream_count = 2
 	# Select the pair before start_music. MapRegistry.current still points at
@@ -330,6 +344,45 @@ func _distance(pos: Vector3) -> float:
 	return distance
 
 
+## No timer or audio player on the projectile. SceneTree drops the group
+## membership automatically on detonation, pool expiry or round cleanup.
+static func follow_fire(source: Node3D, pool := false) -> void:
+	if is_instance_valid(_inst) and _inst._enabled:
+		source.add_to_group(FIRE_GROUPS[int(pool)])
+
+
+func _choose_fire() -> void:
+	for i in FIRE_GROUPS.size():
+		var best := 75.0 if i == 0 else 48.0
+		var chosen: Node3D
+		for source in get_tree().get_nodes_in_group(FIRE_GROUPS[i]):
+			var d := _distance(source.global_position)
+			if is_instance_valid(_fire_sources[i]) and source == _fire_sources[i]:
+				d -= 3.0
+			if d < best:
+				best = d
+				chosen = source
+		_fire_sources[i] = chosen
+
+
+func _track_fire(delta: float) -> void:
+	for i in FIRE_GROUPS.size():
+		var p := _pool[VOICES - FIRE_GROUPS.size() + i]
+		var source := _fire_sources[i]
+		if not is_instance_valid(source) or not source.is_inside_tree():
+			if p.playing:
+				p.volume_linear = move_toward(p.volume_linear, 0.0, delta * 8.0)
+				if p.volume_linear <= 0.001:
+					p.stop()
+			continue
+		p.global_position = listener_position(source.global_position)
+		if not p.playing:
+			p.volume_linear = 0.01
+			p.play()
+		var level := 0.62 if i == 0 else 0.31
+		p.volume_linear = move_toward(p.volume_linear, level, delta * (6.0 if i == 0 else 1.2))
+
+
 ## One listener viewport in split play. Reproject sounds nearer P2 through
 ## P2's chase view into the listener's frame so both seats hear nearby action.
 func listener_position(pos: Vector3) -> Vector3:
@@ -343,10 +396,13 @@ func listener_position(pos: Vector3) -> Vector3:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	_refresh -= delta
 	if _refresh <= 0.0:
 		_refresh = 0.12
 		_allocate()
+		_choose_fire()
+	_track_fire(delta)
 	var playing: bool = _game and _game.state == MatchState.LIVE
 	var speed := 0.0
 	var cover := 0.0
@@ -436,7 +492,7 @@ func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 		_foreground = (_foreground + 1) % 4
 	else:
 		p = _pool[10 + _next]
-		_next = (_next + 1) % (VOICES - 10)
+		_next = (_next + 1) % (VOICES - 10 - FIRE_GROUPS.size())
 	p.stream = s
 	p.global_position = listener_position(pos)
 	p.volume_db = volume_db - 5.0
@@ -478,8 +534,24 @@ static func play_remote_launch(weapon: String, origin: Vector3) -> void:
 		_do(REMOTE_LAUNCH[weapon], origin, -4.0 if weapon == "mg" else 0.0)
 
 
-static func play_mg(pos: Vector3) -> void:
-	_do("mg_shot", pos, -4.0)
+static func play_mg(pos: Vector3, car: Node3D = null) -> void:
+	if is_instance_valid(_inst) and car and car in _inst._locals:
+		# Give the first round after a lull more weight. Each seat has
+		# its own attack, independent of bots, echoes and the other gun.
+		var id := car.get_instance_id()
+		var opening := _inst._clock - float(_inst._last_round.get(id, -1.0)) > 0.19
+		_inst._last_round[id] = _inst._clock
+		_do("mg_shot", pos, 0.0 if opening else -2.0, 0.95 if opening else 1.0)
+	else:
+		_do("mg_shot", pos, -4.0)
+
+
+static func play_ground_hit(pos: Vector3) -> void:
+	# Don't let far-off scenery chips evict the near hit sounds.
+	if is_instance_valid(_inst) and _inst._enabled and _inst._clock >= _inst._next_ground \
+			and _inst._distance(pos) < 54.0:
+		_inst._next_ground = _inst._clock + 0.04
+		_do("ground_hit", pos, -6.0)
 
 
 static func play_rocket(pos: Vector3) -> void:
@@ -500,7 +572,7 @@ static func play_impact(pos: Vector3, strength := 0.6) -> void:
 
 
 static func play_bullet_hit(pos: Vector3) -> void:
-	_do("bullet_hit", pos, -6.0)
+	_do("bullet_hit", pos, -4.0)
 
 
 ## Any loaded cue by id (pickups, special weapons, ...).

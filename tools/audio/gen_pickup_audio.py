@@ -123,13 +123,44 @@ def specials(out):
     for at in [.149, .245]:
         put(clank, at, wave(1367, t) * env(t, .027, .002) * .51)
     write(out, "mine_drop", np.tanh(clank + .43 * chips(t, 7, .18, 233, 1180, True)))
-    write(out, "napalm_launch", echo(np.tanh(thump(t, 88, .093)
-          + grit(t, 780, 4690) * env(t, .131) + .36 * sweep(t, 706, 140, .12) * env(t, .142))))
+    ignition = grit(t, 780, 4690) * env(t, .108, .0002)
+    billow = sweep(t, 276, 84, .059) * env(t, .117, .019)
+    launch = thump(t, 61, .092) + 1.54 * ignition + .62 * billow
+    put(launch, .041, .55 * thump(t, 119, .111) + .45 * ignition)
+    write(out, "napalm_launch", echo(np.tanh(1.27 * launch)), .9)
     t = time(2.42)
-    flame = 3.4 * grit(t, 63, 530) * env(t, .29, .03)
-    hiss = 1.35 * grit(t, 472, 2370) * env(t, .44) * (.84 + .16 * wave(12, t))
-    write(out, "napalm", np.tanh(.82 * thump(t, 57, .17) + flame + hiss
-          + .34 * chips(t, 131, 2.28, 550, 3340)))
+    flame = 4.1 * grit(t, 46, 690) * env(t, .31, .015)
+    hiss = 1.28 * grit(t, 472, 4820) * env(t, .34) * (.79 + .21 * wave(12, t))
+    eruption = 1.36 * thump(t, 49, .137) + flame + hiss
+    # A delayed roll under the initial impact, followed by spitting drops.
+    put(eruption, .138, .58 * flame + .73 * thump(t, 64, .215))
+    put(eruption, .284, .49 * np.flip(flame[:6600]) * np.minimum(1, t[:6600] / .028))
+    write(out, "napalm", echo(np.tanh(eruption + .61 * chips(t, 131, 2.28, 550, 3340))), .93)
+    fire_loops(out)
+
+
+def fire_loops(out):
+    # Independent RNG keeps all six driver signatures bit-for-bit stable.
+    fire = np.random.default_rng(96573)
+    t = time(1.84)
+    air = fire.standard_normal(len(t))
+    flutter = .78 + .18 * wave(11.5, t, 1.7 * wave(2.2, t)) + .13 * wave(23, t)
+    throat = 4.8 * band(air, 61, 402) + 1.35 * band(air, 430, 1560)
+    spit = .48 * band(air, 1800, 6170) * (.7 + .3 * wave(34, t))
+    write(out, "napalm_air", np.tanh((throat + spit) * flutter), .86)
+    t = time(3.8)
+    air = fire.standard_normal(len(t))
+    crackle = np.zeros_like(t)
+    k = time(.065)
+    for at in fire.uniform(0, t[-1], 167):
+        # Rare, deep pops sit among the high, short crackles.
+        hz = fire.uniform(135, 2760)
+        pop = sweep(k, hz * 2.38, hz, .002) * env(k, .007, .00018)
+        pop += band(fire.standard_normal(len(k)), 1370, 8400) * env(k, .003)
+        put(crackle, at, pop * fire.uniform(.18, 1.6) ** 2)
+    heat = 2.9 * band(air, 80, 510) + .64 * band(air, 500, 2320)
+    heat *= .65 + .22 * wave(1.35, t) + .25 * wave(3.16, t) + .12 * wave(9.3, t)
+    write(out, "napalm_ground", np.tanh(heat + crackle), .87)
 
 
 def signatures(out):

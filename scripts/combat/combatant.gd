@@ -357,14 +357,12 @@ func _fire_mg() -> void:
 	p.damage = mg_damage
 	p.impulse = mg_impulse
 	p.life = mg_range / mg_speed
-	p.color = color.lerp(Color(1.0, 0.85, 0.4), 0.6)
 	tag_shot(p)
 	car.get_parent().add_child(p)
 	shots_fired += 1
-	FX.muzzle_flash(car, car.to_local(origin))
 	# Every shot for the player; every other shot for bots so 5 guns don't flood the voice pool.
 	if is_player or shots_fired % 2 == 0:
-		AudioDirector.play_mg(origin)
+		AudioDirector.play_mg(origin, car)
 
 
 func fire_rocket() -> bool:

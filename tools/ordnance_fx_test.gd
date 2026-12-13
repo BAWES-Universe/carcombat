@@ -21,6 +21,8 @@ func _run() -> void:
 	await _flight("rocket", 52.0, 32, 44.1)
 	await _flight("homing", 46.0, 34, 23.9)
 	await _flight("power", 34.0, 45, 67.5)
+	await _mg()
+	await _napalm()
 	var scene := Node3D.new()
 	root.add_child(scene)
 	var car := CarController.new()
@@ -100,6 +102,103 @@ func _park(scene: Node3D, z: float) -> Combatant:
 	var driver := Combatant.new()
 	car.add_child(driver)
 	return driver
+
+
+func _mg() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var driver := _park(scene, 0.0)
+	var rival := _park(scene, -30.0)
+	await physics_frame
+	await process_frame
+	driver.target = rival
+	driver.mg_spread_deg = 0.0
+	driver._fire_mg()
+	var shot := get_first_node_in_group("round_ordnance") as Projectile
+	_check(shot != null and NetworkAuthority.weapon_of(shot) == "mg"
+		and is_equal_approx(shot.velocity.length(), 200.0)
+		and is_equal_approx(driver.get_mg_cooldown(), 1.0 / 11.0),
+		"MG keeps network ID, speed and cooldown")
+	if not shot:
+		scene.queue_free()
+		await process_frame
+		return
+	var tracer := shot._tracer
+	_check(driver.car.has_node("Muzzle") and tracer.scale.z < 0.01, "flash starts with no trail behind the driver")
+	# Count from immediately before the first physics step.
+	await physics_frame
+	for i in 8:
+		await physics_frame
+	_check(is_instance_valid(shot) and rival.health == 100.0, "MG still airborne after eight ticks")
+	_check(is_instance_valid(tracer) and is_equal_approx(tracer.scale.z, Projectile.GUN.LENGTH),
+		"streak reaches its cap in flight")
+	await physics_frame
+	_check(not is_instance_valid(shot) and rival.health == 98.5 and driver.hits_landed == 1,
+		"MG deals one 1.5 HP hit on tick nine")
+	_check(scene.has_node("Ricochet") and is_instance_valid(tracer) and tracer.get_parent() == scene
+		and tracer.scale.x < 0.9, "impact leaves sparks and a headless afterglow")
+	for i in 24:
+		await physics_frame
+	_check(not is_instance_valid(tracer) and not scene.has_node("Ricochet") and not driver.car.has_node("Muzzle")
+		and driver.hits_landed == 1, "gun effects expire without another hit")
+	scene.queue_free()
+	await process_frame
+
+
+func _napalm() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var driver := _park(scene, 0.0)
+	var rival := _park(scene, -30.0)
+	var rack := SpecialWeapons.of(driver)
+	await physics_frame
+	await process_frame
+	driver.target = rival
+	rack.give("napalm")
+	_check(rack.fire() and not rack.fire() and rack.count("napalm") == 2
+		and is_equal_approx(rack.get_cooldown(), 0.9), "napalm consumes one charge and respects cooldown")
+	var shot := get_first_node_in_group("round_ordnance") as SpecialOrdnance
+	_check(shot != null and NetworkAuthority.weapon_of(shot) == "napalm", "napalm leaves the car")
+	if not shot:
+		scene.queue_free()
+		await process_frame
+		return
+	var launch_id := shot.shot_id
+	await physics_frame
+	for i in 24:
+		await physics_frame
+	_check(is_instance_valid(shot) and shot.global_position.distance_to(Vector3(0, 2.71645, -13.6)) < 0.01,
+		"napalm follows the same arc at tick 24")
+	for i in range(24, 52):
+		await physics_frame
+	_check(is_instance_valid(shot) and rival.health == 100.0, "napalm has no early hit")
+	await physics_frame
+	var after_splash := rival.health
+	_check(not is_instance_valid(shot) and absf(100.0 - after_splash - 7.411) < 0.01,
+		"napalm splashes on tick 53 with unchanged falloff")
+	var pool := get_first_node_in_group("round_ordnance") as SpecialOrdnance
+	_check(get_node_count_in_group("round_ordnance") == 1 and pool != null
+		and pool.kind == SpecialOrdnance.FIRE_POOL and pool.shot_id == launch_id and pool.life == 4.5,
+		"one 4.5 second pool retains the launch ID")
+	await physics_frame
+	_check(is_equal_approx(after_splash - rival.health, 2.5) and rival.car.has_node("BurnWake"),
+		"pool deals its first tick and lights the car")
+	var flame := rival.car.get_node_or_null("BurnWake")
+	for i in 16:
+		await physics_frame
+	_check(is_instance_valid(flame) and flame == rival.car.get_node_or_null("BurnWake")
+		and is_equal_approx(after_splash - rival.health, 5.0), "next tick reuses the car flame")
+	# At 60 Hz the existing timer produces 17 separate 2.5 HP ticks.
+	for i in 259:
+		await physics_frame
+	_check(not is_instance_valid(pool) and driver.hits_landed == 18
+		and is_equal_approx(after_splash - rival.health, 42.5), "pool expires after the original burn damage")
+	for i in 45:
+		await physics_frame
+	_check(not rival.car.has_node("BurnWake") and driver.hits_landed == 18,
+		"remaining flame dies without additional damage")
+	scene.queue_free()
+	await process_frame
 
 
 func _flight(kind: String, speed: float, ticks: int, damage: float) -> void:

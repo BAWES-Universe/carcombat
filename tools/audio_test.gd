@@ -130,6 +130,47 @@ func _run() -> void:
 	var point := mixer.listener_position(second_position)
 	_check(point.distance_to(split.game.cameras[0].global_position) < 24, "player two hears nearby action")
 	_check(mixer._rain_amount == 0 and mixer._gust == 0, "scene change clears weather")
+	var shot := mixer._pool[6 + mixer._foreground]
+	AudioDirector.play_mg(second_position, mixer._locals[1])
+	var attack := shot.volume_db
+	shot = mixer._pool[6 + mixer._foreground]
+	AudioDirector.play_mg(second_position, mixer._locals[1])
+	_check(attack > shot.volume_db and shot.global_position.is_equal_approx(point), "P2 first beat and sustain")
+	shot = mixer._pool[6 + mixer._foreground]
+	AudioDirector.play_mg(mixer._locals[0].global_position, mixer._locals[0])
+	_check(is_equal_approx(attack, shot.volume_db), "P1 attack survives P2 burst")
+	AudioDirector.play_ground_hit(second_position)
+	var next := mixer._next
+	AudioDirector.play_ground_hit(second_position)
+	_check(mixer._next == next and mixer._pool.any(func(p): return p.stream == mixer._streams.ground_hit),
+		"bounded scenery chips")
+	var flare := Node3D.new()
+	var pool := Node3D.new()
+	split.add_child(flare)
+	split.add_child(pool)
+	flare.global_position = second_position
+	pool.global_position = second_position
+	AudioDirector.follow_fire(flare)
+	AudioDirector.follow_fire(pool, true)
+	mixer._choose_fire()
+	mixer._track_fire(0.05)
+	var roar := mixer._pool[-2]
+	var crackle := mixer._pool[-1]
+	_check(roar.playing and crackle.playing and roar.bus == "SFX" and crackle.bus == "SFX"
+		and roar.stream != crackle.stream and roar.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+		"flight and fire bed share the 24-voice budget")
+	flare.global_position += Vector3.UP * 4
+	for i in 40:
+		AudioDirector.play_remote_launch("mg", second_position + Vector3.RIGHT * 80)
+	mixer._track_fire(0.05)
+	_check(roar.global_position.is_equal_approx(mixer.listener_position(flare.global_position))
+		and roar.playing and crackle.playing, "moving fire follows P2 through distant gunfire")
+	flare.free()
+	mixer._track_fire(.15)
+	_check(not roar.playing and crackle.playing, "impact releases airborne layer only")
+	pool.free()
+	mixer._track_fire(.15)
+	_check(not crackle.playing, "pool expiry releases ground layer")
 	AudioDirector.play_selector(mixer._locals[1], "rack_freeze")
 	var second = mixer._locals[1].get_node("CarAudio")._readout
 	_check(second.bus == "SFX P2" and second.stream == mixer._streams.rack_freeze, "P2 selector stays in seat")

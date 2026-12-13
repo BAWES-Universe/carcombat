@@ -231,6 +231,12 @@ func _draw_card(ci: CanvasItem, t, point: Vector2, half: Vector2, distance: floa
 	var width := maxf(104 * scale, font.get_string_size(driver, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 60 * scale)
 	var above := point.y - half.y - 29 * scale
 	var below := point.y + half.y + 25 * scale
+	# A lob arcs straight through the usual nameplate. Lift it for our
+	# own launch and a visible locked rival's incoming shot.
+	for lob in ci.get_tree().get_nodes_in_group("napalm_flight"):
+		if lob.shooter == viewer or (lob.shooter == t and viewer._sight_lost_t == 0.0):
+			above = maxf(bounds.position.y + 22 * scale, above - 81 * scale)
+			break
 	var flip := (marked or above < bounds.position.y + 14 * scale) and below <= bounds.end.y - 20 * scale
 	var at := Vector2(clampf(point.x, bounds.position.x + width * 0.5, bounds.end.x - width * 0.5),
 		clampf(below if flip else above, bounds.position.y + 14 * scale, bounds.end.y - 20 * scale))

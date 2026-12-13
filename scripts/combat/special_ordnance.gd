@@ -73,7 +73,9 @@ func _ready() -> void:
 	match kind:
 		NAPALM:
 			life = 4.0
+			add_to_group("napalm_flight")
 			SKIN.canister(self)
+			AudioDirector.follow_fire(self)
 			_wake = WAKE.new()
 			_wake.ignite(self, global_position, WAKE.Style.EMBER)
 			FX.muzzle_flash(self, Vector3.ZERO, SKIN.EMBER, 1.35)
@@ -97,6 +99,7 @@ func _ready() -> void:
 		FIRE_POOL:
 			life = POOL_TIME
 			_surface = SKIN.oil_pool(self, POOL_RADIUS)
+			AudioDirector.follow_fire(self, true)
 			_light = get_node("PoolLight")
 
 
@@ -226,7 +229,7 @@ func _ignite(point: Vector3) -> void:
 	var floor_p: Vector3 = (h.position as Vector3) if not h.is_empty() else Vector3(point.x, 0.0, point.z)
 	if not h.is_empty() and h.get("collider") is Node and (h.collider as Node).is_in_group("car"):
 		floor_p.y = maxf(floor_p.y - 1.0, 0.0)
-	FX.explosion(parent, point, 0.8, SKIN.EMBER)
+	SKIN.fire_burst(parent, point)
 	AudioDirector.play_sfx("napalm", point, 3.0)
 	_splash(point, POOL_RADIUS, NAPALM_SPLASH, 3500.0, "NAPALM")
 	var pool := SpecialOrdnance.spawn(FIRE_POOL, shooter, floor_p, Vector3.ZERO)
@@ -270,9 +273,14 @@ func _splash(pos: Vector3, radius: float, damage: float, impulse: float, weapon:
 		var push := cpos - pos
 		push.y = 0.0
 		push = (push.normalized() if push.length() > 0.05 else Vector3.FORWARD) + Vector3.UP * 0.8
+		var before: float = c.health
 		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": 0.0 if c == shooter else damage * fall, "point": pos,
 			"normal": Vector3.UP, "dir": push.normalized(), "impulse": push.normalized() * impulse * fall,
 			"weapon": weapon, "central": true})
+		# Catch a driver who escapes the pool immediately after the splash.
+		# Online, only an authoritative damage row lights the car.
+		if weapon == "NAPALM" and c.alive and c.health < before and not MatchAuthority.current().is_networked():
+			SKIN.burn_wake(c.car)
 
 
 func _finish() -> void:

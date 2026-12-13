@@ -37,7 +37,10 @@ void fragment() {
 	c = mix(mix(c, vec3(0.86,0.63,0.35),dirt), vec3(0.31,0.34,0.38), tarmac);
 	float broad_track = smoothstep(0.1,0.95,wind);
 	float rubber = line(q.x-5.5,1.1,1.25) + line(q.x-3.3,0.3,0.9);
-	c *= 1.0 - rubber * (0.42 + broad_track) * runway * abs(sin(p.y * 0.023));
+	// Overlapping tyre marks can subtract more than the road colour.
+	// Negative inputs to the fractional pow below produce NaNs that
+	// Forward+ bloom spreads over the target and the entire shot.
+	c *= max(0.08, 1.0 - rubber * (0.42 + broad_track) * runway * abs(sin(p.y * 0.023)));
 	float dashes = line(q.x,0.24,aa)*step(0.38,fract((p.y+4.3)/13.0))*step(q.y,125.0);
 	float piano = step(142.0,q.y)*step(q.y,159.0)*step(1.0,q.x)*step(q.x,13.0)*step(0.31,fract(q.x*0.46));
 	float touchdown = line(q.x-7.3,1.32,aa)*step(89.0,q.y)*step(q.y,105.0);

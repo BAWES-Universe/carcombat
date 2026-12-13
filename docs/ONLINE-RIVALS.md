@@ -2,23 +2,23 @@
 
 ## Two friends, one team
 
-1. Use matching game builds on both PCs. Open **Online**. On a shared PC, turn on **Split Screen** before hosting or joining. Use two pads, or a keyboard and mouse plus a pad.
-2. Choose **Co-op / vs AI**, an arena and an even grid. Start with **8** and **Street**. This sets up 4v4. Two friends get two AI teammates against four AI opponents. A third or fourth friend replaces an ally. Both local seats count.
-3. Choose **Host Room**. Copy the entire invite with **C**, **Square** or **X** and send it to your friend. The other PC can paste it and choose **Join Room**. Codes identify public rooms. For a two-PC test, wait until your friend is in the lobby before you press Ready.
+1. Use matching game builds on both PCs. Open [Play → Online](PLAY.md). On a shared PC, turn on **Split Screen** before hosting or joining. Use two pads, or a keyboard and mouse plus a pad.
+2. Choose **Co-op vs Bots** for 4v4 with Street bots. **Settings** lets you change the arena, team size and difficulty. Two friends get two AI teammates against four AI opponents. A third or fourth friend replaces an ally. Both local seats count.
+3. Choose **Host Room**. Copy the entire invite with **C**, **Square** or **X** and send it to your friend. On the other PC, open **Join by Code** from the title, paste the invitation and choose **Join Room**. Codes identify public rooms. For a two-PC test, wait until your friend is in the lobby before you press Ready.
 4. Choose cars and ready each local seat. The first 12 seconds are for positioning. After the round, each PC can choose **Rematch**. The host chooses the next arena and the Diwaniya card tracks the first driver to three wins.
 
-[Measured results and peer logs](evidence/rivals/verification.md) · [Room menu and lobby previews](evidence/rivals/ui.md) · [Two local views on a live multiplayer server](evidence/rivals/couch.jpg)
+[Measured results and peer logs](evidence/rivals/verification.md) · [Earlier room menu and lobby previews](evidence/rivals/ui.md) · [Two local views on a live multiplayer server](evidence/rivals/couch.jpg)
 
 ## Who takes a seat?
 
 | Playlist | Grid and arrival rules |
 | --- | --- |
 | Co-op | 4, 6 or 8 total. All humans join the same team. No one takes a seat on the opposing team. |
-| Teams | Two teams with human and AI drivers. A replacement inherits the side and preserves earned team points. |
+| Team Battle | Two teams with human and AI drivers. A replacement inherits the side and preserves earned team points. |
 | Free For All and Bounty | Everyone competes individually. Rival slots yield to friends with a room code. |
 | Dust Crown | One life each. Up to 32 on Wafra Frontier, 16 on sprint maps. Join during the lobby. Once countdown starts, entrants cannot displace a rival. Reconnecting drivers keep their car or their spectator placement. |
 
-Outside co-op, the grid controls minimum attendance. More humans can grow it to the map limit. Select **Humans Only** to turn AI off. Open-game searches are for lobbies. A room code can also join a live non-royale fight. Countdown is locked. Dropping into an ongoing fight gives a fresh spawn without replaying earlier attacks. Leaving forfeits the seat for this round. Friends can still invite you to the next one.
+Outside co-op, the grid controls minimum attendance. More humans can grow it to the map limit. Under **Settings**, select the driver count to switch to **Players Only**. **Find Game** checks lobbies across arenas for enough open seats. It keeps Co-op and Team Battle separate. A room code can also join a live non-royale fight. Countdown is locked. Dropping into an ongoing fight gives a fresh spawn without replaying earlier attacks. Leaving forfeits the seat for this round. Friends can still invite you to the next one.
 
 Diwaniya follows named rivals by stable driver slot across room codes. A new human takes their own identity. Alternate cars or duplicate names do not transfer personal kills, inventory or wins. The scorecard remains local to the session. P2 uses a separate local profile tied to P1 and that server, so both keep their own identity across rematches.
 

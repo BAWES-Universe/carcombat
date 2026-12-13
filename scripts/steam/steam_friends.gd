@@ -107,7 +107,7 @@ func _leave() -> void:
 
 func _play() -> void:
 	close()
-	if _title and not _title._panel:
+	if _title:
 		_title._on_online()
 
 

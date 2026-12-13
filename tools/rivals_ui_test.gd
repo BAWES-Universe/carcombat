@@ -176,6 +176,26 @@ func _desk() -> void:
 	d._skill.select(1)
 	_set_mode(d, 3)
 	await _capture("crown")
+	d.configure(3, "safat", true, false)
+	d.quick_launch(false)
+	_check(_sent.back().map == "safat" and _sent.back().online.bot_count == 16 and _sent.back().online.couch,
+		"explicit Sprint and split carry from the Play menu")
+	d.configure(3, "", false, false)
+	d.quick_launch(false)
+	_check(_sent.back().map == "wafra" and _sent.back().online.bot_count == 32 and not _sent.back().online.couch,
+		"new Dust Crown choice returns to flagship")
+	d.configure(0, "", false, true)
+	_check(d._keys[0].has_focus() and not d._host_page.visible, "dedicated keypad")
+	await _capture("join")
+	for i in 6:
+		await _tap(JOY_BUTTON_A)
+	_check(d._join.has_focus() and d._code == "111111", "six digits focus join")
+	await _tap(JOY_BUTTON_X)
+	_check(d._keys[9].has_focus() and d._code == "11111", "controller can correct a code without submitting")
+	await _tap(JOY_BUTTON_DPAD_RIGHT)
+	await _tap(JOY_BUTTON_A)
+	await _tap(JOY_BUTTON_A)
+	_check(_sent.back().online.code == "111110" and not _sent.back().online.create, "controller code only joins")
 	d.queue_free()
 	await process_frame
 

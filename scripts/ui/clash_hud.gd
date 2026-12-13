@@ -286,7 +286,7 @@ func _results(mid: Vector2) -> void:
 		FACES.figure(_ui, id, Rect2(mid + Vector2(-461, -313), Vector2(239, 239)), game.flow.time_in_state)
 		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
 		D.label(_ui, mid + Vector2(-343, -80), bio.driver + "    /    " + bio.name, 21, D.INK)
-	D.label(_ui, mid - Vector2(0, 273), "COUCH CLASH    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
+	D.label(_ui, mid - Vector2(0, 273), "SPLIT SCREEN    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
 	HudIcons.draw(_ui, "crown", mid - Vector2(0, 215), 28, D.GOLD)
 	D.label(_ui, mid - Vector2(0, 144), win.display_name + " WINS", 72, win.color)
 	var ranks: Array = game.standings()

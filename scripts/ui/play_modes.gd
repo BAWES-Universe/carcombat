@@ -1,0 +1,87 @@
+extends RefCounted
+## A playlist row describes a player's intent. It never sets game rules.
+## The same human-readable names lead to different local and network scenes.
+const SOLO := ["ffa", "royale", "bounty", "heatball", "rush", "tour", "story"]
+const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "rivals", "together"]
+const ONLINE := ["coop", "teams", "ffa", "royale", "bounty"]
+const RULE := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4}
+const TITLES := {
+	"ffa": "FREE FOR ALL", "duel": "DUEL", "bounty": "BOUNTY", "royale": "DUST CROWN",
+	"coop": "CO-OP VS BOTS", "teams": "TEAM BATTLE", "heatball": "HEATBALL",
+	"soccer_coop": "HEATBALL CO-OP", "soccer_vs": "HEATBALL VERSUS",
+	"rush": "965 RUSH", "tour": "FINAL CALL", "story": "NIGHT SHIFT",
+	"rivals": "DRIVER DUEL", "together": "ONLINE TOGETHER"
+}
+const ICONS := {
+	"ffa": "skull", "duel": "ram", "bounty": "target", "royale": "crown",
+	"coop": "shield", "teams": "flag", "heatball": "handling",
+	"soccer_coop": "handling", "soccer_vs": "handling", "rush": "clock",
+	"tour": "star", "story": "garage", "rivals": "car", "together": "shield"
+}
+const ART := {
+	"ffa": "play/duel", "duel": "play/duel", "bounty": "play/hunt",
+	"royale": "maps/wafra_thumb", "coop": "play/crew", "teams": "play/duel",
+	"heatball": "maps/heatball", "soccer_coop": "maps/heatball", "soccer_vs": "maps/heatball",
+	"rush": "play/rush", "tour": "maps/safat_thumb", "story": "play/hunt",
+	"rivals": "play/duel", "together": "play/crew"
+}
+const TAGS := {
+	"ffa": "EVERY CAR FOR ITSELF", "duel": "HEAD TO HEAD", "bounty": "HUNT THE LEADER",
+	"royale": "BATTLE ROYALE", "coop": "SAME TEAM", "teams": "MIXED TEAMS",
+	"heatball": "CAR SOCCER", "soccer_coop": "SAME TEAM", "soccer_vs": "OPPOSITE TEAMS",
+	"rush": "TIME TRIAL", "tour": "TOURNAMENT", "story": "DRIVER STORIES",
+	"rivals": "SIGNATURE MOVES", "together": "BRING BOTH PLAYERS"
+}
+const BRIEFS := {
+	"duel": "Just you and player 2. First to five knockouts wins.",
+	"bounty": "The leader wears the crown. Take them out for triple points.",
+	"royale": "One life. Loot the arena, outrun the storm and be the last car standing.",
+	"coop": "Friends join your team. Take down the bots together.",
+	"teams": "Fight for a shared score. Friends can end up on opposite teams.",
+	"heatball": "Team up with a bot to score goals. Boost only, no weapons.",
+	"soccer_coop": "Share a goal with player 2 and take on two bots.",
+	"soccer_vs": "Go head to head. A bot joins each side.",
+	"rush": "Race through the gates and chase your best time.",
+	"tour": "From the port to Safat. Earn 20 points in three rounds to win the cup.",
+	"story": "Meet six Kuwaiti drivers. Win home duels to unlock their stories.",
+	"rivals": "Pick two drivers and fight on player 1's home turf. First to three wins.",
+	"together": "Join the same team against bots or compete with players online."
+}
+
+
+static func list(online: bool, split: bool) -> Array:
+	return ONLINE if online else (SPLIT if split else SOLO)
+
+
+static func brief(id: String, split: bool, online: bool) -> String:
+	if id == "ffa":
+		return "Fight each other and two bots. First to five knockouts wins." if split and not online \
+			else "No teams. Race to ten knockouts before the clock runs out."
+	return BRIEFS[id]
+
+
+static func format(id: String, online: bool, split: bool, frontier: bool) -> String:
+	match id:
+		"royale":
+			if online:
+				return "32 CARS" if frontier else "16 CARS"
+			return "16 CARS" if frontier else "UP TO 12 CARS"
+		"coop", "teams", "together": return "4 V 4"
+		"heatball", "soccer_vs", "soccer_coop": return "2 V 2"
+		"duel", "rivals": return "1 V 1"
+		"story": return "6 STORIES"
+		"tour": return "3 ROUNDS"
+		"rush": return "SOLO"
+	return "8 CARS" if online else ("4 CARS" if split else "5 CARS")
+
+
+static func action(id: String, online: bool, split: bool) -> String:
+	if online:
+		return "HOST ROOM"
+	match id:
+		"heatball", "soccer_coop", "soccer_vs": return "KICK OFF"
+		"rush": return "START RUN"
+		"story": return "VIEW STORIES"
+		"together": return "GO ONLINE"
+		"rivals": return "PICK DRIVERS"
+	return "PLAY" if split else "CHOOSE DRIVER"

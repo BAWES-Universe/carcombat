@@ -4,6 +4,11 @@ These credits cover the listed works. CC0 dedications apply only to rights held 
 contributors making them. They grant no rights in trademarks, identities, voice models or
 other third-party material. See [Steam editions and disclosure](../docs/STEAM_RIGHTS.md).
 
+## Play menu
+
+- The four stills in `assets/play/` use the project's own cars, paint, arenas and effects. [The capture script](../tools/play_art.gd) stages them in Godot 4.6.3. The original compositions are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Underlying assets retain their licenses below.
+- The [menu captures](../docs/PLAY.md) use the game running on Mesa llvmpipe under Xvfb. Research references informed the interaction design. No third-party game artwork was imported.
+
 ## Steam artwork
 
 - `tools/steam_badges.gd` contains original geometric achievement icon artwork for Junkyard Heat, released under CC0 1.0. Godot rasterizes the artwork locally with no external fonts or images.

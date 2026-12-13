@@ -60,7 +60,7 @@ var host := DEFAULT_HOST
 var database := DEFAULT_DB
 var create := true
 var arena_id := ""
-## 0 = legacy arena matchmaking, positive = a specific lobby, -1 = invalid code.
+## 0 searches, a positive ID pins a room, -1 flags an invalid code.
 var requested_id := 0
 ## Zero leaves the original human-only reducer and protocol intact.
 ## A positive value is the target field INCLUDING the human seats.
@@ -76,7 +76,7 @@ var join_live := false  ## Explicit room codes only. No drop-in during deploymen
 var rematch_host := PackedByteArray()
 var rematch_after := 0
 var series := preload("res://scripts/net/online_series.gd").new()
-var filter_mode := false
+var filter_mode := false  ## Find Game only. Search this playlist on any arena.
 var error_message := ""
 var _connect_deadline := 0
 var _identity_retried := false
@@ -326,9 +326,12 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if _subscribed:
 		return   # the SDK re-subscribes automatically
 	_subscribed = true
+	var directory := filter_mode and requested_id == 0
 	var qs := PackedStringArray([LOBBY_QUERIES[0]] if couch_guest else LOBBY_QUERIES)
 	if requested_id:
 		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
+		if filter_mode and mode_id == "team_deathmatch":
+			qs.append("SELECT * FROM rival_room WHERE match_id = %d" % requested_id)
 	elif create:
 		qs.append("SELECT * FROM game_match WHERE host = :sender")
 	elif rematch_after > 0:
@@ -349,10 +352,17 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if not create:
 		if requested_id:
 			target = client.db.game_match.first_by_id(requested_id)
+			# A party may have taken the last available seats during the reload.
+			if filter_mode and _matches_playlist(target):
+				target = await _probe_lobby(target)
 		else:
 			target = await _latest_lobby()
+		if _leaving or error_message != "":
+			return
 		if target == null:
-			if rematch_after > 0:
+			if filter_mode:
+				_fail("No open lobby in this playlist. Retry or host a game.")
+			elif rematch_after > 0:
 				_fail("The host has not opened a rematch yet. Retry or ask for a new code.")
 			else:
 				_fail("Room not found. Check the code with your friend." if requested_id else "No open match on this arena.")
@@ -360,17 +370,17 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		if rematch_after > 0 and not _follows_host(target):
 			_fail("This lobby does not belong to the previous host.")
 			return
-		var reason := lobby_error(target, join_live and requested_id > 0)
+		var reason := lobby_error(target, join_live and requested_id > 0 and not filter_mode)
+		if filter_mode and not _matches_playlist(target):
+			reason = "That lobby is no longer open. Retry to find another game."
 		if reason != "":
 			_fail(reason)
 			return
 		if target.map_id != arena_id:
 			# Never join a match in the wrong physics world. Reload first and
 			# recheck the exact ID on the new connection before taking a seat.
-			# Pin a rematch to this exact room through the scene load. A new
-			# lobby appearing in the interim cannot redirect this connection.
-			if rematch_after > 0:
-				requested_id = target.id
+			# A newer lobby appearing during load cannot redirect this connection.
+			requested_id = target.id
 			arena_required.emit(target.map_id)
 			return
 		mode_id = target.mode_id
@@ -385,6 +395,10 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		if not release.is_ok():
 			_fail("Could not leave the previous room. Try again.")
 			return
+	# Leaving an existing seat may have taken several seconds.
+	if filter_mode and not _matches_playlist(client.db.game_match.first_by_id(target.id)):
+		_fail("That lobby is no longer open. Retry to find another game.")
+		return
 	client.reducers.set_name(player_name)
 	var call: SpacetimeDBReducerCall
 	if not create:
@@ -415,7 +429,10 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	# Keep match_id unset while the initial snapshot arrives. Historic hits,
 	# kills and shots must not replay when a friend drops into a live round.
 	var match_qs := PackedStringArray()
-	if create:
+	if directory:
+		# Retire the playlist subscription after the narrow one is active.
+		match_qs.append_array(PackedStringArray(LOBBY_QUERIES))
+	if create or directory:
 		# Retain the match subscription across host migration.
 		match_qs.append("SELECT * FROM game_match WHERE id = %d" % seated)
 	match_qs.append("SELECT * FROM rival_room WHERE match_id = %d" % seated)
@@ -426,6 +443,8 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		client.reducers.leave_match()
 		_fail("Match data unavailable. Check the game version.")
 		return
+	if directory:
+		sub.unsubscribe()
 	var me = _my_seat(seated)
 	if me == null or seated != _current_match():
 		_fail("Your seat is no longer available.")
@@ -524,27 +543,83 @@ func _follows_host(m: CarcombatGameMatch) -> bool:
 	return m.id > rematch_after and m.host == rematch_host and m.mode_id == mode_id
 
 
-## Retain the old direct-join API for tools. Code-based joining never falls back here.
+## Find Game is a lobby-only search. A room on a different map can be
+## pinned through a scene load, but that pin is never a live invitation.
+func _matches_playlist(room: CarcombatGameMatch) -> bool:
+	if not room or room.mode_id != mode_id or lobby_error(room) != "":
+		return false
+	if mode_id != "team_deathmatch":
+		return true
+	var policy = client.db.rival_room.first_by_match_id(room.id)
+	return bot_coop == (policy != null and policy.bot_coop)
+
+
+## Disconnected drivers still own their seats. In co-op only allied bots
+## can yield a seat, even when the server allows eight cars on the map.
+func _room_fits(room: CarcombatGameMatch, roster: Array) -> bool:
+	var available := 0 if bot_coop else room.max_players - roster.size()
+	var active := false
+	for p in roster:
+		if is_bot(p):
+			if not bot_coop or p.team == 1:
+				available += 1
+		else:
+			active = active or p.connected
+			if p.identity == identity:
+				available += 1
+	return active and available >= (2 if couch else 1)
+
+
+## The SDK returns typed rows without subscribing to anyone's live roster.
+## Probe at most one candidate per pass and wait before rechecking a full
+## room. The server remains the authority if two parties race for a seat.
+func _probe_lobby(room: CarcombatGameMatch) -> CarcombatGameMatch:
+	var updates := await client.query_sql("SELECT * FROM match_player WHERE match_id = %d" % room.id, 3.0)
+	if _leaving or error_message != "" or updates.is_empty():
+		return null
+	var current = client.db.game_match.first_by_id(room.id)
+	if _matches_playlist(current) and _room_fits(current, updates[0].inserts):
+		return current
+	return null
+
+
+## Unfiltered legacy tools still select one arena. Rematches follow their
+## original host. Direct invites don't search at all.
 func _latest_lobby() -> CarcombatGameMatch:
-	var waited := 0.0
-	while waited <= join_wait_s and not _leaving and error_message == "":
+	var retry_at := {}
+	var deadline := Time.get_ticks_msec() + int(1000 * join_wait_s)
+	while not _leaving and error_message == "":
+		var now := Time.get_ticks_msec()
 		var best: CarcombatGameMatch
+		var earliest := now
 		for m in client.db.game_match.iter():
-			if rematch_after > 0:
+			# Unchecked rooms come first so a run of full lobbies cannot
+			# keep sending the same requests ahead of an older open room.
+			var retry: int = retry_at.get(m.id, 0)
+			if retry > earliest or (retry == earliest and best and m.id < best.id):
+				continue
+			if filter_mode:
+				if not _matches_playlist(m):
+					continue
+			elif lobby_error(m) != "":
+				continue
+			elif rematch_after > 0:
 				if not _follows_host(m):
 					continue
-			elif m.map_id != arena_id or (filter_mode and m.mode_id != mode_id):
+			elif m.map_id != arena_id:
 				continue
-			if rematch_after == 0 and filter_mode and mode_id == "team_deathmatch":
-				var config = client.db.rival_room.first_by_match_id(m.id)
-				if bot_coop != (config != null and config.bot_coop):
-					continue
-			if lobby_error(m) == "" and (best == null or m.id > best.id):
-				best = m
+			best = m
+			earliest = retry
 		if best:
-			return best
-		await get_tree().create_timer(0.5).timeout
-		waited += 0.5
+			if not filter_mode:
+				return best
+			retry_at[best.id] = now + 5000
+			var found := await _probe_lobby(best)
+			if found:
+				return found
+		if Time.get_ticks_msec() >= deadline:
+			break
+		await get_tree().create_timer(0.5, true, false, true).timeout
 	return null
 
 

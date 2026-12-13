@@ -145,7 +145,7 @@ func draw(ci: Control) -> void:
 	ci.draw_line(Vector2(640, 0), Vector2(640, 633), D.GOLD, 3)
 	ci.draw_rect(Rect2(0, 0, 1280, 78), Color("090f18ed"))
 	D.slashes(ci, Vector2(53, 22), 30, 3, D.HOT)
-	D.type(ci, Vector2(109, 53), "COUCH RIVALS", 39, D.IVORY, true)
+	D.type(ci, Vector2(109, 53), "DRIVER DUEL", 39, D.IVORY, true)
 	var arena := MapRegistry.get_def(options().map)
 	D.type(ci, Vector2(555, 49), "P1 HOME    /    " + arena.display_name.to_upper(), 24, D.GOLD, true)
 	D.type(ci, Vector2(1050, 49), "FIRST TO 3 KOs", 24, D.IVORY, true)

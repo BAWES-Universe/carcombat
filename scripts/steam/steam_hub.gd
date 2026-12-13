@@ -6,7 +6,7 @@ const DIAG := preload("res://scripts/steam/steam_diagnostics.gd")
 const RELEASE := preload("res://scripts/release_info.gd")
 const TYPES := CarcombatTypes.MatchState
 const NAMES := {"deathmatch": "Free for all", "team_deathmatch": "Teams", "royale": "Dust Crown",
-	"bounty": "Bounty", "heatball": "Heatball", "rush": "965 Rush", "clash": "Couch Clash"}
+	"bounty": "Bounty", "heatball": "Heatball", "rush": "965 Rush", "clash": "Split Screen"}
 
 var social = preload("res://scripts/steam/steam_social.gd").new()
 var progress = preload("res://scripts/steam/steam_progress.gd").new()
@@ -201,7 +201,9 @@ func enter(code: String) -> void:
 	var scene := get_tree().current_scene
 	var game = scene.get_node_or_null("Game")
 	var desk = get_tree().get_first_node_in_group("online_desk")
-	var couch: bool = desk != null and desk.is_visible_in_tree() and desk.split_enabled()
+	if not desk or not desk.is_visible_in_tree():
+		desk = scene.get_node_or_null("TitleScreen")
+	var couch: bool = desk != null and desk.has_method("split_enabled") and desk.split_enabled()
 	var devices := []
 	if game is OnlineMode and game.couch_session:
 		couch = true

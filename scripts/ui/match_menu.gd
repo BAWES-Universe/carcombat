@@ -88,7 +88,7 @@ func _draw_venue(ci: Control) -> void:
 		"royale": ["DUST CROWN", "Stay inside the moving eye. Last car wins."],
 		"bounty": ["BOUNTY", "Wreck the marked leader for triple points."],
 		"heatball": ["HEATBALL", "Boost into the ball to drive it home."],
-		"clash": ["COUCH CLASH", "Race your rival to %d knockouts." % game.kill_target],
+		"clash": ["SPLIT SCREEN", "Race your rival to %d knockouts." % game.kill_target],
 		"rush": ["965 RUSH", "Hit every gate in order to set your time."],
 	}.get(mode, ["DEATHMATCH", "Hunt down your rivals and lead the field."])
 	var art := Rect2(0, 0, 540, 300)

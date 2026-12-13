@@ -67,7 +67,7 @@ Throttle, steering, jumps, dodge, boost, drift and assisted takeoff keep the sam
 
 ## Two seats, two layouts
 
-Keyboard and mouse always belong to P1. One pad goes to P2. With two pads each player gets one. Both Couch Clash and two-player Heatball require a second input device. A missing P2 pad pauses play until a replacement is available. Each view listens for its own driver's input and shows keyboard, PlayStation or Xbox hints. A controller translation layer may report a DualSense as an Xbox pad. **Settings → Button Prompts** has a manual override.
+Keyboard and mouse always belong to P1. One pad goes to P2. With two pads each player gets one. Both split-screen combat and two-player Heatball require a second input device. A missing P2 pad pauses play until a replacement is available. Each view listens for its own driver's input and shows keyboard, PlayStation or Xbox hints. A controller translation layer may report a DualSense as an Xbox pad. **Settings → Button Prompts** has a manual override.
 
 ![Xbox controller assignments](evidence/controls/bindings.jpg)
 

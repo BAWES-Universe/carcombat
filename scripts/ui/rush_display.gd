@@ -7,6 +7,8 @@ const PANEL := Color("08121dec")
 var game
 var ui := Control.new()
 var _font := HudIcons.display_font()
+var _boards
+var _asked := false
 
 
 func _ready() -> void:
@@ -18,6 +20,15 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if game.state != GameMode.ENDED:
+		_asked = false
+		_boards = null
+	elif not _asked:
+		_asked = true
+		var hub = get_node_or_null("/root/SteamHub")
+		if hub and hub.progress and hub.progress.boards.enabled:
+			_boards = hub.progress.boards
+			_boards.request(game.map.id)
 	ui.queue_redraw()
 
 
@@ -112,6 +123,9 @@ func _finish() -> void:
 	var grade := BOOK.medal(game.map.id, game.elapsed)
 	var col: Color = BOOK.MEDALS[grade]
 	ui.draw_rect(Rect2(0, 0, 1280, 720), Color("050c16a5"))
+	var r := ui.size / Vector2(1280, 720)
+	if _boards:
+		ui.draw_set_transform(Vector2(-208 * r.x, 0), 0, r)
 	D.plate(ui, Rect2(284, 69, 712, 581), PANEL, 30)
 	D.slashes(ui, Vector2(338, 111), 35, 3, D.HOT)
 	D.type(ui, Vector2(401, 145), "965   /   " + ("TOUR COMPLETE" if done else "STAGE CLEAR"), 39, D.IVORY, true)
@@ -132,3 +146,39 @@ func _finish() -> void:
 	D.prompt(ui, Vector2(346, 590), "Y" if pad else "R", "RETRY")
 	D.prompt(ui, Vector2(554, 590), "A" if pad else "ENTER", "NEW TOUR" if done else "NEXT STAGE", D.GOLD)
 	D.prompt(ui, Vector2(804, 590), "START" if pad else "ESC", "MENU")
+	if _boards:
+		ui.draw_set_transform(Vector2.ZERO, 0, r)
+		_friends()
+
+
+func _friends() -> void:
+	D.plate(ui, Rect2(812, 69, 392, 581), PANEL, 30)
+	D.slashes(ui, Vector2(857, 113), 32, 3, D.ICE)
+	D.type(ui, Vector2(908, 145), "STEAM FRIENDS", 32, D.IVORY, true)
+	D.type(ui, Vector2(847, 194), game.map.display_name.to_upper(), 21, D.ICE)
+	D.type(ui, Vector2(847, 246), "WORLD", 14, D.SOFT)
+	D.type(ui, Vector2(926, 246), "DRIVER", 14, D.SOFT)
+	D.type(ui, Vector2(1080, 246), "BEST", 14, D.SOFT)
+	var id: String = game.map.id
+	var rows = _boards.results.get(id)
+	if not rows:
+		var msg := "CHECKING TIMES…"
+		if _boards.results.has(id):
+			msg = "TIMES UNAVAILABLE" if rows == null else "NO TIMES YET"
+		D.type(ui, Vector2(847, 312), msg, 19, D.IVORY)
+		return
+	var best := 0
+	for i in rows.size():
+		var row = rows[i]
+		var y: int = 298 + i * 54
+		var tint := D.GOLD if row.me else D.IVORY
+		D.plate(ui, Rect2(832, y - 30, 355, 44), Color("473219") if row.me else Color("1c2b3c"))
+		ui.draw_string(_font, Vector2(847, y), "#%d" % row.rank, HORIZONTAL_ALIGNMENT_LEFT, 74, 18, tint)
+		ui.draw_string(ThemeDB.fallback_font, Vector2(926, y), row.name, HORIZONTAL_ALIGNMENT_LEFT, 143, 18, tint)
+		D.type(ui, Vector2(1080, y), BOOK.stamp(row.ms * 0.001), 19, tint, true)
+		if row.me:
+			best = row.ms
+	if best and rows.size() > 1:
+		var gap: int = best - rows[0].ms
+		var label := "LEADING FRIENDS" if gap == 0 else "%.3f s   TO FIRST" % (gap * 0.001)
+		D.type(ui, Vector2(847, 598), label, 22, D.GOLD, true)

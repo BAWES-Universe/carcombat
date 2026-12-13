@@ -73,6 +73,7 @@ func _ready() -> void:
 	session.host = str(o.get("host", NetSession.saved_host()))
 	session.database = str(o.get("database", NetSession.DEFAULT_DB if o.has("host") else NetSession.saved_database()))
 	session.arena_id = map.id
+	session.allow_live = bool(o.get("steam_join", false))
 	session.filter_mode = bool(o.get("filter_mode", false))
 	if o.has("series"):
 		session.series = o.series
@@ -239,7 +240,7 @@ func _on_joined(_mid: int, mp: int) -> void:
 		time_left = round_time
 		setup_storm()
 	var chosen: String = options.get("online", {}).get("car", "balanced")
-	if chosen != "balanced" and chosen in OnlineLobby.ORDER:
+	if session.match_state == CarcombatTypes.MatchState.Lobby and chosen != "balanced" and chosen in OnlineLobby.ORDER:
 		session.choose_car(chosen)
 	lobby.visible = session.match_state == CarcombatTypes.MatchState.Lobby
 
@@ -281,6 +282,9 @@ func _on_match_state(s: int) -> void:
 		CarcombatTypes.MatchState.Live:
 			if state != PLAYING:
 				_begin_fight()
+				var menu = main.get_node_or_null("MatchMenu")
+				if menu and menu.visible:
+					player.read_player_input = false
 				if storm and hud and not _rolling:
 					hud.flash_message("LAST CAR STANDING", UITheme.GOLD, 1.35, "", "crown")
 		CarcombatTypes.MatchState.Results, CarcombatTypes.MatchState.Finished:

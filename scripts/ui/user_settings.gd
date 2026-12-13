@@ -11,6 +11,7 @@ class_name UserSettings
 ## Applied at boot and live through SettingsMenu.
 
 const PATH := "user://settings.cfg"
+const FPS_LIMITS := [0, 30, 40, 45, 60, 90, 120, 144, 165, 240]
 
 ## One preset system: the same [video] quality key and names PostFX / the #55 arena kits read.
 const QUALITIES := ["performance", "balanced", "cinematic"]
@@ -107,6 +108,11 @@ static var pad_light := true
 static var reduced_motion := false
 static var show_fps := false            ## FPS overlay (#28), F3 / settings switch
 static var fullscreen := OS.has_feature("windows") and not OS.is_debug_build()
+static var frame_limit := 0
+static var vsync := true
+static var save_error := OK
+static var _launch_cap := -1
+static var _launch_sync := DisplayServer.VSYNC_ENABLED
 static var _loaded := false
 
 
@@ -141,13 +147,20 @@ static func load_settings() -> void:
 		rumble = clampf(float(cfg.get_value("input", "rumble", 1.0)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 		reduced_motion = bool(cfg.get_value("video", "reduced_motion", false))
+		var cap = cfg.get_value("video", "frame_limit", 0)
+		frame_limit = cap if cap is int and cap in FPS_LIMITS else 0
+		var sync = cfg.get_value("video", "vsync", true)
+		vsync = sync if sync is bool else true
 		show_fps = bool(cfg.get_value("graphics", "show_fps", false))
 	_loaded = true
 
 
 static func save_settings() -> void:
 	var cfg := ConfigFile.new()
-	cfg.load(PATH)   # keep [online] and anything else already in the file
+	# Never replace a damaged or unreadable file containing other sections.
+	save_error = cfg.load(PATH)
+	if save_error != OK and save_error != ERR_FILE_NOT_FOUND:
+		return
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("audio", "driver_voices", driver_voices)
 	cfg.set_value("audio", "driver_captions", driver_captions)
@@ -187,7 +200,14 @@ static func save_settings() -> void:
 	cfg.set_value("graphics", "show_fps", show_fps)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "reduced_motion", reduced_motion)
-	cfg.save(PATH)
+	cfg.set_value("video", "frame_limit", frame_limit)
+	cfg.set_value("video", "vsync", vsync)
+	# Stage the complete file beside the original so an interrupted write
+	# leaves the last successfully saved preferences intact.
+	save_error = cfg.save(PATH + ".tmp")
+	if save_error == OK:
+		save_error = DirAccess.rename_absolute(ProjectSettings.globalize_path(PATH + ".tmp"),
+			ProjectSettings.globalize_path(PATH))
 
 
 static func reset_defaults() -> void:
@@ -206,6 +226,8 @@ static func reset_defaults() -> void:
 	stick_sensitivity = 1.0
 	reduced_motion = false
 	show_fps = false
+	frame_limit = 0
+	vsync = true
 	fullscreen = OS.has_feature("windows") and not OS.is_debug_build()
 	prompt_style = "auto"
 	rumble = 1.0
@@ -227,9 +249,26 @@ static func apply_all(root: Node) -> void:
 static func apply_window() -> void:
 	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
 		return
+	apply_pacing()
 	var current := DisplayServer.window_get_mode()
-	if fullscreen != (current in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]):
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var full := fullscreen and "--safe-display" not in OS.get_cmdline_user_args()
+	if full != (current in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Preserve engine launch caps and disabled V-sync. Godot consumes these flags
+## before game scripts can read the command line. The physics rate stays fixed.
+static func apply_pacing() -> void:
+	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
+		return
+	if _launch_cap < 0:
+		_launch_cap = Engine.max_fps
+		_launch_sync = DisplayServer.window_get_vsync_mode()
+	var cap := 60 if "--safe-display" in OS.get_cmdline_user_args() else frame_limit
+	Engine.max_fps = _launch_cap if _launch_cap > 0 else cap
+	var sync := _launch_sync if vsync else DisplayServer.VSYNC_DISABLED
+	if DisplayServer.window_get_vsync_mode() != sync:
+		DisplayServer.window_set_vsync_mode(sync)
 
 
 static func apply_audio() -> void:

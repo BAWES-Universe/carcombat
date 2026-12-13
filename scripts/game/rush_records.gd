@@ -116,11 +116,18 @@ static func save_best(id: String, time: float, tape: PackedVector3Array, splits:
 	var best := best_time(id)
 	if time > MAX_TIME or time <= 0 or (best > 0 and time >= best):
 		return false
-	var f := FileAccess.open(_file(id), FileAccess.WRITE)
+	var pending := _file(id) + ".pending"
+	var f := FileAccess.open(pending, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_var({"time": time, "tape": tape, "splits": splits}, false)
-	return f.get_error() == OK
+	f.flush()
+	var ok := f.get_error() == OK
+	f.close()
+	if ok and DirAccess.rename_absolute(pending, _file(id)) == OK:
+		return true
+	DirAccess.remove_absolute(pending)
+	return false
 
 
 static func stamp(seconds: float) -> String:

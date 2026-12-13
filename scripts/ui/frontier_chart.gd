@@ -78,6 +78,7 @@ func _init(front, match_game = null, seat := 0, split := false) -> void:
 	for child in [_paper, _marks]:
 		child.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(child)
+	_marks.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_marks.draw.connect(_symbols)
 
 
@@ -390,7 +391,7 @@ func _beacon(ci: Control) -> void:
 	var p := Vector2(vp.x * 0.5 + clampf(x, -edge, edge), vp.y * 0.30)
 	var text := "%d M" % ceili(_here.distance_to(_pin.pos))
 	D.field(ci, Rect2(p - Vector2(40, 12), Vector2(80, 24)), Color(D.INK, 0.87), 4)
-	MARK.pin(ci, p + Vector2(-25, 6), MARK.PIN)
+	MARK.pin(ci, p + Vector2(-25, 6))
 	D.label(ci, p + Vector2(9, 0), text, 14, D.IVORY, D.SMALL)
 	if absf(x) >= edge:
 		MARK.chevron(ci, p, Vector2.RIGHT * side, 49, MARK.PIN)
@@ -484,7 +485,7 @@ func _contact(ci: Control, rival: Node3D, friendly: bool, locked: bool, crown: b
 
 func _waypoint(ci: Control, driver: Vector2) -> void:
 	if expanded and not _pin.is_empty():
-		MARK.pin(ci, _project(_pin.pos), MARK.PIN)
+		MARK.pin(ci, _project(_pin.pos))
 	if not _pin.is_empty() and _mode == "heatball":
 		var ball := _project(RULES.flat(game.ball.global_position))
 		MARK.ball(ci, _at + (ball - _at).limit_length(_radius - 8), game.ball.global_position.y - _car.global_position.y)
@@ -502,7 +503,7 @@ func _waypoint(ci: Control, driver: Vector2) -> void:
 		MARK.ball(ci, point, game.ball.global_position.y - _car.global_position.y)
 	elif tint == MARK.PIN:
 		if not expanded:
-			MARK.pin(ci, point, tint)
+			MARK.pin(ci, point)
 	elif _goal.name != "BOUNTY":
 		ci.draw_arc(point, 10.5, 0, TAU, 24, D.INK, 4.5, true)
 		ci.draw_arc(point, 10.5, 0, TAU, 24, tint, 2.3, true)

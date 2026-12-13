@@ -1,5 +1,5 @@
 extends RefCounted
-## Shared vector key for the field guide and in-motion instruments. All signs
+## Shared symbol key for the field guide and in-motion instruments. All signs
 ## have a dark keyline and a shape as well as a colour (720p design pixels).
 const D := preload("res://scripts/ui/race_instruments.gd")
 const SIGNS := preload("res://scripts/ui/supply_labels.gd")
@@ -8,6 +8,20 @@ const PIN := Color("ffa5f0")
 const RIVAL := Color("ff584d")
 const LINE := Color("375566")
 const PANEL := Color("0b1926fa")
+const SHEET := preload("res://assets/ui/navigation.svg")
+enum Icon { DRIVER, RIVAL, ALLY, LOCK, PIN, BALL, STORM, FORECAST, CURSOR, EYE, DISC, ARROW }
+
+
+## One batch for moving contacts, including cars with different headings.
+## Rotate the quad instead of changing the canvas transform for each car.
+static func _icon(ci: Control, id: Icon, p: Vector2, nose := Vector2.UP, half := 16.0, tint := Color.WHITE) -> void:
+	var y := -nose * half
+	var x := y.orthogonal()
+	var corner := Vector2(id % 4, id >> 2) * 0.25
+	var uv := PackedVector2Array([
+		corner, corner + Vector2(0.25, 0), corner + Vector2(0.25, 0.25), corner + Vector2(0, 0.25)
+	])
+	ci.draw_primitive(PackedVector2Array([p - x - y, p + x - y, p + x + y, p - x + y]), PackedColorArray([tint]), uv, SHEET)
 
 
 static func panel(ci: Control, at: Vector2, r: float, small: bool) -> void:
@@ -35,49 +49,31 @@ static func bezel(ci: Control, at: Vector2, r: float, yaw: float, large: bool) -
 	ci.draw_multiline(minors, LINE, 1, true)
 	if not large:
 		ci.draw_arc(at, r + 5, -PI * 0.575, -PI * 0.425, 14, D.CYAN, 3, true)
+	var points_on_rim := PackedVector2Array()
 	for i in (4 if large else 1):
 		var point := at + Vector2.UP.rotated(i * PI * 0.5 - yaw) * (r + 9)
-		ci.draw_circle(point, 10, D.INK, true, -1, true)
-		D.label(ci, point, ["N", "E", "S", "W"][i], 15, D.GOLD if i == 0 else D.IVORY, D.SMALL)
+		points_on_rim.append(point)
+		_icon(ci, Icon.DISC, point)
+	for i in points_on_rim.size():
+		D.label(ci, points_on_rim[i], ["N", "E", "S", "W"][i], 15, D.GOLD if i == 0 else D.IVORY, D.SMALL)
 
 
 static func driver(ci: Control, p: Vector2, yaw: float) -> void:
-	var f := Vector2.UP.rotated(yaw)
-	var s := f.orthogonal()
-	var shape := PackedVector2Array([p + f * 13, p - f * 9 + s * 9, p - f * 5, p - f * 9 - s * 9])
-	ci.draw_circle(p, 12, Color(D.INK, 0.76), true, -1, true)
-	ci.draw_arc(p, 13, f.angle() + 0.87, f.angle() + TAU - 0.87, 24, D.CYAN, 2, true)
-	ci.draw_colored_polygon(shape, D.IVORY)
-	shape.append(shape[0])
-	ci.draw_polyline(shape, D.INK, 1.5, true)
+	_icon(ci, Icon.DRIVER, p, Vector2.UP.rotated(yaw))
 
 
 static func chevron(ci: Control, at: Vector2, dir: Vector2, r: float, tint: Color, extent := 6.0) -> void:
-	var tip := at + dir.normalized() * r
-	var v := dir.normalized() * extent
-	var pts := PackedVector2Array([tip - v + v.orthogonal(), tip, tip - v - v.orthogonal()])
-	ci.draw_polyline(pts, D.INK, 6, true)
-	ci.draw_polyline(pts, tint, 3, true)
+	var nose := dir.normalized()
+	_icon(ci, Icon.ARROW, at + nose * r, nose, extent * (16.0 / 6.0), tint)
 
 
 static func contact(ci: Control, p: Vector2, nose: Vector2, friendly: bool, locked: bool, crown: bool, height: float) -> void:
-	var col := D.CYAN if friendly else RIVAL
 	if locked or crown:
-		ci.draw_circle(p, 10, Color(D.INK, 0.85), true, -1, true)
-		ci.draw_arc(p, 10, 0, TAU, 24, D.GOLD, 1.9, true)
+		_icon(ci, Icon.LOCK, p)
 	if crown:
 		HudIcons.draw(ci, "crown", p, 8, D.GOLD)
-	elif friendly:
-		ci.draw_circle(p, 7, D.INK, true, -1, true)
-		ci.draw_circle(p, 5, col, true, -1, true)
-		ci.draw_line(p, p + nose * 7, D.INK, 2.3, true)
 	else:
-		var f := Vector2.UP if nose.is_zero_approx() else nose
-		var side := f.orthogonal() * 6
-		var pts := PackedVector2Array([p + f * 9, p - f * 5 + side, p - f * 5 - side])
-		ci.draw_colored_polygon(pts, col)
-		pts.append(pts[0])
-		ci.draw_polyline(pts, D.INK, 1.8, true)
+		_icon(ci, Icon.ALLY if friendly else Icon.RIVAL, p, Vector2.UP if nose.is_zero_approx() else nose)
 	level(ci, p, height)
 
 
@@ -97,29 +93,20 @@ static func route(ci: Control, p: Vector2, opened: bool) -> void:
 
 
 static func eye(ci: Control, p: Vector2) -> void:
-	ci.draw_circle(p, 5, D.INK)
-	ci.draw_circle(p, 3, SAFE)
+	_icon(ci, Icon.EYE, p)
 
 
 static func ball(ci: Control, p: Vector2, height: float) -> void:
-	ci.draw_circle(p, 9, D.INK, true, -1, true)
-	ci.draw_circle(p, 7, D.GOLD, true, -1, true)
-	ci.draw_circle(p, 3, D.IVORY, true, -1, true)
+	_icon(ci, Icon.BALL, p)
 	level(ci, p, height)
 
 
-static func pin(ci: Control, p: Vector2, tint: Color) -> void:
-	var v := Vector2.UP
-	var t := p + v * 6
-	ci.draw_line(t, p, D.INK, 6)
-	ci.draw_line(t, p, tint, 3)
-	ci.draw_circle(t, 8, D.INK, true, -1, true)
-	ci.draw_circle(t, 6, tint, true, -1, true)
-	ci.draw_circle(t, 2.5, D.INK, true, -1, true)
+static func pin(ci: Control, p: Vector2) -> void:
+	_icon(ci, Icon.PIN, p)
 
 
 static func cursor(ci: Control, p: Vector2, fraction: float) -> void:
-	D.brackets(ci, p, Vector2.ONE * 16, 5, PIN)
+	_icon(ci, Icon.CURSOR, p, Vector2.UP, 20)
 	if fraction > 0:
 		ci.draw_arc(p, 14, -PI * 0.5, TAU * fraction - PI * 0.5, 32, PIN, 3.5, true)
 
@@ -142,7 +129,8 @@ static func segment(ci: Control, a: Vector2, b: Vector2, center: Vector2, r: flo
 
 static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float, car: Vector2, small: bool, pads: Array) -> void:
 	var px := 12 if small else 15
-	var occupied := [Rect2(car - Vector2.ONE * 15, Vector2.ONE * 30)]
+	var occupied: Array[Rect2] = [Rect2(car - Vector2.ONE * 15, Vector2.ONE * 30)]
+	var names := PackedStringArray()
 	for site in sites:
 		var loc: Vector2 = at + site.pos * r / span
 		var width := D.SMALL.get_string_size(site.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 12
@@ -169,10 +157,14 @@ static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float
 				continue
 			occupied.append(box)
 			ci.draw_line(loc, center, Color(D.IVORY, 0.65), 1.0)
-			ci.draw_circle(loc, 2, D.IVORY)
-			D.field(ci, box, Color("07121edc"), 3)
-			D.label(ci, center, site.name, px, D.IVORY, D.SMALL)
+			ci.draw_rect(Rect2(loc - Vector2(1.5, 1.5), Vector2(3, 3)), D.IVORY)
+			names.append(site.name)
 			break
+	# Separate the passes so the text can share a single font batch.
+	for i in names.size():
+		D.plate(ci, occupied[i + 1], Color("122438dc"), Color("07121edc"), 3)
+	for i in names.size():
+		D.label(ci, occupied[i + 1].get_center(), names[i], px, D.IVORY, D.SMALL)
 
 
 static func caption(ci: Control, at: Vector2, r: float, key: String, place: String, goal: Dictionary, origin: Vector2) -> void:
@@ -229,7 +221,7 @@ static func legend(ci: Control, p: Vector2, info: Dictionary) -> void:
 	var selection: Dictionary = info.selected
 	var what: String = "CLEAR PIN" if info.clearing else selection.name
 	var distance := roundi(Vector2(info.here).distance_to(selection.pos))
-	pin(ci, base - Vector2(90, -3), PIN)
+	pin(ci, base - Vector2(90, -3))
 	UITheme.type(ci, base + Vector2(-72, 6), what, 17, PIN, true)
 	ci.draw_string(D.SMALL, base + Vector2(21, 6), "%d M" % distance, HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, D.IVORY)
 	D.label(ci, base + Vector2(0, 42), "%s   /   MOVE CURSOR" % info.input, 14, D.STEEL, D.SMALL)
@@ -247,10 +239,9 @@ static func _details(ci: Control, p: Vector2, info: Dictionary) -> void:
 	ci.draw_line(p + Vector2(-109, -132), p + Vector2(109, -132), LINE)
 	if info.storm:
 		var line := p + Vector2(-98, -106)
-		ci.draw_arc(line, 8, 0, TAU, 24, D.GOLD, 2, true)
+		_icon(ci, Icon.STORM, line)
+		_icon(ci, Icon.FORECAST, line + Vector2(105, 0))
 		D.label(ci, line + Vector2(41, 0), "STORM", 16, D.GOLD)
-		for i in 6:
-			ci.draw_arc(line + Vector2(105, 0), 8, TAU * i / 6, TAU * (i + 0.6) / 6, 3, SAFE, 2, true)
 		D.label(ci, line + Vector2(151, 0), "NEXT EYE", 16, SAFE)
 		D.label(ci, p - Vector2(0, 77), "RIVAL RANGE    /    200 M", 15, D.STEEL, D.SMALL)
 	elif info.mode == "rush":

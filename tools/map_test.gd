@@ -24,6 +24,7 @@ var _still := {}
 var _still_max := {}
 var _hits := 0
 var _weapons := {}
+var _caught_by := {}
 var _hz_queue: Array = []
 var _hz_step := 0
 var _hz_t := 0.0
@@ -193,7 +194,12 @@ func _process(delta: float) -> bool:
 			_last[c] = c.car.global_position
 			_still[c] = 0.0
 			_still_max[c] = 0.0
-			c.hit_taken.connect(func(info): _hits += 1; _weapons[str(info.get("weapon", ""))] = true)
+			c.hit_taken.connect(func(info):
+				_hits += 1
+				var weapon := str(info.get("weapon", ""))
+				_weapons[weapon] = true
+				if _phase == 3 and info.get("victim") == _hz_victim and info.get("amount", 0.0) > 0:
+					_caught_by[weapon] = true)
 		_phase = 2
 		return false
 	if _phase == 2:
@@ -227,6 +233,18 @@ func _process(delta: float) -> bool:
 			_check("[%s] every car drove > 60 m" % id, all_moved)
 			_check("[%s] no car stuck > 9 s (worst %.1f s)" % [id, worst], worst < 9.0)
 			print("    (info) hits landed: ", _hits)
+			# The driving and combat assertions above use the full live match.
+			# Isolate the subsequent plate-and-victim fixture. A bot otherwise
+			# has the whole 1.5 s Surge warning to kill or move the test car.
+			for c in _game.combatants:
+				var brain := c.car.get_node_or_null("Brain") as BotDriver
+				if brain:
+					brain.enabled = false
+				var rack := SpecialWeapons.of(c)
+				if rack:
+					rack.cancel_signature()
+			for shot in get_nodes_in_group(&"round_ordnance"):
+				shot.queue_free()
 			_hz_queue = _scene.get_tree().get_nodes_in_group("map_destructible") + _scene.get_tree().get_nodes_in_group("map_hazard_zone").filter(func(z): return not z.triggers.is_empty())
 			_check("[%s] map hazards: %d" % [id, _hz_queue.size()], true)
 			_hz_step = 0
@@ -291,10 +309,16 @@ func _hazard_step(delta: float) -> bool:
 		_check("[%s] %s triggers when a car drives onto its plate" % [id, h.name], h.state != HazardZone.IDLE)
 		_hz_step = 11
 	elif _hz_step == 11 and _hz_t > h.warn_s - 0.15:
+		# Use a live, unshielded driver even if a previous blast or fall
+		# finished the driver originally selected before the warning.
+		_hz_victim = live[0]
+		_hz_victim.shield = 0.0
+		_hz_victim.health = _hz_victim.max_health
+		_caught_by.clear()
 		_place(_hz_victim, h.test_point)
 		_hz_step = 12
 	elif _hz_step == 12 and _hz_t > h.warn_s + 0.4:
-		_check("[%s] %s catches a car inside it (%s)" % [id, h.name, h.weapon_name], h._caught.has(_hz_victim) and _weapons.has(h.weapon_name))
+		_check("[%s] %s catches a car inside it (%s)" % [id, h.name, h.weapon_name], h._caught.has(_hz_victim) and _caught_by.has(h.weapon_name))
 		_hz_queue.pop_front()
 		_hz_step = 0
 	return false

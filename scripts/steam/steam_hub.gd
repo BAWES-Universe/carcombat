@@ -54,7 +54,7 @@ func _ready() -> void:
 		var offline := not str(ProjectSettings.get_setting("steam/accounts/issuer", "")).is_empty()
 		_notify("Steam unavailable   /   Playing offline." if offline else "Steam unavailable   /   Local play and room codes are available.")
 	elif DIAG.interrupted:
-		_notify("Session interrupted   /   Settings → Display + Support")
+		_notify("Session interrupted   /   Settings   /   Display + Support")
 
 
 func _cold_start() -> void:
@@ -173,8 +173,9 @@ func _notify(message: String) -> void:
 		_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_alert.position = Vector2(210, 14)
-		_alert.size = Vector2(860, 52)
+		# Keep the sampler’s OFFLINE / DEMO badge unobscured on recovery.
+		_alert.position = Vector2(300 if _demo else 210, 14)
+		_alert.size = Vector2(680 if _demo else 860, 52)
 		_alert.add_theme_font_size_override("font_size", 20)
 		_alert.add_theme_color_override("font_color", UITheme.GOLD)
 		var bg := StyleBoxFlat.new()

@@ -36,33 +36,41 @@ grain = noise(.44, .50)
 clumps = noise(3, 2)
 bands = noise(35, 2)
 damp = noise(28, 16)
-loam = .53 + .17*damp + .11*clumps + .07*grain + .07*bands
-earth = blend([166, 134, 99], [92, 74, 59], ramp(.18, 1.03, loam))
+# The three 19 m x -6 m spans turn together. Leave a damp wake behind
+# the spray bar, feather the leading edge and break it at the nozzles.
+along = (19*x - 6*z) / np.hypot(19, 6)
+lead = (6*x + 19*z) / np.hypot(19, 6) + .41*clumps + .16*grain
+wash = ramp(0, 7, along) * ramp(-12, -2, lead) * (1-ramp(1, 4, lead))
+wash *= .93 - .07*np.cos(along*np.pi/2)
+loam = .58 + .17*damp + .11*clumps + .07*grain + .07*bands + .36*wash
+earth = blend([151, 122, 89], [75, 63, 47], ramp(.18, 1.03, loam))
 row = np.floor((z+2.)*.25)
 across = abs(z-4*row + .11*bands + .07*clumps)
 wheel = abs(r - np.rint(r/20.)*20.)
-inside = (1-ramp(56, 60, r)) * ramp(.52, 1.35, wheel)
+inside = (1-ramp(56, 60, r)) * ramp(.37, 1.12, wheel)
 # Cut hay in three broad strips. The northernmost one is halfway done.
 harvest = ((row >= -10) & (row <= -8)) | ((row >= -2) & (row <= 1))
 harvest |= (row >= 8) & (row <= 12) & (x < 8.)
-wet = ramp(-1.23, 1.02, .51*damp + .63*bands + .34*clumps)
+wet = ramp(-1.26, 1.06, .48*damp + .4*bands + .35*clumps + .97*wash)
 # Traces of the planter survive among the leaves. Ribs lie along the
 # direction of travel, intersecting two concentric wheel tracks.
 rib = np.cos(z*7.5 + bands*.76 + .35*grain)
-extent = across + .16*clumps + .11*grain + .06*rib
-cover = 1-ramp(.97, 1.82, extent)
-leaves = blend([112, 111, 68], [55, 80, 48], wet)
-stubble = blend([175, 145, 91], [112, 104, 59], wet)
-windrow = 1-ramp(.24, .69, extent)
-stubble += windrow[..., None]*[22, 21, 9]
+extent = across + .12*clumps + .08*grain + .045*rib
+cover = 1-ramp(1.26, 2., extent)
+leaves = blend([91, 105, 59], [39, 74, 46], wet)
+stubble = blend([154, 123, 79], [101, 87, 51], wet)
+# The mower leaves a line of pale hay and a strip of crushed stems.
+windrow = 1-ramp(.16, .64, extent)
+stubble += windrow[..., None]*[33, 30, 12]
+stubble -= (1-ramp(.11, .37, abs(extent-.84)))[..., None]*[22, 17, 9]
 crop = blend(leaves, stubble, harvest)
 soil = blend(earth, crop, cover*inside)
 # The two sides of each furrow catch different amounts of sun. Faint
 # tyre edges and churned silt pick out the circles even on Performance.
 rut = abs(wheel-.71 + grain*.03)
-surface = 1 + grain*.064 + clumps*.08 + bands*.031 + rib*.044
-surface -= .19*(1-ramp(.11, .27, rut))
-surface -= .11*(1-ramp(.13, .34, 2.-across))
+surface = 1 + grain*.098 + clumps*.068 + bands*.031 + rib*.072 - .14*wash
+surface -= .32*(1-ramp(.11, .27, rut))
+surface -= .19*(1-ramp(.13, .34, 2.-across))
 surface += .081*(1-ramp(.08, .3, abs(wheel-1.06)))
 rgb = np.clip(np.rint(soil*surface[..., None]), 0, 255).astype(np.uint8)
 Image.fromarray(rgb).save(ROOT / "assets/frontier/wafra_pivot.png")

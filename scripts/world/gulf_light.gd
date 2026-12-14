@@ -184,12 +184,16 @@ static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: D
 	fill.light_energy = p.bounce
 
 
+static func panorama(id: String) -> String:
+	return "res://assets/hdri/" + PROFILES[id].source + ".hdr"
+
+
 static func sky_material(id: String) -> ShaderMaterial:
 	var p: Dictionary = PROFILES[id]
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/shaders/gulf_sky.gdshader")
 	mat.set_shader_parameter("frontier", id in ["jal", "wafra"])
-	mat.set_shader_parameter("panorama", load("res://assets/hdri/" + p.source + ".hdr"))
+	mat.set_shader_parameter("panorama", load(panorama(id)))
 	for k in ["tint", "horizon", "power", "warmth", "haze"]:
 		mat.set_shader_parameter(k, p[k])
 	mat.set_shader_parameter("azimuth", deg_to_rad(p.key.x))

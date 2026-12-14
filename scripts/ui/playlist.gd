@@ -44,6 +44,7 @@ var _keys: Array
 var _art: Texture2D
 var _art_size := Vector2.ZERO
 var _focus_time := 0.0
+var _arena_preload
 var _pad_alert := 0.0
 var _seat: Button
 var _tabs: Array[Button] = []
@@ -136,6 +137,13 @@ func _preview(i: int) -> void:
 		AudioDirector.play_sfx("cycle", Vector3.ZERO, -9)
 	mode = _keys[i]
 	_last[_context()] = mode
+	# Host and Find enter the world before showing the online Garage.
+	# Give the selected venue a small dwell time to skip scrolling past.
+	if is_instance_valid(_arena_preload) and not _arena_preload.is_queued_for_deletion():
+		_arena_preload.select(arena_id() if online else "", 0.22)
+	elif online and DisplayServer.get_name() != "headless":
+		_arena_preload = preload("res://scripts/maps/arena_preload.gd").new()
+		_arena_preload.begin(self, arena_id(), 0.22)
 	var path := "res://assets/%s.jpg" % M.ART[mode]
 	if mode in ["duos", "royale"]:
 		path = MapRegistry.get_def(arena_id()).thumbnail

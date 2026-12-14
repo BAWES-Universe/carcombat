@@ -18,10 +18,10 @@ const DUNES := [
 ]
 
 
-static func build(parent: Node3D, material: Material, half: float, coast: bool) -> void:
+static func bake(half: float, coast: bool, lean: bool) -> ArrayMesh:
 	var section := ESCARPMENT if coast else DUNES
 	var steps := 156 if coast else 96
-	if PostFX.light_terrain():
+	if lean:
 		steps /= 2
 	var columns := steps * 4
 	var st := SurfaceTool.new()
@@ -59,9 +59,4 @@ static func build(parent: Node3D, material: Material, half: float, coast: bool) 
 				for i in [a, b, a + 1, b, b + 1, a + 1]:
 					st.add_index(i)
 	st.generate_normals()
-	var horizon := MeshInstance3D.new()
-	horizon.name = "JalEscarpment" if coast else "WafraDunes"
-	horizon.mesh = st.commit()
-	horizon.material_override = material
-	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(horizon)
+	return st.commit()

@@ -2,6 +2,13 @@ extends RefCounted
 ## The physical and visible terrain use the same samples, including tile borders.
 ## Split the mesh into view-cullable tiles. The server bake only needs the shape.
 const CACHE := "res://assets/frontier/%s_ground.res"
+const TILES := "res://assets/frontier/%s_%d.res"
+
+
+static func tile_size(id: String, lean: bool) -> int:
+	if id == "jal":
+		return 40 if lean else 60
+	return 34 if lean else 68
 
 
 static func survey(half: float, cell: float, height: Callable) -> HeightMapShape3D:
@@ -18,8 +25,8 @@ static func survey(half: float, cell: float, height: Callable) -> HeightMapShape
 	return shape
 
 
-static func build(id: String, parent: Node3D, half: float, cell: float, tile: int,
-		height: Callable, surface: Callable, horizon: Callable) -> void:
+static func build(id: String, parent: Node3D, half: float, cell: float,
+		height: Callable, surface: Callable, sea := Callable()) -> void:
 	# The height field is unchanged between matches. Load the exact float32
 	# lattice baked by tools/frontier_height_cache_test.gd, including for headless.
 	var path := CACHE % id
@@ -38,10 +45,50 @@ static func build(id: String, parent: Node3D, half: float, cell: float, tile: in
 	if DisplayServer.get_name() == "headless":
 		return
 	var paving: Material = surface.call()
-	horizon.call(body, paving)
+	var lean := PostFX.light_terrain()
+	var tile := tile_size(id, lean)
+	var mesh_path := TILES % [id, tile]
+	var pack: Resource
+	if ResourceLoader.exists(mesh_path):
+		pack = load(mesh_path)
+	# A stale or missing visual bake must never put a different surface over
+	# the actual collider. Keep only mesh references after construction.
+	if not pack or pack.get_meta(&"samples", -1) != hash(shape.map_data):
+		pack = bake(id, shape, half, cell, lean)
+	var horizon := MeshInstance3D.new()
+	horizon.name = "JalEscarpment" if id == "jal" else "WafraDunes"
+	horizon.mesh = pack.get_meta(&"horizon")
+	horizon.material_override = paving
+	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(horizon)
+	if sea.is_valid():
+		sea.call(body)
+	for mesh: ArrayMesh in pack.get_meta(&"tiles"):
+		var render := MeshInstance3D.new()
+		render.mesh = mesh
+		render.material_override = paving
+		render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(render)
+		# Cast on cars and outcrops under the ridge. A shallow inset keeps
+		# the low sun from drawing cascade texels across the driving line.
+		# Reuse vertex buffers. Flat sectors and long shadows use the survey.
+		if not lean and mesh.get_aabb().size.y > 10:
+			var shade := MeshInstance3D.new()
+			shade.mesh = mesh
+			shade.material_override = paving
+			shade.position.y = -0.65
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			body.add_child(shade)
+
+
+static func bake(id: String, shape: HeightMapShape3D, half: float, cell: float, lean: bool) -> Resource:
+	var pack := Resource.new()
+	var tile := tile_size(id, lean)
 	var heights := shape.map_data
 	var n := shape.map_width
-	var lean := PostFX.light_terrain()
+	var tiles: Array[ArrayMesh] = []
+	pack.set_meta(&"samples", hash(heights))
+	pack.set_meta(&"horizon", preload("res://scripts/world/frontier_horizon.gd").bake(half, id == "jal", lean))
 	# Reuse a single index buffer for each tile. The anti-diagonal must
 	# match HeightMapShape3D at every seam.
 	var indices := PackedInt32Array()
@@ -79,18 +126,6 @@ static func build(id: String, parent: Node3D, half: float, cell: float, tile: in
 			arrays[Mesh.ARRAY_INDEX] = indices
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			var render := MeshInstance3D.new()
-			render.mesh = mesh
-			render.material_override = paving
-			render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			body.add_child(render)
-			# Cast on cars and outcrops under the ridge. A shallow inset keeps
-			# the low sun from drawing cascade texels across the driving line.
-			# Reuse vertex buffers. Flat sectors and long shadows use the survey.
-			if not lean and render.mesh.get_aabb().size.y > 10:
-				var shade := MeshInstance3D.new()
-				shade.mesh = render.mesh
-				shade.material_override = paving
-				shade.position.y = -0.65
-				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				body.add_child(shade)
+			tiles.append(mesh)
+	pack.set_meta(&"tiles", tiles)
+	return pack

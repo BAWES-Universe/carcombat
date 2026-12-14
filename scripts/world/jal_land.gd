@@ -80,15 +80,14 @@ static func at(p: Vector2) -> Vector3:
 
 
 static func build(parent: Node3D) -> void:
-	preload("res://scripts/world/frontier_surface.gd").build("jal", parent, HALF, CELL, 40 if PostFX.light_terrain() else 60, height, surface, _horizon)
+	preload("res://scripts/world/frontier_surface.gd").build("jal", parent, HALF, CELL, height, surface, _sea)
 
 
 static func surface() -> ShaderMaterial:
 	return preload("res://scripts/world/frontier_material.gd").create(true)
 
 
-static func _horizon(parent: Node3D, material: Material) -> void:
-	preload("res://scripts/world/frontier_horizon.gd").build(parent, material, HALF, true)
+static func _sea(parent: Node3D) -> void:
 	var sea := MeshInstance3D.new()
 	var ocean := PlaneMesh.new()
 	ocean.size = Vector2(8000, 4200)

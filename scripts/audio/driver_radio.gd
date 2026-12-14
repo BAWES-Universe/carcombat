@@ -207,7 +207,10 @@ func _seat(c: Combatant) -> int:
 
 
 func _split() -> bool:
-	return _game.get("cameras") is Array and _game.cameras.size() == 2
+	# The roster owns the voice. It exists before camera setup and stays
+	# assigned when a seat starts watching another driver.
+	var seats = _game.get("seats")
+	return seats is Array and seats.size() == 2 and seats[1] is Combatant
 
 
 func _story() -> bool:

@@ -61,6 +61,7 @@ func _run() -> void:
 				and g.cameras[1].target == g.seats[1].car and not g.storm.watching_guest,
 				"restart clears both spectate views, loot and elimination history")
 			if mode == "duos" and area == "jal":
+				await _grounded_rescue(g)
 				await _timed_game(g)
 			world.queue_free()
 			await process_frame
@@ -180,6 +181,31 @@ func _verify_duos(g) -> void:
 			_kill(c, null, "STORM")
 	_check(g.winner == b and g.score_for(a) == 1 and g.score_for(b) == 1 and g.kill_log.size() == 31,
 		"surviving P2 wins for both, no storm revives")
+
+
+# Advancing the rescue clock alone misses accumulated suspension forces.
+# Park on the centre road and actually simulate the whole three-second stop.
+func _grounded_rescue(g) -> void:
+	g.flow.tick(21.0)
+	g._update_deployment()
+	for i in 2:
+		var car: CarController = g.seats[i].car
+		car.global_transform = Transform3D(Basis.IDENTITY, Vector3(-2 + 4*i, 0.9, 5*i))
+		car.linear_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.ZERO
+	for tick in 60:
+		await physics_frame
+	var b: Combatant = g.seats[1]
+	b.shield = 0.0
+	_kill(b, g.bots[0])
+	_check(not b.alive and not b.car.is_physics_processing(), "suspension stops while stranded")
+	var height := b.car.global_position.y
+	var launch := 0.0
+	for tick in 215:
+		await physics_frame
+		launch = maxf(launch, b.car.global_position.y - height)
+	_check(b.alive and b.car.is_physics_processing() and b.car.grounded_wheels == 4
+		and launch < 0.1 and g.cameras[1].target == b.car, "real-time revive returns on four tyres")
 
 
 func _timed_game(g) -> void:

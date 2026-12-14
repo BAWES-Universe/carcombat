@@ -18,7 +18,7 @@ func _init(game: GameMode) -> void:
 
 func reset() -> void:
 	for c in _game.combatants:
-		DUOS.release(c)
+		_release(c)
 	pending.clear()
 
 
@@ -28,13 +28,16 @@ func _strand(c: Combatant, attacker, weapon: String) -> bool:
 	var wing: Combatant = DUOS.partner(_game, c)
 	if not wing or not wing.alive:
 		return false
-	pending[c.net_id] = {"person": c, "wing": wing, "weapon": weapon,
+	pending[c.net_id] = {"person": c, "wing": wing, "weapon": weapon, "physics": c.car.is_physics_processing(),
 		"attacker": attacker, "remaining": WINDOW, "held": 0.0}
 	c.health = 0.0
 	c.shield = 0.0
 	c.target = null
 	SpecialWeapons.of(c).cancel_signature()
 	DUOS.strand(c)
+	# The immobilised rigid body cannot integrate forces. Letting its
+	# suspension tick would bank three seconds of thrust for the revive.
+	c.car.set_physics_process(false)
 	if c.is_player:
 		AudioDirector.play_sfx("impact_metal", Vector3.ZERO, -3.0, 0.7)
 	return true
@@ -65,20 +68,25 @@ func advance(delta: float) -> void:
 			row.held = 0.0
 
 
+func _release(c: Combatant) -> void:
+	if pending.has(c.net_id):
+		c.car.set_physics_process(pending[c.net_id].physics)
+		pending.erase(c.net_id)
+	DUOS.release(c)
+
+
 func expire(c: Combatant) -> void:
 	if not pending.has(c.net_id):
 		return
 	var row: Dictionary = pending[c.net_id]
-	pending.erase(c.net_id)
-	DUOS.release(c)
+	_release(c)
 	# Re-enter the normal kill pipeline once, preserving credit for the
 	# original attacker even when the other car fell to a different driver.
 	c._die(row.attacker, row.weapon)
 
 
 func _revive(c: Combatant) -> void:
-	pending.erase(c.net_id)
-	DUOS.release(c)
+	_release(c)
 	c.car.global_basis = Basis(Vector3.UP, c.car.global_rotation.y)
 	c.car.linear_velocity = Vector3.ZERO
 	c.car.angular_velocity = Vector3.ZERO

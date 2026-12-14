@@ -52,6 +52,10 @@ static func bars(token: String) -> Dictionary:
 		"speed": clampi(3 + roundi((float(s.speed) - 1.0) / 0.05), 1, 5)}
 
 
+func signatures() -> bool:
+	return session.mode_id != "heatball"
+
+
 func ratings(seat: int) -> Dictionary:
 	return bars("balanced" if session.mode_id == "heatball" else wire(seat))
 

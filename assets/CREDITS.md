@@ -223,3 +223,9 @@ Original project graphics for this update are released under [CC0 1.0](https://c
 ## One Garage
 
 Original menu graphics drawn in Godot with the existing in-game cars, portraits, fonts and radio assets credited above. No new third-party game assets. Review images in `docs/evidence/garage` are captures of Junkyard Heat rendered with Godot 4.6.3, Mesa and Xvfb. JPEG conversion uses Godot or ImageMagick.
+
+## High Tide
+
+- The four original 605 ms warnings in `audio/tell_*.wav` are CC0 1.0. Rebuild them with [gen_pickup_audio.py](../tools/audio/gen_pickup_audio.py) and NumPy. The mixes use the game's existing radio performances and captions, with attribution in [The Six](../docs/THE-SIX.md). The [Steam rights policy](../docs/STEAM_RIGHTS.md) still applies to voices and portraits.
+- Original CC0 1.0 artwork includes the pulse fields, cast graphics, woven charge seal, new date-palm bark and lucerne in [frontier_flora.py](../tools/branding/frontier_flora.py) and sedimentary relief in [frontier_shale.py](../tools/branding/frontier_shale.py). The generators use Python, Pillow and NumPy. These contributions are covered by the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/).
+- The demonstrations use the existing game, fonts and audio. Capture and encoding use Godot 4.6.3, Mesa, Xvfb, FFmpeg and x264. No material from the reference games is included.

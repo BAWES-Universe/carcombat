@@ -62,7 +62,9 @@ var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
 func _ready() -> void:
-	layer = 30
+	# Godot does not guarantee drawing order between equal CanvasLayers.
+	var host := get_parent() as CanvasLayer
+	layer = maxi(30, host.layer + 1) if host else 30
 	_big = HudIcons.display_font()
 	_font = ThemeDB.fallback_font
 	if not UserSettings._loaded:
@@ -86,6 +88,9 @@ func _ready() -> void:
 	_build_controller_strip()
 
 	var margin := MarginContainer.new()
+	# The empty top margin overlaps Display, Prompts, Rumble and Lights.
+	# Only its children should receive pointer input.
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 66)
 	margin.add_theme_constant_override("margin_right", 66)
@@ -257,7 +262,10 @@ func _build_left() -> VBoxContainer:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = "Royale detail from the next match. Auto follows the graphics preset."
 		detail.add_child(b)
-	detail.add_child(_note("Next match"))
+	# A wrapping help note reserves 400 px, pushing Back past the viewport.
+	var timing := _label("Next match", 19)
+	timing.add_theme_color_override("font_color", UITheme.SOFT)
+	detail.add_child(timing)
 	_foliage.pressed.connect(_cycle_detail.bind(true))
 	_terrain.pressed.connect(_cycle_detail.bind(false))
 	var display := HBoxContainer.new()
@@ -408,6 +416,7 @@ func _build_controls() -> VBoxContainer:
 	_reset.focus_exited.connect(_disarm_reset)
 	brow.add_child(_reset)
 	var back := _button("BACK", 28)
+	back.name = "SettingsBack"
 	back.custom_minimum_size = Vector2(392, 52)
 	back.pressed.connect(close)
 	brow.add_child(back)
@@ -621,6 +630,7 @@ func _on_reset() -> void:
 
 func close() -> void:
 	_save()
+	hide()
 	closed.emit()
 	queue_free()
 

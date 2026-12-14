@@ -7,6 +7,11 @@ var _client: SpacetimeDBClient
 func _init(p_client: SpacetimeDBClient) -> void:
 	_client = p_client
 ## 0. match_id: int [br]
+## 1. cast_seq: int [br]
+func activate_signature(match_id: int, cast_seq: int) -> SpacetimeDBReducerCall:
+	return _client.call_reducer('activate_signature', [match_id, cast_seq], [&'u64', &'u32'], &'')
+
+## 0. match_id: int [br]
 ## 1. stat: String [br]
 func buy_upgrade(match_id: int, stat: String) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('buy_upgrade', [match_id, stat], [&'u64', &'string'], &'')

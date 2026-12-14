@@ -196,7 +196,7 @@ func _selection() -> Dictionary:
 		var dist := _cursor.distance_to(point)
 		if slot.ready and dist < best:
 			best = dist
-			result = {"name": "+2 SALVAGE" if slot.get("icon") and slot.icon.has_meta(&"supply_run") else slot.kind.to_upper(), "pos": point, "pad": slot}
+			result = {"name": "FULL CHARGE" if slot.get("icon") and slot.icon.has_meta(&"supply_run") else slot.kind.to_upper(), "pos": point, "pad": slot}
 	return result
 
 
@@ -395,7 +395,7 @@ func _guidance() -> Dictionary:
 	if is_instance_valid(_subject) and _subject.health < _subject.max_health * 0.35 and "repair" in _nearest:
 		return {"name": "REPAIR", "pos": _nearest.repair, "color": MARK.SAFE}
 	if storm and not storm.supply.is_empty():
-		return {"name": "+2 SALVAGE %dS" % storm.run_left, "pos": RULES.flat(storm.supply.position), "color": D.GOLD}
+		return {"name": "FULL CHARGE %dS" % storm.run_left, "pos": RULES.flat(storm.supply.position), "color": D.GOLD}
 	var marked = game.hud.get("_marked") if _mode == "bounty" else null
 	if is_instance_valid(marked) and marked != _subject and marked.alive:
 		return {"name": "BOUNTY", "pos": RULES.flat(marked.car.global_position), "color": D.GOLD}

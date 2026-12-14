@@ -204,7 +204,7 @@ func on_hit(info: Dictionary) -> void:
 		_hitmark_t = _clock
 		_hitmark_kill = false
 		if _reticle != null and victim != null:
-			_reticle.on_hit_dealt(victim, float(info.get("amount", 0.0)), info.get("point", victim.car.global_position))
+			_reticle.on_hit_dealt(victim, float(info.get("amount", 0.0)), info.get("point", victim.car.global_position), info.get("weapon", ""))
 
 
 func on_kill(victim, killer, weapon: String) -> void:

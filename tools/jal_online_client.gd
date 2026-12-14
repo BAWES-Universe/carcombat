@@ -96,6 +96,9 @@ func _play() -> void:
 		_p2 = _game.couch_session
 		if not await _until(func(): return _p2 and _p2.mp_id and _s.player(_p2.mp_id), "P2 joined"):
 			return
+		_p2.choose_car("toxic_night")
+		if not await _until(func(): return _s.player(_p2.mp_id).car_variant == "toxic_night", "P2 picked Noor"):
+			return
 		_p2.set_ready(true)
 	_game.lobby.set_ready(true)
 	if not await _until(func(): return _game.state == GameMode.COUNTDOWN, "on the grid", 60):
@@ -105,6 +108,7 @@ func _play() -> void:
 		return
 	_live_start = _s.game_match().state_changed_at
 	_roster()
+	_signatures("grid")
 	_probe.begin(_s, _live_start)
 	var radius := 1400.0 if _arena == "jal" else 1050.0
 	_monitor = true
@@ -145,7 +149,31 @@ func _play() -> void:
 	await _barrier("events-" + digest + "-" + trace)
 	if OS.get_environment("RIVALS_FINISH") == "1":
 		await _finish_round()
+		await _barrier("casts-" + _signatures("podium"))
 	_monitor = false
 	await _game._leave_both()
 	unload_current_scene()
 	await process_frame
+
+
+## Include the human on the second connection and every remote AI.
+## Compare cast counters across peers even for drivers who were wrecked.
+func _signatures(phase: String) -> String:
+	var states: Array = _s.client.db.signature_state.find_by_match_id(_s.match_id)
+	var correct := states.size() == _size
+	var casts := 0
+	var roster := []
+	for state in states:
+		var person = _s.player(state.mp_id)
+		var c = NetIds.lookup(state.mp_id)
+		var sp := SpecialWeapons.of(c) if c else null
+		correct = correct and sp != null and sp.signature != null and sp.signature.variant == state.variant \
+			and state.variant == NetSession.row_driver(person) and state.cast_seq == sp.cast_seq
+		if NetSession.is_bot(person):
+			casts += state.cast_seq
+		roster.append([state.mp_id, state.variant, state.cast_seq])
+	_check(correct, "32 driver kits, sequences and server identities match at " + phase)
+	roster.sort_custom(func(a, b): return a[0] < b[0])
+	var digest := JSON.stringify(roster).sha256_text()
+	print("SIGNATURES ", phase, " bot_casts=", casts, " digest=", digest)
+	return digest

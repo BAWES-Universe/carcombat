@@ -129,6 +129,8 @@ func _ready() -> void:
 	session.car_row.connect(_on_car_row)
 	session.pad_row.connect(_on_pad_row)
 	session.fire_row.connect(_on_fire_row)
+	session.signature_row.connect(_on_signature_row)
+	session.signature_refused.connect(_on_signature_refused.bind(player))
 	session.fire_refused.connect(_on_fire_refused)
 	session.damage_row.connect(_on_damage_row)
 	session.kill_row.connect(_on_kill_row)
@@ -180,6 +182,7 @@ func _prepare_couch() -> void:
 	var second := Combatant.new()
 	second.display_name = "P2"
 	second.is_player = true
+	couch_session.signature_refused.connect(_on_signature_refused.bind(second))
 	second.color = FurnaceBay.COLORS[1]
 	car.add_child(second)
 	_wire(second, -1)   # Reserved until the server confirms this identity.
@@ -231,6 +234,7 @@ func _add_view(index: int, car: CarController) -> void:
 	camera.fov_max = 63.0
 	camera.distance = 9.0
 	view.add_child(camera)
+	PostFX.seat(camera, main.get_world_3d().environment)
 	camera.snap_to_target()
 	camera.current = true
 	cameras.append(camera)
@@ -285,6 +289,11 @@ func _guest_joined(mid: int, mp: int) -> void:
 	var pose = couch_session.car_state(mp)
 	if pose:
 		_on_car_row(pose)
+	# A live insert may have populated a short-lived proxy on P1 before
+	# the guest socket announced its identity. Carry over the shared row.
+	var kit := session.client.db.signature_state.first_by_mp_id(mp)
+	if kit:
+		_on_signature_row(kit, true)
 	if session.mode_id == "duos":
 		session.duos_paired = await DUOS.pair(session, couch_session)
 		if not session.duos_paired:
@@ -812,6 +821,9 @@ func _apply_car(c, variant: String) -> void:
 	var look: String = c.get_meta("bot_driver", st.look)
 	var car: RigidBody3D = c.car
 	car.set_meta("visual_variant", look)
+	if not pitch and look in CarRoster.ORDER:
+		# Cosmetics choose the silhouette, the server owns charge and casts.
+		SpecialWeapons.of(c).equip_signature(look)
 	if c.team != 0:
 		if pitch:
 			c.color = FurnaceBay.COLORS[c.team - 1]
@@ -962,6 +974,27 @@ func _on_pad_row(row) -> void:
 		pickups.picked.emit(row.kind, who, pos)
 
 
+func _on_signature_row(row: CarcombatSignatureState, snapshot: bool) -> void:
+	if pitch:
+		return
+	var c := _local_driver(row.mp_id)
+	if not c:
+		c = remotes.get(row.mp_id)
+	if not c:
+		# The SDK can order tables differently within a single transaction.
+		var holder = session.player(row.mp_id)
+		if not holder:
+			return
+		_on_player_row(holder)
+		c = combatant_by_net_id(row.mp_id)
+	if c:
+		SpecialWeapons.of(c).sync_signature(row, _now_us(), snapshot)
+
+
+func _on_signature_refused(seq: int, person: Combatant) -> void:
+	SpecialWeapons.of(person).refused_signature(seq)
+
+
 func _on_fire_refused(_shot_id: int, weapon: String) -> void:
 	_restore_ammo(session, player, weapon)
 
@@ -1032,7 +1065,8 @@ func _cosmetic_projectile(c, kind: int, origin: Vector3, vel: Vector3, tgt, weap
 
 
 ## Drive the existing directional warning and local reticle from accepted hits.
-## match_player owns HP. Never apply damage, impulse, Heat or hit rewards here.
+## match_player owns HP. Only an accepted signature contact moves the
+## local body here. Other hit reports never predict damage or rewards.
 func _on_damage_row(row) -> void:
 	if row.amount <= 0.0 or not row.attacker_mp.is_some():
 		return
@@ -1042,6 +1076,14 @@ func _on_damage_row(row) -> void:
 	var victim = combatant_by_net_id(row.victim_mp)
 	if row.weapon == "napalm" and victim and victim.alive:
 		ORD.SKIN.burn_wake(victim.car)
+	if row.weapon == "special" and victim:
+		var caster = combatant_by_net_id(attacker_id)
+		if caster:
+			var cast := SpecialWeapons.of(caster).signature
+			if cast:
+				cast.contact(caster, victim.car.global_position)
+				if victim.alive and _local_driver(row.victim_mp):
+					victim.car.apply_central_impulse(cast.impulse(victim.car.global_position))
 	if not _local_driver(attacker_id) and not _local_driver(row.victim_mp):
 		return
 	var attacker = combatant_by_net_id(attacker_id)

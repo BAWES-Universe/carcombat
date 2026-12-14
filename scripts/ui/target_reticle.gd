@@ -72,37 +72,71 @@ func on_burn(info: Dictionary) -> void:
 	if not hurt and info.get("attacker") != viewer:
 		return
 	var amount := float(info.amount)
-	AudioDirector.play_burn_tick(viewer.car, hurt)
+	AudioDirector.play_burn_tick(viewer.car, hurt, amount)
 	if _burns.has(hurt) and _clock - _burns[hurt].at < 0.55:
 		amount += _burns[hurt].amount
 	_burns[hurt] = {"amount": amount, "at": _clock}
 
 
+## One actionable warning in the same lane as the damage receipt. Predict
+## along the car's velocity (including reverse), never the camera's aim.
+func oil_warning() -> String:
+	if not is_instance_valid(viewer) or not viewer.alive or viewer.ceasefire or viewer.car.airborne:
+		return ""
+	var tree: SceneTree = viewer.get_tree()
+	if not tree.has_group("oil_pool"):
+		return ""
+	var velocity: Vector3 = viewer.car.linear_velocity
+	var speed2 := velocity.length_squared()
+	if speed2 < 36.0:
+		return ""
+	for pool: SpecialOrdnance in tree.get_nodes_in_group("oil_pool"):
+		if pool.is_queued_for_deletion() or pool.shooter == viewer or Combatant.allied(viewer, pool.shooter):
+			continue
+		var ahead: Vector3 = pool.global_position - viewer.car.global_position
+		var eta := ahead.dot(velocity) / speed2
+		if eta < 0.17 or eta > (0.95 if speed2 >= 32.0 ** 2 else 1.12) or eta > pool.life or eta < viewer.shield:
+			continue
+		var miss := ahead - velocity * eta
+		var height := miss.dot(pool.global_basis.y)
+		if absf(height) < SpecialOrdnance.POOL_HEIGHT and miss.length_squared() - height * height < SpecialOrdnance.POOL_RADIUS ** 2:
+			return "HOLD JUMP" if speed2 >= 32.0 ** 2 else "SWERVE"
+	return ""
+
+
 func _draw_burns(ci: CanvasItem, bounds: Rect2, scale: float) -> void:
 	if not is_instance_valid(viewer) or not viewer.alive:
 		return
+	if not _burns.has(true) or _clock - _burns[true].at >= 0.94:
+		var warning := oil_warning()
+		if not warning.is_empty():
+			var at := bounds.get_center() + Vector2(-222, 54) * scale
+			var r := Rect2(at - Vector2(72, 16) * scale, Vector2(144, 32) * scale)
+			D.plate(ci, r, D.PANEL, D.INK)
+			HudIcons.draw(ci, "napalm", at - Vector2(53, 0) * scale, 10 * scale, D.HOT)
+			D.label(ci, at + Vector2(11, 0) * scale, warning, int(16 * scale), D.GOLD, D.SMALL)
 	for hurt in _burns:
 		var report: Dictionary = _burns[hurt]
 		var elapsed: float = _clock - report.at
 		if elapsed >= 0.94:
 			continue
 		# Each side has its own fixed lane clear of the target and road.
-		var at := bounds.get_center() + Vector2(-146 if hurt else 146, 54) * scale
+		var at := bounds.get_center() + Vector2(-222 if hurt else 222, 54) * scale
 		var a := clampf((0.94 - elapsed) / 0.32, 0.0, 1.0)
 		var hot := D.ALERT if hurt else D.GOLD
-		var r := Rect2(at - Vector2(58, 14) * scale, Vector2(116, 28) * scale)
+		var r := Rect2(at - Vector2(72, 16) * scale, Vector2(144, 32) * scale)
 		D.plate(ci, r, Color(D.PANEL, a), Color(D.INK, 0.84 * a))
 		D.plate(ci, Rect2(r.position, Vector2(r.size.x, 2 * scale)), Color(hot, a), Color(hot, a), 1)
-		HudIcons.draw(ci, "napalm", at - Vector2(40, 0) * scale, 9 * scale, Color(hot, a))
-		D.label(ci, at - Vector2(9, 0) * scale, "ON FIRE" if hurt else "BURN", int(12 * scale), Color(hot, a), D.SMALL)
+		HudIcons.draw(ci, "napalm", at - Vector2(53, 0) * scale, 10 * scale, Color(hot, a))
+		D.label(ci, at - Vector2(9, 0) * scale, "ON FIRE" if hurt else "BURN", int(14 * scale), Color(D.IVORY, a), D.SMALL)
 		var flash := clampf(1.0 - elapsed * 6.0, 0.0, 1.0)
 		var value := maxi(1, roundi(report.amount))
-		D.label(ci, at + Vector2(30, 0) * scale, ("-" if hurt else "") + str(value), int(18 * scale),
+		D.label(ci, at + Vector2(39, 0) * scale, ("-" if hurt else "") + str(value), int(21 * scale),
 			Color(D.IVORY.lerp(hot, flash), a))
 
 
 ## The viewer dealt damage to a victim (any weapon). Kicks the brackets if it is the lock.
-func on_hit_dealt(victim, amount: float, point: Vector3) -> void:
+func on_hit_dealt(victim, amount: float, point: Vector3, weapon := "") -> void:
 	if victim == null or not is_instance_valid(victim) or amount <= 0.0:
 		return
 	if victim == _target():
@@ -110,6 +144,8 @@ func on_hit_dealt(victim, amount: float, point: Vector3) -> void:
 	var id: int = victim.get_instance_id()
 	if not _shown_hp.has(id):
 		_shown_hp[id] = clampf((victim.health + amount) / victim.max_health, 0, 1)
+	if weapon == "NAPALM":
+		return  # The dedicated burn counter already reports this hit.
 	# Merge MG ticks into one rising number per victim instead of a stream of small ones.
 	for n in _numbers:
 		if n.victim == victim and _clock - n.t < 0.35:

@@ -383,6 +383,10 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
         schedule(ctx, id, timer.step, 0.5);
         return Ok(());
     }
+    let active = armed(&m, ctx.timestamp);
+    let mut primed = if active {
+        signatures::primed(ctx, &room, timer.step)
+    } else { Vec::new() };
     rival_hazards::advance(ctx, &m);
     if get_match(ctx, id)?.state != MatchState::Live { return Ok(()); }
     rival_combat::advance(ctx, &m);
@@ -398,7 +402,6 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
         ctx.db.car_state().mp_id().find(mp.id).map(|c| (mp, c))
     }).collect();
     let skill = difficulty(room.bot_skill, margin, count);
-    let active = armed(&m, ctx.timestamp);
     let pads: Vec<_> = if active {
         ctx.db.pickup_pad().match_id().filter(id).filter(|p| p.ready).collect()
     } else { Vec::new() };
@@ -419,6 +422,9 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
         let c = ctx.db.car_state().mp_id().update(c);
         if !active { continue; }
         loot(ctx, me.id, car_pos(prev), car_pos(&c), &pads, &drops);
+        if let Some(index) = primed.iter().position(|s| s.mp_id == me.id) {
+            signatures::consider(ctx, &m, me, &c, &field, primed.swap_remove(index));
+        }
         if let Some((victim, car)) = field.iter().find(|(p, _)| Some(p.id) == target) {
             rival_combat::attack(ctx, &m, me, &c, victim, car, driver, skill);
         }

@@ -161,6 +161,7 @@ static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: D
 	var p: Dictionary = PROFILES[id]
 	env.ambient_light_energy = 0.52
 	if id in ["jal", "wafra"]:
+		env.set_meta(&"frontier", true)
 		if quality == "performance":
 			sun.directional_shadow_max_distance = 60.0
 		elif quality == "balanced":

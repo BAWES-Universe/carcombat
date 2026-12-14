@@ -57,6 +57,8 @@ var _ending: AudioStreamPlayer
 var _ending_duck := 0.0
 var _radio_duck := 0.0
 var _radio_active := false
+var signature_focus := 0.0
+var _featured_until := 0.0
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _ambience: AudioStreamPlayer
@@ -192,6 +194,8 @@ func _ready() -> void:
 		_streams[id] = load_stream(id)
 	for kind in SpecialWeapons.ORDER:
 		_streams["rack_" + kind] = load_stream("rack_" + kind)
+	for variant in ["hero", "desert", "police", "toxic"]:
+		_streams["tell_" + variant] = load_stream("tell_" + variant)
 	for variant in CarRoster.ORDER:
 		_streams["sig_" + variant] = load_stream("sig_" + variant)
 		_streams["cabin_" + variant] = load_stream("cabin_" + variant)
@@ -412,6 +416,8 @@ func listener_position(pos: Vector3) -> Vector3:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	signature_focus = move_toward(signature_focus, float(_clock < _featured_until),
+		delta * (32.0 if _clock < _featured_until else 3.0))
 	_refresh -= delta
 	if _refresh <= 0.0:
 		_refresh = 0.12
@@ -510,7 +516,11 @@ func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 				return
 			_next_far_shot = _clock + .054
 			volume_db -= 3.0 * smoothstep(25.0, 78.0, dist)
-	var heavy := id in HEAVY or id.begins_with("sig_")
+	# Leave the tactical layer (incoming threats, impacts, confirmations)
+	# untouched. Cut only competing non-local chatter under a callout.
+	if dist > 12 and id in ["bullet_hit", "mg_shot", "ground_hit", "landing", "gear"]:
+		volume_db -= signature_focus * 5.0
+	var heavy := id in HEAVY or id.begins_with("sig_") or id.begins_with("tell_")
 	if heavy and dist < 41.0:
 		_pressure = .53
 		_duck = maxf(_duck, (4.7 if id == "explosion" else 2.1) * (1.0 - dist / 41.0))
@@ -529,7 +539,7 @@ func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	p.stream = s
 	p.global_position = listener_position(pos)
 	p.volume_db = volume_db - 5.0
-	p.pitch_scale = pitch if id in TUNED else pitch * _dice.randf_range(0.94, 1.06)
+	p.pitch_scale = pitch if id in TUNED or id.begins_with("tell_") else pitch * _dice.randf_range(0.94, 1.06)
 	p.play()
 	sound_played.emit(id, pos)
 
@@ -560,11 +570,11 @@ static func play_signature_ready(car: Node) -> void:
 			motor.signature_ready()
 
 
-static func play_burn_tick(car: Node, victim: bool) -> void:
+static func play_burn_tick(car: Node, victim: bool, amount := 0.0) -> void:
 	if is_instance_valid(_inst) and _inst._enabled and is_instance_valid(car):
 		var motor = car.get_node_or_null("CarAudio")
 		if motor and motor.role >= 0:
-			motor.burn_tick(victim)
+			motor.burn_tick(victim, amount)
 
 
 ## Networked matches call this on confirmed damage events instead of the

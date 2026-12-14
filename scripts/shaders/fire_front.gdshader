@@ -31,6 +31,10 @@ void vertex() {
 		// Flames at the corners of the silhouette can reach above the
 		// wheel arches. Those crossing the cabin stay down by the sills.
 		float side = smoothstep(0.51, 1.62, abs(dot(offset, INV_VIEW_MATRIX[0].xyz)));
+		// A sharp catch at the sills when oil first hits. Rekindling the
+		// same wake keeps its clock running so ticks never strobe.
+		float catch_flame = 1.0 - smoothstep(0.08,0.46,t);
+		surge = catch_flame * side * 0.68;
 		size = mix(0.55, 1.0, side);
 		alpha *= mix(0.48, 0.96, side) + 0.095 * sin(t * 10.3 + root);
 	} else {
@@ -61,7 +65,7 @@ void vertex() {
 	} else {
 		float height = size * (1.0 + surge * 0.89 + ripple) * (0.46 + 0.54 * alpha);
 		offset.y += UV2.y * lift * height;
-		offset += lift * (drag + vec3(wind, 0.0, 0.0));
+		offset += lift * (drag * (1.0 + surge) + vec3(wind, 0.0, 0.0));
 	}
 	vec3 eye = (VIEW_MATRIX * vec4(center + offset, 1.0)).xyz;
 	visibility = alpha * smoothstep(1.5, 5.7, -eye.z);

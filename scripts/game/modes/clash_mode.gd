@@ -24,8 +24,6 @@ func _ready() -> void:
 	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
 	coop = options.get("coop", false)
 	if coop or options.has("rivals"):
-		# Only these two formats equip signatures. In regular split-screen
-		# duels and FFA, a Garage pick changes the look alone.
 		options["rivals"] = options.get("garage_ids", options.get("rivals", ["hero", "raider"]))
 	kill_target = options.get("kill_target", 10 if coop else 5)
 	round_time = options.get("round_time", 180.0 if coop else 120.0)
@@ -54,10 +52,11 @@ func _ready() -> void:
 		if id:
 			dress_seat(car, i)
 			visual.set_team_accent(person.color)
-			if options.has("rivals"):
-				CarRoster.equip_signature(person, id)
 		else:
 			visual.set_paint(person.color.darkened(0.15))
+		# Every combat seat has a signature. Split drivers stay on equal
+		# armor and speed, even when both choose the same car.
+		CarRoster.equip_signature(person, id if id else ("raider" if i else "hero"))
 		car.input_source = SEAT.new(i, true, options.get("devices", []))
 		if options.get("player_autopilot", false):
 			car.add_child(BOT.new())
@@ -93,7 +92,6 @@ func _spawn_rivals() -> void:
 		model.paint = model.color.darkened(0.28)
 		_spawn_bot(model, i)
 		bots.back().team = RIVALS
-		CarRoster.equip_signature(bots.back(), id)
 
 
 func _starting_grid() -> Array[Vector3]:
@@ -125,6 +123,7 @@ func _add_view(i: int, car: CarController) -> void:
 	camera.fov_max = 63.0
 	camera.distance = 9.0
 	view.add_child(camera)
+	PostFX.seat(camera, main.get_world_3d().environment)
 	camera.global_position = car.global_position + car.global_basis.z * camera.distance + Vector3.UP * camera.height
 	camera.look_at(car.global_position + Vector3.UP)
 	camera.current = true

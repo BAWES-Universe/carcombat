@@ -170,7 +170,7 @@ pub const WEAPONS: &[WeaponSpec] = &[
         uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 75.0 } },
     WeaponSpec { id: "power", cap_per_victim: 42.0 + 30.0, range_m: 180.0, max_age_s: 5.5, cooldown_s: 1.0,
         uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 75.0 } },
-    // napalm: 12 splash + a 4.5 s fire pool at 10 dps
+    // napalm: up to 12 splash + 45 from 4.5 s exposure (one ignition per car)
     WeaponSpec { id: "napalm", cap_per_victim: 12.0 + 45.0, range_m: 90.0, max_age_s: 8.0, cooldown_s: 0.9,
         uses_ammo: true, heat_cost: 0.0, aim: Aim::Napalm },
     WeaponSpec { id: "mines", cap_per_victim: 32.0, range_m: 6.5 + 4.0, max_age_s: 41.0, cooldown_s: 0.55,

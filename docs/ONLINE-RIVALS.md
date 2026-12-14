@@ -51,7 +51,7 @@ The server owns rival decisions, movement, fire, hits, pickups, purchases, storm
 
 ### Limits
 
-The server drives a kinematic car over static, layered map surveys. It approximates contact and blast cover. It cannot match every rigid-body bounce, opening gate, moving prop, aerial shortcut or vertical impulse. Rivals can trigger plates and suffer active hazards and landmark blasts. They do not deliberately demolish scenery. All seven **online** weapons participate. Driver signatures, 965 Rush and local split-screen challenges remain offline. [Ridge Run](RIDGE-RUN.md) adds Heatball online and a separate two-driver squad playlist with revives.
+The server drives a kinematic car over static, layered map surveys. It approximates contact and blast cover. It cannot match every rigid-body bounce, opening gate, moving prop, aerial shortcut or vertical impulse. Rivals can trigger plates and suffer active hazards and landmark blasts. They do not deliberately demolish scenery. Rivals use all seven weapons and their own [driver signatures](HIGH-TIDE.md). Each combatant has one replicated charge and cast record. The server checks exposure when a pulse starts and again when it lands. The 965 Rush and local split-screen challenges remain offline. [Ridge Run](RIDGE-RUN.md) adds Heatball online and a separate two-driver squad playlist with revives.
 
 As before, human clients propose their own motion and hits, subject to server validation. Server control prevents a client from steering a rival, claiming its shots or advancing its clock. It does not solve all client fraud, public-table visibility, multiple anonymous identities or denial of service.
 

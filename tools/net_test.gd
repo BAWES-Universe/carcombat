@@ -29,6 +29,8 @@ class CrossingSession extends NetSession:
 	func claim_pickup(_id: String) -> SpacetimeDBReducerCall:
 		poses.append(_last_move_tick)
 		var receipt := SpacetimeDBReducerCall.new()
+		if reply == "pending":
+			return receipt
 		receipt.outcome = SpacetimeDBReducerCall.Outcome.ERROR
 		receipt.error_message = reply
 		return receipt
@@ -61,6 +63,11 @@ func _initialize() -> void:
 	crossing._after_pose(13)
 	crossing._after_pose(16)
 	_check("a rival winning the pickup causes no retries", crossing.poses == [4, 7, 13])
+	crossing.reply = "pending"
+	crossing.claim_on_next_pose("power_4")
+	for tick in [19, 22, 25]:
+		crossing._after_pose(tick)
+	_check("a loaded socket cannot delay a wing retry past the next pose", crossing.poses == [4, 7, 13, 19, 22])
 	crossing.free()
 	# MatchState
 	var m := MatchState.new()

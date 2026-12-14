@@ -41,13 +41,44 @@ static func light_terrain() -> bool:
 	return _detail("terrain", ["light", "full"], "light" if quality() == "performance" else "full") == "light"
 
 
+## A full-resolution edge pass avoids multisampling two square kilometres
+## of vegetation, cutouts, terrain and sky. Keep the HUD outside the filter.
+## Each split seat owns its own colour buffer, so edges never cross seats.
+static func seat(camera: Camera3D, env: Environment, mode := quality()) -> void:
+	var view := camera.get_viewport()
+	var frontier := env != null and env.has_meta(&"frontier")
+	var edge_pass := mode == "balanced" and frontier
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	# Split seats have always drawn into non-multisampled SubViewports.
+	if not (view is SubViewport):
+		view.msaa_3d = Viewport.MSAA_DISABLED if mode == "performance" or edge_pass else Viewport.MSAA_2X
+	if not compat:
+		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if edge_pass else Viewport.SCREEN_SPACE_AA_DISABLED
+		return
+	var layer := camera.get_node_or_null("FrontierEdges") as CanvasLayer
+	if layer:
+		layer.visible = edge_pass
+	elif edge_pass and DisplayServer.get_name() != "headless":
+		layer = CanvasLayer.new()
+		layer.name = "FrontierEdges"
+		layer.layer = -1
+		camera.add_child(layer)
+		var screen := ColorRect.new()
+		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var filter := ShaderMaterial.new()
+		filter.shader = preload("res://scripts/shaders/frontier_edges.gdshader")
+		screen.material = filter
+		layer.add_child(screen)
+
+
 static func apply(env: Environment, camera: Camera3D = null) -> void:
 	var args := OS.get_cmdline_user_args()
 	var mode := quality()
 	var lean := mode == "performance"
 	if camera:
 		var view := camera.get_viewport()
-		view.msaa_3d = Viewport.MSAA_DISABLED if lean else Viewport.MSAA_2X
+		seat(camera, env, mode)
 		view.scaling_3d_scale = 0.80 if lean and is_forward_plus() else 1.0
 	env.ssao_enabled = false
 	env.glow_enabled = false

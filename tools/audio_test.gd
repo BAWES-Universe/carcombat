@@ -303,6 +303,30 @@ func _run() -> void:
 	battle._allocate()
 	var active = game.bots.filter(func(c): return c.car.get_node("CarAudio").role == -1)
 	_check(active.size() == AudioDirector.THREATS, "only three nearest rivals get pass-by voices")
+	var rival: Combatant = active.front()
+	var traffic = rival.car.get_node("CarAudio")
+	traffic._load = 0.0
+	traffic._traffic(1.0, 56.0, true, 0.3)
+	_check(traffic._pass_by.playing, "passing traffic is audible")
+	traffic._traffic(1.0, 0.0, true, 0.3)
+	_check(not traffic._pass_by.playing, "a parked rival releases the looping pass-by")
+	var radio = get_first_node_in_group(&"driver_radio")
+	var relay := preload("res://scripts/audio/signature_radio.gd")
+	var alerts := []
+	battle.sound_played.connect(func(id, _pos): alerts.append(id))
+	var point_near: Vector3 = game.player_car.global_position + Vector3.RIGHT * 12
+	relay.play(rival, "police", point_near + Vector3.FORWARD * 110)
+	_check(alerts.is_empty(), "distant signatures never fill the local mix")
+	relay.play(game.player, "raider", game.player_car.global_position)
+	relay.play(rival, "police", point_near)
+	_check(alerts == ["tell_police"], "one warning for a nearby offensive cast")
+	if UserSettings.driver_voices and not preload("res://scripts/ui/driver_faces.gd").field_cast:
+		_check(radio != null and radio._voice.playing and radio._current.get("id") == "police"
+				and not radio._ribbon.visible, "danger overrides a local guard without duplicate subtitles")
+		relay.play(game.player, "scrap", game.player_car.global_position)
+		_check(radio != null and radio._current.get("id") == "police", "the active threat keeps the channel")
+	relay.impact(rival, "police", point_near)
+	_check(alerts.count("sig_police") == 1, "one positional payoff")
 	game.player.take_hit({"attacker": game.bots[0], "weapon": "MG", "amount": 200})
 	await _frames(101)
 	_check(

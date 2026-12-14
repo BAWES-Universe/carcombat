@@ -72,11 +72,10 @@ func _run() -> void:
 			var person: Combatant = game.seats[i]
 			var model: CarVisual = person.car.get_node("Visual")
 			var sig := SpecialWeapons.of(person).signature
-			var charged: bool = kind in ["coop", "rivals"]
 			_check(_selection(person.car, "scrap", ["NIGHT", "PEARL"][i]) and person.max_health == 100
 				and model._material_for("Rim").albedo_color == person.color and person.car.input_source.seat == i
-				and ((sig and sig.variant == "scrap") if charged else sig == null),
-				"%s P%d independent mirror paints, team markers and original rules" % [kind, i + 1])
+				and sig != null and sig.variant == "scrap",
+				"%s P%d independent mirror paints, team markers, stock HP and matching kit" % [kind, i + 1])
 		if kind == "coop":
 			_check(game.bots.all(func(bot): return bot.car.get_meta("visual_variant") != "scrap"), "AI fills from remaining cast")
 			game._replay("canyon")

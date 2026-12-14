@@ -255,8 +255,10 @@ static func legend(ci: Control, p: Vector2, info: Dictionary) -> void:
 
 
 static func _run_legend(ci: Control, p: Vector2, seconds: int) -> void:
-	SIGNS.draw(ci, "salvage", p - Vector2(81, 0), 12)
-	D.label(ci, p + Vector2(14, 0), "+2 SALVAGE    /    %d S" % seconds, 17, D.GOLD)
+	SIGNS.draw(ci, "special", p - Vector2(78, 0), 12)
+	SIGNS.draw(ci, "salvage", p + Vector2(18, 0), 11)
+	D.label(ci, p - Vector2(29, 0), "READY", 17, D.GOLD)
+	D.label(ci, p + Vector2(66, 0), "+2   %d S" % seconds, 17, D.GOLD)
 
 
 static func _details(ci: Control, p: Vector2, info: Dictionary) -> void:

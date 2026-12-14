@@ -54,17 +54,23 @@ func _run() -> void:
 	var slot: Dictionary = game.storm.supply
 	_check(slot.get("id") == "relay_121", "first pad highlighted")
 	if not slot.is_empty():
+		var labels := preload("res://scripts/ui/supply_labels.gd")
+		_check(slot.kind == "heat" and slot.icon.frame == labels.KINDS.find("special"), "charge badge on original Heat pad")
 		game.player.ceasefire = false
 		game.player.car.global_position = slot.position + Vector3.UP
 		game.pickups._collect(slot, game.player.car)
 		game.storm._supply_window(1.0)
 		_check(game.player.salvage == 2 and not slot.ready and slot.ready_at >= 50, "one payout and long cooldown")
+		var sp := SpecialWeapons.of(game.player)
+		_check(sp.count("special") == 1, "rotating supply grants a full driver charge")
+		sp.clear()
 		_check(game.storm.supply.is_empty(), "spent marker disappears")
 		game.pickups._collect(slot, game.player.car)
-		_check(game.player.salvage == 2, "cannot claim a spent pad again")
+		_check(game.player.salvage == 2 and sp.count("special") == 0, "cannot claim a spent pad again")
 		game.storm.age = 100.0
 		game.storm._supply_window(1.0)
-		_check(game.storm.supply.get("id") == "heat_114" and not slot.icon.has_meta(&"supply_run"), "bonus rotates")
+		_check(game.storm.supply.get("id") == "heat_114" and not slot.icon.has_meta(&"supply_run")
+			and slot.icon.frame == labels.KINDS.find("heat"), "bonus rotates and restores the original Heat badge")
 	world.queue_free()
 	await process_frame
 	print("SUPPLY_RUN_DONE fails=", failed)

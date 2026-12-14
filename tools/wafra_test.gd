@@ -29,6 +29,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_space = terrain.get_world_3d().direct_space_state
+	_check_orchards(terrain)
 	var grid := def.spawns_in(MapDef.GROUP_FFA)
 	_check(grid.size() == 32, "32 royale seats")
 	_check(def.pads.size() >= 100, "loot across the map")
@@ -68,3 +69,31 @@ func _run() -> void:
 func _path(p: Vector3, half: Vector3, label: String) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(p - half, p + half, 1)
 	_check(_space.intersect_ray(ray).is_empty(), "%s lane %s" % [label, p])
+
+
+func _check_orchards(terrain: Node3D) -> void:
+	# Probe the actual height field. A matching call to LAND.height() here
+	# would mask stems suspended between two survey samples on a slope.
+	var query := PhysicsRayQueryParameters3D.new()
+	query.collision_mask = 1
+	var exclusions: Array[RID] = []
+	var stems := terrain.find_children("DatePalms_*", "StaticBody3D", false, false)
+	for parcel: StaticBody3D in stems:
+		exclusions.append(parcel.get_rid())
+	query.exclude = exclusions
+	var count := 0
+	for parcel: StaticBody3D in stems:
+		for col: CollisionShape3D in parcel.get_children():
+			var cyl := col.shape as CylinderShape3D
+			var root_pos := col.global_position - Vector3.UP * (0.5 * cyl.height)
+			query.from = root_pos + Vector3.UP * 0.5
+			query.to = root_pos - Vector3.UP * 0.5
+			var hit := _space.intersect_ray(query)
+			_check(not hit.is_empty() and absf(hit.position.y - root_pos.y) < .015,
+					"tree grounded at %s" % root_pos)
+			var p := Vector2(root_pos.x, root_pos.z).abs()
+			var d := p.min((p - Vector2(480, 480)).abs())
+			_check(minf(minf(d.x, d.y), absf(p.length() - 792)) >= 16,
+					"tree clear of shoulder at %s" % root_pos)
+			count += 1
+	_check(count >= 580, "date palms and shelter belts preserved")

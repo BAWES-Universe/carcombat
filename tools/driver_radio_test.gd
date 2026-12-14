@@ -134,6 +134,17 @@ func _run() -> void:
 	rack.fired.emit("special")
 	_advance(radio, 0.1)
 	_check(heard.back() == ["raider", "skill", 1], "successful signature wins its own KO race")
+	_advance(radio, 20.0)
+	var stage := Node.new()
+	root.add_child(stage)
+	stage.add_to_group(&"signature_stages")
+	var spoken := heard.size()
+	radio.signature_call(bot, "toxic", 12.0, 3)
+	rack.fired.emit("special")
+	_advance(radio, 0.1)
+	_check(not radio._ribbon.visible and heard.size() == spoken,
+		"captions-only cast card replaces the radio ribbon and suppresses a duplicate")
+	stage.free()
 	game.flow.go(MatchState.RESULTS)
 	game.winner = p2
 	await process_frame

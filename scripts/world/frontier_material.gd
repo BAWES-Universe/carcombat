@@ -12,12 +12,12 @@ static func create(jal: bool) -> ShaderMaterial:
 	var region := "jal" if jal else "wafra"
 	mat.set_shader_parameter("survey", load("res://assets/frontier/" + region + "_light.png"))
 	mat.set_shader_parameter("grit", load("res://assets/frontier/dry_ground_rocks_diff_1k.jpg"))
+	if jal or not lean:
+		mat.set_shader_parameter("shale", load("res://assets/frontier/shale.png"))
 	if lean:
 		return mat
-	mat.set_shader_parameter("shale", load("res://assets/frontier/shale.png"))
 	mat.set_shader_parameter("cliff", load("res://assets/frontier/cliff_side_diff_1k.jpg"))
 	mat.set_shader_parameter("rock_normal", load("res://assets/frontier/cliff_side_nor_gl_1k.jpg"))
-	mat.set_shader_parameter("stone", load("res://assets/frontier/rock_face_03_diff_1k.jpg"))
 	mat.set_shader_parameter("sand", load("res://assets/frontier/aerial_sand_diff_1k.jpg"))
 	mat.set_shader_parameter("bumps", load("res://assets/frontier/dry_ground_rocks_nor_gl_1k.jpg"))
 	mat.set_shader_parameter("hardpan", load("res://assets/frontier/dry_ground_01_diff_1k.jpg"))

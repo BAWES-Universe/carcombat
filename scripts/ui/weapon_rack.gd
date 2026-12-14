@@ -151,10 +151,12 @@ func update(driver: Combatant, delta: float) -> void:
 		state = "NEED HEAT"
 	elif selected == "rocket" and not rocket_ready:
 		state = _timer(driver.get_rocket_cooldown())
+	elif selected == "special" and sp.awaiting_signature():
+		state = "LINKING"
 	elif wait > 0 and WEAPONS.has(selected):
 		state = _timer(wait)
-	elif selected == "special" and sp.signature and sp.signature.RANGES.has(sp.signature.variant) and not _signature_range:
-		state = "GET CLOSE"
+	elif selected == "special" and sp.signature and not _signature_range:
+		state = "AT %d HP" % int(driver.max_health - 20) if sp.signature.variant == "scrap" else "GET CLOSE"
 	else:
 		state = "READY"
 	_update_ice(driver, sp)

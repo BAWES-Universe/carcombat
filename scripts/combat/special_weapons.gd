@@ -3,7 +3,7 @@ class_name SpecialWeapons
 
 ## Special weapons picked up from arena pads (#23), Twisted Metal style: limited ammo on top of
 ## the free MG and Heat rockets. A car can hold several and cycle them. Lives as a child named
-## "Specials" of the car; created on first pickup (SpecialWeapons.of). Lost on death.
+## "Specials" of the car. Loadouts survive arena changes only through the Garage.
 
 signal changed
 signal fired(kind: String)
@@ -16,6 +16,11 @@ const FX := preload("res://scripts/fx/combat_fx.gd")
 const FROST := preload("res://scripts/fx/flash_freeze.gd")
 const SIGNATURE := preload("res://scripts/combat/driver_signature.gd")
 var signature: SIGNATURE
+# Match-scoped sequence survives death. An old ack must never spend the
+# next life’s charge or play a second cast on a resubscribed connection.
+var cast_seq := 0
+var _awaiting_until := 0
+var _cast_live := false
 
 const WEAPONS := {
 	"special": {"name": "SIGNATURE", "ammo": 1, "color": Color("ffcf56"), "cd": 0.8},
@@ -119,13 +124,78 @@ func equip_signature(variant: String) -> void:
 
 func _on_damage(info: Dictionary) -> void:
 	if combat.alive and not MatchAuthority.current().is_networked() and signature.add_hit(info):
-		ammo["special"] = 1
-		if current.is_empty():
-			current = "special"
-		changed.emit()
+		_unlock()
+
+
+func _unlock(receipt := true) -> void:
+	if count("special") > 0:
+		return
+	ammo["special"] = 1
+	if current.is_empty():
+		current = "special"
+	changed.emit()
+	if receipt:
+		signature.received(combat)
 		if combat.is_player:
 			signature_ready.emit()
 			AudioDirector.play_signature_ready(car)
+
+
+func collected_charge(supply: bool) -> void:
+	if signature and combat.alive and not MatchAuthority.current().is_networked():
+		var bonus := SIGNATURE.THRESHOLD if supply else SIGNATURE.POWER_CHARGE
+		if signature.add_hit({"amount": bonus}):
+			_unlock()
+
+
+func awaiting_signature() -> bool:
+	return _awaiting_until > Time.get_ticks_msec()
+
+
+func refused_signature(seq: int) -> void:
+	if seq == cast_seq + 1:
+		_awaiting_until = 0
+
+
+## MatchPlayer owns armor, health, shield and freeze. This row owns the
+## charge, the origin of the visible warning and the phase of a cast.
+## Never run local damage simulation in response to a replicated warning.
+func sync_signature(row: CarcombatSignatureState, now_us: int, snapshot: bool) -> void:
+	if row.cast_seq < cast_seq or not CarRoster.CARS.has(row.variant):
+		return
+	equip_signature(row.variant)
+	signature.charge = clampf(row.charge, 0.0, SIGNATURE.THRESHOLD)
+	if signature.charge >= SIGNATURE.THRESHOLD:
+		_unlock(not snapshot)
+	elif ammo.erase("special"):
+		if current == "special":
+			current = held_list().front() if has_any() else ""
+		changed.emit()
+
+	var fresh := row.cast_seq > cast_seq
+	var resolved := _cast_live and not row.pending and not fresh
+	cast_seq = row.cast_seq
+	if fresh or snapshot or row.cast_at == 0:
+		_awaiting_until = 0
+	_cast_live = row.pending
+	if row.cast_at == 0 or not combat.alive:
+		return
+	# Keep the server origin even if a late join misses the entire warning.
+	signature.origin = Vector3(row.x, row.y, row.z)
+	var age := maxf(0.0, (now_us - row.cast_at) / 1_000_000.0)
+	# Restore an active warning for a live join, never replay an old
+	# one-shot, haptic, movement bonus, impulse or hit from the snapshot.
+	var left := clampf((row.resolves_at - now_us) / 1_000_000.0, 0.0, SIGNATURE.TELEGRAPH)
+	if fresh or snapshot:
+		_cd = maxf(_cd, WEAPONS.special.cd - age)
+	if fresh and (not snapshot or (row.pending and left > 0.0)):
+		signature.announce(combat, signature.origin, left)
+		if not snapshot:
+			if row.variant == "raider" and combat.is_player:
+				car.add_heat(car.heat_max)
+			fired.emit("special")
+	if not snapshot and (resolved or (fresh and not row.pending)):
+		signature.payoff(combat)
 
 
 func get_cooldown() -> float:
@@ -140,9 +210,17 @@ func _on_died(_victim, _killer, _weapon) -> void:
 	reset_for_round()
 
 
+func cancel_signature() -> void:
+	if signature:
+		signature.windup = 0.0
+	_awaiting_until = 0
+	_cast_live = false
+
+
 ## Remove every special (death, new round).
 func clear() -> void:
 	ammo.clear()
+	cancel_signature()
 	if signature:
 		signature.charge = 0.0
 	current = ""
@@ -232,6 +310,8 @@ func _physics_process(delta: float) -> void:
 			_end_freeze()
 	if combat == null or not combat.alive:
 		return
+	if signature and signature.windup > 0.0:
+		signature.advance(combat, delta)
 	# Combatant samples both local triggers in one pass. Preserve
 	# the original held-frame protocol for remote and scripted input sources.
 	if combat.read_player_input and car.input_source != null and not car.input_source.is_local_human():
@@ -257,10 +337,19 @@ func _physics_process(delta: float) -> void:
 func fire() -> bool:
 	if combat == null or not combat.alive or combat.ceasefire or frozen > 0.0 or _cd > 0.0 or current == "" or count(current) <= 0:
 		return false
+	if awaiting_signature():
+		return false
 	var kind := current
 	var ok := false
 	match kind:
 		"special":
+			if MatchAuthority.current().is_networked():
+				if not signature or _cast_live or not MatchAuthority.current().request_signature(combat, cast_seq + 1):
+					return false
+				# The request carries no variant, target, position or effect.
+				# Nothing is spent until the server broadcasts the new sequence.
+				_awaiting_until = Time.get_ticks_msec() + 1200
+				return true
 			ok = signature != null and signature.activate(combat)
 		"homing":
 			ok = _fire_missile(kind, 12.0, 14.0, 5.5, 7000.0)

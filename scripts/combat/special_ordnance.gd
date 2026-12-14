@@ -32,9 +32,12 @@ const NAPALM_LIFE := 1.45
 const NAPALM_RANGE := 68.0
 const POOL_INTERVAL := 0.25
 const POOL_RADIUS := 6.0
+# A held jump clears the 12 m strip at 140 km/h from ~0.45–0.85 s out.
+# Measure from the road normal, so the same jump works on a hillside.
+const POOL_HEIGHT := 2.4
 const POOL_TIME := 4.5
 const MAX_SPILL := 12.0  # Same deck check as the server. No fire far below an airburst.
-const POOL_DPS := 10.0
+const POOL_TICKS := 18
 const NAPALM_SPLASH := 12.0
 ## Mine
 const MINE_ARM_S := 0.8
@@ -54,6 +57,7 @@ var _exclude: Array[RID] = []
 var _done := false
 var _age := 0.0
 var _next_burn := {}       ## driver instance id -> earliest next paid tick
+var _exposure := {}        ## quarter-seconds paid by that car, retained on re-entry
 var _wake: WAKE
 var _blink: MeshInstance3D
 var _light: OmniLight3D
@@ -107,6 +111,7 @@ func _ready() -> void:
 			FX.muzzle_flash(self, Vector3.ZERO, SKIN.FROST.COLD, 1.55)
 		FIRE_POOL:
 			life = POOL_TIME
+			add_to_group("oil_pool")
 			_surface = SKIN.oil_pool(self, POOL_RADIUS)
 			AudioDirector.follow_fire(self, true)
 			_light = get_node("PoolLight")
@@ -180,6 +185,16 @@ func _home(delta: float) -> void:
 			velocity = cur.rotated(axis.normalized(), minf(ang, FREEZE_TURN * delta)) * velocity.length()
 
 
+## Mirror napalm.rs. Ignition pays once per car. The first second matters
+## most, but holding a lane for 4.5 s stays within the same 45 HP budget.
+static func pool_damage(paid: int) -> float:
+	if paid == 0:
+		return 14.0
+	if paid <= 4:
+		return 4.5
+	return 1.0 if paid < POOL_TICKS else 0.0
+
+
 ## One hit on entry, then at most one per driver per quarter second. Check
 ## occupancy at physics rate: a boosting car clears the pool in <0.2 s.
 ## Leaving and re-entering the edge cannot reset a driver's cooldown.
@@ -192,16 +207,20 @@ func _burn_contact() -> void:
 		var pos: Vector3 = c.car.global_position
 		var offset := pos - global_position
 		var height := offset.dot(global_basis.y)
-		if absf(height) >= 3.0 or offset.length_squared() - height * height >= POOL_RADIUS * POOL_RADIUS:
+		if absf(height) >= POOL_HEIGHT or offset.length_squared() - height * height >= POOL_RADIUS * POOL_RADIUS:
 			continue
 		if Combatant.allied(c, shooter):
 			continue
 		var id: int = c.get_instance_id()
 		if _age + 0.00001 < _next_burn.get(id, 0.0) or not c.exposed_to(global_position + Vector3.UP * 0.15):
 			continue
+		var paid: int = _exposure.get(id, 0)
+		if paid >= POOL_TICKS:
+			continue
 		_next_burn[id] = _age + POOL_INTERVAL
+		_exposure[id] = paid + 1
 		var before: float = c.health
-		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": POOL_DPS * POOL_INTERVAL,
+		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": pool_damage(paid),
 			"point": pos, "normal": Vector3.UP, "dir": Vector3.UP, "impulse": Vector3.ZERO, "weapon": "NAPALM"})
 		if c.alive and c.health < before and not MatchAuthority.current().is_networked():
 			SKIN.burn_wake(c.car)

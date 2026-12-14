@@ -65,8 +65,6 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 			true
 		)
 	super._spawn_bot(def, i)
-	var c = bots.back()
-	CarRoster.equip_signature(c, def.variant)
 
 
 func start_round() -> void:

@@ -152,6 +152,7 @@ as bob set_ready "$MID" true >/dev/null
 check "all ready -> countdown" "$(val "SELECT state FROM game_match WHERE id = $MID")" "(countdown = ())"
 expect_err "cannot swap on the grid" "chosen in the lobby" alice choose_car "$MID" '"toxic_pearl"'
 check "night finish keeps armor class" "$(val "SELECT health FROM match_player WHERE id = $A")" 125
+check "night finish keeps Whiteout" "$(val "SELECT variant FROM signature_state WHERE mp_id = $A")" police
 B=$(val "SELECT id FROM match_player WHERE match_id = $MID AND name = 'Bob'")
 check "both spawned alive" "$(sql "SELECT alive FROM match_player WHERE match_id = $MID AND alive = true" | wc -l | tr -d ' ')" "2"
 expect_err "no firing during countdown" "not live" alice fire_weapon "$MID" 1 '"mg"' 0 0 0 0 0 -1 '{"none":[]}'
@@ -165,6 +166,7 @@ ARMED_AT=$((SECONDS + 13))
 expect_err "firing locked" "opening truce" alice fire_weapon "$MID" 1 '"mg"' 0 0 0 0 0 -1 '{"none":[]}'
 expect_err "hits locked" "opening truce" alice report_hit "$MID" 1 "$B" 100
 expect_err "rams locked" "opening truce" alice report_ram "$MID" "$B" 88
+expect_err "signature locked" "opening truce" alice activate_signature "$MID" 1
 expect_err "pad locked" "opening truce" alice claim_pickup "$MID" '"heat_1"'
 expect_err "salvage locked" "opening truce" alice collect_salvage "$MID" 1
 expect_err "environment locked" "opening truce" alice hit_object "$MID" '"test"' 1
@@ -234,6 +236,8 @@ say "alice takes the power missile on the Crown"
 drive alice "$A" 0 3.4 2
 as alice claim_pickup "$MID" '"power_1"' >/dev/null
 check "alice power ammo" "$(val "SELECT ammo_power FROM match_player WHERE id = $A")" "1"
+expect_err "partial charge cannot activate" "signature not ready" alice activate_signature "$MID" 1
+check "Power charge survives failed activation" "$(val "SELECT charge FROM signature_state WHERE mp_id = $A")" 25
 drive bob "$B" -60.6 0.8 42.4
 as bob claim_pickup "$MID" '"repair_1"' >/dev/null
 check "full-health driver leaves repair armed" "$(val "SELECT ready FROM pickup_pad WHERE match_id = $MID AND pad_id = 'repair_1'")" true
@@ -270,6 +274,7 @@ expect_err "empty weapon rejected" "no power ammo" alice fire_weapon "$MID" 2 '"
 expect_err "hit with someone else's shot rejected" "unknown shot" bob report_hit "$MID" 1 "$A" 50.0
 as alice report_hit "$MID" 1 "$B" 500.0 >/dev/null
 check "bob health after power missile (capped at 72)" "$(val "SELECT health FROM match_player WHERE id = $B")" "28"
+check "validated damage fills one charge" "$(val "SELECT charge FROM signature_state WHERE mp_id = $A")" 65
 expect_err "per-shot damage cap enforced" "NothingLeft" alice report_hit "$MID" 1 "$B" 10.0
 fire alice 3 rocket "$A" "$B" >/dev/null
 as alice report_hit "$MID" 3 "$B" 48.0 >/dev/null
@@ -297,6 +302,7 @@ say "respawn"
 sleep 2.3
 check "bob respawned" "$(val "SELECT alive FROM match_player WHERE id = $B")" "true"
 check "bob health reset" "$(val "SELECT health FROM match_player WHERE id = $B")" "100"
+check "wreck clears ram charge" "$(val "SELECT charge FROM signature_state WHERE mp_id = $B")" 0
 check "respawn teleport (spawn_seq)" "$(val "SELECT spawn_seq FROM car_state WHERE mp_id = $B")" "$((SEQ + 1))"
 
 say "second kill ends the match (kill target 2)"
@@ -318,6 +324,7 @@ sleep 8.3
 check "match finished" "$(val "SELECT state FROM game_match WHERE id = $MID")" "(finished = ())"
 check "players freed" "$(val "SELECT current_match FROM player WHERE name = 'Alice'" | opt)" "none"
 check "transient rows cleaned" "$(sql "SELECT mp_id FROM car_state WHERE match_id = $MID" | wc -l | tr -d ' ')" "0"
+check "signature rows cleaned" "$(sql "SELECT mp_id FROM signature_state WHERE match_id = $MID" | wc -l | tr -d ' ')" "0"
 check "scoreboard kept" "$(sql "SELECT id FROM match_player WHERE match_id = $MID" | wc -l | tr -d ' ')" "2"
 
 echo

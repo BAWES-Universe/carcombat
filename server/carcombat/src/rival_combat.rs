@@ -9,7 +9,7 @@ const SERVER_SHOT: u32 = 1 << 31;
 const BURST: usize = 4;
 const MG_RATE: f32 = 11.0;
 const MINE_ARM: f32 = 0.8;
-const POOL_TICKS: u8 = 18; // 4.5 s at four ticks/s
+use napalm::TICKS as POOL_TICKS;
 
 #[derive(SpacetimeType, Clone, Copy)]
 struct RivalPoint {
@@ -274,7 +274,8 @@ fn pool_contact(pool: Vec3, pos: Vec3, vel: Vec3) -> Option<Vec3> {
         let t = contact(flat(prev), flat(now), 6.)?;
         moved(pos, vel, (t - 1.) * 0.25)
     };
-    ((at[1] - pool[1]).abs() < 3.).then_some(at)
+    // Match SpecialOrdnance.POOL_HEIGHT: a held jump clears the flames.
+    ((at[1] - pool[1]).abs() < 2.4).then_some(at)
 }
 
 /// Rotate on the shortest arc up to the same angular budget as the cosmetic
@@ -478,8 +479,9 @@ impl Frame<'_> {
             if self.stopped || !self.enemy(shot, b) { continue; }
             let pos = car_pos(&b.car);
             let Some(at) = pool_contact(p, pos, car_vel(&b.car)) else { continue };
-            if rival_nav::clear(&self.room.map_id, p, at) {
-                self.damage(shot, i, 2.5, shot.origin.into(), at);
+            if b.mp.shield_until <= self.ctx.timestamp && rival_nav::clear(&self.room.map_id, p, at) {
+                let amount = napalm::pilot_tick(self.ctx, shot.fire_id, b.mp.id);
+                self.damage(shot, i, amount, shot.origin.into(), at);
             }
         }
         shot.burns = due;
@@ -681,7 +683,7 @@ mod tests {
         let t = -32. / vel[2];
         let landed = up(moved(from, vel, t), -0.5 * motion("napalm").gravity * t * t);
         assert!(dist(landed, target) < 0.01);
-        let max = splash("napalm", 0., false) + 2.5 * POOL_TICKS as f32;
+        let max = splash("napalm", 0., false) + (0..POOL_TICKS).map(napalm::tick_damage).sum::<f32>();
         assert_eq!(max, rules::weapon("napalm").unwrap().cap_per_victim);
     }
 
@@ -695,6 +697,26 @@ mod tests {
         let t = -32. / vel[2];
         let landed = up(moved(from, vel, t), -0.5 * motion("napalm").gravity * t * t);
         assert!(t < 0.7 && dist(landed, moved(target, moving, t)) < 1.);
+    }
+
+    #[test]
+    fn oil_entry_and_speed_matter_even_at_the_pilot_sample_rate() {
+        let cross = |kmh: f32, height: f32| {
+            let vel = [kmh / 3.6, 0., 0.];
+            let start = [-5.94, height, 0.];
+            let hits = (0..POOL_TICKS).filter(|&i| {
+                let pos = moved(start, vel, f32::from(i) * 0.25);
+                pool_contact([0.; 3], pos, vel).is_some()
+            }).count() as u8;
+            (0..hits).map(napalm::tick_damage).sum::<f32>()
+        };
+        assert_eq!(cross(41., 0.8), 32.);
+        assert_eq!(cross(140., 0.8), 18.5);
+        assert_eq!(cross(222., 0.8), 14.);
+        assert_eq!(cross(140., 3.25), 0.);
+        assert_eq!(cross(140., 2.45), 0.);
+        assert_eq!(cross(140., 2.35), 18.5);
+        assert_eq!(cross(0., 0.8), 45.);
     }
 
     #[test]

@@ -69,3 +69,9 @@ func collect_salvage(field, id: int, c) -> void:
 func buy_upgrade(field, c, stat: String) -> void:
 	if not is_networked():
 		field.apply_purchase(c, stat)
+
+
+## Offline casts run in SpecialWeapons. Only the owning
+## network session can submit an intent for a replicated charge.
+func request_signature(_driver, _seq: int) -> bool:
+	return false

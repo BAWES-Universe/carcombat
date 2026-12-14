@@ -32,6 +32,9 @@ var _lock_t := 0.0
 var _wander := Vector3.ZERO
 var _wander_t := 0.0
 var _clock := 0.0
+var _pulse_at := Vector3.ZERO
+var _react_at := 0.0
+var _clear_at := 0.0
 var _weave_phase := 0.0
 var _side := 1.0
 var _drive_by_t := 0.0
@@ -100,6 +103,14 @@ func _ready() -> void:
 				_roads = ROUTES.for_world(world, BOUNDS.radius)
 				_search_at = _weave_phase * 0.04
 		combat.mg_spread_deg *= lerpf(2.2, 1.0, clampf(aim_skill, 0.0, 1.0))
+
+
+## See the same danger zone as a human. Reaction time consumes part
+## of the window. Only existing steering, throttle and Heat can help.
+func warn_pulse(center: Vector3, delay: float) -> void:
+	_pulse_at = center
+	_react_at = _clock + reaction
+	_clear_at = _clock + delay
 
 
 func _physics_process(delta: float) -> void:
@@ -181,6 +192,15 @@ func _physics_process(delta: float) -> void:
 		if high != null:
 			goal = high
 
+	if _clock < _clear_at and _clock >= _react_at:
+		var outward := (pos - _pulse_at).slide(Vector3.UP).normalized()
+		# Hold a crossing line through the zone instead of turning back
+		# into it when already moving too fast for a sharp turn.
+		var ahead := -car.global_basis.z
+		if speed > 15.0 and ahead.dot(outward) > -0.9:
+			outward = (ahead + outward * 0.55).normalized()
+		goal = pos + outward * 32.0
+		state = "flee"
 	if storm != null:
 		var safe: Vector3 = _storm_route(pos, goal)
 		if safe != goal:

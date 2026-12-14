@@ -16,6 +16,8 @@ signal player_row(row)                            ## CarcombatMatchPlayer insert
 signal player_left(row)
 signal car_row(row)                               ## CarcombatCarState insert/update
 signal pad_row(row)                               ## CarcombatPickupPad insert/update
+signal signature_row(row: CarcombatSignatureState, snapshot: bool)
+signal signature_refused(seq: int)
 signal damage_row(row)                            ## Authoritative feedback only
 signal fire_refused(shot_id: int, weapon: String)
 signal fire_row(row)                              ## CarcombatFireEvent insert
@@ -42,6 +44,7 @@ const MATCH_QUERIES := [
 	"SELECT * FROM pickup_pad WHERE match_id = %d",
 	"SELECT * FROM fire_event WHERE match_id = %d",
 	"SELECT * FROM damage_event WHERE match_id = %d",
+	"SELECT * FROM signature_state WHERE match_id = %d",
 	"SELECT * FROM kill_event WHERE match_id = %d",
 	"SELECT * FROM salvage_drop WHERE match_id = %d",
 	"SELECT * FROM car_upgrade WHERE match_id = %d",
@@ -328,6 +331,9 @@ func _on_reconnected() -> void:
 		var pose = car_state(mp_id)
 		if pose != null:
 			car_row.emit(pose)
+	if not couch_guest:
+		for row in client.db.signature_state.find_by_match_id(match_id):
+			signature_row.emit(row, true)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():
@@ -504,6 +510,9 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		var pose = car_state(row.id)
 		if pose:
 			car_row.emit(pose)
+	if not couch_guest:
+		for row in client.db.signature_state.find_by_match_id(match_id):
+			signature_row.emit(row, true)
 	for row in client.db.pickup_pad.find_by_match_id(match_id):
 		pad_row.emit(row)
 	for row in client.db.map_object.iter():
@@ -711,6 +720,9 @@ func _on_row(table: StringName, row, _inserted: bool) -> void:
 			pad_row.emit(row)
 		&"map_object":
 			object_row.emit(row)
+		&"signature_state":
+			if not resyncing:
+				signature_row.emit(row, false)
 		&"damage_event":
 			if _inserted and not resyncing and match_state == CarcombatTypes.MatchState.Live:
 				damage_row.emit(row)
@@ -750,7 +762,7 @@ var _last_move_tick := 0
 ## Order fast drive-through proposals after the next movement reducer on
 ## this seat's socket. Drop stale proposals on a disconnect, KO or pause.
 func claim_on_next_pose(pad_id: String) -> void:
-	_crossed_pads[pad_id] = {"expires": Engine.get_physics_frames() + 4, "retry": false}
+	_crossed_pads[pad_id] = {"expires": Engine.get_physics_frames() + 4}
 
 
 func send_car(car: RigidBody3D, tick: int) -> void:
@@ -774,26 +786,27 @@ func _after_pose(tick: int) -> void:
 	var batch := _crossed_pads
 	_crossed_pads = {}
 	for id in batch:
-		if Engine.get_physics_frames() <= batch[id].expires:
-			var call := claim_pickup(id)
-			if call and not batch[id].retry:
-				_watch_crossing(call, id, tick)
+		if Engine.get_physics_frames() > batch[id].expires:
+			continue
+		# A car can cover the entire wing pickup before a round-trip.
+		# Keep one retry ordered behind the very next pose. The first
+		# response may still be in flight. Cooldown and contact are
+		# always checked atomically by the server on both requests.
+		if batch[id].has("first"):
+			var first: SpacetimeDBReducerCall = batch[id].first
+			if tick > batch[id].tick and (not first.is_completed() or first.error_message == "too far from the pad"):
+				claim_pickup(id)
+			continue
+		var call := claim_pickup(id)
+		if call:
+			_crossed_pads[id] = {"expires": Engine.get_physics_frames() + 6, "tick": tick, "first": call}
 
 
-## A frame stall can bunch two movement updates inside the server's 30 ms
-## gate. A rejected crossing gets one more try against a newer pose, only
-## for the next 100 ms of driving. Never retry contention or lost requests.
-func _watch_crossing(call: SpacetimeDBReducerCall, pad_id: String, tick: int) -> void:
-	var expires := Engine.get_physics_frames() + 6
-	var generation := drops
-	await call.wait_for_response(0.25)
-	if call.error_message != "too far from the pad" or _leaving or resyncing or drops != generation \
-			or Engine.get_physics_frames() > expires:
-		return
-	if _last_move_tick > tick:
-		claim_pickup(pad_id)
-	else:
-		_crossed_pads[pad_id] = {"expires": expires, "retry": true}
+func activate_signature(seq: int) -> void:
+	var call := client.reducers.activate_signature(match_id, seq)
+	await call.wait_for_response(5.0)
+	if not call.is_ok():
+		signature_refused.emit(seq)
 
 
 func fire(shot_id: int, weapon: String, origin: Vector3, dir: Vector3, target_mp: int) -> void:

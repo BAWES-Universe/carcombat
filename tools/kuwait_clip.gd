@@ -9,6 +9,11 @@ var shot: Camera3D
 
 
 func _initialize() -> void:
+	if "--field" in OS.get_cmdline_user_args():
+		if not preload("res://tools/steam_scene.gd").install():
+			quit(1)
+			return
+		process_frame.connect(preload("res://tools/steam_scene.gd").mute_score)
 	take = OS.get_cmdline_user_args()[0]
 	scene = load("res://main.tscn").instantiate()
 	var arena: String = {

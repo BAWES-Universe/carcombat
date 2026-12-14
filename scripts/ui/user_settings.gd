@@ -89,6 +89,7 @@ const FOLIAGE := ["auto", "low", "medium", "high"]
 const TERRAIN := ["auto", "light", "full"]
 static var foliage := "auto"
 static var terrain := "auto"
+static var deck := OS.get_environment("SteamDeck") == "1"
 static var quality := DEFAULT_QUALITY
 static var volumes := {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 static var driver_voices := true
@@ -120,13 +121,21 @@ static var _launch_sync := DisplayServer.VSYNC_ENABLED
 static var _loaded := false
 
 
+## The arena is built before the menu loads. Resolve the same preset in both
+## places, including first boot on Deck and profiles from the old settings UI.
+static func video_quality(cfg: ConfigFile) -> String:
+	var fallback := "performance" if deck else DEFAULT_QUALITY
+	var q := str(cfg.get_value("video", "quality", ""))
+	if q == "" and cfg.has_section_key("graphics", "quality"):
+		q = str(_OLD_QUALITY.get(str(cfg.get_value("graphics", "quality")), fallback))
+	return q if q in QUALITIES else fallback
+
+
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK:
-		var q := str(cfg.get_value("video", "quality", ""))
-		if q == "" and cfg.has_section_key("graphics", "quality"):
-			q = str(_OLD_QUALITY.get(str(cfg.get_value("graphics", "quality")), DEFAULT_QUALITY))
-		quality = q if q in QUALITIES else DEFAULT_QUALITY
+	var status := cfg.load(PATH)
+	quality = video_quality(cfg)
+	if status == OK:
 		var f := str(cfg.get_value("video", "foliage", "auto"))
 		var t := str(cfg.get_value("video", "terrain", "auto"))
 		foliage = f if f in FOLIAGE else "auto"
@@ -221,7 +230,7 @@ static func save_settings() -> void:
 
 
 static func reset_defaults() -> void:
-	quality = DEFAULT_QUALITY
+	quality = video_quality(ConfigFile.new())
 	foliage = "auto"
 	terrain = "auto"
 	volumes = {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}

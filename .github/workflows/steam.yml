@@ -29,6 +29,8 @@ jobs:
           python-version: '3.12'
       - name: Check channel boundaries, VDF and payload allowlist
         run: python -B tools/release/steam_test.py
+      - name: Verify source media against the reviewed inventory
+        run: python -B tools/release/rights.py
       - name: Check cast inventory and public release gates
         run: python -B tools/release/content_audit_test.py
 

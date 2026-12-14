@@ -80,7 +80,7 @@ static func at(p: Vector2) -> Vector3:
 
 
 static func build(parent: Node3D) -> void:
-	preload("res://scripts/world/frontier_surface.gd").build("jal", parent, HALF, CELL, 60, height, surface, _horizon)
+	preload("res://scripts/world/frontier_surface.gd").build("jal", parent, HALF, CELL, 40 if PostFX.light_terrain() else 60, height, surface, _horizon)
 
 
 static func surface() -> ShaderMaterial:

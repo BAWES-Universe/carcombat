@@ -22,7 +22,7 @@ func _on_play() -> void:
 
 
 func _on_quit() -> void:
-	get_tree().quit()
+	preload("res://scripts/audio/audio_shutdown.gd").request(get_tree())
 
 
 func _hide_title() -> void:

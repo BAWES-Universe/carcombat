@@ -1,0 +1,281 @@
+file,source,terms,use,sha256
+addons/SpacetimeDB/nodes/row_receiver/icon.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,33f37b5ad6d4b397c48c527bf9f288ecb6a96f9a2ed1c5282caca666d126dd37
+addons/SpacetimeDB/ui/icons/ActionCopy.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,e1ad7afae47e6cfe9504f1bdf8bcf3cc7d0d21d5770721703e26b15a78950420
+addons/SpacetimeDB/ui/icons/Add.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,6077e0c53d03aed397be8104d707bfb96842be8046d138eb756e0dda8a137d56
+addons/SpacetimeDB/ui/icons/Clear.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,84abbf3d4490fba0203aa85da83d7ede039456be1944a19208381fc9023d99b8
+addons/SpacetimeDB/ui/icons/Error.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,93bdae577b6ff1de3a23ca5699cea918e5052a76c71c19477beff49098e5f798
+addons/SpacetimeDB/ui/icons/Remove.svg,Godot SpacetimeDB SDK / addons/SpacetimeDB/LICENSE,MIT,SDK,442a885f332a099e65a8a1ffc4cef50507229dea48e677eb2f429c1c14a7d52c
+assets/audio/armed.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c905ad0630f435de55e7149cc0f9eaf077c3d407f292e8fe8c4e5499a28e671e
+assets/audio/boom_home.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3f6fbbb4d788605c27302d0d1357131f66c8126b8ba29ca4180d7e9ea9c7d3f6
+assets/audio/boom_lights.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bfe0f19b84721a9f0029cb66e05f6de329d60a75bafb7482266225fc6c021a7e
+assets/audio/boom_pulse.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,90726193b9974ad9734358b0d1949217c7b5ff00c84f5be5fbac232f6c90db03
+assets/audio/boost.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ba29249f98c0a44e1132d8f18d8de1448c46d34a9d5e293aaf4a79e432a5e4fb
+assets/audio/boost_hold.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bcf598dd220e5bae0ffe4e1a8cee946c3d51bd32ed06479b64e256eb4b422b72
+assets/audio/boost_release.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,fde3b65934c9a73c03170bfe75df37a99875f1ff022e4e68038a2b276b23bb77
+assets/audio/bullet_hit.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,302d8090d3c727b3fe2c07a8c30fc4c699475eeba16f605e6433ac01401ef8e8
+assets/audio/bullet_hit_b.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,57c2827c4f4bbc490ad5f4e94f125713868fba0f3b27cf1161df1d9e7ce7a680
+assets/audio/bullet_hit_c.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d2358da3b371054c2196cab49f9bf8b04b2be4256d339e6a1c1330fe77e64a68
+assets/audio/burn_dealt.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,cbd8479e6ed5f2a52e77d1ce1c6ee38e948ab9ae7b197324fce1a6f3ddc20ca2
+assets/audio/burn_taken.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f57a27b74b308a3e6d068f2def72bad87dd32408a14c11c09ad7bf637d7b418c
+assets/audio/cabin_desert.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bf66aa7b48863600b66baf40086e917569445bc3280be2dc7c8c1494f4031a50
+assets/audio/cabin_hero.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,541b6355c551aefac932c37dc2b1310cbb18c98c82d77eb79db8700c4aa6d2b6
+assets/audio/cabin_police.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,6e49f732d19281435646235508b74045d63753d466d1ac6acd53bd66b2cfa62e
+assets/audio/cabin_raider.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ca618c4d647a7dc2ebf8c3fff04c4e77fd98f8f124a12ff847a601175cf68c83
+assets/audio/cabin_scrap.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f770107810c4b9afee7162e7999bf5e160897545eab6d74cb06cee1b1cf57992
+assets/audio/cabin_toxic.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,15d072389c7745ab6d4af969e106b5e7d06017f8b9a35c9f78c6967498de6b28
+assets/audio/confirm.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,81ac5ac287d6a1701215cd131420dd4b5f4e1196f3c8a36bb2fab77353379d7d
+assets/audio/cycle.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,156c1f9add75b93b0d9661ad8f5eb9b269340c1c5665ff29643658c7e1e2c0f6
+assets/audio/drivers/desert_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,644a0205d5e996cd2865a7ca0903abf525706655f8c0764c9cf1ab39237f0749
+assets/audio/drivers/desert_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,b7052adfc142e2dcd7f840e4288ab2ef7c605ab70be1a0b2d9eb0ce84d452bfc
+assets/audio/drivers/desert_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,485959a7ae06f9c5af2bacbe3d293feb5d28c04d6140e124335ccf00a46f705d
+assets/audio/drivers/desert_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,622a8b5e8b5018e43b5af3848be49b20581ec92b24fcf1f6ef49fc6843b5c17e
+assets/audio/drivers/desert_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,0cdf8d0fdba0e2ab740bece01f8c53bc357f08bea6e5c4076372150d7c7c7998
+assets/audio/drivers/hero_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,dbec30a792f7e2b573280ac313a418ad9a8a0bda3041b9ab3e8f25e580b6c0f0
+assets/audio/drivers/hero_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,7803bbba2fe690f8d556aff45d8514791092d27ae840e9d651108cca3a49884b
+assets/audio/drivers/hero_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,dde232e906817ce39d6721c4c1ad04592db2d56ca780fbb3637c035af7b79a10
+assets/audio/drivers/hero_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,41a9ebc18ab74d0fd0bd1f2f9fdad53664e4cbac05b5fc7010361b766f07934e
+assets/audio/drivers/hero_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,824ea8ccc706237cd5daa4480a8125b5dd0c05c5c2ba96e9641e65ac6222a390
+assets/audio/drivers/police_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,f25073658cb422792fa2cad9c24d5d3ed81a0c012cf35c2535d0f6c0405b8d8e
+assets/audio/drivers/police_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,50b6d315b2a9a7a608ac1e932cf9ccdc912bde29efacafe814b5e76f7b8722b7
+assets/audio/drivers/police_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,d410d00ac95838d742feb5c3856c1fd9aff4ecff8887efbe72311432acc933b2
+assets/audio/drivers/police_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,032deac05f8f6a58232d5c653540aad608fc41113bf5e610042ef05639ae29c2
+assets/audio/drivers/police_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,aae2cf8548303f45df9ec5a89e7cd964db79159ad6f7bcf3fb9a0d8ab8346c8a
+assets/audio/drivers/raider_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,f15fbdffcda8e69b57941fea1c7205a96188a4f8346333138b231ff0e76a277c
+assets/audio/drivers/raider_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,33ac528976ab53dab83793ba530c3a6abff70d7f3b9a378832b96f8c40449164
+assets/audio/drivers/raider_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,21fe9d543be85d4d263524cb9d82562d878cb527066f2a4d5382ac08ddae7da5
+assets/audio/drivers/raider_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,6d49c796c6531a5de7f7b66904fa451e46be93b902c645717f2ef704aef45b65
+assets/audio/drivers/raider_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,0644f1c6cd4c3fef140d0c3caed9f514c0a692fa8982cb708e8a8f0650ef44a3
+assets/audio/drivers/scrap_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,ebdd26c11228f60aa7d3e351e5855c2a8a4016b01f4d669ffe6bd4d2e9cd8bc3
+assets/audio/drivers/scrap_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,82e44faa22abe20f108f3b0a599438cb6737f0298dc7f33e07227edfaa9c95d8
+assets/audio/drivers/scrap_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,5ad6ee1b1a80e070a8d33540c68ccd30f8a4404a771e92dc297cf30b7dfcfd6b
+assets/audio/drivers/scrap_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,65dfc8615fccbc286a9304b4419c0899f6572939a25c742ebb46ce2873364825
+assets/audio/drivers/scrap_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,30575702a78da53d12622de41e860f24234f863b7cae4f8ee020807c5a857001
+assets/audio/drivers/toxic_ko.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,32e5a6dab97e37463be814ed5cc896be382e60ca2b1aeafcde4a3ea027566581
+assets/audio/drivers/toxic_pick.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,39e71d3879c4a9983be421a81a80a031b9d58d2731eb1ad91f2b1cd04cb8732d
+assets/audio/drivers/toxic_skill.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,904f35ceae5099170cc93a3674e137adfcedc1539dd71c9529881a7d379e8fff
+assets/audio/drivers/toxic_start.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,48b2837a5bc9b75f8aecdaed1597f1506a74e37c58cc2804a7d5beb0373817d4
+assets/audio/drivers/toxic_win.ogg,ElevenLabs / docs/STEAM_RIGHTS.md,owner evidence required,studio only,16a21dc90b02c37d718e21eb2452c693004fc1fa81a347cd3409d6ee5ea3aef5
+assets/audio/engine_high.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,95c90621d4bbe8353ca94ef0aec3b363954e83edba8303add4a5ea09f3aa0df9
+assets/audio/engine_idle.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3fd22f51e1c9eab6f15776f37860b3474b8b22ae0886295e31df286672f856bf
+assets/audio/engine_low.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,5d1762e5fbfe49b8f39e06038200bf25fb3e6c94e9720e295b5922bf4c95d733
+assets/audio/explosion.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,02a4c1c9dac8659c42d4064ff941e9394aa60a633641dacaccfc1144ddc4bb96
+assets/audio/explosion_small.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,66e4786d9fb7e69ba65a9adf2e27cffb298613fb7af63a158d774ece5ced0d0b
+assets/audio/flyby.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,678a6468615ef72b12e362af0fb1ec6ace52588400d8df5f3ecb6a03ddf6c5f4
+assets/audio/freeze_fire.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,e4846b67dc13230fc44c2c29d1160016d2842a33e4cb997d4f50cc7c1e68c688
+assets/audio/freeze_hit.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,680f560034f36997282b4d35cca517e2c73f3aa45e7b8875c46234ecfecc21a6
+assets/audio/gear.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,faf205a5c6f99d3f03a0d214f9664f825efd6befb19a6d373b5071847c4f976e
+assets/audio/ground_hit.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,2fdc69470f2a33b285465b00c2b4f0c69626a75a86341cacd2f30a0c2b80afbe
+assets/audio/heat_pickup.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,470a86d46ea4d070946be87df88f9105c7db857d80e1888659061f44fbc42c21
+assets/audio/heat_tick.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c3b4b3b9ce0b6028fccccda1cdf881b342dd124b8f69beb3354de818294aa84e
+assets/audio/heatball_goal.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c64b7118895dc6acba44071ff7cd4c2eb2acf8f5f8007a1ed24159b0c7c834e5
+assets/audio/heatball_kickoff.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,8943048770139d067c55dda57151b50f157f585baf9148b4ecd5d54ec8cd3a6a
+assets/audio/heatball_tick.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c491de2712afcc0fd3e1d087e4cbb9d086371b32d98c0c366dad8b7e219fe218
+assets/audio/homing_launch.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ee3fc633785d376ad083bb2bfc0d85b69e66698b20c4882e8874c1be75c34c69
+assets/audio/impact_metal.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,6f07acf39c70153cb4e83570c7ba4fb52437902dfa09fbb6bc82e723606ef830
+assets/audio/jal_wind.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,e3e979c46cd744b9b8fd0c0d96382b7f16bfecf7275168d99a6625c2578e8413
+assets/audio/landing.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,dbc31a75fb6c7857944fba1faf3ce6a064b94193363339b4e232c8b904a3be30
+assets/audio/lock_acquire.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,19b14192761750dc5d63e7d18bb42b1896292f88a83bafd8fff0b7d23b92f93f
+assets/audio/lock_on.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,9db0dacc360423af0c6d32ed5a9e71bd1c53768aafd385a8eb5b2b91c00ed364
+assets/audio/mg_shot.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c278b0d8de14a76a5ff2ee704dda71e1bd745b0d77582b558e53d64a5c360e35
+assets/audio/mg_shot_b.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4dc976f9b2b562be084fdcf170c44df3907af7fa661aa08f71e67f33a4722059
+assets/audio/mg_shot_c.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,9dbf4395fbb239494fac5ed1f3ba105dc7505f1d08e8db23b735415340fe903e
+assets/audio/mine_drop.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,5b8fc57d0c335ae7dfc522fc19b175d25ba64d9bd97dcdeb5f3f8dbb6895e696
+assets/audio/music_loop.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d352248083232e8b29ed1b837766749f3e85b26cae88f09694bf2666a019bb97
+assets/audio/music_pursuit.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,022ed27683e5142bc51d17866a1172530b37df773eecd03f9bd209e82ee45a50
+assets/audio/napalm.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,db1289fd5c1c38e385c748e3422e3e958110dab4984b49c6c0a9fa90ede4a5ca
+assets/audio/napalm_air.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,33d6096092ddad767dc022b77653c87ec67723a5a9b433fd0fe31d8f4d8a233f
+assets/audio/napalm_ground.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bc1e9852d42844250e51082f2c6a2c663706425a499fea6f00d3d5cf840a32ed
+assets/audio/napalm_launch.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1011b37e3c4b98d756e4998892afe133de1d098b97b88938146ba0369dc2e323
+assets/audio/pickup.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c7d88cc0dfe33977f27a5ddb095a2503a63b4a5e57cf2fce15e1ce7a94fc4a0c
+assets/audio/pickup_power.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a2634934a75aa1348cced47028a75f4094313fcb51b11b6b1fdd30b57bfc7db2
+assets/audio/power_launch.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,32cc8cd5e784a900cd95fb8efb889a2b53aaa8d653536755762b7126a772677a
+assets/audio/rack_freeze.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4550c6165ec0773d42070504070abee471466688036810a94f2b236e8cc0c8c7
+assets/audio/rack_homing.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,b112f7c22909e54bd88351ac6bb9a4996bdb06b3f464436b3b65e65e7f68a6c1
+assets/audio/rack_mines.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bb40019c2be43c784439b04d6d7ad63b25680de57133d5e1063d032eebb857fc
+assets/audio/rack_napalm.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,2e1cd73c72e75dc983bab04e700fdf828b37eeff8f48af79feac7f524047d45c
+assets/audio/rack_power.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,e0135bfb2cb13e59823ba47f7a73d0ce973b225a91a1517b1d089bc9eb2663b5
+assets/audio/rack_special.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,afb5e43ee9c926028959a0b23d6057b76cff317722589090770838ae728b0c39
+assets/audio/rain_roof.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1ede82ef84b79ab483047a2e369e3c39c76afffc69e55c079c69ce5282a0785c
+assets/audio/road.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,2944d915d48a70e1599b30a63f4b973c198e7ba0d43c129a2bb3e7e737fce235
+assets/audio/rocket_launch.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,5840724a9bb12c10481d26da748863f22079b6b08ae9faa8693dc33d97922f12
+assets/audio/scrape.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d4fd73d003f6497ca457e15f48317301ebdff98a921f3af848ba51979b5ed592
+assets/audio/sig_desert.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,fe195cc12caa5c699ba44a9bb10a630efb3b252508e120b62b4241785c6e1a44
+assets/audio/sig_hero.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3f90ddd5f8f3378dd4700f2d9d7aa3d8c3654a93a6affeff49802b1afc7fabf8
+assets/audio/sig_police.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3af6b698e3cb6f1a5b74ec6975084355a7a90f39646eb94383a4818be24e49f8
+assets/audio/sig_raider.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,71ed103cc5a37329018a0b6341ff9a9aa23ca898e4ddd7833057a0ce2442563d
+assets/audio/sig_scrap.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,5a2c998b74cc68afea41298298e28df5c4ae93e6ef3f51527ee2cab6e32c6cb4
+assets/audio/sig_toxic.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ff77fa51a40fbd63e7b4908d26d373ae35780af54a7f9eea2ad31c282fc88dda
+assets/audio/signature_ready.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a0b7e80dae0327eb4a609eecd5580ee176b3bda35503cf5e93a0bbae7b4f6809
+assets/audio/tell_desert.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d323c5aa195547bda58d602c3dfc5a969faf730cdff659cba841b2f90e258abc
+assets/audio/tell_hero.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,da7da4fdec8c7be9fe25476024218d9aa8db9d3acd580aadad53eee47325a693
+assets/audio/tell_police.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f24327331dbb262b1abde7520a3d097e09b00648083c054f7d264b675bf69b08
+assets/audio/tell_toxic.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4d0eb2db51503b5992be99550d156e148a2badf18e0627c87b84d3eff1f28600
+assets/audio/thaw.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,85237d47b39d2c6c1c41ad6e06984aeb1a3a1b8ce44f47ae8c4ae2989c8dd1e5
+assets/audio/thunder.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f7e1dc7f5738b02b8874b61116362c535748539b828be49a4f8ce1ab1cc97028
+assets/audio/tire_gravel.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,e15ced6a009f3b6d3f3247170bdd2f415ef4ad2bd68027ca4c6c533f9775edb9
+assets/audio/tire_squeal.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,369b56b33cc86f4598ca2f8b14139d08014ea00dc4946a2c444f6a341bf6c907
+assets/audio/wafra_wind.ogg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,687ac80da835a4a4990c8e34008cdaaea76b9fea5bbac4186c048cb4766bde15
+assets/audio/warning.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ffda69fee56cb14cedd265bc8571821570d5b9d0e23e918adc8f47bfa8c9940d
+assets/audio/wind_loop.wav,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,df5058659dd543f7cbd99b4d950a2bdb3d9001a2d88a958f3f1a14266f30eabc
+assets/branding/boot.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ffc441b458eb22aec9629713bb28a6cbeb09c4320bae44fc928650e5a9da9dbd
+assets/branding/icon.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,69a5769b97ead2521680b434216a5db4d29e0bed216427a78dc6a1cba914ac69
+assets/branding/junkyard_heat.ico,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,44f480c1d22e62ae71730d09763e79d9b4eddf7d7d4861ffb002aed9aad93ba0
+assets/challengers/ali.png,tools/branding/challengers.py,CC0-1.0,both,6d2562ab624693fe68ef2bb7713c4d15a6ac38704f8c165bfb1674171baef5f6
+assets/challengers/amal.png,tools/branding/challengers.py,CC0-1.0,both,831e58c9452fcced2012e77e5d9dc617f02319921b7a483530789f316277350c
+assets/challengers/anoud.png,tools/branding/challengers.py,CC0-1.0,both,5a9c9adc276228aa28555ed81fb84d89e59677f3bd5b8abddc120df1d64e4ee4
+assets/challengers/dalal.png,tools/branding/challengers.py,CC0-1.0,both,c4c925deabec56be6d1df07eb1d435af72eebf3dc2bc9955fe347a4b425f2095
+assets/challengers/dana.png,tools/branding/challengers.py,CC0-1.0,both,f6ec90c1f80c16a5e45deb8eb2e454709c2749165c4e91c043f96b4b20d2a0d9
+assets/challengers/fahad.png,tools/branding/challengers.py,CC0-1.0,both,f513fe8a3a4b1f64955a71878c5c0a1c912873742ee1b4085bac5ef7d5fe9fc6
+assets/challengers/fajer.png,tools/branding/challengers.py,CC0-1.0,both,b37929aa75dccb649b19c16495bb98b085d2d41c2f4e61346ba1166d76cedba4
+assets/challengers/hamad.png,tools/branding/challengers.py,CC0-1.0,both,1f687adcd388d36f82099acb1c1771eee91ad46b1f04b15695588d100e833bc4
+assets/challengers/jassim.png,tools/branding/challengers.py,CC0-1.0,both,a3263b7f58088dc76848040ee89fcbd296cbe22712b45302fe5bd99bd342af90
+assets/challengers/khaled.png,tools/branding/challengers.py,CC0-1.0,both,f19a17b01cdd184ec31e08e0ce33cb99fe82a14a8b936dbceb0b5fdd43e521f3
+assets/challengers/latifa.png,tools/branding/challengers.py,CC0-1.0,both,dd3dcd43b6c7e3c1283e7f8c0fb02c4b91ecf03547cb618139d15619dfbe9808
+assets/challengers/lulwa.png,tools/branding/challengers.py,CC0-1.0,both,a0826766e5265e52003cba986fc5a964ed523bcc0f25de40dedb5701beeb9834
+assets/challengers/mariam.png,tools/branding/challengers.py,CC0-1.0,both,ac6fe20a7a77e4755a248ce6d3508603ee251304de2447bec112b599b2db2108
+assets/challengers/mona.png,tools/branding/challengers.py,CC0-1.0,both,f1c456e62987ac5935af60412b5db1b9d86281e592f1ddda2a25b6fe9e045dd1
+assets/challengers/nasser.png,tools/branding/challengers.py,CC0-1.0,both,e1af127db8add87f078baac150e4719336c9d32dce2912eca5979ca5a8f13e41
+assets/challengers/nawaf.png,tools/branding/challengers.py,CC0-1.0,both,69c5a93516a0e83e05be685863044a0128e9de5ea8c045f8eb547c285420af5c
+assets/challengers/omar.png,tools/branding/challengers.py,CC0-1.0,both,21e64cc047c8f2cc0fd8f8afedf626be778529056b33b4dd864c79d7d35b9c30
+assets/challengers/reem.png,tools/branding/challengers.py,CC0-1.0,both,298879922a960142adbcfb5507861be8dcf8f14a7359265038567628de528e9d
+assets/challengers/saad.png,tools/branding/challengers.py,CC0-1.0,both,945f35e5f61c78ad749f4706da81211e8dbeb395db3e3d2b91b4950e3e73dcff
+assets/challengers/saleh.png,tools/branding/challengers.py,CC0-1.0,both,df7d43a6a3bfc20f3c704a5f4c540e01184242f06266cc31cd1ee2a0ad74bdba
+assets/challengers/sara.png,tools/branding/challengers.py,CC0-1.0,both,7f413855be46107e764851ade610eea69f29ca9788373df5a6530944b8f834f3
+assets/challengers/shahad.png,tools/branding/challengers.py,CC0-1.0,both,10aafeb3a4f5e4c58fdd28c97923ec474635f70f32e977e0a8f4cc456b23d855
+assets/challengers/talal.png,tools/branding/challengers.py,CC0-1.0,both,d90454afdaedcaef8b09a2826c991b88c1fa2fde3cd42a0fe743584756bb215c
+assets/challengers/turki.png,tools/branding/challengers.py,CC0-1.0,both,e113666caf49ca2601dee992fe5a993ac06287b4d1fc6b2dca794156cb8e54ff
+assets/challengers/wafa.png,tools/branding/challengers.py,CC0-1.0,both,0182ceb9e60a68a77cd790e5b1da063a4380ca6cf2571196ee41790c16984df2
+assets/challengers/yousif.png,tools/branding/challengers.py,CC0-1.0,both,0ed99249cbb3424bcb91b437aecec7a80669a4f893fa3d85ccf21ffc57fdc079
+assets/drivers/desert.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,90fc67b6d941d99fcb9702da820c96908bdfb38ccd92007a4af7b8b8e54b9bb7
+assets/drivers/hero.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,af615a05411767adc71dfbdba50c4a4181fa54a606ebe04ea9121de04e3202e6
+assets/drivers/police.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,09b1dcce4b8669061a68db1438e98beb2056b5328e5bf24c82ee86ddb6046878
+assets/drivers/raider.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,710af4ddfa071d53eb1286ae15947884eb247c3538d82a2059a08574e81adce4
+assets/drivers/scrap.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,6297c0937a16d927fc2927bc26f4cd18088b205c5270e613220e03d9579afc60
+assets/drivers/toxic.png,OpenAI / docs/STEAM_RIGHTS.md,owner evidence required,studio only,fbfffd056a92cd6a654de9d7cd86fe91cb080b58e1c20641e2056338ab53a683
+assets/field_cast/desert.png,tools/branding/challengers.py,CC0-1.0,field substitution,2db6159c0ccceff69f39dc4d4e4d9a4dc41e8d4e7cc2f9d8d7705bb18ea55512
+assets/field_cast/hero.png,tools/branding/challengers.py,CC0-1.0,field substitution,f70c52ceae863dab2c0a93f2a01cbd22912d0762b4404944565054fc28ae40c8
+assets/field_cast/police.png,tools/branding/challengers.py,CC0-1.0,field substitution,54f409ff6d79184fae78f04b9464189815a7e7292c71b5629d9f2ee65f6173c0
+assets/field_cast/raider.png,tools/branding/challengers.py,CC0-1.0,field substitution,f1a9ab56e5e893822be8dee95a9e75822322c92ff05f960f40b8ff597c079030
+assets/field_cast/scrap.png,tools/branding/challengers.py,CC0-1.0,field substitution,22e80a81261b94cd2be2dfff378c0d46dd1a470f4f67bc754ec9e8f1ee988bfe
+assets/field_cast/toxic.png,tools/branding/challengers.py,CC0-1.0,field substitution,f313d4fb3b5e0cceb2354fefad0d6d87bfe60fecd86824785f28c792a376608c
+assets/fonts/SafatDisplay.ttf,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,79b1306f2e0fe5bb69b82c5a47a7a18da3283a23f19c945469f655d58491037c
+assets/fonts/SafatText.ttf,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f9a85c586d79583cc9ebdd2e1c90ab388cba54dc360b1677ab7de7560e682f2f
+assets/fonts/black_ops_one.ttf,Black Ops One / assets/fonts/BLACK_OPS_ONE_OFL.txt,OFL-1.1,both,282a825b5f294377387e3969f765408157dbea8da0f5d0aae68c6bc704b145b3
+assets/fonts/kenney_future.ttf,kenney.nl/assets/kenney-fonts,CC0-1.0,both,bd36e536cc26672bdba652547494a4877f2a446329bb7141840d9cd73bceffc2
+assets/fonts/kenney_future_narrow.ttf,kenney.nl/assets/kenney-fonts,CC0-1.0,both,572a3fc36adedf951365f77fa37011115363c7e8a537a308e563abdb299d7477
+assets/frontier/aerial_sand_diff_1k.jpg,polyhaven.com/a/aerial_sand,CC0-1.0,both,d5195c44aec087d2a30d3ca3a3fa3458a1898986e0572e9a8043f8245598557a
+assets/frontier/asphalt_04_diff_1k.jpg,polyhaven.com/a/asphalt_04,CC0-1.0,both,837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e
+assets/frontier/cliff_side_diff_1k.jpg,polyhaven.com/a/cliff_side,CC0-1.0,both,5c6858541108fc34e5726ecf4d8d942d6301155c489e7341619260f2909570c5
+assets/frontier/cliff_side_nor_gl_1k.jpg,polyhaven.com/a/cliff_side,CC0-1.0,both,28583860810a7d6d8ffddeaaff463408fc580338fd5a92c67b058207e75375a3
+assets/frontier/dry_ground_01_diff_1k.jpg,polyhaven.com/a/dry_ground_01,CC0-1.0,both,75222fc97a82b635a09cf8f2891dd58bc42e49599b9fda920b2c50193fe85e9f
+assets/frontier/dry_ground_rocks_diff_1k.jpg,polyhaven.com/a/dry_ground_rocks,CC0-1.0,both,491ac5be54859171730c620ad768a615f600b81ce00d83bbeab8a7aed7b199d8
+assets/frontier/dry_ground_rocks_nor_gl_1k.jpg,polyhaven.com/a/dry_ground_rocks,CC0-1.0,both,0bba49a710d0d1f7497ac7c72db2f0ed622ed07397539ce2d5ba756bf5fb3051
+assets/frontier/jal_ground.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,6de6d7f1bcf216aeeae0eaf657d0238aeef7b80413d880bbd390df7debca6bd5
+assets/frontier/jal_light.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,43f7a5cfb27a8f258037589730b8530ade0bb82d4d693f81eb2b6615e04c3b3b
+assets/frontier/namaqualand_boulder_02.obj,polyhaven.com/a/namaqualand_boulder_02,CC0-1.0,both,f2bf03630b90dc5004c80d5f4ad007580a84d7c85fdf7fa4b69201a6ee92c9b4
+assets/frontier/namaqualand_boulder_03.obj,polyhaven.com/a/namaqualand_boulder_03,CC0-1.0,both,a3d490d7d83f72b6a8cc75d4dece0246301a5c1712522ff649bcb30eb8386920
+assets/frontier/namaqualand_boulder_04.obj,polyhaven.com/a/namaqualand_boulder_04,CC0-1.0,both,44058a945bcb0302321721e1eb9ffb5efb9de17aa4d943001e2d218cafc74c70
+assets/frontier/namaqualand_boulder_06.obj,polyhaven.com/a/namaqualand_boulder_06,CC0-1.0,both,358b5bbe8a76012745d48f384891c145d6cd85f7f1f60968fadcc687dc01ee02
+assets/frontier/namaqualand_cliff_01.obj,polyhaven.com/a/namaqualand_cliff_01,CC0-1.0,both,7f69aa948b2888872e9b4813296e5c5598c7433475d968406f6731cccf564d15
+assets/frontier/namaqualand_cliff_02.obj,polyhaven.com/a/namaqualand_cliff_02,CC0-1.0,both,11675bda91193e1a6b3456998e7485c20e29d5dc201e89f150a925906841e989
+assets/frontier/roadside_camp.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f8049911e0a9442e6c94a1a946211e834441c495f17ae220a5ed7349a53f1e47
+assets/frontier/roadside_dhow.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,83b695aafd09555fbba333bfaff9e339fece9740a7c25374ca809a73a5af79bb
+assets/frontier/roadside_farm.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1db5b25b54c8cd6080f408d8ebe74113d14c285100ecf117bf698d93b02d974c
+assets/frontier/roadside_pump.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,2238ded1998c6d0ea5d07537b0f2bdd102294c8cee506b8f678d0c52e64ed7e1
+assets/frontier/rock_face_03_diff_1k.jpg,polyhaven.com/a/rock_face_03,CC0-1.0,both,ea48e0e47ad42c8bd312476178b1248ec66f0eb19156a26a1c222f2a40caaf2d
+assets/frontier/shale.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,65e29932cd3cf9f44d036c4cd5c681c01ad6cbd6033bdbfb29c099965309d5b8
+assets/frontier/wafra_ground.res,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,544846bb07a9a80b5190d4304a02d777283ef4433bd981ab1e78ec70241a4ebb
+assets/frontier/wafra_light.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,7ffd94c626f45b531361c3deec52b68afb3c7b72181dbe6ca01bcd0ab48d13b8
+assets/frontier/wafra_pivot.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,354c5c975dc10aa3eb840652dd6d1b7530b40c83d0fef726e7d3ebd3054fbdaf
+assets/hdri/industrial_sunset_02_puresky.hdr,polyhaven.com/a/industrial_sunset_02_puresky,CC0-1.0,both,439d7e99b34bd3727896d9a06247d4bd80d8276f208f4fdefce919ce74b602c3
+assets/hdri/kloofendal_48d_partly_cloudy_puresky.hdr,polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky,CC0-1.0,both,5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198
+assets/hdri/kloofendal_overcast_puresky.hdr,polyhaven.com/a/kloofendal_overcast_puresky,CC0-1.0,both,312b1b04b7f10057a4f1418abc59d1166c8933cc93fc72051502edaf8d6b2fcd
+assets/hdri/rogland_sunset_2k.hdr,polyhaven.com/a/rogland_sunset,CC0-1.0,both,27ee3f4e044688f3c46eea32a56e96188ab4dd0492f9e614f6764c4ac25defae
+assets/hdri/sunset_puresky_2k.hdr,polyhaven.com/a/sunset_puresky,CC0-1.0,both,d66e08231e9c09ca40c6d035214ae8efb638782745c82addbb2a063fa32cabef
+assets/hdri/wasteland_clouds_puresky.hdr,polyhaven.com/a/wasteland_clouds_puresky,CC0-1.0,both,c9be5b722797528f2deae5969d6af061e75fca912675bcb11d467de5eea427c6
+assets/livery/desert.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,5098fe6ce4475af24773b80e34b199d14fbfaf76391b6fd128ba5911f92f961b
+assets/livery/hero.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a23479e2c0f6cb7b53a5bdd6468fa07831632c648a022a696a354dc58c2a4b40
+assets/livery/police.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,91977d3db0b2092f33c525190f8781f8e204d566c3a27fcebd8e365c211121af
+assets/livery/raider.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,7ee901437d5f0532495c87f26d7c581029df16af9939db5d78fa5c547471d9d4
+assets/livery/scrap.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,840c86669ca3fee751df768b9f8dad9c4e734f3f8debdc9bc1536ce7ae36ea5f
+assets/livery/toxic.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,238cd33d37d8d110759f7f86fab8e99d05196fe7eb53a352cc02c519d89e6269
+assets/maps/canyon_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,69ad6e7352e165433db825d290a1e49b60b847b3cf463e0cc550a5b5e4903433
+assets/maps/corniche_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4067b955ccd9a9b00d4ee6d70810009d8873ca351dc4ab8b56793797b10b7612
+assets/maps/desal_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4bde11d39d838ab7f6600bce975655d8f3952afd15d18c849d71ebca87dfce5b
+assets/maps/flare_field_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a1c72db20ee22d426fb8cf06206c0f72c232a3913bbe9502af4be5996f7bed64
+assets/maps/furnace_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d8b901857a9abbe22faf81ee9346966542a12c2f5cbc91f0abeb1794f7b2f1c0
+assets/maps/heatball.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,7e3f4e54606292a957dbdddc080ff1adfefe61de41fcc8a6277256ee636965bf
+assets/maps/jal_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,28b0b8c5d45bf79d3fed7bc791fa4370ab77787758740c573109bf66ac9027b6
+assets/maps/junkyard_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d6c986d9d4fce5efd35b2c1270e0712ee9a46fb895f14353a38d4cd960672b85
+assets/maps/mutla_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4fdae8f1dc0ab15abaef5343335543eb04ab225882028d48177b923581d18f6f
+assets/maps/safat_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,48e81a535d75e98b43241ef694f1c5c62c5caf10ff0e97e702edad16fffaf2af
+assets/maps/shuwaikh_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1de4ba9e0d1a7f6a8a18cf7764016728b7ef22c8480d9f507bbf6cbb982c69cd
+assets/maps/souq_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,60e4b4a8b18b804e0658e6e94c073f6c2c10845655f5891e6b8f1921d57b97f8
+assets/maps/wafra_thumb.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,74a9be0e629537d25fb6416d2d08222fbed385d922724190f72a8a8415908040
+assets/models/barrel_03/barrel_03.bin,polyhaven.com/a/barrel_03,CC0-1.0,both,10f3202e9ac9acf8dd896f1562c64db58311ffef89efb402d8433e03ad486427
+assets/models/barrel_03/barrel_03.gltf,polyhaven.com/a/barrel_03,CC0-1.0,both,80e2faf48b7423bb522b573e459d99c5656a16763285ec8268e957fc7d41f9b8
+assets/models/barrel_03/textures/barrel_03_arm_1k.jpg,polyhaven.com/a/barrel_03,CC0-1.0,both,2cec2338b36d7322bef55e6a1d0884b223c5ed383cf986a58bfa461478c64c7e
+assets/models/barrel_03/textures/barrel_03_diff_1k.jpg,polyhaven.com/a/barrel_03,CC0-1.0,both,62feb27dfa9a0daf3f323fdc1ddc2d8e4a5996cf2c72fe50197b55c2b9cba7f3
+assets/models/barrel_03/textures/barrel_03_nor_gl_1k.jpg,polyhaven.com/a/barrel_03,CC0-1.0,both,ade97c52985047858a4f38226a9b8a888e3a766ba0434700b4618fb25424c4b6
+assets/models/car_hero/car_desert_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,9d615f948e6fcba91d1f6a113f0e8ffda83d7722a753e18fb9bbc0f8416c53fd
+assets/models/car_hero/car_hero_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,c62e1444e754413476e41ef39e9dc9f04abcace795b284b4cc3189b193d8f9ac
+assets/models/car_hero/car_hero_wheel.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a768b3c3cda080264acdc6a07331dd0f7d901eeaea1fe69c6cb1cc2707be1429
+assets/models/car_hero/car_police_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,bd376892d3be493fd5e8fb6f0cc3e762f73d65f2c9cabd9ba47ea39f79c05a8b
+assets/models/car_hero/car_raider_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3559ee5c3ead525573c11063f485265ee46e935eeac8ecd46b82802ee7679974
+assets/models/car_hero/car_scrap_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,0fa15ed58f1d1c1e6440c0aac62e98cf78f42835a111994f4610d860db7b1416
+assets/models/car_hero/car_toxic_body.glb,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1b2b894714255cf2f353cbc6d6ff42feec1340f184f7373f96edce3ce512a8f5
+assets/models/metal_jerrycan/metal_jerrycan.bin,polyhaven.com/a/metal_jerrycan,CC0-1.0,both,d84ce2528b28a477c5309fc289a50a3deb61287265a787bd728e639c5230408c
+assets/models/metal_jerrycan/metal_jerrycan.gltf,polyhaven.com/a/metal_jerrycan,CC0-1.0,both,7ae6f2aa0b7f35e38baa89c1c243312848391a9d1c0e67acf02aa7dac32599ff
+assets/models/metal_jerrycan/textures/metal_jerrycan_arm_1k.jpg,polyhaven.com/a/metal_jerrycan,CC0-1.0,both,fda20dd47d809fd5bd4cd29cd11e77fc2de97bd35569a7efb51fbf78705e659c
+assets/models/metal_jerrycan/textures/metal_jerrycan_diff_1k.jpg,polyhaven.com/a/metal_jerrycan,CC0-1.0,both,64781939c4b3f739c52c335d26473def75d736173f3cc11a50ac2876d511d123
+assets/models/metal_jerrycan/textures/metal_jerrycan_nor_gl_1k.jpg,polyhaven.com/a/metal_jerrycan,CC0-1.0,both,88dd8f6566cc5faa8fee658777115b518642508f23ffa1917128dba9539ae14d
+assets/models/old_tyre/old_tyre.bin,polyhaven.com/a/old_tyre,CC0-1.0,both,659e7982c2de92ca1d13194c97bf112b6dec22d91daecc88e3912d37ce1b7252
+assets/models/old_tyre/old_tyre.gltf,polyhaven.com/a/old_tyre,CC0-1.0,both,ba7b417eb3dc747c356ac3cd1f125754755684eb664737a9f1fc9e490c0b766e
+assets/models/old_tyre/textures/old_tyre_arm_1k.jpg,polyhaven.com/a/old_tyre,CC0-1.0,both,3bcf192f5b99a7a574f9e21e75927043e6726c601a5da15e3210a31db05e12d4
+assets/models/old_tyre/textures/old_tyre_diff_1k.jpg,polyhaven.com/a/old_tyre,CC0-1.0,both,0e34ce658c0844c0c94022233226d495930d514c917a5fa15ffee4760567439e
+assets/models/old_tyre/textures/old_tyre_nor_gl_1k.jpg,polyhaven.com/a/old_tyre,CC0-1.0,both,34b716e140408985ddbab7d4bf1d8d430edf834cd2fd4639d82b14cb393fa73e
+assets/models/portable_generator/portable_generator.bin,polyhaven.com/a/portable_generator,CC0-1.0,both,fb7dcfedec1331ad541569e4ca8d4157284b2164084b7fe5a97928d4abc0ea2d
+assets/models/portable_generator/portable_generator.gltf,polyhaven.com/a/portable_generator,CC0-1.0,both,d5afe27834f824dfe753391713c45be03479e8100831f320796030531f61b848
+assets/models/portable_generator/textures/portable_generator_arm_1k.jpg,polyhaven.com/a/portable_generator,CC0-1.0,both,10236e967baddd90ec7d4ab68969b06fb419f98782a2796db94edc0249b0dad2
+assets/models/portable_generator/textures/portable_generator_diff_1k.jpg,polyhaven.com/a/portable_generator,CC0-1.0,both,32acc300105a2df2290d872889b24e1b29ff1ca2c56c0a0cf8fbba0c5966a063
+assets/models/portable_generator/textures/portable_generator_nor_gl_1k.jpg,polyhaven.com/a/portable_generator,CC0-1.0,both,8a868edab1a2f5ffa50b2b1680c2c342491b3eeeac443734178c445c7286c25d
+assets/models/portable_generator/textures/portable_generator_spec_1k.jpg,polyhaven.com/a/portable_generator,CC0-1.0,both,acf30e81c367898eb846f353d77e404f6831ac23bf071e0e718fddb8881b86cb
+assets/models/rusted_wheel_rim_01/rusted_wheel_rim_01.bin,polyhaven.com/a/rusted_wheel_rim_01,CC0-1.0,both,2dd5797a812d482f432b2a475c78dfddaa1a3e88f27d8d2d2cfebc3852737f5e
+assets/models/rusted_wheel_rim_01/rusted_wheel_rim_01.gltf,polyhaven.com/a/rusted_wheel_rim_01,CC0-1.0,both,ddbfc1b68e40d0efa8651ef2d62fbcd6d85050aae64fcc7c0ee56dd7e1293a0b
+assets/models/rusted_wheel_rim_01/textures/rusted_wheel_rim_01_arm_1k.jpg,polyhaven.com/a/rusted_wheel_rim_01,CC0-1.0,both,e3c5ec3531901f2b9901d232afb512bd0922289ba64cc9b9f975d1b4ed46da27
+assets/models/rusted_wheel_rim_01/textures/rusted_wheel_rim_01_diff_1k.jpg,polyhaven.com/a/rusted_wheel_rim_01,CC0-1.0,both,e533e5d6b7d1526218f3795f5e3694541d3a87e428242645d04783bc3e416e61
+assets/models/rusted_wheel_rim_01/textures/rusted_wheel_rim_01_nor_gl_1k.jpg,polyhaven.com/a/rusted_wheel_rim_01,CC0-1.0,both,6ec1550711bf462579f27237fab6fa77141dadc2b21dc13e6a37c59f185e7ecd
+assets/models/wooden_crate_01/textures/wooden_crate_01_arm_1k.jpg,polyhaven.com/a/wooden_crate_01,CC0-1.0,both,cd0b031c3924905e16ffd78ead062c2cc274148c4104d09635310097738b4679
+assets/models/wooden_crate_01/textures/wooden_crate_01_diff_1k.jpg,polyhaven.com/a/wooden_crate_01,CC0-1.0,both,16653f4abaf4c1d9bca94bde3bd8c54d0ea9a5298d1648abcf57de1f7ecc34cc
+assets/models/wooden_crate_01/textures/wooden_crate_01_nor_gl_1k.jpg,polyhaven.com/a/wooden_crate_01,CC0-1.0,both,f4ea44c7dc1686123d337039cb713d74e8a2dbc6d1bd2beeac276d06f5df3fab
+assets/models/wooden_crate_01/wooden_crate_01.bin,polyhaven.com/a/wooden_crate_01,CC0-1.0,both,85f381f8035f7a6f2f3b848640894c6d3333b261946dd8a338c0fe19e0bea21e
+assets/models/wooden_crate_01/wooden_crate_01.gltf,polyhaven.com/a/wooden_crate_01,CC0-1.0,both,fd9c6073acfc671e12b64666053f2805ae33aff5d3dbbcfe5c97c08c06644927
+assets/night/desert.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,922dd0bb66eef904cfba42ca9b513b94dee85bfccad97405437a13cbb16ddc94
+assets/night/hero.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a9c5d203aec00a514c376b133d72fcc1660c2bd758757c5c6bb066b6c4ae6f94
+assets/night/police.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,ec037f53b4234d5bff21736a27daec8bb4fe2c2107c2ae4faa68af31aea2bcd1
+assets/night/raider.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,3f376c3786ef0a12aa746277e020bcc506f1704ba7b29f7fa26e88957c60902d
+assets/night/scrap.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,4a3f1b5fcb973ddff7aedca8df856e314faec8fabeca992cc72632dac1826f9d
+assets/night/toxic.webp,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,60136f9c506e7ce3c5c0d4a6552e306627f3e9b04285e73beec445cf25dfd0fe
+assets/play/crew.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,d8aeb47fd9dfd6cc034397d591091cf80f9c05a765518273f7cfb40370459ce0
+assets/play/duel.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,283a59b5846672a16f6b99a14a5ce9ac411cd35d48f8abbd1c70eb2ec371ed2a
+assets/play/hunt.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,a4742ae68e994560fd21fa1ab4cc3aa211922618b0745bfc246ac71ece14dfd3
+assets/play/rush.jpg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,1125333b8f1f31b7681822e2a8c68085f9485120f5ded6f052cf38618de089e1
+assets/textures/concrete/ao.jpg,polyhaven.com/a/chipped_concrete,CC0-1.0,both,6ed42e30319c98ef9c048386ba71be443fa8cf3d380b8e14025b85c571eb8824
+assets/textures/concrete/diffuse.jpg,polyhaven.com/a/chipped_concrete,CC0-1.0,both,3f50e5fcf08d6b42b728c7c43266d3941e071cf5ca275dc8c00de065b2c86be8
+assets/textures/concrete/normal.jpg,polyhaven.com/a/chipped_concrete,CC0-1.0,both,76e877a935e31957bdc26d5e4982c61c07a0db220db766a5874bb18bc850ec4c
+assets/textures/concrete/rough.jpg,polyhaven.com/a/chipped_concrete,CC0-1.0,both,e12f96355e071acf59a1f00cd0e9b78e365873d4820e866af58b7d3326063e2c
+assets/textures/frontier_flora.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,b7cbc2d7f07281ecf10e5fd87030664ee28a4121321370cb46a82fa117619630
+assets/textures/rust_iron/ao.jpg,polyhaven.com/a/rusty_corrugated_iron,CC0-1.0,both,609bee8ab43e67c9cc9803e395cfa4ddee7c3bcf66f17606bb964496152abdbc
+assets/textures/rust_iron/diffuse.jpg,polyhaven.com/a/rusty_corrugated_iron,CC0-1.0,both,fe43b2ea9e4a13974e5fbbba677ae2a09b8883066dab7106e2cc090b2835b433
+assets/textures/rust_iron/normal.jpg,polyhaven.com/a/rusty_corrugated_iron,CC0-1.0,both,3bcffce440cf608f086ac0a00874da4927a5d5fdbd9a05bebaa768b9c5f6095c
+assets/textures/rust_iron/rough.jpg,polyhaven.com/a/rusty_corrugated_iron,CC0-1.0,both,d5d5eda48f321f8f7b69c5642b4f37c76692f9a66a7cdc6673843b6640690477
+assets/textures/sand/ao.jpg,polyhaven.com/a/coast_sand_01,CC0-1.0,both,23b8d335931871b04ebe5c2a77b62ecb14a169058d784ff86426d57c5e6bb9cc
+assets/textures/sand/diffuse.jpg,polyhaven.com/a/coast_sand_01,CC0-1.0,both,e1c37ea8b4282fda612b0584d864ca4eef2da28c2fa9f3930cad9209414eb979
+assets/textures/sand/normal.jpg,polyhaven.com/a/coast_sand_01,CC0-1.0,both,e5b1430c751727c8ab0332adfd8960c48342936146de258aa9b7736630cdbb62
+assets/textures/sand/rough.jpg,polyhaven.com/a/coast_sand_01,CC0-1.0,both,93caeb7332d1593702d97a59040ce178a27c9d705b30c55413e0d2507e09a762
+assets/ui/navigation.svg,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,f68bb3522f7137f5e8d5cbcbd6ca5eb457acb5f216df2349e41578ea14d459f2
+assets/ui/rack.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,58fa38e72a3035d4e8cefc98c28f2bbe8de6e0116a3557f55e7857c7a86f4967
+assets/ui/supplies.png,Junkyard Heat / assets/CREDITS.md,CC0-1.0,both,df55a6585397385cde4dd50231f3f0b8b2b2ae32ad4d0f4e5b4e41b616fb6f9f
+steam/art/corniche.png,OpenAI generation from project renders / docs/STEAM_ART.md,OpenAI terms / AI disclosure,store only,554d20143e950be144292dc7af4016b054dc83285ffcbe366659e80da4a507cf
+steam/art/horizon.png,OpenAI generation from project renders / docs/STEAM_ART.md,OpenAI terms / AI disclosure,store only,f1ed7176e7fb2b1cbc4ca4fd86c7dbe48bbada9d0b1aa3bc5857b29be25c3be5
+steam/art/pursuit.png,OpenAI generation from project renders / docs/STEAM_ART.md,OpenAI terms / AI disclosure,store only,cf28641dd5ff1bb0b3b4aec7f6ae791a7b5ac1d4543216013801a0fc025d8869

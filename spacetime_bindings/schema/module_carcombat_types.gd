@@ -25,6 +25,7 @@ enum TimerKind {
 	TimeLimit,
 	ResultsDone
 }
+const OpenRoom = preload('res://spacetime_bindings/schema/types/carcombat_open_room.gd')
 const PickupPad = preload('res://spacetime_bindings/schema/types/carcombat_pickup_pad.gd')
 const Point = preload('res://spacetime_bindings/schema/types/carcombat_point.gd')
 const Player = preload('res://spacetime_bindings/schema/types/carcombat_player.gd')

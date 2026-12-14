@@ -23,8 +23,8 @@ func mesh(kind: String, detail: String) -> Mesh:
 	match kind:
 		"palm": _date_palm(detail)
 		"shelter": _shelter(detail)
-		"acacia": _crown(detail != "high", false)
-		"tamarisk": _crown(detail != "high", true)
+		"acacia": _crown(detail, false)
+		"tamarisk": _crown(detail, true)
 		"meadow": _clump(Rect2(0, 0, 1024, 1024), 1.23, 1.1)
 		"lucerne": _lucerne(detail)
 		"basin": _basin(detail)
@@ -136,7 +136,7 @@ func _date_palm(detail: String) -> void:
 	# Three staggered tiers. The oldest fronds hook down, fresh spears reach
 	# for the sun, and each folded blade has two independently lit halves.
 	_r.seed = 3011
-	var rings := 5 if folded else 3
+	var rings := 2 if lean else (5 if folded else 3)
 	var blades := 14 if lean else (29 if folded else 21)
 	for i in blades:
 		var age := float(i) / (blades - 1)
@@ -176,7 +176,8 @@ func _date_palm(detail: String) -> void:
 						tint, bright, t0*t0, t1*t1, uv)
 
 
-func _crown(simple: bool, salt: bool) -> void:
+func _crown(detail: String, salt: bool) -> void:
+	var simple := detail != "high"
 	# Umbrella thorn and saltcedar have different silhouettes and habitat.
 	var bark := Color("968774") if not salt else Color("b7a594")
 	var fork := Vector3(0.27, 1.76 if not salt else 0.39, 0.09)
@@ -193,7 +194,7 @@ func _crown(simple: bool, salt: bool) -> void:
 		else:
 			_limb(fork, elbow, 0.19, 0.105, 5, bark)
 			_limb(elbow, top, 0.106, 0.047, 4, bark)
-		for j in (2 if simple else 5):
+		for j in (1 if detail == "low" else (2 if simple else 5)):
 			var v := _axis(j * 2.4 + i * 2.4)
 			var side := v.cross(Vector3.UP)
 			var span := _r.randf_range(1.50, 2.17) if salt else _r.randf_range(2.05, 3.26)
@@ -231,7 +232,7 @@ func _shelter(detail: String) -> void:
 		var extension := axis * _r.randf_range(1.46, 3.26)
 		var top := stem + extension + Vector3.UP * _r.randf_range(1.62, 2.73)
 		_limb(stem, top, 0.27, 0.085, 5 if detail == "high" else 3, bark)
-		for k in (2 if lean else (4 if detail == "high" else 3)):
+		for k in (1 if lean else (4 if detail == "high" else 3)):
 			var facing := _axis(k * 1.79 + j)
 			var side := facing.cross(Vector3.UP)
 			var fan := side * _r.randf_range(2.1, 3.3)
@@ -242,25 +243,28 @@ func _shelter(detail: String) -> void:
 
 
 func _lucerne(detail: String) -> void:
-	# A canopy of leaning shoots over the darker irrigated bed.
-	# Overlap the spray tips and stagger their silhouettes along a row.
-	var side := Vector3.RIGHT * 1.89
-	var root := Color("504630")
-	var tip := Color("adc1ac")
+	# Short, separate fans over the stubble. The outside leaves bend from
+	# the root towards the alleys. A lighter centre suggests new shoots.
+	var columns := 5 if detail == "high" else 3
+	var span := 3. / columns
+	var root := Color("a99263")
 	for s: int in [-1, 1]:
-		var normal := Vector3(0, 0.77, 0.43*s).normalized()
-		var a := Vector3(0, -0.21, 0.27*s)
-		var b := Vector3(.12*s, 0.66, 0.95*s)
-		_strip(CROP, a-side, a+side, b+side, b-side, normal, root, tip, 0, .36)
-		var c := Vector3(0, 0.16, 0.68*s)
-		var d := Vector3(-.27*s, 0.8, -0.46*s)
-		_strip(CROP, c-side, c+side, d+side, d-side, Vector3.UP,
-			tip.darkened(.41), tip, .1, .47)
-	for j in (5 if detail == "high" else 2):
-		var stalk := Vector3(fmod(j*1.63, 3.14)-1.12, 0, _r.randf_range(-.17, .17))
-		var edge := Vector3(.44 if j%2 else -.57, 0, .71)
-		var top := stalk + Vector3(.83, _r.randf_range(.59, .74), -.18)
-		_strip(CROP, stalk-edge, stalk+edge, top+edge, top-edge, Vector3.UP, root, tip, 0, .51)
+		var normal := Vector3(0, .94, .23*s).normalized()
+		for i in columns:
+			var x := (i+.5)*span - 1.5 + _r.randf_range(-.18, .18)
+			var base := Vector3(x, -.08, _r.randf_range(-.21, .06)*s)
+			var top := Vector3(x + _r.randf_range(-.38,.39),
+					_r.randf_range(.56,.95), _r.randf_range(.63,1.27)*s)
+			var edge := Vector3(span*_r.randf_range(.53,.89), 0, _r.randf_range(-.26,.23))
+			var tip := Color("eaeacd").darkened(_r.randf()*.14)
+			_strip(CROP, base-edge, base+edge, top+edge, top-edge,
+					normal, root, tip, 0, .29)
+	for j in columns:
+		var foot := Vector3(1.39 - j*span, -.13, _r.randf_range(-.4,.4))
+		var edge := Vector3(.3, .0, .68)
+		var tip := foot + Vector3(-.7, _r.randf_range(.62, 1.1), .14)
+		_strip(CROP, foot-edge, foot+edge, tip+edge, tip-edge, Vector3.UP,
+				root, Color("d1e0b4"), .0, .37)
 
 
 func _basin(detail: String) -> void:

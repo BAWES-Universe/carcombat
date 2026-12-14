@@ -141,7 +141,10 @@ func _begin_garden(parent: Node3D, jal: bool) -> void:
 	_rng.seed = 254 if jal else 1976
 	if jal:
 		_read_ground(parent)
-	_material.shader = preload("res://scripts/shaders/wafra_green.gdshader")
+	if _detail == "low":
+		_material.shader = preload("res://scripts/shaders/wafra_sparse.gdshader")
+	else:
+		_material.shader = preload("res://scripts/shaders/wafra_green.gdshader")
 	_material.set_shader_parameter("foliage", load("res://assets/textures/frontier_flora.png"))
 	# A shallow survey slope can still have a freestanding outcrop on it.
 	# Index the existing collision hull footprints once, before planting.
@@ -319,34 +322,36 @@ func _oasis(center: Vector2, radius: float, count: int, irrigated := true) -> vo
 
 
 func _irrigation() -> void:
-	# Four-metre wide beds with a cut row every 24 m. Leave the tyre
-	# tracks of the travelling sprinklers clear. The lighter preset keeps
-	# the same planted strips in the ground material without the leaf fans.
+	# Four-metre harvester passes with three swaths cut for hay. The
+	# last is half finished. Match tools/branding/frontier_pivot.py.
 	_rng.seed = 312
 	for s: int in [-1, 1]:
 		for t: int in [-1, 1]:
-			var pivot := Vector2(640 * s, 356 * t)
 			for row in range(-14, 15):
-				if posmod(row, 6) == 3:
+				if row in [-10, -9, -8, -2, -1, 0, 1]:
 					continue
 				var z := row * 4
 				var extent := int(sqrt(58.0 * 58.0 - z*z))
+				var growth := _rng.randf_range(.21, .42)
 				for x in range(-extent, extent+1, 3):
-					var r := Vector2(x, z).length()
-					# The A-frames in WafraFrontier._pivot are spaced
-					# Vector2(19, 6).length() ≈ 20 m along the boom.
-					if absf(r - roundf(r / 20.0) * 20.0) < 2.05:
+					if row >= 8 and row <= 12 and x < 8:
 						continue
-					var q := pivot + Vector2(x, z + _rng.randf_range(-.15, .15))
+					var r := Vector2(x, z).length()
+					# Keep the A-frames' wheel tracks open.
+					if absf(r - roundf(r / 20.0) * 20.0) < 1.67 or _rng.randf() < .12:
+						continue
+					var q := Vector2(s*(640 + x), t*(356 + z + _rng.randf_range(-.27, .27)))
 					if _road_gap(q) < ROOT_MARGIN:
 						continue
 					var y := _at(q)
-					# Shear each row along the ground in both directions,
-					# preserving crop height and narrow irrigation alleys.
+					# Shear along the ground to follow the contour. A long
+					# patch drying out together reads better than visual noise.
 					var dx := _at(q + Vector2.RIGHT).y - y.y
 					var dz := _at(q + Vector2.DOWN).y - y.y
-					var basis := Basis(Vector3(1, dx, 0), Vector3.UP * _rng.randf_range(.73, 1.23),
-						Vector3(0, dz, 1) * _rng.randf_range(.84, 1.08))
+					var vigor := .94 + .46 * sin(.31*x + row*.78)
+					var basis := Basis(Vector3(1, dx, 0), Vector3.UP * growth * vigor,
+						Vector3(0, dz, 1)) * Basis(Vector3.UP, _rng.randf_range(-.5, .5))
+					basis = basis.scaled_local(Vector3(_rng.randf_range(.88, 1.16), 1, _rng.randf_range(1.09, 1.55)))
 					_add("lucerne", Transform3D(basis, y))
 
 
@@ -370,9 +375,10 @@ func _finish(parent: Node3D) -> void:
 		var mat := _material.duplicate() as ShaderMaterial
 		var reach := 205.0 if _detail == "high" else 142.0
 		if tree:
-			reach = 405.0 if _detail == "low" else (735.0 if _detail == "high" else 550.0)
-		mat.set_shader_parameter("cards", kind == "meadow")
-		mat.set_shader_parameter("wind", _detail != "low")
+			reach = 346.0 if _detail == "low" else (735.0 if _detail == "high" else 550.0)
+		if _detail != "low":
+			mat.set_shader_parameter("cards", kind == "meadow")
+		mat.set_shader_parameter("dust", .42 if kind == "lucerne" else (.58 if _jal and tree else 0.))
 		mat.set_shader_parameter("reach", reach)
 		# Fade individual plants before the *nearest* corner of their parcel
 		# reaches the limit, even from two cameras. No near/far mesh swap.

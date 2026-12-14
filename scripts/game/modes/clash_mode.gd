@@ -282,6 +282,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y)
 	):
 		get_viewport().set_input_as_handled()
+		if options.get("demo", false):
+			get_tree().change_scene_to_file("res://main.tscn")
+			return
 		var choices := MapRegistry.maps_for_mode(mode_id())
 		_replay(choices[(choices.find(map) + 1) % choices.size()].id)
 

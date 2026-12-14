@@ -138,7 +138,6 @@ func _run() -> void:
 	g.time_left = 120.0
 	await _frames(130)
 	AudioDirector.stop_music()
-	scene.queue_free()
-	await _frames(8)
+	await preload("res://scripts/audio/audio_shutdown.gd").release(self, scene)
 	print("ENCORE_DONE fails=", failures)
 	quit(failures)

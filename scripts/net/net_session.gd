@@ -26,6 +26,7 @@ signal object_row(row)                            ## CarcombatMapObject insert/u
 signal connection_lost                            ## socket dropped mid-match; auto-reconnect running
 signal reconnected                                ## back, subscriptions re-applied, rows resynced
 
+const STEAM_ACCOUNT := preload("res://scripts/steam/steam_account.gd")
 const DEFAULT_HOST := "http://127.0.0.1:3000"
 const DEFAULT_DB := "carcombat"
 const RELEASE := preload("res://scripts/release_info.gd")
@@ -84,6 +85,8 @@ var filter_mode := false  ## Find Game only. Search this playlist on any arena.
 var error_message := ""
 var _connect_deadline := 0
 var _identity_retried := false
+var checking_steam := false
+var steam_verified := false
 var _leaving := false
 var player_name := "DRIVER"
 ## Fresh identity per run (tests, two clients on one machine). False = keep a saved token.
@@ -222,6 +225,20 @@ func _ready() -> void:
 	_begin_connection()
 
 
+func _steam_token() -> String:
+	var hub = get_node_or_null("/root/SteamHub")
+	if _leaving or not hub or not hub.connected or not Engine.has_singleton("Steam"):
+		return ""
+	var exchange := STEAM_ACCOUNT.new()
+	exchange.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(exchange)
+	var token := await exchange.obtain(Engine.get_singleton("Steam"),
+		int(ProjectSettings.get_setting("steam/initialization/app_data/app_id", 0)), hub.social.user,
+		str(ProjectSettings.get_setting("steam/accounts/issuer", "")), couch_guest)
+	exchange.queue_free()
+	return token
+
+
 func _begin_connection() -> void:
 	if _leaving or not is_inside_tree() or error_message != "" or _subscribed:
 		return
@@ -235,8 +252,22 @@ func _begin_connection() -> void:
 		if couch_owner.is_empty():
 			one_time_token = true
 	var o := SpacetimeDBConnectionOptions.new()
-	o.one_time_token = one_time_token or _expired_token()
-	o.save_token = not one_time_token
+	var app := int(ProjectSettings.get_setting("steam/initialization/app_data/app_id", 0))
+	if STEAM_ACCOUNT.protected(OS.has_feature("steam"), app, host, database):
+		checking_steam = true
+		client.auto_request_token = false
+		o.save_token = false
+		o.one_time_token = true
+		o.token_provider = _steam_token
+		o.token = await _steam_token()
+		if _leaving or not is_inside_tree() or error_message != "":
+			return
+		if o.token.is_empty():
+			_fail("Steam verification unavailable. Check Steam and retry, or play offline.")
+			return
+	else:
+		o.one_time_token = one_time_token or _expired_token()
+		o.save_token = not one_time_token
 	o.threading = false
 	# Reconnect (step 7): the SDK retries with backoff, reuses this session's token (same
 	# identity, so the server keeps our seat, car and score) and re-sends our subscriptions.
@@ -349,23 +380,33 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if _subscribed:
 		return   # the SDK re-subscribes automatically
 	_subscribed = true
-	var directory := filter_mode and requested_id == 0
+	if checking_steam:
+		var check: SpacetimeDBReducerCall = await client.reducers.confirm_steam().wait_for_response(8.0)
+		if _leaving or error_message != "":
+			return
+		if not check.is_ok():
+			_fail("This server could not confirm your Steam account. Retry or play offline.")
+			return
+		checking_steam = false
+		steam_verified = true
+	var directory := not create and requested_id == 0
 	var qs := PackedStringArray([LOBBY_QUERIES[0]] if couch_guest else LOBBY_QUERIES)
 	if requested_id:
 		qs.append("SELECT * FROM game_match WHERE id = %d" % requested_id)
 		if filter_mode and mode_id in ["team_deathmatch", "heatball"]:
 			qs.append("SELECT * FROM rival_room WHERE match_id = %d" % requested_id)
-	elif create:
-		qs.append("SELECT * FROM game_match WHERE host = :sender")
-	elif rematch_after > 0:
-		qs.append("SELECT * FROM game_match WHERE id > %d" % rematch_after)
-	else:
+	elif directory:
+		# Finished games and final scores remain addressable, but never
+		# download that history to browse or follow the previous host.
+		var scope := ""
 		if filter_mode and mode_id in ONLINE_MODES:
-			qs.append("SELECT * FROM game_match WHERE mode_id = '%s'" % mode_id)
-		else:
-			qs.append("SELECT * FROM game_match")
+			scope = " WHERE open_room.playlist = '%s'" % mode_id
+		elif rematch_after > 0:
+			scope = " WHERE open_room.match_id > %d" % rematch_after
+		qs.append("SELECT game_match.* FROM game_match JOIN open_room ON game_match.id = open_room.match_id" + scope)
 		if filter_mode and mode_id in ["team_deathmatch", "heatball"]:
-			qs.append("SELECT * FROM rival_room")
+			qs.append("SELECT rival_room.* FROM rival_room JOIN open_room ON rival_room.match_id = open_room.match_id" + scope)
+	# Hosts need only their profile to learn the new match id.
 	var sub := client.subscribe(qs)
 	if sub.error != OK or (await sub.wait_for_applied(10)) != OK:
 		_fail("Lobby data unavailable. Check the database and game version.")
@@ -432,7 +473,13 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		call = client.reducers.create_match(arena_id, mode_id, 0, 0)
 	await call.wait_for_response(10.0)
 	if not call.is_ok():
-		if "co-op team is full" in call.error_message:
+		if "hosting too quickly" in call.error_message:
+			_fail("Too many new rooms. Wait 12 seconds or join an open room.")
+		elif "rival capacity reached" in call.error_message:
+			_fail("All AI rooms are busy. Try Find Game or host without bots.")
+		elif "room capacity reached" in call.error_message:
+			_fail("Hosting is busy. Try Find Game or join with a room code.")
+		elif "co-op team is full" in call.error_message:
 			_fail("Your friend's team is full. Ask them to host a larger co-op grid.")
 		elif "full" in call.error_message:
 			_fail("This room is full. Ask your friend to start a new room.")

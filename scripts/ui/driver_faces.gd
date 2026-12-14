@@ -1,6 +1,7 @@
 extends RefCounted
 ## One high resolution print per driver. Tiny HUD and subtitle slots use a
 ## separately composed crop in normalized coordinates, not a shrunken torso.
+const INVITED := preload("res://scripts/game/challengers.gd")
 const D := preload("res://scripts/ui/ui_theme.gd")
 const CROPS := {
 	"hero": Rect2(0.308, 0.006, 0.43, 0.43),
@@ -15,10 +16,12 @@ static var _prints := {}
 
 
 static func print_for(id: String) -> Texture2D:
-	if not id in CROPS and not ResourceLoader.exists("res://assets/drivers/%s.png" % id):
-		return null
 	if not _prints.has(id):
-		_prints[id] = load("res://assets/drivers/%s.png" % id)
+		var folder := "challengers" if INVITED.guest(id) else "drivers"
+		var path := "res://assets/%s/%s.png" % [folder, id]
+		if not ResourceLoader.exists(path):
+			return null
+		_prints[id] = load(path)
 	return _prints[id]
 
 
@@ -29,7 +32,7 @@ static func badge(ci: CanvasItem, id: String, box: Rect2) -> void:
 		D.plate(ci, box, driver.accent.darkened(0.7))
 		HudIcons.draw_emblem(ci, driver.emblem, box.get_center(), box.size.x * 0.36, driver.accent)
 		return
-	var ink: Color = CarRoster.info(id).accent
+	var ink: Color = INVITED.info(id).accent
 	var crop: Rect2 = Rect2(0.075, 0.025, 0.85, 0.85) if field_cast or id not in CROPS else CROPS[id]
 	D.fade(ci, box, D.INK, ink.darkened(0.44))
 	ci.draw_texture_rect_region(art, box, Rect2(crop.position * art.get_size(), crop.size * art.get_size()))

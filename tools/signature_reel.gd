@@ -15,6 +15,11 @@ var _variant := "hero"
 
 
 func _initialize() -> void:
+	if "--field" in OS.get_cmdline_user_args():
+		if not preload("res://tools/steam_scene.gd").install():
+			quit(1)
+			return
+		process_frame.connect(preload("res://tools/steam_scene.gd").mute_score)
 	_variant = _args[1] if _args.size() > 1 else "hero"
 	var split := "split" in _args
 	var partner := "police" if _variant == "hero" else "hero"
@@ -72,7 +77,7 @@ func _stage(game) -> void:
 
 
 func _process(_dt: float) -> bool:
-	if _frame == 82:
+	if _frame == (126 if "--field" in _args else 82):
 		quit()
 		return false
 	var game = _scene.game
@@ -89,13 +94,13 @@ func _process(_dt: float) -> bool:
 		if not fired:
 			quit(1)
 			return false
-	if "stills" in _args and _frame in [15, 27, 33, 40, 48, 62]:
+	if "stills" in _args and _frame in [15, 27, 33, 40, 44, 48, 56, 62, 73, 89]:
 		RenderingServer.force_draw()
 		var name := "%s-%02d.jpg" % [_args[0], _frame]
 		if root.get_texture().get_image().save_jpg(name, 0.97) != OK:
 			quit(1)
 			return false
-	if _frame == 82:
+	if _frame == (126 if "--field" in _args else 82):
 		print("PAYOFF ", _variant, " HP=", _caller.health, " HEAT=", _caller.car.heat, " RIVAL=", _rival.health)
 		_scene.queue_free()
 	return false

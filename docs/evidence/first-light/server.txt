@@ -1,0 +1,37 @@
+Junkyard Heat • First Light • reproducible server checks
+Isolated Linux loopback • CPU quota 4 • Godot 4.6.3 • SpacetimeDB 2.18.0 • rustc 1.100.1
+
+Both migration suites used the same modules and --delete-data=never.
+e2475a5ffbe91cd4ae3f2102c46140d04f53bbae52b75163cad813350d7b4ce6  340bfe2.wasm
+be1d8fd6dda3744ed7a5c26051f83e627908c8eeb385fdf3232b3e32bb1dc989  final.wasm
+
+test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.29s
+  ok   player profile survives upgrade = BeforeUpdate
+  ok   migrated lobby = deathmatch
+LAUNCH_SMOKE_DONE fails=0
+  ok   player profile survives upgrade = BeforeUpdate
+SMOKE_DONE fails=0
+PASS search subscription released after arrival
+PASS split-screen party seated through cross-arena load
+FIND_GAME_DONE fails=0
+PUBLIC_SMOKE_DONE fails=0
+
+Local rehearsal with concurrent rendering paused
+GODOT=godot bash server/tools/rehearsal.sh final.wasm --rooms=4 --seats=2 --seconds=45
+FLEET_ROOM map=wafra id=1 bot_shots=76 stream_rows=110 retained_shots=34
+FLEET_ROOM map=jal id=2 bot_shots=78 stream_rows=112 retained_shots=53
+FLEET_ROOM map=wafra id=3 bot_shots=88 stream_rows=122 retained_shots=67
+FLEET_ROOM map=jal id=4 bot_shots=65 stream_rows=99 retained_shots=32
+FLEET rooms=4 seats=8 bots=120 seconds=45 poses=6891 accepted=6700 remote_rows=56968 triggers=136 replicated=136 join_p95_ms=717 echo_p50_ms=29 echo_p95_ms=47 echo_p99_ms=109
+FLEET_DONE fails=0
+FLEET_CLEAN open_room 0
+FLEET_CLEAN rival_room 0
+FLEET_CLEAN car_state 0
+FLEET_CLEAN fire_event 0
+FLEET_CLEAN motion_debt 0
+FLEET_CLEAN pilot 0
+The eight headless Godot SDK sessions shared one process. Sessions attempted 20 Hz synthetic poses.
+Triggers began after the truce. The 120 bots were simulated by the server.
+Echo measurements include polling and only the observed events. No internet, GPU, Maincloud or billing measurement.
+A prior loaded single-room run missed the generator target. The first four-room attempt had stale
+class registration before import. Both were excluded. The final run rejects script and engine errors.

@@ -41,7 +41,7 @@ class CastTest(unittest.TestCase):
         self.assertNotEqual(digest, source)
         self.assertEqual(digest, audit._inventory(self.assets, audit.PRINTS + audit.TONES)[0])
         for name in audit.PRINTS:
-            self.assertEqual((self.assets / name).read_bytes(), (audit.HELMETS / Path(name).name).read_bytes())
+            self.assertEqual((self.assets / name).read_bytes(), (audit.FIELD / Path(name).name).read_bytes())
         self.assertFalse(any((self.assets / "audio/drivers").iterdir()))
         credits = (self.assets / "CREDITS.md").read_text(encoding="utf-8")
         self.assertIn("### Steam field cast", credits)

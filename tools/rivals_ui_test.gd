@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercises the real desk with captured launches. No sockets, no hardware and
 ## no persistent user settings. Pass -- --proof to render the offline fixtures.
 
+const INVITED := preload("res://scripts/game/challengers.gd")
 const DESK := preload("res://scripts/ui/online_desk.gd")
 var _failures := 0
 var _sent: Array[Dictionary] = []
@@ -315,13 +316,34 @@ func _lobby() -> void:
 	await process_frame
 	_check(room._stages.size() == 1 and room._tag(host.seats[31]) == "AI",
 		"full Dust Crown grid uses only the local 3D portrait")
+	var names := {}
+	var numbers := {}
+	var lines := {}
+	var complete := true
+	for n in range(1, 33):
+		var who := INVITED.id(n)
+		if who:
+			var row := CarcombatMatchPlayer.new()
+			row.identity = NetSession.rival_identity(n - 1)
+			row.name = "Rashed 99"
+			complete = complete and INVITED.name_for(row) == INVITED.info(who).driver.capitalize()
+			complete = complete and ResourceLoader.exists("res://assets/challengers/" + who + ".png")
+			lines[INVITED.info(who).line] = true
+		else:
+			who = CarRoster.ORDER[n - 1]
+		var bio := INVITED.info(who)
+		names[bio.driver] = true
+		numbers[bio.number] = true
+	_check(complete and names.size() == 32 and numbers.size() == 32 and lines.size() == 26,
+		"32 distinct faces, names and racing numbers, independent of wire display names")
 	host.seats[16].name = "Rashed15"
 	for n in [3, 9, 15, 21, 27]:
 		var bot = host.seats[n + 1]
 		_check(OnlineLobby._grid_name(bot) == "Rashed" and NetSession.bot_number(bot) == n,
 			"AI %02d has a dedicated number independent of spacing or grid order" % n)
 	host.seats[1].name = "Rashed15"
-	_check(OnlineLobby._grid_name(host.seats[1]) == "Rashed15" and NetSession.bot_number(host.seats[1]) == 0,
+	_check(OnlineLobby._grid_name(host.seats[1]) == "Rashed15" and NetSession.bot_number(host.seats[1]) == 0
+		and INVITED.name_for(host.seats[1]) == "Rashed15",
 		"human names retain digits")
 	host.seats[1].name = "FAHAD"
 	await _capture("roster")

@@ -3,6 +3,7 @@ extends RefCounted
 ## A scorecard for a chain of explicit rematches. This lives in RAM and never
 ## awards XP, modifies server state or reads a friend's client-side profile.
 ## Players joining later start their own card with the first round they saw.
+const INVITED := preload("res://scripts/game/challengers.gd")
 const TARGET := 3
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 var rounds := 0
@@ -44,15 +45,16 @@ func record(room: CarcombatGameMatch, players: Array) -> void:
 		if not _drivers.has(key):
 			_drivers[key] = {"number": row.id, "wins": 0, "played": 0, "kos": 0}
 		var driver: Dictionary = _drivers[key]
-		driver.name = row.name
+		driver.name = INVITED.name_for(row)
 		driver.car = row.car_variant
-		driver.face = NetSession.row_driver(row)
+		var who := INVITED.id(NetSession.bot_number(row))
+		driver.face = who if who else NetSession.row_driver(row)
 		driver.played += 1
 		driver.kos += row.kills
 		driver.last = rounds
 		driver.won = row.id == winner or (team > 0 and row.team == team)
 		if driver.won:
-			victors.append(row.name)
+			victors.append(driver.name)
 			driver.wins += 1
 			complete = complete or driver.wins >= TARGET
 	var result := "DRAW"

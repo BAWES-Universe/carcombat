@@ -2,6 +2,11 @@ extends SceneTree
 ## Reproduce the held-jump pass at Safat. Run either build with this script
 ## and --write-movie /tmp/wing.avi --fixed-fps 30 --resolution 1280x720.
 func _initialize() -> void:
+	if "--field" in OS.get_cmdline_user_args():
+		if not preload("res://tools/steam_scene.gd").install():
+			quit(1)
+			return
+		process_frame.connect(preload("res://tools/steam_scene.gd").mute_score)
 	_run.call_deferred()
 
 

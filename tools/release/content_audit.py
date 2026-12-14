@@ -9,9 +9,9 @@ import shutil
 import struct
 
 ROOT = Path(__file__).resolve().parents[2]
-HELMETS = Path(__file__).with_name("content_audit_helmets")
-# SHA-256 over the six PNGs in filename order from commit 8f00854.
-HELMETS_SHA256 = "a7dbc9b7b6ec1448b8d5708682bad9899c73632e12134845c715d45cf2982577"
+FIELD = ROOT / "assets/field_cast"
+# SHA-256 over the six PNGs in filename order from tools/branding/challengers.py.
+FIELD_SHA256 = "13fafaa58e21ebceef87b920859eb99bd00a0330a68c7503972d73414c0a030d"
 IDS = ("desert", "hero", "police", "raider", "scrap", "toxic")
 PRINTS = tuple(f"drivers/{driver}.png" for driver in IDS)
 VOICES = tuple(f"audio/drivers/{driver}_{cue}.ogg" for driver in IDS
@@ -19,7 +19,7 @@ VOICES = tuple(f"audio/drivers/{driver}_{cue}.ogg" for driver in IDS
 TONES = tuple(f"audio/cabin_{driver}.wav" for driver in IDS)
 FIELD_NOTICE = """### Steam field cast
 
-Six original CC0 racing helmet illustrations from Night Shift replace the studio portraits.
+Six original CC0 First Light portraits replace the studio portraits.
 Each driver uses their synthesized CC0 cabin signature with the game's text captions.
 This edition omits the studio speech recordings.
 
@@ -58,8 +58,8 @@ def _check(project, public, staged=False):
     if cast == "studio" and public and os.environ.get("JH_RIGHTS_REVIEW") != studio:
         raise ValueError("Studio content needs a matching rights review. See docs/STEAM_RIGHTS.md")
     if cast == "field":
-        helmets = b"".join((HELMETS / Path(name).name).read_bytes() for name in PRINTS)
-        if hashlib.sha256(helmets).hexdigest() != HELMETS_SHA256:
+        prints = b"".join((FIELD / Path(name).name).read_bytes() for name in PRINTS)
+        if hashlib.sha256(prints).hexdigest() != FIELD_SHA256:
             raise ValueError("Field cast changed. Review its provenance before release.")
         _inventory(assets, TONES)
     return cast, studio, restricted
@@ -78,6 +78,11 @@ def prepare(project, public=False):
     if any(p.is_symlink() for p in project.rglob("*")):
         raise ValueError("Staging copy contains a symbolic link")
     cast, studio, restricted = _check(project, public, staged=True)
+    # These are source plates, also present under drivers/ on field.
+    # They never need a second import in a Steam package.
+    field = project / "assets/field_cast"
+    if field.exists():
+        shutil.rmtree(field)
     if cast == "studio":
         return studio
     assets = project / "assets"
@@ -89,7 +94,7 @@ def prepare(project, public=False):
     for name in VOICES + PRINTS:
         (assets / name).unlink()
     for name in PRINTS:
-        shutil.copyfile(HELMETS / Path(name).name, assets / name)
+        shutil.copyfile(FIELD / Path(name).name, assets / name)
     credits.unlink()
     credits.write_text(text[:start] + FIELD_NOTICE + text[end:], encoding="utf-8")
     # Also reject identical copies under another path, including files outside assets/.

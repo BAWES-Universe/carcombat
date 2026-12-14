@@ -46,6 +46,9 @@ var _call_in := 0.0
 var _call_delay := 0.0
 var _call_out := 0.0
 var _call_target := 0
+var _call_style := ""
+var _sweep := Vector3.ZERO
+var _bank := 0.0
 var shake := 0.0
 var _hold_until := 0
 var _look := Vector3.ZERO
@@ -222,6 +225,11 @@ func _physics_process(delta: float) -> void:
 	var follow := 1.0 - exp(-pos_lerp * delta)
 	global_position = global_position.lerp(desired, follow)
 	_boom = global_position
+	var split: bool = seat_controls is SeatInput and seat_controls.split
+	var strength := 0.56 if split else 1.0
+	var lens := _focus_offset(delta)
+	if _sweep != Vector3.ZERO:
+		global_position += (_heading.cross(Vector3.UP) * _sweep.x + Vector3.UP * _sweep.y + _heading * _sweep.z) * strength
 	var pivot := t.origin + Vector3.UP * 1.3
 	_apply_orbit(pivot, speed, delta)
 	if collide:
@@ -239,6 +247,8 @@ func _physics_process(delta: float) -> void:
 		shake = maxf(shake - shake_decay * delta, 0.0)
 
 	look_at(_orbit * _look, Vector3.UP)
+	if _bank:
+		rotate_object_local(Vector3.BACK, _bank * strength)
 	# A short lift for each shot, local to this seat. The camera spring
 	# and the physical aim direction are unaffected.
 	var gun := target.get_node_or_null("Combat") as Combatant
@@ -248,37 +258,74 @@ func _physics_process(delta: float) -> void:
 	var extra := _wake.advance(self, target as CarController, delta)
 	var gain := 0.0 if UserSettings.reduced_motion else speed * fov_per_ms
 	_speed_fov = lerpf(_speed_fov, minf(fov_base + gain, fov_max), 1.0 - exp(-3.0 * delta))
-	var split: bool = seat_controls is SeatInput and seat_controls.split
 	var base_fov := minf(fov_max, _speed_fov + extra * (0.7 if split else 1.0))
-	fov = base_fov + _focus_offset(delta) * (0.62 if split else 1.0)
+	fov = minf(base_fov + lens * strength, fov_max + 3.0)
 
 
-## A short push toward the car, then release with the blast. Use the
-## individual camera lens only. Steering, ballistics and time never change.
-func signature_focus(delay: float) -> void:
+## The car and the camera spring run at the regular rate. Move the lens on a
+## separate arm, after the spring and before collision. Input can cut the shot.
+const RELEASE := 1.63
+
+
+func signature_focus(delay: float, style := "hero") -> void:
 	if not target or kc_active or UserSettings.reduced_motion:
 		return
 	_call_target = target.get_instance_id()
 	_call_in = delay
 	_call_delay = delay
-	_call_out = 0.0 if delay > 0 else 0.42
+	_call_style = style
+	_call_out = 0.0 if delay > 0 else RELEASE
 	if delay <= 0:
 		add_shake(0.42)
 
 
+func clear_signature_focus() -> void:
+	_call_target = 0
+	_sweep = Vector3.ZERO
+	_bank = 0
+
+
 func _focus_offset(delta: float) -> float:
+	_sweep = Vector3.ZERO
+	_bank = 0.0
 	if _call_target == 0:
 		return 0.0
-	if UserSettings.reduced_motion or _call_target != target.get_instance_id() or _rear:
-		_call_target = 0
-	elif _call_in > 0:
-		_call_in -= delta
-		return -4.8 * sin(PI * clampf(_call_in / _call_delay, 0.0, 1.0))
-	elif _call_out > 0:
-		_call_out -= delta
-		return 6.5 * pow(maxf(0.0, _call_out / 0.42), 2.0)
-	else:
-		_call_target = 0
+	if UserSettings.reduced_motion or not is_instance_valid(target) or _call_target != target.get_instance_id() \
+			or _rear or target_cam or _mouse_hold > 0 or _mouse_yaw != 0.0 or _mouse_pitch != 0.0 or is_instance_valid(map_focus):
+		clear_signature_focus()
+		return 0.0
+
+	# X is a lateral slide, Y is a crane, Z pushes the dolly forward.
+	var inward := _call_style == "toxic"
+	var sign_x := -1.0 if inward or _call_style == "police" else 1.0
+	if _call_in > 0:
+		_call_in = maxf(0, _call_in - delta)
+		var t := 1.0 - _call_in / _call_delay
+		var close := smoothstep(0.0, 0.68, t) * (1.0 - smoothstep(0.76, 1.0, t))
+		_sweep = Vector3(0.91 * sign_x, -0.68, 2.13) * close
+		_bank = deg_to_rad(-1.48) * sign_x * close
+		return -8.0 * close
+	if _call_out > 0:
+		_call_out = maxf(0.0, _call_out - delta)
+		var age := RELEASE - _call_out
+		var boom := smoothstep(0.0, 0.145, age) * (1.0 - smoothstep(0.18, 1.04, age))
+		var hold := smoothstep(0.0, 0.32, age) * (1.0 - smoothstep(0.44, RELEASE, age))
+		var snap := 1.0 - smoothstep(0.0, 0.16, age)
+		var pan := 1.32 * sign_x * hold
+		if _call_style == "raider":  # low behind the running boards
+			_sweep = Vector3(pan, -0.72 * hold, -1.64 * boom)
+			_bank = deg_to_rad(-1.8) * hold
+			return 6.0 * snap + 7.4 * boom
+		if _call_style == "scrap":  # close over the left shoulder
+			_sweep = Vector3(-pan, 0.88 * hold, 1.25 * hold)
+			return 4.0 * snap - 6.0 * hold
+		# Rise with the shamal and the ice. Black Rain draws the lens back
+		# towards the car in time with the last of the returning cables.
+		var height_gain := 2.6 if _call_style == "desert" else 1.85
+		_sweep = Vector3(-pan, height_gain * hold, -1.81 * boom + (1.5 * hold if inward else 0.0))
+		_bank = deg_to_rad(1.6) * sign_x * boom
+		return 5.3 * snap + 6.2 * boom - (5.0 * hold if inward else 0.0)
+	clear_signature_focus()
 	return 0.0
 
 
@@ -287,7 +334,7 @@ func _focus_offset(delta: float) -> float:
 func sight_point(neutral: Vector2) -> Vector2:
 	if _rear:
 		return Vector2.INF
-	if target_cam and target:
+	if (target_cam or _sweep != Vector3.ZERO) and target:
 		var bore := target.global_position - target.global_basis.z * 48.0
 		return Vector2.INF if is_position_behind(bore) else unproject_position(bore)
 	if _orbit == Transform3D.IDENTITY:
@@ -353,7 +400,7 @@ func add_shake(amount: float) -> void:
 ## Start the death shot: orbit the blast from the far side so the fireball sits in front of the
 ## killer. `killer` may be null (fell out of the world / self-inflicted): then it just orbits.
 func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
-	_call_target = 0
+	clear_signature_focus()
 	center_mouse()
 	_rear = false
 	_boom = Vector3.INF
@@ -388,6 +435,7 @@ func end_kill_cam(snap := true) -> void:
 
 ## A broadcast cut between survivors must not fly through the arena.
 func snap_to_target() -> void:
+	clear_signature_focus()
 	center_mouse()
 	_rear = false
 	target_enemy = null

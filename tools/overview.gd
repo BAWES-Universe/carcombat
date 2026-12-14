@@ -16,6 +16,8 @@ func _initialize() -> void:
 	root.add_child(_scene)
 
 func _process(delta: float) -> bool:
+	if _shot:
+		return false  # Let the audio mixer release the final scene.
 	_elapsed += delta
 	# The scene builds its own camera in _ready, so the overview camera is created on the first
 	# processed frame (after that) and re-asserts current each frame.
@@ -36,5 +38,5 @@ func _process(delta: float) -> bool:
 		if img:
 			img.save_png("res://overview.png")
 			print("OVERVIEW_SHOT res://overview.png ", img.get_width(), "x", img.get_height())
-		return true
+		preload("res://scripts/audio/audio_shutdown.gd").request(self, _scene)
 	return false

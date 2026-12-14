@@ -25,6 +25,8 @@ func _ready() -> void:
 
 
 func cue(id: String) -> void:
+	if not AudioDirector.playback_enabled():
+		return
 	_voice.stream = AudioDirector.load_stream("heatball_" + id)
 	_voice.play()
 

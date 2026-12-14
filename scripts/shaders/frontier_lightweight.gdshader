@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled, diffuse_lambert;
+render_mode cull_disabled, specular_disabled, diffuse_lambert, vertex_lighting;
 // Laptop path. All long-range terrain shade + weathering is in the survey.
 // One repeating close read for aggregate. Avoid triplanar, parallax, normal
 // maps, anisotropy and per-fragment stone synthesis. Keep dynamic shadows.
@@ -58,11 +58,8 @@ void fragment() {
 	base = mix(base,vec3(.44,.357,.26),1.-smoothstep(89.,102.,yard + 7.*mask.b));
 	base *= (.33+1.06*grain)*(.71+.45*mask.b);
 	if (!jal) {
-		vec2 plot_m = q - vec2(640.,356.);
-		float plot = 1. - smoothstep(60.,65.,length(plot_m) + 2. * mask.b);
-		if (plot > 0.) {
-			base = mix(base, planted_field(plot_m,grain,mask.b,aa), plot);
-		}
+		float plot;
+		base = planted_field(base,world.xz,grain,mask.b,plot);
 	}
 	base *= 1.-.48*mask.r-.19*mask.g;
 	if (road < 13. && (jal || world.y > -2.)) {

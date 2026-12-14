@@ -338,6 +338,8 @@ func _connection_panel(ci: Control) -> void:
 		detail = "The host can open a fresh room by choosing Rematch."
 	elif session.filter_mode:
 		detail = "Looking across arenas for two open seats" if session.couch else "Looking across arenas for an open seat"
+	if session.checking_steam:
+		detail = "Verifying your Steam account"
 	if exiting:
 		detail = "Closing the connection"
 	elif has_error:

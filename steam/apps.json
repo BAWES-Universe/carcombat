@@ -1,0 +1,5 @@
+{
+  "early-access": {"app_id": null, "depot_id": null, "database": "junkyard-heat-steam", "issuer": ""},
+  "playtest": {"app_id": null, "depot_id": null, "database": "junkyard-heat-playtest", "issuer": ""},
+  "demo": {"app_id": null, "depot_id": null, "database": "junkyard-heat-demo", "issuer": ""}
+}

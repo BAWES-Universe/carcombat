@@ -43,7 +43,53 @@ def extension(cache):
     return path
 
 
+def targets(path):
+    records = json.loads(path.read_text(encoding="utf-8-sig"))
+    required = {"app_id", "depot_id", "database", "issuer"}
+    if (type(records) is not dict or records.keys() != set(CHANNELS[1:])
+            or not all(type(row) is dict and row.keys() == required for row in records.values())):
+        raise ValueError("Use the public target format from steam/apps.json")
+    used = set()
+    for row in records.values():
+        for value in (row["app_id"], row["depot_id"]):
+            if value is None:
+                continue
+            if type(value) is not int or not 0 < value < 2**32 or value == 480 or value in used:
+                raise ValueError("Use distinct Valve-assigned app and depot IDs")
+            used.add(value)
+    return records
+
+
 def settings(args):
+    preview = getattr(args, "demo_preview", False)
+    if preview and args.channel != "local":
+        raise ValueError("--demo-preview only works with App ID 480 and no depot")
+    apps = targets(getattr(args, "apps", build.ROOT / "steam/apps.json"))
+    record = apps.get(args.channel, {})
+    demo = args.channel == "demo" or preview
+    parent = 0
+    if args.channel == "demo":
+        parent = apps["early-access"]["app_id"]
+        if not parent:
+            raise ValueError("Set the base game's App ID once in steam/apps.json before creating a demo")
+    for key in ("app_id", "depot_id", "database", "issuer"):
+        cli = getattr(args, key, None)
+        if key in ("app_id", "depot_id") and record.get(key) is not None and cli not in (None, record[key]):
+            raise ValueError(f"{key} conflicts with the configured Steam channel")
+        setattr(args, key, record.get(key) if cli is None else cli)
+    if record:
+        for other, row in apps.items():
+            if other != args.channel and any(value in (args.app_id, args.depot_id)
+                                              for value in (row["app_id"], row["depot_id"]) if value is not None):
+                raise ValueError(f"Target IDs are already assigned to {other}")
+    if args.channel not in ("local", "demo"):
+        # The issuer ends up in the exported client. It is an origin, never a secret or a URL with a path.
+        label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        if (not isinstance(args.issuer, str) or len(args.issuer) > 128
+                or not re.fullmatch(rf"https://(?:{label}\.)+[a-z]{{2,63}}", args.issuer)):
+            raise ValueError("Owned Steam builds require an HTTPS account issuer origin in steam/apps.json")
+    elif args.issuer:
+        raise ValueError("The demo and Spacewar never authenticate with a production account issuer")
     if args.channel == "local":
         if args.app_id not in (None, 480) or args.depot_id is not None:
             raise ValueError("Local builds use App ID 480 without a depot")
@@ -51,7 +97,7 @@ def settings(args):
     else:
         if not all(n and 0 < n < 2**32 and n != 480 for n in (args.app_id, args.depot_id)):
             raise ValueError("Provide the actual --app-id and --depot-id for the selected app")
-        if args.app_id == args.depot_id:
+        if parent in (args.app_id, args.depot_id) or args.app_id == args.depot_id:
             raise ValueError("Use the assigned depot ID, separate from the app ID")
     database = args.database
     if database is None:
@@ -60,7 +106,7 @@ def settings(args):
         if not match:
             raise ValueError("Could not find the release Maincloud database")
         database = match[1]
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", database):
+    if not isinstance(database, str) or len(database) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", database):
         raise ValueError("Invalid Maincloud database name")
     cast = os.environ.get("JH_STEAM_CAST", "field")
     if cast not in ("field", "studio"):
@@ -68,6 +114,7 @@ def settings(args):
     return {
         "channel": args.channel, "version": build.project_version(), "cast": cast,
         "app_id": args.app_id, "depot_id": args.depot_id, "database": database,
+        "demo": demo, "parent_app_id": parent, "issuer": args.issuer or "",
         "engine": build.ENGINE, "godotsteam": EXT_VERSION, "extension_sha256": EXT_SHA256,
     }
 
@@ -109,6 +156,8 @@ def configure(project, plan, archive):
         for name in names:
             z.extract(EXT + name, project)
     features = ["steam", "steam_" + plan["channel"].replace("-", "_")]
+    if plan["demo"] and "steam_demo" not in features:
+        features.append("steam_demo")
     if plan["cast"] == "field":
         features.append("steam_field_cast")
     preset = project / "export_presets.cfg"
@@ -120,11 +169,16 @@ def configure(project, plan, archive):
     config = project / "project.godot"
     if "[steam]" in config.read_text(encoding="utf-8"):
         raise ValueError("Keep Steam settings isolated to the Steam build")
+    if plan["demo"]:
+        original = config.read_text(encoding="utf-8")
+        config.write_text(original.replace("[application]", '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="Junkyard Heat Demo"'), encoding="utf-8")
     with config.open("a", encoding="utf-8") as f:
         f.write(f"""
 [steam]
 
 initialization/app_data/app_id={plan['app_id']}
+accounts/issuer="{plan['issuer']}"
+parent_app_id={plan['parent_app_id']}
 initialization/processes/initialize_on_startup=false
 initialization/processes/embed_callbacks=false
 """)
@@ -157,6 +211,9 @@ def output_path(path):
 
 def compile_game(args, plan):
     import content_audit
+    import rights
+
+    plan["media_review"] = rights.check()
 
     dest = output_path(args.out)
     cache = args.cache.resolve()
@@ -165,6 +222,8 @@ def compile_game(args, plan):
     if dest.is_relative_to(build.OUT):
         (build.OUT / ".gdignore").touch()
     title = f'{plan["channel"]}-{plan["app_id"]}-{plan["version"]}'
+    if plan["demo"] and plan["channel"] == "local":
+        title += "-demo"
     target = dest / title
     if target.exists():
         raise ValueError(f"Output exists. Archive {target} or pass --out with a new directory.")
@@ -208,7 +267,8 @@ def compile_game(args, plan):
         for lib in (project / EXT / platform).iterdir():
             shutil.copy2(lib, work / lib.name)
         build.run([engine, "--headless", "--main-pack", content / "Junkyard Heat.pck",
-                   "--script", HERE / "steam_probe.gd", "--", str(plan["app_id"])],
+                   "--script", HERE / "steam_probe.gd", "--", str(plan["app_id"]), plan["issuer"] or "-",
+                   str(plan["parent_app_id"]), "demo" if plan["demo"] else "full"],
                   work, logs / "probe.log", env)
         # Boot the actual PCK with a release engine. No Steam login needed.
         runtime = content / "Junkyard Heat.exe"
@@ -234,16 +294,22 @@ def compile_game(args, plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channel", choices=CHANNELS, default="local")
+    parser.add_argument("--demo-preview", action="store_true", help="Offline demo on 480 with isolated local saves")
+    parser.add_argument("--apps", type=Path, default=build.ROOT / "steam/apps.json")
+    parser.add_argument("--issuer", help="HTTPS origin for a private staging service")
     parser.add_argument("--app-id", type=int)
     parser.add_argument("--depot-id", type=int)
     parser.add_argument("--database", help="Override Maincloud database for this export")
     parser.add_argument("--cache", type=Path, default=build.ROOT / ".release-cache" / build.ENGINE)
     parser.add_argument("--out", type=Path, default=build.OUT / "steam")
     parser.add_argument("--plan", action="store_true", help="Show proposed VDFs without downloading or building")
+    parser.add_argument("--plan-json", action="store_true", help="Print only the validated public config for the account service")
     args = parser.parse_args()
     try:
         plan = settings(args)
-        if args.plan:
+        if args.plan_json:
+            print(json.dumps(plan, indent=2))
+        elif args.plan:
             print(json.dumps(plan, indent=2))
             for name, body in scripts(plan).items():
                 print(name, body, sep="\n")

@@ -2,6 +2,8 @@
 
 **Spacewar (480) and portable builds keep local saves.** They never post achievements, statistics or times or enable the friends standings. Use the local test below before receiving a Junkyard Heat AppID. Test Steam features under an owned app after configuring Steamworks. Repeat the setup separately for a Playtest app where supported.
 
+[Verified Steam accounts](STEAM_ACCOUNT.md) use a separate server career for online level, XP and unlocks. Keep that service's credentials out of Auto-Cloud.
+
 ## Steamworks partner setup
 
 Use [stats.json](../steam/stats.json) as a manual entry worksheet. The first string for each achievement is the display name and the second is its description.

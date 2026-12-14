@@ -13,7 +13,7 @@ title settings or pass `-- --quality=performance`, `-- --quality=balanced` or
 | Preset | All renderers | Additional Forward+ features |
 |---|---|---|
 | Performance | 95 m shadows, fewer plants, scrap details, rain and embers, no MSAA or glow | 80% width and height for 3D, including both split-screen views |
-| Balanced (default) | 145 m shadows, 2× MSAA on the main view, glow, full scenery | SSAO |
+| Balanced (default) | 145 m shadows, frontier edge filtering or 2× MSAA on other maps, glow, full scenery | SSAO |
 | Cinematic | Same as Balanced | SSAO, SSIL, SSR, volumetric fog and distant depth of field on the chase camera |
 
 Run Cinematic once with `-- --quality=cinematic --no-forward-extras` to isolate the
@@ -44,6 +44,21 @@ settings, weather, barrier batching and cleanup after 15 simultaneous explosions
 Also check: **fps** with F1 dev panel open (record a number with and without
 `--no-forward-extras`), and that brake lights brighten on S / SPACE.
 Report: GPU model, resolution, fps both ways, and any row that failed with a screenshot.
+
+## Hardware evidence before release
+
+Use the **packaged Windows client** and its built-in [Performance Run](STEAM_SUPPORT.md#in-game-graphics-benchmark) on each target. No editor, console command or outside service is required. Keep the adapter name, driver version, display refresh, power profile, RAM, OS and Steam build ID with the saved reports. For laptops note plugged-in versus battery. Run from a new installation, then repeat twice after shader warm-up. Compare the same preset, foliage, terrain, frame cap, sync and Reduced Motion state on the base and candidate build.
+
+| Target to test | Initial setting | Proposed review target |
+| --- | --- | --- |
+| Low-end Windows laptop with an integrated GPU | 1280 × 720 Performance | 30 FPS |
+| Steam Deck LCD or OLED via SteamOS and Proton | 1280 × 800 Performance | 30 FPS, then try 40 at 80 Hz or 45 at 90 Hz where supported |
+| Midrange Windows PC with discrete graphics | 1920 × 1080 Balanced | 60 FPS |
+| Higher-end Windows PC | 2560 × 1440 Cinematic | 60 FPS |
+
+Treat these as **targets to validate**, never as measured requirements for the store. Investigate repeated 50 ms stalls, a P95 above 110% of the frame budget (36.7 ms at 30 FPS, 18.3 ms at 60 FPS), unexplained load growth or reset/crash reports. Record warm-up stutters separately. Also play a full 32-seat Dust Crown and a two-controller split match, then repeat after suspend/resume, a controller reconnect and an overlay invitation. Monitor memory after five map changes and check for audio or graphics resource growth. Save a separate [support report](STEAM_SUPPORT.md) after any unexpected exit.
+
+For a developer-side functional check run `godot --path . -s tools/benchmark_test.gd` in a graphical session with disposable user data and no interrupted-session marker. Add `-- --capture-dir=<existing directory>` to record the start and result screens outside sampling. The test navigates from title settings with synthetic D-pad events, runs all sections, retries, interrupts and returns to the title. Synthetic input and software rendering cannot validate a physical device.
 
 ## Automated pass — `tools/gpu_qa.gd`
 

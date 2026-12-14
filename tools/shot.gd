@@ -25,6 +25,8 @@ func _initialize() -> void:
 	_t0 = Time.get_ticks_msec()
 
 func _process(delta: float) -> bool:
+	if _shot:
+		return false  # Let the audio mixer release the final scene.
 	_elapsed += delta
 	if _car == null and _scene:
 		_car = _scene.get_node_or_null("Car")
@@ -56,5 +58,5 @@ func _process(delta: float) -> bool:
 				" air=", _car.airborne)
 		var dt: float = (Time.get_ticks_msec() - _t0) / 1000.0
 		print("PROBE_SECONDS ", "%.2f" % dt)
-		return true
+		preload("res://scripts/audio/audio_shutdown.gd").request(self, _scene)
 	return false

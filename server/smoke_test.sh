@@ -6,6 +6,7 @@
 #   server/smoke_test.sh --rivals      # room lifecycle, server authority and co-op on :3107
 #   server/smoke_test.sh --public      # drop-in, admission and cleanup suite on :3087
 #   LOBBY_SOAK=1 server/smoke_test.sh --public  # include 3-minute disconnected lobby expiry
+#   server/smoke_test.sh --launch      # operator caps, public directory and combat limits on :3117
 #   server/smoke_test.sh --royale      # separate 16- and 32-driver Dust Crown suite on :3097
 #   PREVIOUS_WASM=/absolute/path/old.wasm server/smoke_test.sh  # preserve a profile across publish
 #   STDB_URL=http://127.0.0.1:3000 server/smoke_test.sh   # use a server that is already running
@@ -19,6 +20,10 @@ cd "$(dirname "$0")/carcombat"
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 
 PORT=3077
+if [ "${1:-}" = --launch ]; then
+  PORT=3117
+  if [ -n "${STDB_URL:-}" ]; then echo "The launch suite needs its own local server." >&2; exit 2; fi
+fi
 if [ "${1:-}" = --rivals ]; then
   PORT=3107
   if [ -n "${STDB_URL:-}" ]; then
@@ -100,6 +105,9 @@ fi
 if [ -n "${PREVIOUS_WASM:-}" ]; then
   spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke --bin-path "$PREVIOUS_WASM" --no-config --delete-data=never --yes=migrate >/dev/null
   as owner set_name '"BeforeUpdate"' >/dev/null
+  if [ "${1:-}" = --launch ]; then
+    as owner create_match '"junkyard"' '"deathmatch"' 10 120 >/dev/null
+  fi
 fi
 spacetime --config-path "$WORK/owner.toml" publish "$DB" -s smoke "${BUILD_ARGS[@]}" --delete-data=never --yes=migrate >/dev/null
 ok "published $DB to $URL"
@@ -123,6 +131,12 @@ fi
 if [ "${1:-}" = --public ]; then
   source ../tools/public_smoke.sh
   echo "PUBLIC_SMOKE_DONE fails=$FAILS"
+  exit "$FAILS"
+fi
+
+if [ "${1:-}" = --launch ]; then
+  source ../tools/launch_smoke.sh
+  echo "LAUNCH_SMOKE_DONE fails=$FAILS"
   exit "$FAILS"
 fi
 

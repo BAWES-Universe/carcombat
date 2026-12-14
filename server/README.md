@@ -23,12 +23,13 @@ rustup target add wasm32-unknown-unknown
 cd server/carcombat
 cargo test                                   # rules / validation / scoring unit tests
 spacetime start                              # local server on :3000 (separate terminal)
-spacetime publish carcombat -s local --yes=migrate   # build + publish
+spacetime publish carcombat -s local --delete-data=never --yes=migrate   # build + publish
 spacetime call -s local -- carcombat create_match '"junkyard"' '"deathmatch"' 10 300
 spacetime sql carcombat "SELECT * FROM game_match" -s local
 spacetime logs carcombat -s local -f
 cd ../..                                      # repo root
 bash server/smoke_test.sh                     # legacy smoke on its own in-memory server (:3077)
+bash server/smoke_test.sh --launch            # fleet, discovery and combat limits (:3117)
 bash server/smoke_test.sh --public            # admission and cleanup (:3087)
 LOBBY_SOAK=1 bash server/smoke_test.sh --public   # add an unscaled lobby timeout + reconnect
 bash server/smoke_test.sh --royale            # 16- and 32-driver Dust Crown suite (:3097)
@@ -55,7 +56,7 @@ See the [Steam Playtest operations guide](../docs/STEAM_PUBLIC.md) for deploymen
 The smoke test's optional `PREVIOUS_WASM` step publishes a previous build to a disposable
 database, creates a profile, publishes this version and checks that profile still exists.
 
-The client connects to `https://maincloud.spacetimedb.com`, database `junkyard-heat`. Schema changes that
+Portable builds use `https://maincloud.spacetimedb.com`, database `junkyard-heat`. Official Steam Playtest and release channels use [separate locked databases](../docs/STEAM_ACCOUNT.md). Schema changes that
 break existing data need a reviewed migration. Additive columns with `#[default]` are safe.
 For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
 `spacetime server add`. See "Open decisions" below.
@@ -223,6 +224,10 @@ All tables are `public` unless marked private. They are readable by every client
 **Per match**
 | table | key | columns |
 |---|---|---|
+| `open_room` | match_id | Indexed playlist, Lobby only. Match by number reads game_match directly |
+| Operations (private) | slot or identity | fleet_limits, directory_ready, host_meter. See [Steam Playtest operations](../docs/STEAM_PUBLIC.md) |
+| Steam career (private) | policy or seat | steam_gate, steam_socket, steam_participation. See [account setup](../docs/STEAM_ACCOUNT.md) |
+| `motion_debt` (private) | mp_id | Outstanding jitter allowance for this spawn |
 | `rival_room` | match_id | bot_count (minimum total), bot_skill (0–2), bot_coop |
 | AI simulation (private) | per match, seat, object or flight | rival_clock, pilot, absent, departed, substitute_score, rival_flight, rival_exposure |
 | `game_match` | id | map_id, mode_id, state `Lobby → Countdown → Live → Results → Finished`, host, seed, kill_target, time_limit_s, min/max_players, state_changed_at, phase_ends_at, winner_mp, winner_team |
@@ -230,7 +235,7 @@ All tables are `public` unless marked private. They are readable by every client
 | `car_state` | mp_id | match_id, owner, pos x/y/z, rot quaternion qx/qy/qz/qw, vel vx/vy/vz, client_tick, updated_at, **spawn_seq**, **correction_seq** |
 | `signature_state` | mp_id | match_id, charge, variant, cast_seq, fixed origin x/y/z, cast_at, resolves_at, pending |
 | `pickup_pad` | id | match_id, pad_id (map id such as `power_1`), kind, pos, respawn_s, ready, respawn_at, last_taken_by |
-| `fire_event` | id | match_id, shooter_mp, shot_id (client-chosen), weapon, origin, dir, target_mp, fired_at. Kept 60 s |
+| `fire_event` | id | match_id, shooter_mp, shot_id (client-chosen), weapon, origin, dir, target_mp, fired_at. Swept after 10 s or the end of the hit window, whichever comes later |
 | `damage_event` | id | match_id, attacker_mp, victim_mp, weapon, amount, at. Kept 10 s, for hit markers and damage numbers |
 | `kill_event` | id | match_id, killer_mp (None = arena/suicide), victim_mp, weapon, pos, at. Kill feed, kept as history |
 | `salvage_drop` | id | match_id, pos, amount. Dropped by every wreck |
@@ -287,7 +292,7 @@ See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tes
 
 - **Movement:**
   - Updates closer together than 30 ms are dropped, and stale `client_tick`s are ignored.
-  - The allowed move is `75 m/s × speed_upgrade × dt + 4 m`, with dt capped at 1 s so a silent client can't bank a teleport.
+  - The allowed move is `75 m/s × speed_upgrade × dt + 4 m`, with dt capped at 1 s so a silent client can't bank a teleport. The 4 m reserve is shared across successive packets. Driving within budget refills it.
   - Up to 3× the allowed move, the position is **clamped**. Beyond that it is **rejected** and the car stays put. Both bump `correction_seq`.
   - Velocity is clamped to the cap. Positions are kept inside the arena wall (+6 m) and above the kill floor (−10 m). NaN is rejected.
   - During the countdown pose updates are ignored. A frozen car gets 30 % of the cap.
@@ -302,8 +307,8 @@ See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tes
     - Napalm uses the recorded direction, 54 m/s launch speed, 32 m/s² gravity and 1.45 s flight limit. The server samples the arc up to the elapsed time plus clock allowance, accepting a short spill to the floor within 12 m below impact. This bounds plausible hits on slopes and decks without a server-side replica of Godot physics. The shared cap covers both the splash and the pool. A private exposure ledger limits ignition to once per pool and enforces the burn cadence. See [napalm.rs](carcombat/src/napalm.rs) for amounts and jitter allowance.
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
-  - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 17, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
-  - A second report for the same shot can only use the rest of that cap.
+  - An MG burst shares 17 base damage across **all** victims. Reports under 1 are rejected. Rocket (48), homing (26), power (72) and mines (32) have per-car ceilings. Only one vehicle can take direct impact above splash damage. Napalm (57) and freeze (6) have per-victim ceilings.
+  - Repeated MG or burn reports can only use the remaining damage allowance. Rocket, power, homing and mine hits settle in a single report per car.
 - **Not checked yet:** line of sight for human hit reports, general projectile travel times beyond the MG pose estimate, and a client lying about its own position within the speed envelope. See the risks section.
 
 ## Godot client (implemented, step 3)
@@ -359,21 +364,25 @@ The upgrade bay (`OnlineUpgrades`, keys 1/2/3 or click) calls `buy_upgrade`.
 The [Shared Garage](#shared-garage) lists the seated drivers, receives `choose_car` changes
 and sends `set_ready` for each local seat. The countdown starts when enough drivers have
 joined and every seat is ready.
-The client subscribes to its own player/unlock rows and a room query. Once seated, its gameplay
+Hosts get their room ID from their own player profile. Discovery subscribes to the open lobby directory and exact invites bypass discovery. Once seated, its gameplay
 subscription filters by match ID (`NetSession.LOBBY_QUERIES` / `MATCH_QUERIES`). MG rounds after the first in a
 burst are checked from the shooter's current pose inside the game's 26° aim-assist cone (+4° slack,
 `rules::MG_REAIM_CONE_DEG`); before that fix about a third of MG reports were rejected `OffLine`.
 
 ## Client contract (Godot, after the 4.6 upgrade)
 
-**Connect and identity.** Connect with the saved token so the identity persists. The server creates the
+**Connect and identity.** Connect with the saved portable token or a fresh [verified Steam session](../docs/STEAM_ACCOUNT.md). Official Steam channels also call `confirm_steam` before entering the lobby. Never save that bearer to disk. The server creates the
 `player` row on connect. Call `set_name` once from the profile name.
 
 **Subscribe to:**
 ```sql
 SELECT * FROM player WHERE identity = :sender      -- own profile (xp, level, current_match)
 SELECT * FROM unlock WHERE owner = :sender
-SELECT * FROM game_match WHERE id = M              -- known invite ID. Open search can read the directory
+-- Find Game only, until a seat is confirmed
+SELECT game_match.* FROM game_match JOIN open_room ON game_match.id = open_room.match_id
+WHERE open_room.playlist = 'royale'
+-- Direct invite or own seat
+SELECT * FROM game_match WHERE id = M
 -- once seated in match M:
 SELECT * FROM rival_room WHERE match_id = M
 SELECT * FROM match_player WHERE match_id = M
@@ -439,7 +448,7 @@ SELECT * FROM map_object   WHERE match_id = M
   - A modified client can still move up to the speed cap anywhere, aim perfectly, and report hits that fit the cone, range and cap rules.
   - Server rivals check baked cover. Human hit reports still use the existing geometric validation.
   - Possible mitigations later: a server-side heightmap/obstacle list per map for LOS, statistical flags (hit rate, damage per minute) in a private table, and replay/report tools.
-- **Match visibility.** Every client can read every public match row. Add row-level security or views once the client lands.
+- **Match visibility.** Every client can read every public match row. The client limits discovery to open lobbies. Private matches would also require server-side access controls.
 - **Lobby expiry.** If a driver drops before countdown, their seat is eligible for cleanup after 60 s in AI rooms or 180 s in human-only rooms. Reconnecting refreshes the grace period. Once the seat clears, remaining drivers can toggle READY. A connected idle player still occupies a seat.
 - **Damage numbers** are copied from the game's GDScript. If the game's balance changes, update `rules.rs` too. A later step could generate both from one table.
 - **MG traffic.** Clients announce one burst and report each hit. During the burst, each accepted movement adds a private pose and prunes expired samples for that driver. At 15–20 Hz, 32 drivers continuously firing could add 480–640 inserts/s plus expirations. Measure Maincloud energy before a public beta. The server still depends on owner-reported orientation and timing.

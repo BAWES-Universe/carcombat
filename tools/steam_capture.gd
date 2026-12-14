@@ -2,7 +2,6 @@ extends SceneTree
 ## Offline art direction for the store team. See docs/STEAM_STORE.md.
 ## The camera, inputs and starting grid are staged. Projectile flight, collisions,
 ## tyre slip, boost, scoring, lights, weather and post effects belong to the game.
-const FACES := preload("res://scripts/ui/driver_faces.gd")
 const BEATS := {
 	"runway": {"map": "safat", "still": 2.02},
 	"clash": {"map": "safat", "mode": "clash", "still": 2.08},
@@ -17,6 +16,7 @@ var _still := -1.0
 var _clean := false
 var _track := false
 var _movie := false
+var _end := 5.0
 var _scene
 var _game
 var _lens: Camera3D
@@ -40,6 +40,8 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--beat="):
 			_beat = arg.trim_prefix("--beat=")
+		elif arg.begins_with("--quality="):
+			continue  # PostFX preset
 		elif arg.begins_with("--at="):
 			_still = arg.trim_prefix("--at=").to_float()
 		elif arg.begins_with("--out="):
@@ -49,6 +51,8 @@ func _initialize() -> void:
 		elif arg == "--track":
 			_track = true
 			_clean = true
+		elif arg.begins_with("--end="):
+			_end = clampf(arg.trim_prefix("--end=").to_float(), 1.0, 5.0)
 		elif arg == "--movie":
 			_movie = true
 		else:
@@ -66,15 +70,10 @@ func _initialize() -> void:
 	if not _movie and not (_still >= 0.1 and _still <= 5.0):
 		_fail("Still time must be between 0.1 and 5 seconds.")
 		return
-	# Mirror the public Steam package. These originals are deliberately outside
-	# the editor's import path and cannot be substituted by a user's art cache.
-	FACES.field_cast = true
-	for driver in FACES.CROPS:
-		var art := Image.load_from_file("res://tools/release/content_audit_helmets/%s.png" % driver)
-		if not art or art.is_empty():
-			_fail("Missing helmet for " + driver)
-			return
-		FACES._prints[driver] = ImageTexture.create_from_image(art)
+	# Mirror the public Steam field package, even in editor captures.
+	if not preload("res://tools/steam_scene.gd").install():
+		_fail("Missing field art")
+		return
 	UserSettings.driver_voices = false
 	UserSettings.driver_captions = false
 	_scene = load("res://main.tscn").instantiate()
@@ -114,6 +113,7 @@ func _place(c, pos: Vector3, speed: float) -> void:
 
 
 func _stage() -> void:
+	preload("res://tools/steam_scene.gd").mute_score()
 	_game = _scene.game
 	if not is_instance_valid(_game):
 		_fail("Could not start an offline match")
@@ -193,7 +193,7 @@ func _process(_delta: float) -> bool:
 		_lens.look_at_from_position(pos + Vector3(-11, 3, 7).lerp(Vector3(-6, 2.4, 5), t),
 			pos + Vector3(0, 0.6, -6.0))
 	if _movie:
-		if _age >= 5.0:
+		if _age >= _end:
 			# Release active emitters and mixer voices before closing the writer.
 			_scene.queue_free()
 	elif _age >= _still:

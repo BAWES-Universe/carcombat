@@ -2,6 +2,7 @@ extends RefCounted
 ## A live pit wall and full roll call, drawn from server rows. There are no
 ## remote car viewports, even in a full 32-seat lobby.
 const D := preload("res://scripts/ui/ui_theme.gd")
+const INVITED := preload("res://scripts/game/challengers.gd")
 const FACES := preload("res://scripts/ui/driver_faces.gd")
 const PANEL := preload("res://scripts/ui/garage_panel.gd")
 
@@ -82,7 +83,9 @@ static func _card(ci: Control, lobby, row, r: Rect2, detail: bool) -> void:
 	if local:
 		base = Color("423427")
 	D.plate(ci, r, base)
-	FACES.badge(ci, id, Rect2(p + Vector2(6, 5), Vector2(50, 50)))
+	var entrant := INVITED.id(NetSession.bot_number(row))
+	var bio := INVITED.info(entrant) if entrant else label
+	FACES.badge(ci, entrant if entrant else id, Rect2(p + Vector2(6, 5), Vector2(50, 50)))
 	ci.draw_rect(Rect2(p.x + 57, p.y + 5, 3, 50), team)
 	var tag := local
 	if not tag:
@@ -102,10 +105,10 @@ static func _card(ci: Control, lobby, row, r: Rect2, detail: bool) -> void:
 	if show_paint:
 		PANEL.text(ci, p + Vector2(r.size.x - 88, 25), finish, 14, D.IVORY, 56)
 	PANEL.text(ci, p + Vector2(69, 25), tag, 16, team if row.team else D.IVORY, max_w - (85 if show_paint else 18), false)
-	var line: String = label.driver + "  /  " + label.name
-	PANEL.text(ci, p + Vector2(69, 48), line, 19, label.accent, max_w)
+	var line: String = bio.driver + "  /  " + label.name
+	PANEL.text(ci, p + Vector2(69, 48), line, 19, bio.accent, max_w)
 	if detail and r.size.x > 365:
-		PANEL.text(ci, p + Vector2(345, 25), finish, 17, D.IVORY, 182)
+		PANEL.text(ci, p + Vector2(345, 25), bio.district if entrant else finish, 17, D.IVORY, 182)
 		PANEL.text(ci, p + Vector2(345, 48), label.signature, 17, D.SOFT, 204)
 	var dot := Vector2(r.end.x - 19, r.position.y + 18)
 	if row.ready and row.connected:
@@ -116,6 +119,12 @@ static func _card(ci: Control, lobby, row, r: Rect2, detail: bool) -> void:
 
 static func _grid(ci: Control, lobby, rows: Array, capacity: int, device: int) -> void:
 	D.type(ci, Vector2(40, 103), "LOBBY    /    DRIVERS", 21, D.IVORY, true)
+	if lobby.session.steam_verified:
+		for profile in lobby.session.client.db.player.iter():
+			if profile.identity == lobby.session.identity:
+				var status := "STEAM   /   ONLINE LV %d    %d XP" % [profile.level, profile.xp]
+				PANEL.text(ci, Vector2(298, 103), status, 18, D.ICE, 350)
+				break
 	var series = lobby.session.series
 	var notice := "DIWANIYA    /    FIRST TO THREE WINS"
 	if series.rounds:

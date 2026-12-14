@@ -6,16 +6,21 @@ class_name FrontEnd
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
-var _showroom: Node3D
-var _hidden_in_menu: Array[Node3D] = []
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const PREFS := preload("res://scripts/ui/garage_prefs.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
+const FIRST_DRIVE := preload("res://scripts/game/first_drive.gd")
+const DEMO := preload("res://scripts/ui/demo_sampler.gd")
 const HELP_RECT := Rect2(804, 658, 310, 47)
 const SPLIT_RECT := Rect2(547, 658, 243, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
+var _sampler: DEMO
+var _rookie := false
+var _direct_training := false
+var _showroom: Node3D
+var _hidden_in_menu: Array[Node3D] = []
 var _ui: Control
 var _fx: Control
 var _buttons: Array = []         ## [{btn, icon}]
@@ -39,6 +44,7 @@ var _map_hit := {}               ## "prev"/"next"/"card" -> Rect2 (screen) for m
 
 func _ready() -> void:
 	layer = 20
+	_rookie = FIRST_DRIVE.invited()
 	_big = HudIcons.display_font()
 	_ui = Control.new()
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -50,26 +56,35 @@ func _ready() -> void:
 	_fx.draw.connect(_draw_fx)
 	_ui.add_child(_fx)
 
-	var col := VBoxContainer.new()
-	col.name = "Buttons"
-	col.add_theme_constant_override("separation", 14)
-	_ui.add_child(col)
-	_play_button = _make_btn("PLAY", "play", col)
-	_play_button.pressed.connect(_on_play)
-	_make_btn("JOIN BY CODE", "car", col).pressed.connect(_on_join)
-	_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
-	_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
-	var hub = get_node_or_null("/root/SteamHub")
-	if hub and hub.connected:
-		col.add_theme_constant_override("separation", 5)
-		var friends := _make_btn("FRIENDS", "crown", col)
-		friends.pressed.connect(hub.open_friends)
-		col.move_child(friends, 2)
-	var md := MapRegistry.active()
-	if md != null and ResourceLoader.exists(md.thumbnail):
-		_map_thumb = load(md.thumbnail)
-	_layout()
-	get_viewport().size_changed.connect(_layout)
+	if DEMO.enabled:
+		_sampler = DEMO.new()
+		_sampler.selected.connect(_choose_match)
+		_sampler.controls.connect(_on_controls)
+		_sampler.settings.connect(_on_settings)
+		_sampler.quit.connect(_on_quit)
+		_ui.add_child(_sampler)
+		_play_button = _sampler.last
+	else:
+		var col := VBoxContainer.new()
+		col.name = "Buttons"
+		col.add_theme_constant_override("separation", 14)
+		_ui.add_child(col)
+		_play_button = _make_btn("PLAY", "play", col)
+		_play_button.pressed.connect(_on_play)
+		_make_btn("JOIN BY CODE", "car", col).pressed.connect(_on_join)
+		_make_btn("SETTINGS", "settings", col).pressed.connect(_on_settings)
+		_make_btn("QUIT", "quit", col).pressed.connect(_on_quit)
+		var hub = get_node_or_null("/root/SteamHub")
+		if hub and hub.connected:
+			col.add_theme_constant_override("separation", 5)
+			var friends := _make_btn("FRIENDS", "crown", col)
+			friends.pressed.connect(hub.open_friends)
+			col.move_child(friends, 2)
+		var md := MapRegistry.active()
+		if md != null and ResourceLoader.exists(md.thumbnail):
+			_map_thumb = load(md.thumbnail)
+		_layout()
+		get_viewport().size_changed.connect(_layout)
 
 	if game != null and game.hud != null:
 		game.hud.visible = false
@@ -85,7 +100,7 @@ func _ready() -> void:
 		_park()
 		_update_orbit(0.0)
 	_play_button.grab_focus()
-	if game != null and game.options.has("return_play"):
+	if not _sampler and game != null and game.options.has("return_play"):
 		var last: Dictionary = game.options.return_play
 		_on_play()
 		_playlist.restore_online(last.mode, last.arena, last.split)
@@ -186,12 +201,13 @@ func _update_orbit(_delta: float) -> void:
 	if _orbit.cull_mask == 0:
 		_orbit.cull_mask = _orbit_mask
 	# A slow dolly around the front wheel, leaving the left third free for navigation.
-	var a := 0.77 + sin(_clock2 * 0.18) * 0.24
+	var clock := 0.0 if UserSettings.reduced_motion else _clock2
+	var a := 0.77 + sin(clock * 0.18) * 0.24
 	var back := Vector3(-sin(a), 0, -cos(a))
 	var right := Vector3.UP.cross(back)
-	var d := 8.5 + 0.35 * cos(_clock2 * 0.31)
+	var d := 8.5 + 0.35 * cos(clock * 0.31)
 	var at := Vector3(0, 0.76, 0) - right * 1.60
-	var eye := Vector3(0, 1.85 + 0.46 * sin(_clock2 * 0.27), 0) + back * d
+	var eye := Vector3(0, 1.85 + 0.46 * sin(clock * 0.27), 0) + back * d
 	_orbit.look_at_from_position(_showroom.to_global(eye), _showroom.to_global(at), Vector3.UP)
 
 
@@ -202,6 +218,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			_panel.go_back()
 			get_viewport().set_input_as_handled()
+		return
+	if _sampler:
+		if _sampler.shortcut(event):
+			get_viewport().set_input_as_handled()
+		return
+	if _rookie and FIRST_DRIVE.requested(event):
+		get_viewport().set_input_as_handled()
+		_direct_training = true
+		_choose_match(FIRST_DRIVE.options())
 		return
 	if (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START) \
 			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
@@ -275,6 +300,8 @@ func _draw_fx() -> void:
 		ci.draw_string(LOGO, Vector2(-2,188+i),"HEAT",HORIZONTAL_ALIGNMENT_LEFT,-1,161,D.HOT if i==0 else base)
 	D.slashes(ci, Vector2(474, 89), 100, 2, D.GOLD)
 	ci.draw_set_transform(Vector2.ZERO)
+	if _sampler:
+		return
 	for e in _buttons:
 		var b: Button = e.btn
 		var r := Rect2(b.global_position, b.size)
@@ -289,7 +316,10 @@ func _draw_fx() -> void:
 		HudIcons.draw(ci, e.icon, r.position + Vector2(31, 30), 15, D.INK if focus else D.IVORY)
 	D.type(ci, Vector2(231, 351), "OFFLINE  /  ONLINE", 16, D.INK if _play_button.has_focus() else D.SOFT, true)
 	_draw_map_picker(ci)
-	_driver_card(ci)
+	if _rookie:
+		FIRST_DRIVE.card(ci)
+	else:
+		_driver_card(ci)
 	ALBUM.feature(ci)
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
@@ -388,6 +418,8 @@ func _close_playlist() -> void:
 
 func _choose_match(opts: Dictionary) -> void:
 	_match_options = opts.duplicate(true)
+	if _sampler:
+		_match_options.demo = true
 	if _panel:
 		_desk_focus = get_viewport().gui_get_focus_owner()
 		_panel.hide()
@@ -415,10 +447,17 @@ func _close_select() -> void:
 		_select.queue_free()
 		_select = null
 	_match_options = {}
-	if _panel:
+	if _direct_training:
+		_direct_training = false
+		_ui.show()
+		_play_button.grab_focus()
+	elif _panel:
 		_panel.show()
 		if is_instance_valid(_desk_focus) and _desk_focus.is_visible_in_tree():
 			_desk_focus.grab_focus()
+	elif _sampler:
+		_ui.show()
+		_sampler.last.grab_focus()
 	elif _playlist:
 		_playlist.resume()
 	else:
@@ -442,7 +481,7 @@ func _on_car_chosen(v: String) -> void:
 			opts = ALBUM.driver_duel(v)
 			opts.rivals = ids
 		opts.devices = _select.pair.duplicate()
-	if not opts.is_empty() and (opts.get("mode") != "deathmatch" or opts.get("map") != game.map.id or
+	if not opts.is_empty() and (_sampler or opts.get("mode") != "deathmatch" or opts.get("map") != game.map.id or
 			opts.has("tour") or opts.get("drills", false) or opts.get("weather", "auto") != "auto"):
 		opts.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes, "autostart": true}, true)
 		MatchMenu.launch(get_tree(), opts)
@@ -463,14 +502,19 @@ func _on_settings() -> void:
 	_settings.scene_root = game.main if game != null else null
 	add_child(_settings)
 	_settings.closed.connect(_close_settings)
-	var col: Control = _ui.get_node("Buttons")
-	col.visible = false
+	if _sampler:
+		_sampler.hide()
+	else:
+		_ui.get_node("Buttons").hide()
 
 
 func _close_settings() -> void:
 	_settings = null
-	var col: Control = _ui.get_node("Buttons")
-	col.visible = true
+	if _sampler:
+		_sampler.show()
+		_sampler.last.grab_focus()
+		return
+	_ui.get_node("Buttons").show()
 	(_buttons[2].btn as Button).grab_focus()   # SETTINGS
 
 

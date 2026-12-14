@@ -86,6 +86,9 @@ void fragment() {
 		float seam = band(fract(lane * 4.0 + y) - 0.5, 0.17);
 		tone = mix(vec3(0.07, 0.15, 0.2), ink * 1.28, weld + seam * step(0.61, y) * 0.75);
 		f = 1.0 - smoothstep(0.90, 0.95, cut);
+	} else if (shape == 7) {
+		// Glint on the two faces of each cartwheeling shard.
+		tone = mix(ink * 1.6, paper, COLOR.g * COLOR.g * 0.93) * COLOR.rgb;
 	} else {
 		// Runner's neon pink and turquoise chevrons.
 		float road = abs(y - 0.5) * 0.55;

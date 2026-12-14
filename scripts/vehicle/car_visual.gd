@@ -294,6 +294,15 @@ func set_team_accent(color: Color) -> void:
 	_material_for("Beacon").emission = color
 
 
+## Guests borrow the six mechanics' cars. The stripe, enamel and number
+## identify the entrant while the trim and beacon still show their team.
+func set_racing_colors(enamel: Color, stripe: Color, number: int) -> void:
+	set_paint(enamel)
+	_paint_mat.set_shader_parameter("stripe_width", 0.235 if number % 2 else 0.39)
+	_paint_mat.set_shader_parameter("stripe_color", stripe)
+	_paint_mat.set_shader_parameter("race_number", number)
+
+
 func set_paint(c: Color) -> void:
 	if night:
 		apply_variant(variant)

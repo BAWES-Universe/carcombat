@@ -13,6 +13,7 @@ class_name OnlineMode
 ## A friend code selects exactly one lobby. The authoritative mode and arena
 ## come from game_match. No player needs the host's local map selection.
 
+const INVITED := preload("res://scripts/game/challengers.gd")
 const GARAGE := preload("res://scripts/ui/garage_prefs.gd")
 const DUOS := preload("res://scripts/game/duos.gd")
 const SEND_HZ := 20.0
@@ -830,14 +831,16 @@ func _apply_car(c, variant: String) -> void:
 		else:
 			c.color = DUOS.color(c.team) if mode_id() == "duos" else TEAM_COLORS[c.team]
 	elif not _link_for(c):
-		c.color = CarRoster.info(look).accent
+		c.color = INVITED.info(c.get_meta("challenger", look)).accent
 	var vis := car.get_node_or_null("Visual") as CarVisual
 	if vis:
 		vis.apply_variant(look)
 		CarRoster.paint_finish(vis, look, CarRoster.wire_finish(variant))
+		if c.has_meta("challenger"):
+			INVITED.livery(vis, c.get_meta("challenger"))
 		if c.team != 0:
 			vis.set_team_accent(c.color)
-		elif c.has_meta("bot_driver"):
+		elif c.has_meta("bot_driver") and not c.has_meta("challenger"):
 			vis.set_paint(c.color.darkened(0.28))
 	var driver := _driver_for(c)
 	if driver and not pitch:
@@ -864,6 +867,7 @@ func _remote_for(row):
 	c.display_name = row.name
 	if bot_id in CarRoster.ORDER:
 		c.set_meta("bot_driver", bot_id)
+		INVITED.enroll(c, INVITED.id(NetSession.bot_number(row)))
 	car.add_child(c)
 	_wire(c, row.id)
 	c.spawn_provider = func(_who): return car.global_transform
@@ -1081,7 +1085,7 @@ func _on_damage_row(row) -> void:
 		if caster:
 			var cast := SpecialWeapons.of(caster).signature
 			if cast:
-				cast.contact(caster, victim.car.global_position)
+				cast.contact(caster, victim, row.amount)
 				if victim.alive and _local_driver(row.victim_mp):
 					victim.car.apply_central_impulse(cast.impulse(victim.car.global_position))
 	if not _local_driver(attacker_id) and not _local_driver(row.victim_mp):

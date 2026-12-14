@@ -333,8 +333,16 @@ func _run() -> void:
 		is_instance_valid(game.storm.watching) and battle._locals == [game.storm.watching.car],
 		"spectator hears the car on camera"
 	)
-	royale.queue_free()
-	await process_frame
-	await process_frame
+	# Force WAV and Ogg playback immediately before exit, as when leaving
+	# a match during a signature. Weak references observe the mixer itself.
+	var pending: Array[WeakRef] = []
+	for stream in ["boom_lights", "tell_hero"]:
+		var voice := AudioStreamPlayer.new()
+		royale.add_child(voice)
+		voice.stream = AudioDirector.load_stream(stream)
+		voice.play()
+		pending.append(weakref(voice.get_stream_playback()))
+	await preload("res://scripts/audio/audio_shutdown.gd").release(self, royale)
+	_check(pending.all(func(w): return w.get_ref() == null), "shutdown releases WAV and Ogg playbacks")
 	print("AUDIO_DONE fails=", failures)
 	quit(failures)

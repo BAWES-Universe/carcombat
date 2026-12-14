@@ -6,6 +6,7 @@ const FX := preload("res://scripts/fx/combat_fx.gd")
 const FIELD := preload("res://scripts/shaders/signature_field.gdshader")
 const MOTIFS := {"hero": 1, "police": 2, "desert": 3, "toxic": 4, "scrap": 5, "raider": 6}
 const SEGMENTS := 48
+const RELEASE := 1.82
 static var _meshes := {}
 
 
@@ -25,8 +26,25 @@ static func _mist(world: Node3D, at: Vector3, ink: Color, count: int, speed: flo
 	p.particle_flag_disable_z = true
 
 
+## A short suspension between the ignition and the outward rush. Drive only
+## the debris and the visible wave with this clock. The rim, camera, shield,
+## vehicle, network and simulation all keep real time in both seats.
+static func release_phase(seconds: float) -> float:
+	if seconds <= 0.13:
+		return lerpf(0.0, 0.235, maxf(0.0, seconds) / 0.13)
+	if seconds <= 0.46:
+		return lerpf(0.235, 0.268, (seconds - 0.13) / 0.33)
+	if seconds <= 1.05:
+		return lerpf(0.268, 0.72, (seconds - 0.46) / 0.59)
+	return lerpf(0.72, 1.0, minf(1.0, (seconds - 1.05) / (RELEASE - 1.05)))
+
+
+static func _clock(t: float) -> float:
+	return release_phase(t * RELEASE)
+
+
 static func _mount(world: Node3D, at: Vector3, mesh: ArrayMesh, ink: Color,
-		shape: int, count: int, seconds: float) -> MeshInstance3D:
+		shape: int, count: int, seconds: float, stretch := false) -> MeshInstance3D:
 	var field := MeshInstance3D.new()
 	var mat := ShaderMaterial.new()
 	mat.shader = FIELD
@@ -41,7 +59,10 @@ static func _mount(world: Node3D, at: Vector3, mesh: ArrayMesh, ink: Color,
 	field.position = world.to_local(at)
 	world.add_child(field)
 	var tw := field.create_tween()
-	tw.tween_method(func(weight: float): mat.set_shader_parameter("phase", weight), 0.0, 1.0, seconds)
+	if stretch:
+		tw.tween_method(func(t: float): mat.set_shader_parameter("phase", release_phase(t)), 0.0, RELEASE, RELEASE)
+	else:
+		tw.tween_method(func(weight: float): mat.set_shader_parameter("phase", weight), 0.0, 1.0, seconds)
 	tw.tween_callback(field.queue_free)
 	return field
 
@@ -123,6 +144,38 @@ static func _crest(shape: int) -> ArrayMesh:
 	return _meshes[shape]
 
 
+## One cached strip of faceted Sadu diamonds. Distinct radii and launch
+## heights, all spun by a single transform. No transparent full-screen pass.
+static func _scatter(world: Node3D, center: Vector3, radius: float, tone: Color, shape: int) -> void:
+	if not _meshes.has("scatter"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 88:
+			var t := float(i) * 2.399963
+			var n := Vector3(sin(t), 0.0, cos(t))
+			var pos := n * (0.68 + sin(t * 3.4) * 0.28) + Vector3.UP * sin(4.7 * t) * 0.72
+			var span := Vector3.UP * (0.04 + 0.026 * cos(2.3 * t)) + n * 0.018
+			var edge := n.cross(Vector3.UP) * 0.007
+			for sign_i in [-1.0, 1.0]:
+				st.set_color(Color.WHITE if sign_i < 0 else Color(0.61, 0.49, 0.42))
+				st.add_vertex(pos + span * sign_i)
+				st.add_vertex(pos + edge)
+				st.add_vertex(pos - edge)
+		_meshes.scatter = st.commit()
+	var cloud := _mount(world, center, _meshes.scatter, tone, 7, 0, RELEASE, true)
+	var reach := maxf(8.0, radius)
+	var inward := shape == 4
+	var y := cloud.position.y
+	cloud.scale = Vector3.ONE * 0.02
+	cloud.create_tween().tween_method(func(t: float) -> void:
+		var u := release_phase(t)
+		var r := 1.7 + reach * (1.0 - u if inward else u)
+		cloud.scale = Vector3(r, lerpf(1.0, 3.6, smoothstep(0.0, 0.48, u)), r)
+		cloud.position.y = y + (5.6 - 9.0 * u if inward else 13.0 * u - 14.5 * u * u)
+		cloud.rotation.y = u * (2.6 if shape == 3 else -0.98),
+		0.0, RELEASE, RELEASE)
+
+
 static func break_wave(world: Node3D, car: Node3D, variant: String, center: Vector3, radius: float, near: bool) -> void:
 	var ink: Color = CarRoster.info(variant).accent
 	var shape: int = MOTIFS.get(variant, 1)
@@ -130,19 +183,26 @@ static func break_wave(world: Node3D, car: Node3D, variant: String, center: Vect
 	var motion := not UserSettings.reduced_motion
 	if near and motion:
 		FX.flash_light(world, center + Vector3.UP * 1.35, ink, 6.25, 12.0, 0.4)
+		_scatter(world, center, radius, ink, shape)
 	if shape == 5 or shape == 6:
 		_guard(car, shape, ink, motion)
 		return
-	var crest := _mount(world, base, _crest(shape), ink, shape, SEGMENTS, 0.76)
+	var stretch := near and motion
+	var crest := _mount(world, base, _crest(shape), ink, shape, SEGMENTS, 0.76, stretch)
 	var h: float = [0.0, 2.35, 1.55, 3.4, 2.1][shape]
 	var inward := shape == 4
 	var r := radius / 1.48 if shape == 3 else radius
 	crest.scale = Vector3(r, h, r) if inward or not motion else Vector3(1.9, h, 1.9)
 	if motion:
-		var rot := crest.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		rot.tween_property(crest, "rotation:y", -1.3 if shape == 3 else 0.32, 0.68)
+		var start := crest.scale
 		var target := 1.7 if inward else r
-		rot.tween_property(crest, "scale", Vector3(target, h * 1.25, target), 0.55)
+		var seconds := RELEASE if stretch else 0.76
+		crest.create_tween().tween_method(func(t: float) -> void:
+			var u := _clock(t) if stretch else t
+			var rise := 1.0 - pow(1.0 - minf(u * 1.26, 1.0), 2)
+			crest.rotation.y = (-1.3 if shape == 3 else 0.32) * rise
+			crest.scale = start.lerp(Vector3(target, h * 1.25, target), rise),
+			0.0, 1.0, seconds)
 	if not near or not motion:
 		return
 	match shape:
@@ -215,7 +275,11 @@ static func _ice(world: Node3D, base: Vector3, radius: float) -> void:
 	world.add_child(ice)
 	ice.global_position = base
 	ice.scale = Vector3(2.0, 0.16, 2.0)
-	var rise := ice.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	rise.tween_property(ice, "scale", Vector3(radius, 1.55, radius), 0.46)
-	rise.tween_property(mat, "albedo_color:a", 0.0, 0.27).set_delay(0.42)
-	rise.chain().tween_callback(ice.queue_free)
+	var rise := ice.create_tween()
+	rise.tween_method(func(t: float) -> void:
+		var u := release_phase(t)
+		var k := 1.0 - pow(1.0 - minf(u * 1.26, 1.0), 2)
+		ice.scale = Vector3(1.9, 0.16, 1.9).lerp(Vector3(radius, 1.55, radius), k)
+		mat.albedo_color.a = 1.0 - smoothstep(0.48, 0.94, u),
+		0.0, RELEASE, RELEASE)
+	rise.tween_callback(ice.queue_free)

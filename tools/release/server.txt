@@ -1,6 +1,10 @@
 JUNKYARD HEAT    /    MAINCLOUD    /    @VERSION@
 
 For the database owner only. Players just need the Windows game.
+This launcher is for portable players on junkyard-heat. For paid Steam
+accounts use a separate database. Follow docs/STEAM_ACCOUNT.md in the
+source repository and configure the owner gate before taking signups.
+Never point this launcher at a locked Steam database.
 
 1. Extract All into a fresh folder. Keep the launcher beside carcombat.wasm.
    This server module matches game release @VERSION@.

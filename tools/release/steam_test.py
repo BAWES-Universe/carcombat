@@ -1,17 +1,20 @@
 """Steam depot invariants. Python stdlib only, no client, network or account."""
 import argparse
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+from types import SimpleNamespace
 
 import steam
 
 
 def plan(channel="local", app_id=None, depot_id=None, database=None):
-    return steam.settings(argparse.Namespace(channel=channel, app_id=app_id, depot_id=depot_id, database=database))
+    return steam.settings(argparse.Namespace(channel=channel, app_id=app_id, depot_id=depot_id,
+                                              database=database, issuer=None if channel in ("local", "demo") else "https://auth.example.org"))
 
 
 class SteamTests(unittest.TestCase):
@@ -19,6 +22,12 @@ class SteamTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        clean = {k: dict(app_id=None, depot_id=None, database="staging", issuer="") for k in steam.CHANNELS[1:]}
+        clean["early-access"].update(app_id=2001, depot_id=2002)
+        config = patch.object(steam, "targets", return_value=clean)
+        config.start()
+        self.addCleanup(config.stop)
+        self.config = config
         self.content = self.root / "content"
         self.content.mkdir()
         self.tree = self.root / "stage"
@@ -28,6 +37,39 @@ class SteamTests(unittest.TestCase):
             (self.content / name).write_bytes(name.encode())
         for name in steam.WIN:
             (libs / name).write_bytes(name.encode())
+
+    def test_config_only_and_wrong_issuer(self):
+        self.config.stop()
+        source = steam.build.ROOT / "steam/apps.json"
+        # Keep tests independent of any future real IDs or owner hostname.
+        rows = {k: dict(app_id=None, depot_id=None, database="staging", issuer="")
+                for k in json.loads(source.read_text())}
+        rows["early-access"].update(app_id=4401, depot_id=4402, issuer="https://demo.test")
+        config = self.root / "apps.json"
+        def read():
+            config.write_text(json.dumps(rows))
+            return steam.settings(argparse.Namespace(channel="early-access", apps=config))
+        self.assertEqual((read()["app_id"], read()["depot_id"], read()["issuer"]), (4401, 4402, "https://demo.test"))
+        rows["playtest"]["app_id"] = 4401
+        with self.assertRaises(ValueError):
+            read()
+        rows["playtest"]["app_id"] = None
+        for invalid in ("", "http://demo.test", "https://user@host.test", "https://demo.test/", "https://127.0.0.1",
+                        "https://demo.test?secret=1", "https://demo.test\n[application]"):
+            rows["early-access"]["issuer"] = invalid
+            with self.assertRaises(ValueError):
+                read()
+        self.assertFalse(plan()["issuer"])
+
+    def test_demo_is_offline_with_one_store_link(self):
+        preview = steam.settings(SimpleNamespace(channel="local", demo_preview=True))
+        self.assertTrue(preview["demo"])
+        self.assertEqual((preview["app_id"], preview["parent_app_id"], preview["issuer"]), (480, 0, ""))
+        self.assertFalse(steam.scripts(preview))
+        release = plan("demo", 3001, 3002)
+        self.assertEqual((release["parent_app_id"], release["issuer"]), (2001, ""))
+        with self.assertRaises(ValueError):
+            plan("demo", 2001, 3002)
 
     def test_480_has_no_steam_pipe_path(self):
         local = plan()
@@ -60,19 +102,20 @@ class SteamTests(unittest.TestCase):
 
     def test_vdf_targets_explicit_files_without_setlive(self):
         for channel in steam.CHANNELS[1:]:
-            config = plan(channel, 2001, 2002)
+            app = {"demo": 2101, "early-access": 2001, "playtest": 2201}[channel]
+            config = plan(channel, app, app + 1)
             files = steam.seal(self.content, self.tree, config)
             vdfs = steam.scripts(config)
             for name, mode in [("preview.vdf", "1"), ("upload.vdf", "0")]:
                 text = vdfs[name]
-                self.assertIn('"AppID" "2001"', text)
-                self.assertIn('"2002" "depot.vdf"', text)
+                self.assertIn(f'"AppID" "{app}"', text)
+                self.assertIn(f'"{app+1}" "depot.vdf"', text)
                 self.assertIn(f'"Preview" "{mode}"', text)
                 self.assertNotIn("setlive", text.lower())
             depot = vdfs["depot.vdf"]
             self.assertNotIn("*", depot)
             self.assertNotIn("steam_appid", depot)
-            self.assertIn('"DepotID" "2002"', depot)
+            self.assertIn(f'"DepotID" "{app+1}"', depot)
             self.assertEqual(depot.count('"FileMapping"'), len(files))
             for filename in files:
                 self.assertIn(f'"LocalPath" "{filename}"', depot)
@@ -108,13 +151,13 @@ class SteamTests(unittest.TestCase):
                 output.writestr(steam.EXT + name, name.encode())
         for cast in ("studio", "field"):
             with patch.dict(os.environ, JH_STEAM_CAST=cast):
-                config = plan("playtest", 2001, 2002)
+                config = plan("playtest", 2201, 2202)
             preset = self.tree / "export_presets.cfg"
             project = self.tree / "project.godot"
             preset.write_text((steam.build.ROOT / preset.name).read_text())
             project.write_text((steam.build.ROOT / project.name).read_text())
             steam.configure(self.tree, config, z)
-            self.assertIn("initialization/app_data/app_id=2001", project.read_text())
+            self.assertIn("initialization/app_data/app_id=2201", project.read_text())
             self.assertIn('custom_features="steam,steam_playtest', preset.read_text())
             self.assertEqual("steam_field_cast" in preset.read_text(), cast == "field")
             self.assertFalse((self.tree / steam.EXT / "editor").exists())

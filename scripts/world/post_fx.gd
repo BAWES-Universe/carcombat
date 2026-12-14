@@ -15,7 +15,7 @@ static func is_forward_plus() -> bool:
 static func quality() -> String:
 	var cfg := ConfigFile.new()
 	cfg.load("user://settings.cfg")
-	var mode := str(cfg.get_value("video", "quality", "balanced"))
+	var mode := UserSettings.video_quality(cfg)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--quality="):
 			mode = arg.get_slice("=", 1)

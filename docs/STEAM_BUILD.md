@@ -7,6 +7,7 @@ The Steam builder stages one Windows x64 depot. A Steam Deck uses that same buil
 Use a clean checkout on Windows 10/11 x64 or Linux x86-64. Install Python 3.10 or newer, allow several GB of disk space, and run from the repository root. In PowerShell use these commands. On Linux replace `py -3` with `python3`.
 
 ```powershell
+py -3 -B tools/release/rights.py
 py -3 -B tools/release/steam_test.py
 py -3 -B tools/release/content_audit_test.py
 py -3 -B tools/release/steam.py
@@ -22,7 +23,7 @@ The pull request workflow runs the offline depot and rights tests. Manual dispat
 
 ## Choose the distribution target
 
-Create each app in Steamworks first. Configure its own Windows depot, grant the depot to the right developer and customer packages, publish the changes and publish a [matching server on Maincloud](STEAM_PUBLIC.md). The build tool only stamps the client. It defaults to the database in `scripts/release_info.gd`. Use a separate database for validation to isolate signups, peak traffic and room codes. All friends should be on the same App ID, build and endpoint.
+Create each app in Steamworks first. Configure its own Windows depot, grant the depot to the right developer and customer packages, publish the changes and publish a [matching server on Maincloud](STEAM_PUBLIC.md). Only local 480 uses the default portable database. Set up the [account service and gate](STEAM_ACCOUNT.md) on dedicated Steam databases. Use a separate database for validation to isolate signups, peak traffic and room codes. All friends should be on the same App ID, build and endpoint.
 
 | Purpose | Channel | App ID and depot |
 | --- | --- | --- |
@@ -31,13 +32,19 @@ Create each app in Steamworks first. Configure its own Windows depot, grant the 
 | Next Fest | `demo` | Linked free demo app and its depot |
 | Early Access | `early-access` | Base game and its depot |
 
-All three partner channels package the full playable game with separate identifiers and feature tags. **The demo currently offers the full mode set.** Decide what should be publicly playable before publishing it. A beta branch on the base app cannot grant Playtest access or satisfy Next Fest demo requirements. See [store and release checklist](STEAM_STORE.md).
+The full app and Playtest use the full mode set. The **offline demo** starts at First Drive or a sampler with Wafra, Safat and Heatball. Local play includes a second controller. There is no account exchange or Steam stats and the demo uses a separate save root. The linked demo points back to the base game's store page. On the 480 preview that destination is deliberately unavailable. Treat the sampler as a discovery edition. Shared game resources in its PCK are recoverable and the menu is no copy protection.
 
-Replace the illustrative IDs and database with your assigned values. `--plan` prints the planned manifests without downloading, exporting or uploading. Remove it to build.
+Run this today for a private demo rehearsal. Look for `local-480-<version>-demo/content`.
 
 ```powershell
-py -3 -B tools/release/steam.py --plan --channel playtest --app-id 123456 --depot-id 123457 --database my-playtest
-py -3 -B tools/release/steam.py --channel playtest --app-id 123456 --depot-id 123457 --database my-playtest
+py -3 -B tools/release/steam.py --demo-preview
+```
+
+When Valve assigns IDs, edit [steam/apps.json](../steam/apps.json). Enter the **base App ID once** under `early-access.app_id`. The demo takes its store link from that same value. Each linked product has a different App ID, a Windows depot of its own and its own row. Enter numbers as integers. Leave unused IDs null. Only the two online channels need HTTPS issuers. Leave credentials out of this file. See [account deployment](STEAM_ACCOUNT.md) for creating the signed service from the same plan. A beta branch on the base app cannot replace the Playtest or Next Fest demo.
+
+```powershell
+py -3 -B tools/release/steam.py --channel playtest --plan
+py -3 -B tools/release/steam.py --channel playtest
 ```
 
 - Use `--channel demo` or `--channel early-access` with their own IDs for other targets. Confirm ownership in Steamworks. The tool rejects 480 and invalid numbers on partner builds but cannot verify assignments.

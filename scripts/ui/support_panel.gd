@@ -9,6 +9,7 @@ var scene_root: Node
 var _previous := false
 var _limit: Button
 var _sync: Button
+var _run: Button
 var _history: Button
 var _preview: Label
 var _status: Label
@@ -20,14 +21,18 @@ func _ready() -> void:
 	_limit = _button("", 90, 202, 344, _cycle_limit)
 	_sync = _button("", 450, 202, 260, _toggle_sync)
 	_label("Try 40 FPS at 80 Hz or 45 FPS at 90 Hz.", 90, 279, 24)
-	_label("QUICK SETUP", 90, 372, 34, UITheme.ICE, true)
-	var comfort := _button("REDUCE MOTION + VIBRATION", 90, 434, 620, _comfort)
+	_label("QUICK SETUP", 90, 329, 34, UITheme.ICE, true)
+	var comfort := _button("REDUCE MOTION + VIBRATION", 90, 383, 620, _comfort)
 	comfort.accessibility_description = "Reduce camera motion, mute rumble and turn on driver captions."
-	_label("Less camera motion, rumble off, driver captions on.", 90, 508, 22)
-	var safe := _button("SAFE DISPLAY", 90, 609, 620, _safe_display)
+	_label("Less camera motion, rumble off, driver captions on.", 90, 452, 22)
+	var safe := _button("SAFE DISPLAY", 90, 492, 620, _safe_display)
 	safe.accessibility_description = "Windowed mode, performance preset, 60 FPS and V-sync."
-	_label("Windowed, Performance, 60 FPS and V-sync.", 90, 683, 22)
-	_label("Controls, sound levels and progress stay as they are.", 90, 720, 22)
+	_label("Windowed, Performance, 60 FPS and V-sync.", 90, 561, 22)
+	_run = _button("RUN BENCHMARK", 90, 624, 620, _benchmark)
+	_run.accessibility_description = "Test the current graphics settings on two frontiers and in an AI match."
+	_run.disabled = not _in_title()
+	var hint := "About 40 seconds. No progress or settings changes." if not _run.disabled else "Available from the title screen."
+	_label(hint, 90, 693, 22)
 
 	_label("SUPPORT REPORT", 818, 146, 34, UITheme.ICE, true)
 	_label("Review before sharing. Nothing is sent automatically.", 818, 204, 22)
@@ -172,3 +177,13 @@ func _folder() -> void:
 		_status.text = "Choose Save File to create your report first."
 	elif OS.shell_show_in_file_manager(ProjectSettings.globalize_path(DIAG.REPORT)) != OK:
 		_status.text = "Open the support folder in the game’s user data directory."
+
+
+func _in_title() -> bool:
+	return scene_root != null and scene_root == get_tree().current_scene and scene_root.has_node("TitleScreen")
+
+
+func _benchmark() -> void:
+	# Never abandon an active match or carry a network connection into a test.
+	if _in_title():
+		get_tree().change_scene_to_node(preload("res://scripts/ui/benchmark.gd").new())

@@ -106,7 +106,7 @@ jobs:
       - name: Controllers, room selection, Dust Crown and Final Call
         run: |
           set -eo pipefail
-          for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui garage garage_local find_game play_hub royale safat driver signature_show tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal frontier_routes frontier_terrain frontier_height_cache frontier_stops supply fair_fight supply_run steam_diagnostics steam_progress steam_social; do
+          for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui garage garage_local find_game play_hub royale safat driver signature_show tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal frontier_routes frontier_terrain frontier_height_cache frontier_stops supply fair_fight supply_run steam_diagnostics steam_progress steam_social steam_account first_drive demo_sampler; do
             "Godot_v${GODOT_VERSION}_linux.x86_64" --headless --fixed-fps 60 --path . \
               -s "tools/${suite}_test.gd" 2>&1 | tee "logs.$suite.txt"
           done

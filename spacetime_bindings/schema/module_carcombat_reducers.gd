@@ -31,6 +31,10 @@ func claim_pickup(match_id: int, pad_id: String) -> SpacetimeDBReducerCall:
 func collect_salvage(match_id: int, drop_id: int) -> SpacetimeDBReducerCall:
 	return _client.call_reducer('collect_salvage', [match_id, drop_id], [&'u64', &'u64'], &'')
 
+
+func confirm_steam() -> SpacetimeDBReducerCall:
+	return _client.call_reducer('confirm_steam', [], [], &'')
+
 ## 0. map_id: String [br]
 ## 1. mode_id: String [br]
 ## 2. kill_target: int [br]

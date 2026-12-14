@@ -254,3 +254,8 @@ Original menu graphics drawn in Godot with the existing in-game cars, portraits,
 
 - The 32 WebP sources under `assets/drivers/` and `assets/challengers/` preserve the lossless 768 × 768 top level of the original Godot 4.6.3 imports. The source PNGs and the unmodified HUD atlas are available at `593a365`. The underlying illustrations, credits, [AI disclosure and publisher review](../docs/STEAM_RIGHTS.md) carry forward.
 - Godot 4.6.3 (MIT) and libwebp (BSD) encode the game textures at 0.96 quality with mipmaps. The comparison report uses Pillow (HPND), NumPy and SciPy (BSD) to inspect the old and new payloads.
+
+## Double Grid
+
+- The Wafra and Jal AStar route packs in `assets/frontier/*_routes.res` are original CC0 1.0 survey data from this game's own terrain and cover, generated with Godot 4.6.3. [Bake and verification tool](../tools/frontier_routes_test.gd).
+- The credited Poly Haven scans retain their CC0 1.0 terms. The offline hull preparation uses SciPy (BSD, ConvexHull backed by Qhull). No new third-party content or runtime library is bundled.

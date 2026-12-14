@@ -10,6 +10,7 @@ const PRIORITY := {"start": 0, "ko": 1, "skill": 2, "win": 3}
 const D := preload("res://scripts/ui/ui_theme.gd")
 const FACE := preload("res://scripts/ui/driver_faces.gd")
 const TEXT := preload("res://scripts/audio/driver_lines.gd")
+const INVITED := preload("res://scripts/game/challengers.gd")
 
 var _game
 var _voice := AudioStreamPlayer.new()
@@ -56,6 +57,28 @@ static func preview(page: Node, id: String, seat := -1) -> void:
 	var radio = page.get_tree().get_first_node_in_group(&"driver_radio")
 	if radio and radio._game.state == MatchState.LOBBY:
 		radio._select(page, id, seat)
+
+
+## Replay the selected voice on demand. The gallery paints its own subtitles.
+static func preview_signature(page: Node, id: String) -> bool:
+	if not is_instance_valid(page) or not page.is_inside_tree() or not _audible():
+		return false
+	if id not in CarRoster.ORDER and not INVITED.guest(id):
+		return false
+	var radio = page.get_tree().get_first_node_in_group(&"driver_radio")
+	if not radio or radio._game.state != MatchState.LOBBY:
+		return false
+	radio._silence()
+	radio._menu = page
+	radio._pending = {"id": id, "cue": "skill", "seat": -1, "preview": true}
+	radio._delay = 0.05
+	radio.set_process(true)
+	return true
+
+
+static func _audible() -> bool:
+	return UserSettings.driver_voices and UserSettings.volumes.sfx > 0 \
+		and UserSettings.volumes.master > 0 and AudioDirector.playback_enabled()
 
 
 func _select(page: Node, id: String, seat: int) -> void:
@@ -159,14 +182,18 @@ func _fired(kind: String, rack: SpecialWeapons) -> void:
 func signature_call(driver: Combatant, variant: String, distance: float, priority: int) -> bool:
 	if _game.state != MatchState.LIVE or variant not in CarRoster.ORDER:
 		return false
+	# Gameplay remains bound to the kit. Only a known invitation can change
+	# the voice heard over the radio. Do not build paths from display names.
+	var id := str(driver.get_meta("challenger", variant))
+	if id != variant and not INVITED.guest(id):
+		return false
 	if _current.get("cast", false) and _voice.playing and priority <= _current.rank:
 		return false
 	_silence()
 	_last.gap = _game.flow.time_in_state + 2.1
-	if driver.has_meta("challenger") or not UserSettings.driver_voices or FACE.field_cast \
-			or UserSettings.volumes.sfx <= 0 or UserSettings.volumes.master <= 0:
+	if not _audible():
 		return false
-	_pending = {"id": variant, "cue": "skill", "seat": _seat(driver), "rank": priority,
+	_pending = {"id": id, "cue": "skill", "seat": _seat(driver), "rank": priority,
 		"driver": driver, "cast": true, "level": 1.0 - 12.0 * smoothstep(12.0, 90.0, distance)}
 	set_process(true)
 	_play()
@@ -228,7 +255,7 @@ func _offer(c: Combatant, cue: String, wait: float, listener := -1) -> void:
 func _valid(event: Dictionary) -> bool:
 	if event.get("cast", false):
 		return _game.state == MatchState.LIVE
-	if event.cue == "pick":
+	if event.cue == "pick" or event.get("preview", false):
 		if not is_instance_valid(_menu) or not _menu.is_inside_tree() or _menu.is_queued_for_deletion():
 			return false
 		if _menu is CanvasItem:
@@ -271,23 +298,20 @@ func _play() -> void:
 	var text := _line(id, cue)
 	_current.text = text
 	_remaining = maxf(2.1, text.length() / 17.0)
-	# DriveFeedback already plays the driver's cabin tone for a signature.
-	var play_radio := UserSettings.driver_voices and not (FACE.field_cast and cue == "skill")
-	if play_radio and AudioDirector.playback_enabled() \
-			and UserSettings.volumes.sfx > 0 and UserSettings.volumes.master > 0:
-		var sound := "cabin_" + id if FACE.field_cast else "drivers/%s_%s" % [id, cue]
-		_voice.stream = AudioDirector.load_stream(sound)
+	var previewing: bool = _current.get("preview", false)
+	if _audible():
+		_voice.stream = AudioDirector.load_stream("drivers/%s_%s" % [id, cue])
 		if _voice.stream:
-			_voice.volume_db = -6.0 if FACE.field_cast else _current.get("level", 0.0)
-			_remaining = maxf(_remaining, _voice.stream.get_length() + 0.24)
+			_voice.volume_db = _current.get("level", 0.0)
+			var duration := _voice.stream.get_length()
+			_remaining = duration if previewing else maxf(_remaining, duration + 0.24)
 			_voice.play()
-			if not FACE.field_cast:
-				_ducking = true
-				AudioDirector.radio_active(true)
-	if not _voice.playing and (text.is_empty() or not UserSettings.driver_captions):
+			_ducking = true
+			AudioDirector.radio_active(true)
+	if not _voice.playing and (previewing or text.is_empty() or not UserSettings.driver_captions):
 		_silence()
 		return
-	if cue != "pick":
+	if cue != "pick" and not previewing:
 		_last[id + cue] = _game.flow.time_in_state + COOLDOWN.get(cue, 0.0)
 		_last.gap = _game.flow.time_in_state + _remaining + 1.0
 	layer = 24 if cue == "pick" else 7
@@ -310,11 +334,13 @@ func _silence() -> void:
 
 
 func _line(id: String, cue: String) -> String:
+	if cue == "skill" and INVITED.guest(id):
+		return INVITED.info(id).line
 	return TEXT.LINES.get(id, {}).get(cue, "")
 
 
 func _show_caption() -> bool:
-	if _current.get("cast", false):
+	if _current.get("cast", false) or _current.get("preview", false):
 		return false
 	# The full cast sheet typesets the same line next to the selected face.
 	if _current.cue == "pick" and ((_menu is CarSelect and _menu._roll_call) or _menu.get("lineup") == true):

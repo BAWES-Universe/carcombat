@@ -3,6 +3,7 @@ extends SceneTree
 ## Real mode, seat and rack signals with an explicit match clock. No DB, physics,
 ## settings-file writes, or recording hardware required.
 const RADIO := preload("res://scripts/audio/driver_radio.gd")
+const INVITED := preload("res://scripts/game/challengers.gd")
 var failed := 0
 var heard := []
 
@@ -50,6 +51,41 @@ func _advance(radio: RADIO, seconds := 5.0) -> void:
 		radio._process(seconds)
 
 
+func _gallery(radio: RADIO, page: Control) -> void:
+	var tested := 0
+	var voices := {}
+	for n in CarRoster.ORDER.size() + INVITED.SHEET.size():
+		var id: String = CarRoster.ORDER[n] if n < CarRoster.ORDER.size() else INVITED.id(n + 1)
+		var line := radio._line(id, "skill")
+		var file := "drivers/%s_skill" % id
+		var stream := AudioDirector.load_stream(file)
+		if not stream or line.is_empty() or stream.get_length() < 0.35 or stream.get_length() > 2.4:
+			_check(false, "missing or unsuitable radio cut for " + id)
+			continue
+		voices[stream.resource_path] = true
+		if AudioDirector.playback_enabled():
+			_check(RADIO.preview_signature(page, id), "preview accepts " + id)
+			_advance(radio, 0.08)
+			if radio._voice.playing and radio._voice.stream == stream and not radio._ribbon.visible \
+					and radio._current.get("text") == line and heard.back() == [id, "skill", -1]:
+				tested += 1
+	_check(voices.size() == 32, "each of 32 invitation cards has its own signature recording")
+	if AudioDirector.playback_enabled():
+		_check(tested == 32, "all 32 auditions reach the mixer with one caption owner")
+		RADIO.preview(page, "")
+		_check(not radio._voice.playing and radio._pending.is_empty(), "cursor change cuts the old audition")
+		RADIO.preview_signature(page, "amal")
+		page.hide()
+		_advance(radio, 0.1)
+		_check(not radio.is_processing() and heard.size() == 32, "hidden gallery cancels the pending line")
+		page.show()
+	_check(not RADIO.preview_signature(page, "../drivers/hero"), "unknown radio identity rejected")
+	UserSettings.driver_voices = false
+	_check(not RADIO.preview_signature(page, "amal"), "voice option silences gallery")
+	UserSettings.driver_voices = true
+	heard.clear()
+
+
 func _run() -> void:
 	UITheme.apply(root)
 	var mixer := AudioDirector.new()
@@ -80,7 +116,8 @@ func _run() -> void:
 			if take and take.get_length() > 0:
 				available += 1
 	_check(n == 30, "all six performances have all five translations")
-	_check(available == 30 or available == 0, "complete voice set or captions only (%d recordings)" % available)
+	_check(available == 30, "complete six-driver voice set (%d recordings)" % available)
+	_gallery(radio, page)
 	var music := AudioServer.get_bus_index("Music")
 	var music_db := AudioServer.get_bus_volume_db(music)
 	RADIO.preview(page, "desert")
@@ -211,6 +248,23 @@ func _network() -> void:
 	session.kill_row.emit(row)
 	_advance(radio, 0.3)
 	_check(heard == [["scrap", "ko", 0]], "authoritative local KO uses mapped chassis")
+	_advance(radio)
+	var guest := _cast(game, "hero")
+	guest.is_player = false
+	guest.set_meta("bot_driver", "hero")
+	INVITED.enroll(guest, "amal")
+	guest.display_name = "BADER"
+	UserSettings.driver_voices = true
+	if AudioDirector.playback_enabled():
+		_check(radio.signature_call(guest, "hero", 16.0, 3)
+			and heard.back() == ["amal", "skill", -1] and not radio._ribbon.visible,
+			"network invitation selects Amal's voice despite another callsign and kit")
+		_check(not radio.signature_call(game.player, "scrap", 0.0, 2) and radio._current.id == "amal",
+			"local non-threat cannot interrupt a rival warning")
+		_advance(radio)
+		_check(not radio.signature_call(guest, "unknown", 0.0, 3), "unknown kit cannot speak")
+		guest.set_meta("challenger", "../drivers/hero")
+		_check(not radio.signature_call(guest, "hero", 0.0, 3), "malformed seat cannot request arbitrary audio")
 	game.player.set_meta("net_car", "police_night")
 	_check(radio._driver(game.player) == "police", "Bader keeps his voice with Night paint on the armor chassis")
 	game.player.set_meta("net_car", "unknown_night")

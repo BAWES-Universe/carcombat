@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csw2yu3w6udtw"
-path="res://.godot/imported/scrap.png-c734bf214d4e845be961046b3477cbad.ctex"
+uid="uid://dgrldloucclin"
+path="res://.godot/imported/grid_faces.png-5f8d0b4f91aea2e06cba4e325fd7001c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/field_cast/scrap.png"
-dest_files=["res://.godot/imported/scrap.png-c734bf214d4e845be961046b3477cbad.ctex"]
+source_file="res://assets/branding/grid_faces.png"
+dest_files=["res://.godot/imported/grid_faces.png-5f8d0b4f91aea2e06cba4e325fd7001c.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

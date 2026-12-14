@@ -233,7 +233,7 @@ Original menu graphics drawn in Godot with the existing in-game cars, portraits,
 
 ## First Light
 
-- The 32 original vector portraits in `field_cast/` and `challengers/` use the [project generator](../tools/branding/challengers.py) and original driver data. CC0 1.0. Production tools include Python (PSF), SVG and Inkscape (GPL). The Steam field build uses the six named portraits in place of the studio set.
+- The original 32 vector portraits are archived at revision `4e52375` (CC0 1.0, Python, SVG and Inkscape). The Majlis portraits below replace them.
 - The three store-only backgrounds in [steam/art](../steam/art/) were made with OpenAI image generation from Junkyard Heat's own Godot capsule illustration and subsequent original output. The wordmark is drawn separately with Black Ops One (OFL). The project dedicates its interest in these compositions to CC0 1.0 to the extent it can do so. AI output may be non-exclusive. They stay out of the player depot and are disclosed in [the store notes](../docs/STEAM_STORE.md).
 - Capture and encoding use Godot 4.6.3, Mesa, Xvfb and FFmpeg with x264 (GPL). The trailer uses the project's synthesized sounds and music. No extra music or voice license is needed for that cut.
 
@@ -241,3 +241,11 @@ Original menu graphics drawn in Godot with the existing in-game cars, portraits,
 
 - The original Wafra pivot texture, `assets/frontier/wafra_pivot.png`, is generated under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) with Python, NumPy, SciPy and Pillow. Its [generator](../tools/branding/frontier_pivot.py) uses no source images.
 - The four `assets/frontier/roadside_*.res` meshes are geometry baked from this project's CC0 trail designs for the farm, pump, dhow and camp. Rebuild with Godot 4.6.3 using `--headless -s tools/frontier_stops_test.gd -- --bake`. The existing texture and sky credits still apply.
+
+## Majlis · 0.14.0
+
+- **Painted field.** The 26 transparent prints in `assets/challengers/` were generated for these fictional drivers with OpenAI image generation. We used the project's own portrait of Ghalia for visual direction. No outside character art, reference photos or actor likenesses were supplied. The six Studio cast originals above remain unchanged. The 32-driver HUD sheet in `assets/branding/grid_faces.png` is a derivative of these same portraits, assembled by Godot 4.6.3 with [grid_faces.gd](../tools/branding/grid_faces.gd). The project dedicates its interest in these illustrations under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) to the extent it can do so. Generated output may be non-exclusive.
+- **Guest radio.** The 26 additional Arabic `*_skill.ogg` files are prerecorded ElevenLabs Voice Library speech generated on the publisher's reported commercial plan. [Performers, scripts and processing](../docs/MAJLIS-RADIO.md). The project did not clone voices. This credit grants no separate rights to a voice or the vendor's models. See [Steam content and rights](../docs/STEAM_RIGHTS.md) for release review and the AI disclosure covering both editions.
+- **Music and motion.** The [encore cue](../tools/audio/signature_encore.py) uses original NumPy and SciPy synthesis of plucked strings, bowed strings, claps and mirwās-inspired percussion. No recorded samples. The cue, signature graphics, gallery graphics and portrait animation artwork are original project work under CC0 1.0.
+- **Frontiers.** The updated Wafra pivot uses the original CC0 generator above. The four compressed terrain meshes in `assets/frontier/` are generated from the project's own CC0 surfaces using Godot 4.6.3 and `--headless -s tools/frontier_height_cache_test.gd -- --bake`. The new irrigation graphics and shale treatment are CC0 1.0. No external environment assets were added.
+- **Demonstrations.** Godot 4.6.3, Mesa llvmpipe, Xvfb and FFmpeg with x264. The clips contain the same art and audio as the game.

@@ -13,6 +13,8 @@ import urllib.request
 import zipfile
 
 import build
+import content_audit
+import rights
 from package import sha256
 
 HERE = Path(__file__).resolve().parent
@@ -108,11 +110,9 @@ def settings(args):
         database = match[1]
     if not isinstance(database, str) or len(database) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", database):
         raise ValueError("Invalid Maincloud database name")
-    cast = os.environ.get("JH_STEAM_CAST", "field")
-    if cast not in ("field", "studio"):
-        raise ValueError("JH_STEAM_CAST must be field or studio")
+    content_audit.check_cast()
     return {
-        "channel": args.channel, "version": build.project_version(), "cast": cast,
+        "channel": args.channel, "version": build.project_version(), "cast": content_audit.CAST,
         "app_id": args.app_id, "depot_id": args.depot_id, "database": database,
         "demo": demo, "parent_app_id": parent, "issuer": args.issuer or "",
         "engine": build.ENGINE, "godotsteam": EXT_VERSION, "extension_sha256": EXT_SHA256,
@@ -158,8 +158,6 @@ def configure(project, plan, archive):
     features = ["steam", "steam_" + plan["channel"].replace("-", "_")]
     if plan["demo"] and "steam_demo" not in features:
         features.append("steam_demo")
-    if plan["cast"] == "field":
-        features.append("steam_field_cast")
     preset = project / "export_presets.cfg"
     original = preset.read_text(encoding="utf-8")
     if original.count('custom_features=""') != 1:
@@ -210,10 +208,10 @@ def output_path(path):
 
 
 def compile_game(args, plan):
-    import content_audit
-    import rights
-
+    public = plan["channel"] != "local"
     plan["media_review"] = rights.check()
+    # Stop before downloading tools if the publisher has not approved this cast.
+    plan["rights_inventory"] = content_audit.audit(public=public)
 
     dest = output_path(args.out)
     cache = args.cache.resolve()
@@ -242,7 +240,8 @@ def compile_game(args, plan):
         content = bundle / "content"
         content.mkdir(parents=True)
         build.stage(project, template, plan["database"])
-        plan["rights_inventory"] = content_audit.prepare(project, public=plan["channel"] != "local")
+        if content_audit.prepare(project, public=public) != plan["rights_inventory"]:
+            raise ValueError("Staged cast differs from source inventory")
         configure(project, plan, archive)
         env = dict(os.environ, XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
                    XDG_CACHE_HOME=str(work / "cache"), GODOT_SILENCE_ROOT_WARNING="1")
@@ -250,12 +249,11 @@ def compile_game(args, plan):
         build.run(cmd + ["--import"], work, logs / "import.log", env)
         build.run(cmd + ["--export-release", "Windows", content / "Junkyard Heat.exe"], work, logs / "export.log", env)
         build.verify(content, plan["version"])
-        content_audit.verify_pack(content / "Junkyard Heat.pck", plan["cast"])
+        content_audit.verify_pack(content / "Junkyard Heat.pck", project)
         notices = content / "NOTICES.txt"
         build.run(cmd + ["-s", HERE / "notices.gd", "--", notices], work, logs / "notices.log", env)
         with notices.open("a", encoding="utf-8") as out:
-            for name in ("assets/CREDITS.md", "assets/fonts/BLACK_OPS_ONE_OFL.txt", "addons/SpacetimeDB/LICENSE",
-                         EXT + "license.md"):
+            for name in (*content_audit.LICENSES, EXT + "license.md"):
                 out.write("\n\n" + (project / name).read_text(encoding="utf-8"))
             out.write("\n\nSteam and Steamworks are trademarks of Valve Corporation. "
                       "Steamworks redistributables are subject to Valve's terms.\n")

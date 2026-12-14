@@ -320,11 +320,12 @@ func _run() -> void:
 	relay.play(game.player, "raider", game.player_car.global_position)
 	relay.play(rival, "police", point_near)
 	_check(alerts == ["tell_police"], "one warning for a nearby offensive cast")
-	if UserSettings.driver_voices and not preload("res://scripts/ui/driver_faces.gd").field_cast:
-		_check(radio != null and radio._voice.playing and radio._current.get("id") == "police"
+	if UserSettings.driver_voices:
+		var speaker: String = rival.get_meta("challenger", "police")
+		_check(radio != null and radio._voice.playing and radio._current.get("id") == speaker
 				and not radio._ribbon.visible, "danger overrides a local guard without duplicate subtitles")
 		relay.play(game.player, "scrap", game.player_car.global_position)
-		_check(radio != null and radio._current.get("id") == "police", "the active threat keeps the channel")
+		_check(radio != null and radio._current.get("id") == speaker, "the active threat keeps the channel")
 	relay.impact(rival, "police", point_near)
 	_check(alerts.count("sig_police") == 1, "one positional payoff")
 	game.player.take_hit({"attacker": game.bots[0], "weapon": "MG", "amount": 200})

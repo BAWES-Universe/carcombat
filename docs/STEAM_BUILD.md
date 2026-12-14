@@ -42,13 +42,14 @@ py -3 -B tools/release/steam.py --demo-preview
 
 When Valve assigns IDs, edit [steam/apps.json](../steam/apps.json). Enter the **base App ID once** under `early-access.app_id`. The demo takes its store link from that same value. Each linked product has a different App ID, a Windows depot of its own and its own row. Enter numbers as integers. Leave unused IDs null. Only the two online channels need HTTPS issuers. Leave credentials out of this file. See [account deployment](STEAM_ACCOUNT.md) for creating the signed service from the same plan. A beta branch on the base app cannot replace the Playtest or Next Fest demo.
 
+All channels use 32 illustrated drivers and 56 Arabic recordings. Before building a partner depot, complete the [publisher review and AI disclosure](STEAM_RIGHTS.md). Set `JH_RIGHTS_REVIEW` in the private build session to the approved cast digest. Previewing a plan does not authorize an export.
+
 ```powershell
 py -3 -B tools/release/steam.py --channel playtest --plan
 py -3 -B tools/release/steam.py --channel playtest
 ```
 
 - Use `--channel demo` or `--channel early-access` with their own IDs for other targets. Confirm ownership in Steamworks. The tool rejects 480 and invalid numbers on partner builds but cannot verify assignments.
-- The default **field cast** replaces generated portraits and voice recordings during staging, keeping the original source checkout intact. Review [rights and disclosures](STEAM_RIGHTS.md) before considering the optional studio cast or submitting the content survey. Real App IDs require a matching reviewed inventory for studio assets.
 - Save the printed folder alongside the source revision and CI run ID. Existing outputs are protected. For a second build of the same version choose a fresh `--out build/steam-rc2`. Increase `config/version` in `project.godot` when preparing a new release.
 - Only `content/` is game data. Check the SHA-256 file list, public database, rights digest, channel, engine and App ID in `build.json`. The five files are the EXE, PCK, release GodotSteam DLL, Valve's `steam_api64.dll` and `NOTICES.txt`. No installer, console, SDK, local App ID text file, save, server or upload script belongs in a depot.
 

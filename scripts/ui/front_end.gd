@@ -7,6 +7,7 @@ class_name FrontEnd
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const PASS := preload("res://scripts/game/driver_pass.gd")
+const GALLERY := preload("res://scripts/ui/driver_gallery.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const PREFS := preload("res://scripts/ui/garage_prefs.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
@@ -219,6 +220,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_panel.go_back()
 			get_viewport().set_input_as_handled()
 		return
+	if GALLERY.requested(event, _sampler != null):
+		get_viewport().set_input_as_handled()
+		var current := get_viewport().gui_get_focus_owner() as Button
+		_open_desk(GALLERY.new(), current if current else _play_button)
+		return
 	if _sampler:
 		if _sampler.shortcut(event):
 			get_viewport().set_input_as_handled()
@@ -301,6 +307,7 @@ func _draw_fx() -> void:
 	D.slashes(ci, Vector2(474, 89), 100, 2, D.GOLD)
 	ci.draw_set_transform(Vector2.ZERO)
 	if _sampler:
+		GALLERY.feature(ci, true)
 		return
 	for e in _buttons:
 		var b: Button = e.btn
@@ -324,8 +331,9 @@ func _draw_fx() -> void:
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
 	var pad := D.using_pad()
-	D.prompt(ci, Vector2(65, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
-	D.prompt(ci, Vector2(265, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
+	D.prompt(ci, Vector2(46, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
+	D.prompt(ci, Vector2(177, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
+	GALLERY.feature(ci, false)
 	var pairing := SPLIT_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, SPLIT_RECT, D.ICE if pairing else Color("172839"), 7)
 	D.prompt(ci, Vector2(566, 681), "START" if pad else "P", "SPLIT SCREEN", D.INK if pairing else D.ICE)

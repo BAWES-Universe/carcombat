@@ -2,7 +2,9 @@
 
 Use the [English pitch](../steam/store/english.txt), [Arabic marketing draft](../steam/store/arabic.txt), [Playtest notice](../steam/store/playtest.txt) and [Early Access answers](../steam/store/early-access.txt) as review copy. Confirm the schedule, feature list, wipes, support channels and scope. Get a Kuwaiti copy edit before using Arabic text. No Arabic interface is implied. Do not promise Deck status, specific PC performance or a particular number of simultaneous human players on the basis of bot testing.
 
-## First Light
+## Majlis gameplay capture
+
+The First Light examples below show the previous cast. Recapture the takes with Majlis before store submission. Check the updated portraits, callouts and HUD against the exact depot and include the illustrations and voices in the [AI disclosure and rights review](STEAM_RIGHTS.md).
 
 Open on the chase camera and let the player see what happens when the shot lands. Steam samples six one-second segments of the first visible [trailer](https://partner.steamgames.com/doc/store/trailer) for its microtrailer. Keep the opening and middle readable with audio off. The score uses the game's original stems and the effects are from the takes. Keep the title art at the end.
 
@@ -27,7 +29,7 @@ godot --path . --fixed-fps 60 --write-movie "$out/runway.avi" \
   -s tools/steam_capture.gd -- --beat=runway --track --movie
 ```
 
-The capture tool loads the field illustrations and disables cast recordings and captions for the session. It leaves the career off. See [content and rights](STEAM_RIGHTS.md). Names include the cue time in milliseconds. Set `--at=1.72` after the separator to pick a different instant between 0.1 and 5 seconds. Use `--clean` for a HUD-free take or `--track` for the runway camera. Remove `--disable-render-loop` to keep temporal effects running when preparing finals. Check lighting and timing on the target renderer. Re-record after testing the [release build](STEAM_BUILD.md) on Steam. The review images use the OpenGL compatibility renderer and JPEG compression.
+The capture tool uses the shipped illustrations, voices and captions by default. It mutes the score for editing and leaves career progression off. Use `--no-radio` for a take without dialogue or captions. A clean or tracking shot hides the HUD and captions but keeps speech enabled unless muted. Names include the cue time in milliseconds. Set `--at=1.72` after the separator to pick a different instant between 0.1 and 5 seconds. Use `--clean` for a HUD-free take or `--track` for the runway camera. Remove `--disable-render-loop` to keep temporal effects running when preparing finals. Check lighting and timing on the target renderer. Re-record after testing the [release build](STEAM_BUILD.md) on Steam. The review images use the OpenGL compatibility renderer and JPEG compression.
 
 Pair `--movie` with `--write-movie` for roughly five seconds per take. Repeat with each beat, omitting `--track` for the normal view and choosing a different output filename. Godot Movie Maker records the project viewport, currently 1280×720, independently of the still window size. For native 1080p masters record the 1920×1080 window with OBS Studio at 60 fps on a capable PC, without `--write-movie`, `--fixed-fps` or `--disable-render-loop`, keeping `--movie` for the timed run. Trim startup and shutdown frames. Deliver a 16:9 H.264 MP4, 30 or 60 fps, 5 Mbps or higher with stereo AAC at 48 kHz. Confirm sync and check the trailer muted.
 
@@ -59,7 +61,7 @@ capture toxicsplit signature_reel "$out/sig" toxic --field split
 python3 -B tools/release/store_cut.py "$out" "$art" "$out/trailer.mp4"
 ```
 
-The Python script uses FFmpeg and ffprobe. It combines the final 16 bars of the game's score with the original effects from the takes. Use a new output filename on a recut. Preview all cuts in motion, check the levels, then pick a 1920 × 1080 poster frame directly from the trailer. The first cut was produced at native 720p and the poster frame was scaled to 1080p. The separate store screenshots are native 1080p.
+The legacy reel switch `--field` keeps the trailer timing and mutes the score. It uses the same cast as gameplay. The Python script uses FFmpeg and ffprobe. It combines the final 16 bars of the game's score with the original effects from the takes. Use a new output filename on a recut. Preview all cuts in motion, check the levels, then pick a 1920 × 1080 poster frame directly from the trailer. The first cut was produced at native 720p and the poster frame was scaled to 1080p. The separate store screenshots are native 1080p.
 
 ## What the Steamworks partner must do
 

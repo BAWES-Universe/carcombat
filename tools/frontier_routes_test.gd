@@ -1,5 +1,7 @@
 extends SceneTree
-## Run with --headless --fixed-fps 60. First exercise the search itself
+## godot --headless --fixed-fps 60 -s tools/frontier_routes_test.gd
+## Append -- --bake to regenerate both route caches after changing a map.
+## Check every route cell, then exercise the search itself
 ## (a rotating spread of FFA starts to all public destinations), then send
 ## real cars up the eight inner spurs and through the two farm channels.
 const ROUTES := preload("res://scripts/ai/frontier_routes.gd")
@@ -25,7 +27,7 @@ func _run() -> void:
 		var holder := Node3D.new()
 		root.add_child(holder)
 		var world := MapRegistry.load_map(id, holder)
-		var field: ROUTES = ROUTES.for_world(world, map.bounds_radius)
+		var field := _verify_cache(map, world)
 		_check(field == ROUTES.for_world(world, map.bounds_radius), "shared field")
 		_paths(map, field)
 		_forecast(map)
@@ -34,6 +36,93 @@ func _run() -> void:
 		await process_frame
 	print("FRONTIER_ROUTES_DONE failures=", failed)
 	quit(failed)
+
+
+func _verify_cache(map: MapDef, world: Node3D) -> ROUTES:
+	var ground := world.get_node("Ground").get_child(0) as CollisionShape3D
+	var reference := ROUTES.new()
+	var started := Time.get_ticks_usec()
+	reference.build(ground, world, map.bounds_radius, false)
+	var survey_us := Time.get_ticks_usec() - started
+	if "--bake" in OS.get_cmdline_user_args():
+		_bake(map.id, reference)
+	var restored := ROUTES.new()
+	started = Time.get_ticks_usec()
+	var hit := restored.build(ground, world, map.bounds_radius)
+	var cached_us := Time.get_ticks_usec() - started
+	_check(hit, map.id + " stale routes. Run tools/frontier_routes_test.gd -- --bake")
+	var grid := reference.grid
+	_check(restored._aisles == reference._aisles, map.id + " supply aisles")
+	for z in range(grid.region.position.y, grid.region.end.y):
+		for x in range(grid.region.position.x, grid.region.end.x):
+			var p := Vector2i(x, z)
+			if (grid.is_point_solid(p) != restored.grid.is_point_solid(p)
+					or grid.get_point_weight_scale(p) != restored.grid.get_point_weight_scale(p)):
+				_check(false, "%s stale route cell %s" % [map.id, p])
+				return restored
+	print("ROUTE_CACHE ", map.id, " cells=", grid.region.get_area(), " aisles=", restored._aisles.size(),
+			" survey_us=", survey_us, " cached_us=", cached_us)
+	_check_edit(map, world, ground, reference)
+	return ROUTES.for_world(world, map.bounds_radius)
+
+
+func _check_edit(map: MapDef, world: Node3D, ground: CollisionShape3D, reference: ROUTES) -> void:
+	# Put a solid obstacle on a formerly clear cell. The runtime must
+	# discard a stale bake and actually route around the new cover.
+	var point := reference.nearest(Vector2(80, 0))
+	var body := StaticBody3D.new()
+	var node := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(6, 6, 6)
+	node.shape = box
+	var terrain := ground.shape as HeightMapShape3D
+	var cell := point - reference.grid.region.position
+	var h := terrain.map_data[cell.y * terrain.map_width + cell.x]
+	body.position = Vector3(point.x, h, point.y) * ground.scale + Vector3.UP * 3
+	body.add_child(node)
+	world.add_child(body)
+	var edited := ROUTES.new()
+	_check(not edited.build(ground, world, map.bounds_radius), "changed cover invalidates routes")
+	_check(edited.grid.is_point_solid(point), "rebuilt grid includes changed cover")
+	body.free()
+
+
+func _bake(id: String, field: ROUTES) -> void:
+	# Blocked runs use (x, z, width). Store the distance between
+	# non-default slopes so contiguous weights compress to a run of ones.
+	var grid := field.grid
+	var spans := PackedVector3Array()
+	var gaps := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var previous := 0
+	for z in range(grid.region.position.y, grid.region.end.y):
+		var width := 0
+		for x in range(grid.region.position.x, grid.region.end.x):
+			var p := Vector2i(x, z)
+			var weight := grid.get_point_weight_scale(p)
+			if weight != 1.0:
+				var cell := p - grid.region.position
+				var index := cell.y * grid.region.size.x + cell.x
+				gaps.append(index - previous)
+				previous = index
+				weights.append(weight)
+			if grid.is_point_solid(p):
+				width += 1
+			elif width > 0:
+				spans.append(Vector3(x - width, z, width))
+				width = 0
+		if width > 0:
+			spans.append(Vector3(grid.region.end.x - width, z, width))
+	var pack := Resource.new()
+	pack.set_meta(&"signature", field._signature)
+	pack.set_meta(&"aisles", field._aisles)
+	pack.set_meta(&"spans", spans)
+	pack.set_meta(&"weights", weights)
+	pack.set_meta(&"gaps", gaps)
+	var path := ROUTES.FILE % id
+	if ResourceLoader.exists(path):
+		pack.take_over_path(path)
+	_check(ResourceSaver.save(pack, path, ResourceSaver.FLAG_COMPRESS) == OK, "bake " + id)
 
 
 func _paths(map: MapDef, field: ROUTES) -> void:

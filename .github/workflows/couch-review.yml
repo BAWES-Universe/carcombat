@@ -1,0 +1,67 @@
+name: Split-screen recordings
+
+# Expensive software rendering runs once when a new capture fixture is
+# proposed, or on demand. No credentials or platform services required.
+on:
+  pull_request:
+    branches: [feat/integration]
+    types: [opened, reopened]
+    paths: [tools/couch_capture.gd, tools/spectate_capture.gd]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VERSION: 4.6.3-stable
+      LP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: game
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: before
+          ref: ${{ github.event.pull_request.base.sha || '593a3656f77dce1827ac42d4143411e7b0dfdc14' }}
+          persist-credentials: false
+      - name: Prepare Godot and software rendering
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ffmpeg libgl1-mesa-dri libglx-mesa0 libegl1 libpulse0 libxcursor1 libxi6 libxinerama1 libxrandr2 libfontconfig1 >/dev/null
+          curl -fsSL --retry 3 -o engine.zip "https://github.com/godotengine/godot-builds/releases/download/${VERSION}/Godot_v${VERSION}_linux.x86_64.zip"
+          unzip -q engine.zip
+          mv Godot_v${VERSION}_linux.x86_64 godot
+          chmod +x godot
+          mkdir clips
+          ./godot --headless --path before --import >before-import.log
+          ./godot --headless --path game --import >game-import.log
+      - name: Matched elimination and camera switch
+        run: |
+          set -eo pipefail
+          display=(xvfb-run -a -s "-screen 0 1280x720x24" ./godot --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --disable-render-loop)
+          for build in before game; do
+            "${display[@]}" --path "$build" --resolution 960x540 --fixed-fps 24 -s "$PWD/game/tools/spectate_capture.gd" -- --out="$PWD/$build-frames" --quality=performance
+            cp "$build-frames/lens.csv" "clips/$build-lens.csv"
+            ffmpeg -loglevel error -framerate 24 -i "$build-frames/frame-%03d.jpg" -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart "clips/$build.mp4"
+          done
+      - name: Full offline Wafra round and two frontier frame probes
+        run: |
+          set -eo pipefail
+          display=(xvfb-run -a -s "-screen 0 1280x720x24" ./godot --path game --resolution 960x540 --fixed-fps 60 --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy --disable-render-loop)
+          "${display[@]}" -s tools/couch_capture.gd -- --out="$PWD/round" --quality=performance | tee clips/round.log
+          ffmpeg -loglevel error -framerate 8 -i round/%05d.jpg -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart clips/wafra-full-8x.mp4
+          for map in wafra jal; do
+            "${display[@]}" -s tools/split_frame_probe.gd -- --map="$map" --quality=performance --frames=30 --out="$PWD/clips" | tee "clips/$map.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: split-screen-${{ github.sha }}
+          path: clips
+          retention-days: 30
+          if-no-files-found: error

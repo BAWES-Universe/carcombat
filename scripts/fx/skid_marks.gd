@@ -14,7 +14,7 @@ const MIN_KMH := 30.0
 var car
 var emitted_total := 0
 var _ages := PackedFloat32Array()
-var _base_alpha := PackedFloat32Array()
+var _active := 0
 var _colors: Array[Color] = []
 var _next := 0
 var _last: Array = [null, null]
@@ -32,6 +32,7 @@ func _ready() -> void:
 	q.orientation = PlaneMesh.FACE_Y
 	mm.mesh = q
 	mm.instance_count = MAX_QUADS
+	mm.visible_instance_count = 0
 	multimesh = mm
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -42,12 +43,7 @@ func _ready() -> void:
 	mat.render_priority = -1
 	material_override = mat
 	_ages.resize(MAX_QUADS)
-	_base_alpha.resize(MAX_QUADS)
-	for i in MAX_QUADS:
-		_ages[i] = FADE_SECONDS + 1.0
-		_colors.append(Color(0, 0, 0, 0))
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
-		mm.set_instance_color(i, Color(0, 0, 0, 0))
+	_colors.resize(MAX_QUADS)
 
 
 func _edge_texture() -> GradientTexture2D:
@@ -62,11 +58,7 @@ func _edge_texture() -> GradientTexture2D:
 
 
 func active_count() -> int:
-	var n := 0
-	for a in _ages:
-		if a < FADE_SECONDS:
-			n += 1
-	return n
+	return _active
 
 
 func _physics_process(delta: float) -> void:
@@ -111,14 +103,23 @@ func _emit(a: Vector3, b: Vector3, n: Vector3, col: Color) -> void:
 	_ages[i] = 0.0
 	_colors[i] = col
 	multimesh.set_instance_color(i, col)
+	_active = mini(_active + 1, MAX_QUADS)
 	emitted_total += 1
+	if multimesh.visible_instance_count < MAX_QUADS:
+		multimesh.visible_instance_count += 1
 
 
 func _fade(delta: float) -> void:
-	for i in MAX_QUADS:
-		if _ages[i] >= FADE_SECONDS:
-			continue
+	# Only live quads are contiguous behind the cursor. The oldest
+	# leave first. An idle field of 32 skips 6,400 checks every tick.
+	for offset in _active:
+		var i := posmod(_next - 1 - offset, MAX_QUADS)
 		_ages[i] += delta
+		if _ages[i] >= FADE_SECONDS:
+			_active -= 1
 		var c: Color = _colors[i]
 		var k := clampf(1.0 - _ages[i] / FADE_SECONDS, 0.0, 1.0)
 		multimesh.set_instance_color(i, Color(c.r, c.g, c.b, c.a * k))
+	if _active == 0 and multimesh.visible_instance_count > 0:
+		_next = 0
+		multimesh.visible_instance_count = 0

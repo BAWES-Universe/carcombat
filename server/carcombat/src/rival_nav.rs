@@ -131,7 +131,7 @@ pub fn clear(map_id: &str, from: Point, to: Point) -> bool {
 pub fn steer(map_id: &str, from: Point, goal: Point) -> Point {
     let Some(f) = field(map_id) else { return from };
     if let Some(routes) = frontier_nav::index(map_id) {
-        if let Some(aim) = frontier_nav::steer(&f, routes, from, goal) {
+        if let Some(aim) = frontier_nav::steer(&f, routes, from, goal, map_id == "wafra") {
             return aim;
         }
     }
@@ -509,6 +509,32 @@ mod tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn wafra_treats_walls_pallets_and_pump_plinths_as_cover() {
+        // Recorded server poses. Interpolating towards prop tops once
+        // lifted the cars 2.50 m and 2.39 m above the real ground.
+        for p in [
+            [-72.12125, 2.497153, 490.8434], [327.9457, 7.881315, -655.3683],
+            [95.33765, 2.388823, 456.7843], [-96.72292, 2.358542, 554.0616],
+            [383.3816, 2.410811, -511.8334], [-383.2136, 2.326781, -553.4136],
+        ] {
+            assert_eq!(surface("wafra", p), None);
+        }
+        // The approach lanes, loading ramp, roof and tunnel stay open.
+        for (x, z, floor) in [(-72., 488., 0.), (324., -656., 5.5),
+                              (-72., 536., 3.), (-48., 536., 6.), (-48., 536., 0.)] {
+            assert_eq!(surface("wafra", [x, floor + 0.72, z]), Some(floor));
+        }
+    }
+
+    #[test]
+    fn wafra_can_pass_the_date_grove_windbreak() {
+        // Closing the false wall lanes rerouted team_a_53 through this
+        // gap. At its edge, turning back towards the sector midpoint
+        // caused a two-way loop. Include this route in debug CI too.
+        assert!(reaches_pad("wafra", [-720., 11.902, -152.], [368., 12.476, 768.], 0.));
     }
 
     #[test]

@@ -2,7 +2,7 @@ extends RefCounted
 ## A playlist row describes a player's intent. It never sets game rules.
 ## The same human-readable names lead to different local and network scenes.
 const SOLO := ["ffa", "royale", "bounty", "heatball", "soccer_coop", "soccer_vs", "rush", "tour", "story"]
-const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "local_coop", "rivals", "together"]
+const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "royale", "duos", "local_coop", "bounty", "rush", "tour", "rivals", "together"]
 const ONLINE := ["royale", "duos", "coop", "teams", "ffa", "bounty", "heatball", "ball_coop"]
 const RULE := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4, "duos": 5, "heatball": 6, "ball_coop": 7}
 const TITLES := {
@@ -65,6 +65,13 @@ static func list(online: bool, split: bool) -> Array:
 
 
 static func brief(id: String, split: bool, online: bool) -> String:
+	if split and not online:
+		match id:
+			"royale": return "One life each. Fight your friend and 30 bots to be the last car standing."
+			"duos": return "Stay within 10 m of your downed partner for 3 seconds to revive them."
+			"rush": return "Race side by side through the gates. Lowest total time after three legs wins."
+			"tour": return "Outscore your friend across three stages. Finish higher to earn more points."
+			"bounty": return "Wreck the marked leader for triple points. First to ten wins."
 	if id == "heatball" and online:
 		return "Mixed teams. First to five goals wins. Choose Heatball Co-op to team up."
 	if id == "ffa":
@@ -77,7 +84,7 @@ static func format(id: String, online: bool, split: bool, frontier: bool) -> Str
 	match id:
 		"duos": return "16 PAIRS" if frontier else "8 PAIRS"
 		"royale":
-			if online:
+			if online or split:
 				return "32 CARS" if frontier else "16 CARS"
 			return "16 CARS" if frontier else "UP TO 12 CARS"
 		"coop", "teams", "together": return "4 V 4"
@@ -85,7 +92,7 @@ static func format(id: String, online: bool, split: bool, frontier: bool) -> Str
 		"duel", "rivals": return "1 V 1"
 		"story": return "6 STORIES"
 		"tour": return "3 ROUNDS"
-		"rush": return "SOLO"
+		"rush": return "1 V 1" if split else "SOLO"
 	return "8 CARS" if online else ("4 CARS" if split else "5 CARS")
 
 

@@ -31,6 +31,8 @@ var _accent := D.IVORY
 var _map_name := ""
 var _bounty := false
 var _duos := false
+var _local_places: Array[Dictionary] = []
+var _cup_points: Array = []
 var _champion := ""
 var _cup_driver := ""
 var _crowned := false
@@ -90,7 +92,7 @@ func _driver_id(c, vis) -> String:
 		return id if CarRoster.valid_wire(net) and CarRoster.from_wire(net) == id else ""
 	if c.car.get_meta("visual_variant", "") != id:
 		return ""
-	return id if c == game.player or c.display_name == CarRoster.info(id).driver else ""
+	return id if c.is_player or c.display_name == CarRoster.info(id).driver else ""
 
 
 func _resize() -> void:
@@ -130,6 +132,19 @@ func _build_podium() -> void:
 		var won: bool = game.winner == game.player
 		_headline = "VICTORY" if won else str(game.winner.display_name).left(16) + " WINS"
 		_accent = D.GOLD if won else game.winner.color.lightened(0.3)
+	if not game is OnlineMode and game.mode_id() in ["royale", "duos"] and game.get("seats") is Array:
+		for c in game.seats:
+			_local_places.append({"place": game.score_for(c), "kos": c.kills, "color": c.color})
+		if _duos:
+			_headline = "DUO VICTORY" if _local_places[0].place == 1 else "DUO #%02d" % _local_places[0].place
+			_accent = D.GOLD if _local_places[0].place == 1 else D.CYAN
+		elif game.winner in game.seats:
+			_headline = "PLAYER %d WINS" % (game.seats.find(game.winner) + 1)
+		if game.options.has("split_cup"):
+			_cup_points = preload("res://scripts/game/split_cup.gd").scores(game)
+			_headline = "CUP TIED" if _cup_points[0] == _cup_points[1] else (
+				"PLAYER %d WINS CUP" % (1 if _cup_points[0] > _cup_points[1] else 2))
+			_map_name = "FINAL CALL    /    " + game.map.display_name.to_upper()
 	var victor = game.winner
 	if game is OnlineMode and game.session:
 		var gm = game.session.game_match()
@@ -371,7 +386,24 @@ func _draw_overlay() -> void:
 		D.label(ci, nav.get_center(), "%d / %d    >" % [_page + 1, _pages()], 18, D.CYAN)
 	var y := vp.y - 31
 	var next := "REMATCH"
-	if not _receipt.is_empty():
+	if _local_places.size() == 2:
+		# Both placements stay visible while the other 30 drivers page past.
+		var center := Vector2(mid, vp.y - 78)
+		var caption := "FINAL CALL" if _cup_points else ("%d DUOS" % (_rows.size() / 2) if _duos else "%d DRIVERS" % _rows.size())
+		D.label(ci, center, caption, 20, D.GOLD)
+		for i in 2:
+			var data := _local_places[i]
+			var badge := center + Vector2((-1 if i == 0 else 1) * minf(vp.x * 0.27, 310.0), 0)
+			var bg := Rect2(badge - Vector2(154, 17), Vector2(308, 34))
+			D.field(ci, bg, Color("172837"))
+			ci.draw_rect(Rect2(bg.position, Vector2(5, 34)), data.color)
+			var metric := "%d PTS" % _cup_points[i] if _cup_points else "%02d KO" % data.kos
+			D.label(ci, badge, "P%d     /     #%02d     /     %s" % [i + 1, data.place, metric], 22, data.color.lightened(.22))
+		if _cup_points:
+			next = "NEW CUP"
+		elif _receipt.get("saved", false):
+			D.label(ci, Vector2(mid, y), "+%d XP" % _receipt.gain, 21, D.GOLD)
+	elif not _receipt.is_empty():
 		var place: int = _receipt.place
 		var tour: int = _receipt.tour
 		var pos := Vector2(mid, vp.y - 80)
@@ -489,7 +521,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# GameMode polls keyboard Enter offline. The online mode has no input polling.
 	if (
-		((game is OnlineMode or event is InputEventJoypadButton) and event.is_action_pressed("ui_accept"))
+		((game is OnlineMode or event is InputEventJoypadButton or _local_places) and event.is_action_pressed("ui_accept"))
 		or (click and _rematch_rect.has_point(event.position))
 	):
 		get_viewport().set_input_as_handled()

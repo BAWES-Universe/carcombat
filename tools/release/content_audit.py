@@ -19,8 +19,8 @@ GUESTS = (
     "khaled", "latifa", "lulwa", "mariam", "mona", "nasser", "nawaf", "omar", "reem",
     "saad", "saleh", "sara", "shahad", "talal", "turki", "wafa", "yousif",
 )
-PRINTS = (tuple(f"drivers/{driver}.png" for driver in LEADS) +
-          tuple(f"challengers/{driver}.png" for driver in GUESTS))
+PRINTS = (tuple(f"drivers/{driver}.webp" for driver in LEADS) +
+          tuple(f"challengers/{driver}.webp" for driver in GUESTS))
 ATLAS = "branding/grid_faces.png"
 TEXTURES = PRINTS + (ATLAS,)
 VOICES = (tuple(f"audio/drivers/{driver}_{cue}.ogg" for driver in LEADS
@@ -77,6 +77,7 @@ def _check(project, public, staged=False):
         preset = (assets / (name + ".import")).read_text(encoding="utf-8")
         required = {'importer="texture"', f'source_file="res://assets/{name}"',
                     f'path="res://{_import_path(name)}"', 'mipmaps/generate=true',
+                    'compress/mode=1', 'compress/lossy_quality=0.96',
                     'process/size_limit=0' if name == ATLAS else 'process/size_limit=768'}
         if not required.issubset(preset.splitlines()):
             raise ValueError(f"Unexpected portrait import preset: {name}")
@@ -126,8 +127,7 @@ def prepare(project, public=False):
 
 def _import_path(name):
     # Godot 4.6 uses the MD5 of the resource path in the imported filename.
-    # hero.png also exists in livery/ so the basename alone is ambiguous.
-    suffix = {".ogg": "oggvorbisstr", ".wav": "sample", ".png": "ctex"}[Path(name).suffix]
+    suffix = {".ogg": "oggvorbisstr", ".wav": "sample", ".png": "ctex", ".webp": "ctex"}[Path(name).suffix]
     key = hashlib.md5(("res://assets/" + name).encode(), usedforsecurity=False).hexdigest()
     return f".godot/imported/{Path(name).name}-{key}.{suffix}"
 
@@ -172,7 +172,7 @@ def verify_pack(path, project):
                 data = read(key)
                 if name in TEXTURES:
                     tag, _, width, height = struct.unpack_from("<4sIII", data)
-                    valid = (width, height) == (2048, 1024) if name == ATLAS else width == height >= 512
+                    valid = (width, height) == (2048, 1024) if name == ATLAS else width == height == 768
                     if tag != b"GST2" or not valid:
                         raise ValueError(f"Unexpected cast texture in pack: {name}")
                 else:

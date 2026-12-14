@@ -34,26 +34,30 @@ static func pair(primary: NetSession, guest: NetSession) -> bool:
 	return a.is_ok() and b.is_ok()
 
 
+static func strand(c: Combatant) -> void:
+	var smoke := CombatFX.trail("smoke")
+	smoke.position = Vector3(0, 1.1, -0.9)
+	c.car.add_child(smoke)
+	c.set_meta(DOWN, {"layer": c.car.collision_layer, "mask": c.car.collision_mask,
+		"frozen": c.car.freeze, "smoke": smoke})
+	c.alive = false
+	c.read_player_input = false
+	c.want_mg = false
+	c.want_rocket = false
+	c.car.input_enabled = false
+	c.car.freeze = true
+	c.car.linear_velocity = Vector3.ZERO
+	c.car.angular_velocity = Vector3.ZERO
+	c.car.collision_layer = 0
+	c.car.collision_mask = 0
+	c._tag_visible(false)
+
+
 static func update(game, c: Combatant, row) -> void:
 	if not row.alive and row.deaths == 0 and row.respawn_at.is_some():
 		if c.has_meta(DOWN):
 			return
-		var smoke := CombatFX.trail("smoke")
-		smoke.position = Vector3(0, 1.1, -0.9)
-		c.car.add_child(smoke)
-		c.set_meta(DOWN, {"layer": c.car.collision_layer, "mask": c.car.collision_mask,
-			"frozen": c.car.freeze, "smoke": smoke})
-		c.alive = false
-		c.read_player_input = false
-		c.want_mg = false
-		c.want_rocket = false
-		c.car.input_enabled = false
-		c.car.freeze = true
-		c.car.linear_velocity = Vector3.ZERO
-		c.car.angular_velocity = Vector3.ZERO
-		c.car.collision_layer = 0
-		c.car.collision_mask = 0
-		c._tag_visible(false)
+		strand(c)
 		var pose = game.session.car_state(row.id)
 		if pose:
 			c.car.global_position = Vector3(pose.x, pose.y, pose.z)
@@ -95,19 +99,35 @@ static func draw(ui: Control, game, person: Combatant, center: Vector2) -> void:
 	if not ally:
 		return
 	var distance := ceili(person.car.global_position.distance_to(ally.car.global_position))
-	var rescue = game.session.client.db.duos_rescue.first_by_mp_id(
-		person.net_id if person.has_meta(DOWN) else ally.net_id)
+	var target: Combatant = person if person.has_meta(DOWN) else ally
+	var mine := target == person
+	var left := 0
+	var progress := 0.0
+	var active := false
+	var holding := false
+	if game.get("session"):
+		var rescue = game.session.client.db.duos_rescue.first_by_mp_id(target.net_id)
+		if rescue:
+			active = true
+			var now: int = game._now_us()
+			left = maxi(0, ceili((int(rescue.deadline) - now) / 1_000_000.0))
+			holding = rescue.started.is_some()
+			if holding:
+				progress = clampf((now - int(rescue.started.unwrap())) / 3_000_000.0, 0.0, 1.0)
+	elif game.rescues.pending.has(target.net_id):
+		var row: Dictionary = game.rescues.pending[target.net_id]
+		active = true
+		left = ceili(row.remaining)
+		progress = row.held / game.rescues.HOLD
+		holding = progress > 0.0
 	var tint := TEAL
 	var line := ""
 	var value := 0.0
-	if rescue:
-		var mine: bool = rescue.mp_id == person.net_id
-		var now: int = game._now_us()
-		var left := maxi(0, ceili((int(rescue.deadline) - now) / 1_000_000.0))
+	if active:
 		tint = RESCUE
-		if rescue.started.is_some():
+		if holding:
 			tint = TEAL
-			value = clampf((now - int(rescue.started.unwrap())) / 3_000_000.0, 0.0, 1.0)
+			value = progress
 			line = "REVIVING   /   HOLD POSITION" if not mine else "RESTARTING   /   PARTNER IN RANGE"
 		else:
 			value = clampf(left / 20.0, 0.0, 1.0)

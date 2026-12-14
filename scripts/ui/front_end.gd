@@ -14,8 +14,8 @@ const NIGHT := preload("res://scripts/game/night_shift.gd")
 const LOGO := preload("res://assets/fonts/black_ops_one.ttf")
 const FIRST_DRIVE := preload("res://scripts/game/first_drive.gd")
 const DEMO := preload("res://scripts/ui/demo_sampler.gd")
-const HELP_RECT := Rect2(804, 658, 310, 47)
-const SPLIT_RECT := Rect2(547, 658, 243, 47)
+const HELP_RECT := Rect2(855, 658, 275, 47)
+const SPLIT_RECT := Rect2(547, 658, 294, 47)
 const RELEASE := preload("res://scripts/release_info.gd")
 var _sampler: DEMO
 var _rookie := false
@@ -336,10 +336,12 @@ func _draw_fx() -> void:
 	GALLERY.feature(ci, false)
 	var pairing := SPLIT_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, SPLIT_RECT, D.ICE if pairing else Color("172839"), 7)
-	D.prompt(ci, Vector2(566, 681), "START" if pad else "P", "SPLIT SCREEN", D.INK if pairing else D.ICE)
+	var split_ink := D.INK if pairing else D.ICE
+	D.PADS.draw_join(ci, Rect2(561, 658, 165, 47), split_ink)
+	D.type(ci, Vector2(735, 686), "SPLIT SCREEN", 16, split_ink)
 	var hover := HELP_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, HELP_RECT, D.GOLD if hover else Color("213045"), 7)
-	D.prompt(ci, Vector2(825, 681), "X" if pad else "H", "CONTROLS  /  FLIGHT SCHOOL", D.INK if hover else D.IVORY)
+	D.prompt(ci, Vector2(870, 681), "X" if pad else "H", "CONTROLS  /  FLIGHT SCHOOL", D.INK if hover else D.IVORY)
 	D.type(ci, Vector2(1154, 687), "v" + RELEASE.version(), 15, D.GOLD)
 
 
@@ -442,6 +444,8 @@ func open_car_select() -> void:
 	var two: bool = _match_options.get("mode") == "clash" or _match_options.get("seats") in ["coop", "duel"]
 	_select = CarSelect.new()
 	_select.name = "CarSelect"
+	if _playlist:
+		_select.arena_loader = _playlist.take_loader()
 	_select.configure(_match_options, two)
 	_select.chosen.connect(_on_car_chosen)
 	_select.cancelled.connect(_close_select)

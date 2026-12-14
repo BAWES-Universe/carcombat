@@ -71,6 +71,10 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 			def.merge({"color": info.accent, "paint": info.accent.darkened(0.3)}, true)
 		else:
 			guest = INVITED.invitation(kit, match_seed, 1 + slot / CarRoster.ORDER.size())
+	_spawn_invitee(def, i, guest)
+
+
+func _spawn_invitee(def: Dictionary, i: int, guest: String) -> void:
 	if guest:
 		var pilot := INVITED.info(guest)
 		def = def.duplicate()
@@ -148,11 +152,15 @@ func _apply_exposure(age: float) -> void:
 		c.take_hit({"weapon": "STORM", "amount": RULES.damage(age, _frontier)})
 
 
-func _end_round() -> void:
+func _place_survivors() -> void:
 	# First reserve scores for any survivors, highest health, kills, then lowest ID.
 	var order := standings()
 	for i in order.size():
 		_placements[order[i].net_id] = i + 1
+
+
+func _end_round() -> void:
+	_place_survivors()
 	super._end_round()
 	for c in combatants:
 		c.respawn_enabled = false

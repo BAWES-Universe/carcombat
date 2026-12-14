@@ -104,7 +104,21 @@ func _grow_curve() -> CurveTexture:
 	return t
 
 
+# Distance is measured against both views, including a seat watching a bot.
+func set_distant(far_away: bool) -> void:
+	if visible != far_away:
+		return
+	visible = not far_away
+	set_process_mode(PROCESS_MODE_DISABLED if far_away else PROCESS_MODE_INHERIT)
+	if far_away:
+		for p in _rear:
+			p.emitting = false
+		_dust.emitting = false
+
+
 func update(state: Dictionary) -> void:
+	if not visible:
+		return
 	var drift: bool = state.get("drifting", false)
 	var slip: float = state.get("slip", 0.0)
 	var speed: float = state.get("speed_kmh", 0.0)

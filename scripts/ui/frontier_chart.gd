@@ -202,8 +202,10 @@ func _selection() -> Dictionary:
 
 func _bind_driver() -> void:
 	_mode = game.mode_id()
-	_pitch = game.pitch if game is OnlineMode else game
-	var split_drive := _split and not game is HeatballMode
+	_pitch = game.pitch if game.get("pitch") else game
+	if _mode == "clash" and game.options.get("bounty", false):
+		_mode = "bounty"
+	var split_drive: bool = _split and _mode != "rush" and (_mode != "heatball" or _pitch != game)
 	_subject = game.seats[_seat] if split_drive else game.player
 	_camera = game.cameras[_seat] if _split or _mode == "heatball" else game.cam
 	var owner_car: Node3D = _subject.car if split_drive else (_camera.target if _split else game.player_car)
@@ -211,6 +213,10 @@ func _bind_driver() -> void:
 	if storm and not _subject.alive:
 		var watched = storm.watching if _seat == 0 else storm.watching_guest
 		if is_instance_valid(watched):
+			_subject = watched
+	elif split_drive and _camera.get("watching") and is_instance_valid(_camera.target):
+		var watched := _camera.target.get_node_or_null("Combat") as Combatant
+		if watched:
 			_subject = watched
 	_car = _subject.car if is_instance_valid(_subject) else owner_car
 
@@ -376,6 +382,10 @@ func _wafra_land() -> String:
 	return "OPEN DESERT"
 
 
+func _gate() -> int:
+	return game.indexes[_seat] if _split else game.index
+
+
 func _guidance() -> Dictionary:
 	if _mode == "duos":
 		var ally = preload("res://scripts/game/duos.gd").partner(game, _subject)
@@ -390,9 +400,9 @@ func _guidance() -> Dictionary:
 		return {"name": _pin.name, "pos": _pin.pos, "color": MARK.PIN}
 	if _mode == "heatball":
 		return {"name": "BALL", "pos": RULES.flat(_pitch.ball.global_position), "color": D.GOLD}
-	if _mode == "rush" and game.index < game.gates.size():
-		return {"name": "GATE %02d" % (game.index + 1), "pos": RULES.flat(game.gates[game.index]), "color": D.GOLD}
-	if is_instance_valid(_subject) and _subject.health < _subject.max_health * 0.35 and "repair" in _nearest:
+	if _mode == "rush" and _gate() < game.gates.size():
+		return {"name": "GATE %02d" % (_gate() + 1), "pos": RULES.flat(game.gates[_gate()]), "color": D.GOLD}
+	if is_instance_valid(_subject) and _subject.alive and _subject.health < _subject.max_health * 0.35 and "repair" in _nearest:
 		return {"name": "REPAIR", "pos": _nearest.repair, "color": MARK.SAFE}
 	if storm and not storm.supply.is_empty():
 		return {"name": "FULL CHARGE %dS" % storm.run_left, "pos": RULES.flat(storm.supply.position), "color": D.GOLD}
@@ -489,9 +499,10 @@ func _beacon(ci: Control) -> void:
 
 func _course(ci: Control) -> void:
 	var last := _project(RULES.flat(game.start))
+	var active := _gate()
 	for i in game.gates.size():
 		var point := _project(RULES.flat(game.gates[i]))
-		var tint := D.CYAN if i < game.index else (D.GOLD if i == game.index else D.STEEL)
+		var tint := D.CYAN if i < active else (D.GOLD if i == active else D.STEEL)
 		MARK.segment(ci, last, point, _at, _radius - 2, tint)
 		if point.distance_to(_at) < _radius - 5:
 			ci.draw_circle(point, 4.5, D.INK)
@@ -538,6 +549,9 @@ func _supplies(ci: Control) -> Array:
 
 
 func _contacts(ci: Control) -> void:
+	if _mode == "rush" and _split:
+		_contact(ci, game.cars[1 - _seat], false, false, false)
+		return
 	if _mode == "heatball":
 		for rival in _pitch.cars:
 			if rival != _car:
@@ -624,6 +638,6 @@ func _legend(ci: Control, key: String) -> void:
 			y = selected.pad.position.y
 		metrics.elevation = roundi(y)
 	if _mode == "rush":
-		metrics.cleared = game.index
+		metrics.cleared = _gate()
 		metrics.total = game.gates.size()
 	MARK.legend(ci, _at + Vector2(_radius + (150 if _split else 169), 0), metrics)

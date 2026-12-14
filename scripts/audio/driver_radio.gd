@@ -207,7 +207,7 @@ func _seat(c: Combatant) -> int:
 
 
 func _split() -> bool:
-	return _game.mode_id() == "clash" or (_game is OnlineMode and _game.couch_session != null)
+	return _game.get("cameras") is Array and _game.cameras.size() == 2
 
 
 func _story() -> bool:

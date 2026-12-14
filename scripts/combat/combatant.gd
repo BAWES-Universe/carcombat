@@ -67,6 +67,9 @@ var upgrades := {"armor": 0, "speed": 0, "firepower": 0}
 var alive := true
 var kills := 0
 var deaths := 0
+## Only offline Duos installs this after local authority accepts a fatal hit.
+## A stranded car delays its kill, loot and inventory wipe until rescue fails.
+var defer_elimination: Callable
 var shield := 0.0
 var last_attacker = null
 var last_hit_time := -100.0
@@ -459,7 +462,10 @@ func apply_hit(info: Dictionary) -> void:
 	if attacker != null and is_instance_valid(attacker):
 		attacker.on_hit_dealt(info)
 	if health <= 0.0:
-		_die(attacker, info.get("weapon", ""))
+		var weapon: String = info.get("weapon", "")
+		if defer_elimination.is_valid() and defer_elimination.call(self, attacker, weapon):
+			return
+		_die(attacker, weapon)
 
 
 ## Repair pickups go through here so the name tag and death state stay consistent.

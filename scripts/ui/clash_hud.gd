@@ -4,6 +4,7 @@ const D := preload("res://scripts/ui/race_instruments.gd")
 const LABELS := preload("res://scripts/ui/supply_labels.gd")
 const READER := preload("res://scripts/ui/supply_reader.gd")
 const RACK := preload("res://scripts/ui/weapon_rack.gd")
+const SPECTATOR := preload("res://scripts/ui/spectator_strip.gd")
 const FACES := preload("res://scripts/ui/driver_faces.gd")
 var game
 var damage := [0.0, 0.0]
@@ -16,6 +17,7 @@ var _supplies := [READER.new(), READER.new()]
 var _racks := [RACK.new(), RACK.new()]
 var _reticles: Array = [null, null]
 var _lock_voices: Array = []
+var _marked
 
 
 func _ready() -> void:
@@ -65,9 +67,45 @@ func on_pickup(kind: String, who, _position: Vector3) -> void:
 		}
 
 
+# The storm owns its permanent spectator assignments. In a respawning
+# split round, a viewer can also cut away from the KO for the brief wait.
+func _unhandled_input(event: InputEvent) -> void:
+	if game == null or game.storm or not visible:
+		return
+	var seat := SPECTATOR.seat_for(game, event, true)
+	if seat >= 0:
+		_watch_next(seat, -1 if event.is_action_pressed("ui_left") else 1)
+		get_viewport().set_input_as_handled()
+
+
+func _watch_next(seat: int, step: int) -> void:
+	var camera = game.cameras[seat]
+	var driver: Combatant = game.seats[seat]
+	var candidates := []
+	for c in game.combatants:
+		if is_instance_valid(c) and c.alive and (not driver.team or Combatant.allied(driver, c)):
+			candidates.append(c.car)
+	if candidates.is_empty():
+		if camera.watching:
+			camera.return_to_driver(driver.car)
+		return
+	var old := candidates.find(camera.target)
+	var subject = candidates[posmod(old + step, candidates.size())] if old >= 0 else candidates[0 if step > 0 else -1]
+	if subject != camera.target:
+		camera.watch_car(subject)
+
+
 func _physics_process(delta: float) -> void:
 	if game.state == GameMode.PLAYING:
 		for i in 2:
+			var camera = game.cameras[i]
+			if not game.storm and camera.watching:
+				if game.seats[i].alive:
+					camera.return_to_driver(game.seats[i].car)
+				elif not is_instance_valid(camera.target) or not camera.target.get_node("Combat").alive:
+					_watch_next(i, 1)
+			if not game.seats[i].alive:
+				continue
 			_racks[i].check_range(game.seats[i], delta)
 			_supplies[i].update(game.cameras[i], game.seats[i], game.pickups, delta, i)
 			_visible_rival[i] = game.seats[i].has_line_of_sight(game.seats[1 - i])
@@ -134,16 +172,18 @@ func _draw() -> void:
 			["CREW", "RIVALS"], [D.CYAN, D.HOT])
 		return
 	var count: int = game.combatants.size()
-	var top: int = game.standings()[0].kills
+	if game.bounty and not game.overtime:
+		goal = "BOUNTY    /    %d PTS" % game.kill_target
+	var top: int = game.score_for(game.standings()[0])
 	for n in count:
 		var c: Combatant = game.combatants[n]
 		var dir := -1 if n % 2 == 0 else 1
 		var pos := mid + Vector2(dir * (122 + (n / 2) * 142), 0)
 		D.field(_ui, Rect2(pos - Vector2(75, 18), Vector2(150, 36)))
 		D.plate(_ui, Rect2(pos + Vector2(40 * dir - 29, -18), Vector2(58, 36)), c.color, c.color.darkened(0.2))
-		D.label(_ui, pos + Vector2(40 * dir, 0), str(c.kills), 25, D.INK)
+		D.label(_ui, pos + Vector2(40 * dir, 0), str(game.score_for(c)), 25, D.INK)
 		D.label(_ui, pos - Vector2(27 * dir, 0), c.display_name, 17, c.color.lightened(0.26))
-		if top > 0 and top == c.kills:
+		if (_marked == c if game.bounty else top > 0 and top == c.kills):
 			HudIcons.draw(_ui, "crown", pos + Vector2(40 * dir, -21), 10, D.GOLD)
 	D.field(_ui, Rect2(mid - Vector2(62, 23), Vector2(124, 46)))
 	D.label(_ui, mid - Vector2(0, 6), clock, 24, D.IVORY if seconds > 15 else D.GOLD)
@@ -186,7 +226,11 @@ func _view(i: int, size: Vector2) -> void:
 	var accent := player.color
 	var center := size / 2
 	var y := size.y - 51
-	if game.state == GameMode.PLAYING and player.alive and player.stunned <= 0:
+	if game.state == GameMode.PLAYING and not player.alive:
+		var subject = camera.target.get_node_or_null("Combat") if camera.watching and is_instance_valid(camera.target) else null
+		SPECTATOR.draw(_ui, game, i, size, player, subject, camera)
+		return
+	if game.state == GameMode.PLAYING and player.stunned <= 0:
 		_supplies[i].draw(_ui, camera, size, player, true)
 	if damage[i] > 0:
 		_ui.draw_rect(Rect2(Vector2.ZERO, size), Color(D.ALERT, damage[i] * 2.0), false, 18)
@@ -228,15 +272,13 @@ func _view(i: int, size: Vector2) -> void:
 		UITheme.hint_row(_ui, center + Vector2(0, 80),
 			[rack.label("mg_fire"), rack.label("weapon_fire"), rack.label("weapon_next"), rack.label("cam_target")],
 			["MG", "FIRE", "CYCLE", "TARGET CAM"], accent)
-	elif player.has_meta(&"duos_stranded"):
-		return
-	elif not player.alive or player.stunned > 0:
+	elif player.stunned > 0:
 		D.label(
 			_ui,
 			center - Vector2(0, 54),
-			"WRECKED" if not player.alive else "FROZEN",
+			"FROZEN",
 			36,
-			D.ALERT if not player.alive else D.CYAN,
+			D.CYAN,
 			null,
 			5
 		)
@@ -274,6 +316,10 @@ func _markers(player: Combatant, camera: Camera3D, size: Vector2) -> void:
 			continue
 		var pos: Vector3 = c.car.global_position
 		var local := camera.to_local(pos)
+		# Frontier contacts beyond this range belong on the radar, never
+		# stacked against the edge of the other seat.
+		if game.storm and local.length_squared() > 100.0 * 100.0:
+			continue
 		var p := camera.unproject_position(pos) * size / camera.get_viewport().get_visible_rect().size
 		if local.z >= 0 or not Rect2(Vector2(42, 71), size - Vector2(84, 159)).has_point(p):
 			# Large online grids use the radar for distant traffic. Keep the
@@ -325,7 +371,12 @@ func _results(mid: Vector2) -> void:
 		FACES.figure(_ui, id, Rect2(mid + Vector2(-461, -313), Vector2(239, 239)), game.flow.time_in_state)
 		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
 		D.label(_ui, mid + Vector2(-343, -80), bio.driver + "    /    " + bio.name, 21, D.INK)
-	var title := "CO-OP VS AI" if game.coop else "SPLIT SCREEN"
+	var title := "CO-OP VS AI" if game.coop else ("BOUNTY" if game.bounty else "SPLIT SCREEN")
+	var cup: bool = game.options.has("split_cup")
+	var totals: Array = []
+	if cup:
+		title = "FINAL CALL    /    %d OF 3" % (game.options.split_cup + 1)
+		totals = preload("res://scripts/game/split_cup.gd").scores(game)
 	D.label(_ui, mid - Vector2(0, 273), title + "    /    " + game.map.display_name.to_upper(), 19, D.STEEL, D.SMALL)
 	HudIcons.draw(_ui, "crown", mid - Vector2(0, 215), 28, D.GOLD)
 	var headline := win.display_name + " WINS"
@@ -335,7 +386,7 @@ func _results(mid: Vector2) -> void:
 	D.label(_ui, mid - Vector2(0, 144), headline, 72, win.color)
 	var ranks: Array = game.standings()
 	for j in 3:
-		D.label(_ui, mid + Vector2(26 + 129 * j, -69), ["KOS", "WRECKS", "WINS"][j], 15, D.STEEL, D.SMALL)
+		D.label(_ui, mid + Vector2(26 + 129 * j, -69), ["POINTS" if game.bounty else "KOS", "WRECKS", "CUP" if cup else "WINS"][j], 15, D.STEEL, D.SMALL)
 	for rank in ranks.size():
 		var c: Combatant = ranks[rank]
 		var pos := mid + Vector2(0, rank * 57 - 19)
@@ -351,11 +402,14 @@ func _results(mid: Vector2) -> void:
 			D.label(_ui, pos - Vector2(122, 0), tag + "    " + driver, 22, c.color)
 		else:
 			D.label(_ui, pos - Vector2(166, 0), c.display_name, 26, c.color)
+		var series: String = str(game.series.get(game.series_key(c), 0))
+		if cup:
+			series = str(totals[game.seats.find(c)]) if c in game.seats else "–"
 		for j in 3:
 			D.label(
 				_ui,
 				pos + Vector2(26 + 129 * j, 0),
-				str([c.kills, c.deaths, game.series.get(game.series_key(c), 0)][j]),
+				str([game.score_for(c), c.deaths, series][j]),
 				26,
 				D.IVORY
 			)
@@ -363,4 +417,6 @@ func _results(mid: Vector2) -> void:
 	if UITheme.using_pad():
 		keys = [UITheme.pad_label("A"), UITheme.pad_label("Y"), UITheme.pad_label("START")]
 	var alternate := "DEMO HOME" if game.options.get("demo", false) else "NEXT ARENA"
-	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["REMATCH", alternate, "MENU"], D.GOLD, 17)
+	if cup:
+		alternate = "RETRY"
+	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["NEXT STAGE" if cup else "REMATCH", alternate, "MENU"], D.GOLD, 17)

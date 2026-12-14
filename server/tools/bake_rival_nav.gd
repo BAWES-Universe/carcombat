@@ -12,6 +12,7 @@ var _units := 5
 var _ray := PhysicsRayQueryParameters3D.new()
 var _volume := PhysicsShapeQueryParameters3D.new()
 var _space: PhysicsDirectSpaceState3D
+var _wafra := false
 var _pitch: int
 var _width: int
 var _layers := PackedByteArray()
@@ -79,6 +80,7 @@ func _run() -> void:
 
 
 func _survey(def: MapDef) -> void:
+	_wafra = def.id == "wafra"
 	_pitch = 4 if def.id in ["wafra", "jal"] else 2
 	# V2 stores metres in half-metre steps from -15.5 to +111.5 on
 	# frontiers. Existing two-metre surveys retain their v1 bytes.
@@ -119,6 +121,16 @@ func _survey(def: MapDef) -> void:
 func _road(hit: Dictionary) -> int:
 	if hit.normal.y < 0.82:
 		return 0
+	# A 4 m sample sees the flat tops of Wafra's 2.4 m pallets and pump
+	# plinths as reachable from the road (the climb limit is 2.51 m).
+	# Interpolation then creates ramps in thin air beside the prop.
+	# Preserve the underpass survey and only admit real decks above it.
+	if _wafra:
+		var body: CollisionObject3D = hit.collider
+		if body.name != &"Ground" and not body.has_meta(&"rival_road"):
+			var owner := body.shape_owner_get_owner(body.shape_find_owner(hit.shape))
+			if not owner.has_meta(&"rival_road"):
+				return 0
 	var p: Vector3 = hit.position
 	var value := roundi(p.y * _units) + _zero
 	if value <= 0 or value > 255:

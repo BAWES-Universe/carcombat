@@ -184,6 +184,7 @@ func _run() -> void:
 	_check(g.bots.size() == 2 and g.combatants.size() == 4 and g.state == GameMode.PLAYING, "four-car FFA")
 	_check(g.combatants.all(func(c): return c.team == 0), "FFA seats remain independent")
 	await _coop()
+	await _cup()
 	unload_current_scene()
 	await _frames(3)
 	print("CLASH_DONE failures=", failures)
@@ -232,3 +233,37 @@ func _coop() -> void:
 	g.seats[0].take_hit({"amount": 250.0, "attacker": g.bots[0]})
 	_check(g.state == GameMode.ENDED and g.series.get("RIVALS") == 1 and g.winner in g.bots,
 		"rivals can win sudden death")
+
+
+func _cup() -> void:
+	var stage := preload("res://scripts/game/split_cup.gd").stage(0)
+	stage.countdown = 0.0
+	stage.garage_ids = ["desert", "raider"]
+	MatchMenu.launch(self, stage)
+	await _frames(6)
+	var g = current_scene.game
+	g.seats[0].kills = g.kill_target - 1
+	g.bots[0].take_hit({"amount": 250.0, "attacker": g.seats[0]})
+	_check(g.winner == g.seats[0], "Final Call first stage")
+	g.start_round()
+	await _frames(6)
+	g = current_scene.game
+	_check(g.options.split_cup == 1 and g.options.cup_scores[0] > g.options.cup_scores[1]
+		and g.options.garage_ids == stage.garage_ids, "points and drivers carry into Bounty")
+	g.countdown_left = 0.001
+	await _frames(3)
+	g.flow.tick(12.0)
+	await _frames(3)
+	g.bots[0].take_hit({"amount": 250.0, "attacker": g.seats[0]})
+	await _frames(2)
+	_check(g.hud._marked == g.seats[0], "crown follows P1")
+	g.seats[0].take_hit({"amount": 250.0, "attacker": g.seats[1]})
+	_check(g.score_for(g.seats[1]) == 3, "P2 gets triple for the mark")
+	g.time_left = 0.001
+	await _frames(3)
+	_check(g.winner == g.seats[1], "Bounty ranks on points instead of KOs")
+	g.start_round()
+	await _frames(6)
+	g = current_scene.game
+	_check(g.options.split_cup == 2 and g.map.id == "safat" and g.seats.size() == 2
+		and g.combatants.size() == 12, "Final Call ends in a split Safat storm")

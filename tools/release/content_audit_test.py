@@ -24,9 +24,10 @@ class CastTest(unittest.TestCase):
             target.parent.mkdir(exist_ok=True, parents=True)
             target.write_bytes(name.encode())
             if name in audit.TEXTURES:
-                target.with_suffix(".png.import").write_text(
+                target.with_suffix(target.suffix + ".import").write_text(
                     f'importer="texture"\nsource_file="res://assets/{name}"\n'
                     f'path="res://{audit._import_path(name)}"\nmipmaps/generate=true\n'
+                    'compress/mode=1\ncompress/lossy_quality=0.96\n'
                     f'process/size_limit={0 if name == audit.ATLAS else 768}\n')
         for name in audit.LICENSES:
             target = self.project / name
@@ -45,6 +46,19 @@ class CastTest(unittest.TestCase):
             audit.audit(public=True)
         with self.assertRaisesRegex(ValueError, "staging copy"):
             audit.prepare(audit.ROOT)
+
+    def test_lossless_print_sources(self):
+        # Avoid a second lossy encode when Godot builds the mip chain.
+        # VP8L dimensions are stored as two 14-bit fields, minus one.
+        for name in audit.PRINTS:
+            with self.subTest(name=name), (audit.ROOT / "assets" / name).open("rb") as source:
+                header = source.read(25)
+                self.assertEqual(header[:4], b"RIFF")
+                self.assertEqual(header[8:16], b"WEBPVP8L")
+                self.assertEqual(header[20], 0x2F)
+                fields, = struct.unpack_from("<I", header, 21)
+                self.assertEqual((fields & 0x3fff, (fields >> 14) & 0x3fff), (767, 767))
+                self.assertTrue(fields & (1 << 28), "transparency")
 
     def test_shared_cast_without_substitution(self):
         source = audit._inventory(self.assets, audit.TEXTURES + audit.VOICES)[0]
@@ -115,7 +129,8 @@ class CastTest(unittest.TestCase):
         preset = self.assets / (audit.PRINTS[-1] + ".import")
         text = preset.read_text()
         for original, replacement in [("size_limit=768", "size_limit=0"), ("generate=true", "generate=false"),
-                                      ("source_file", "old_file")]:
+                                      ("source_file", "old_file"), ("compress/mode=1", "compress/mode=0"),
+                                      ("lossy_quality=0.96", "lossy_quality=0.5")]:
             with self.subTest(original=original), self.assertRaisesRegex(ValueError, "preset"):
                 preset.write_text(text.replace(original, replacement))
                 audit.prepare(self.project)
@@ -161,9 +176,10 @@ class CastTest(unittest.TestCase):
         changes = (
             ("project.binary", b"steam,steam_field_cast", "cast feature"),
             (audit._import_path(audit.PRINTS[-1]), struct.pack("<4sIII", b"GST2", 1, 400, 400), "texture"),
+            (audit._import_path(audit.PRINTS[0]), struct.pack("<4sIII", b"GST2", 1, 887, 887), "texture"),
             (audit._import_path(audit.ATLAS), struct.pack("<4sIII", b"GST2", 1, 512, 512), "texture"),
             ("assets/audio/drivers/bonus.ogg.import", b"unexpected", "inventory"),
-            ("assets/challengers/amal.png.import", files["assets/drivers/hero.png.import"], "import path"),
+            ("assets/challengers/amal.webp.import", files["assets/drivers/hero.webp.import"], "import path"),
             (audit._import_path(audit.VOICES[-1]), b"RSRCAudioStreamWAV", "recording"),
             (audit._import_path(audit.VOICES[0]), b"RSRCAudioStreamOggVorbisother", "fresh import"),
         )

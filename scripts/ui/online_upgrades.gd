@@ -16,6 +16,7 @@ const COLORS := {"armor": Color(0.45, 0.75, 1.0), "speed": Color(1.0, 0.8, 0.2),
 const ACTIONS := ["upgrade_1", "upgrade_2", "upgrade_3"]
 const MAX_LEVEL := 3          ## rules::UPGRADE_MAX_LEVEL
 
+var driver: Combatant  ## Seat-local buyer for offline split.
 var field    ## Offline SalvageField, mutually exclusive with a network session.
 var session: NetSession
 var _overlay: Control
@@ -46,23 +47,27 @@ func _ready() -> void:
 	add_child(_overlay)
 
 
+func _buyer() -> Combatant:
+	return driver if driver else field.game.player
+
+
 func salvage() -> int:
 	if field:
-		return field.game.player.salvage
+		return _buyer().salvage
 	var me = session.player(session.mp_id) if session.mp_id else null
 	return int(me.salvage) if me else 0
 
 
 func level(stat: String) -> int:
 	if field:
-		return field.game.player.upgrades[stat]
+		return _buyer().upgrades[stat]
 	var up = session.upgrades()
 	return int(up.get(stat)) if up else 0
 
 
 func can_buy(stat: String) -> bool:
 	if field:
-		return field.can_buy(field.game.player, stat)
+		return field.can_buy(_buyer(), stat)
 	var l := level(stat)
 	return l < MAX_LEVEL and salvage() >= cost(l)
 
@@ -70,7 +75,7 @@ func can_buy(stat: String) -> bool:
 func buy(stat: String) -> void:
 	if (field or session.match_id) and can_buy(stat):
 		if field:
-			MatchAuthority.current().buy_upgrade(field, field.game.player, stat)
+			MatchAuthority.current().buy_upgrade(field, _buyer(), stat)
 		else:
 			session.buy_upgrade(stat)
 		bought += 1

@@ -78,6 +78,14 @@ func begin(panel: Node, id: String, delay := 0.0) -> void:
 	select(id, delay)
 
 
+func handoff(panel: CanvasLayer, id: String) -> void:
+	# Transfer the active queue, including any in-flight jobs. An immediate
+	# Confirm during the Play hover delay should kick off the reads now.
+	_panel = panel
+	select(id)
+	_wait = 0.0
+
+
 func begin_grid(panel: CanvasLayer) -> void:
 	# The arena is already live when the network lobby attaches. Only
 	# preload vehicles that may be requested by incoming seat rows.

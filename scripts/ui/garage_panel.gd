@@ -31,7 +31,9 @@ static func context(bay) -> Array:
 		elif game == "duel":
 			name += " VERSUS"
 		return [name, "2 V 2"]
-	if o.has("tour"):
+	if o.has("split_cup"):
+		name = "FINAL CALL"
+	elif o.has("tour"):
 		name = "FINAL CALL"
 		if o.has("variant"):
 			arena = CarRoster.PASS.checkpoint(bay.variant()).map
@@ -43,7 +45,7 @@ static func context(bay) -> Array:
 	elif o.get("coop", false) or (bay.online and bay.session.bot_coop):
 		name = "CO-OP VS BOTS"
 	elif mode == "clash" and o.get("bots", 0):
-		name = "FREE FOR ALL"
+		name = "BOUNTY" if o.get("bounty", false) else "FREE FOR ALL"
 	var map := MapRegistry.get_def(arena) if arena else MapRegistry.active()
 	return [name, map.display_name.to_upper() if map else "SHUWAIKH"]
 
@@ -58,6 +60,12 @@ static func header(ci: Control, bay) -> void:
 	text(ci, Vector2(293, 57), labels[1], 15, D.IVORY, 315, false)
 	if not bay.online:
 		var info := "TWO DRIVERS" if bay.split else "SHUWAIKH    /    %02d OF %02d" % [bay.index + 1, CarRoster.ORDER.size()]
+		if bay.split and bay.options.get("mode") == "royale":
+			info = "VERSUS    /    2 PLAYERS + 30 BOTS"
+		elif bay.split and bay.options.get("mode") == "duos":
+			info = "SAME TEAM    /    16 PAIRS"
+		elif bay.split and bay.options.get("mode") == "rush":
+			info = "VERSUS    /    3 STAGES"
 		ci.draw_string(ThemeDB.fallback_font, Vector2(781, 46), info, HORIZONTAL_ALIGNMENT_RIGHT, 458, 17, D.SOFT)
 	ci.draw_rect(Rect2(36, 72, 1208, 1), Color(D.IVORY, 0.23))
 
@@ -182,8 +190,15 @@ static func _local_hint(ci: Control, bay) -> void:
 		D.plate(ci, Rect2(x + 28, 447, 584, 57), Color("172331"))
 		HudIcons.draw_emblem(ci, bio.emblem, Vector2(x + 62, 476), 20, col)
 		var title: String = "SIGNATURE    /    CHARGE WITH 65 DAMAGE" if bay.signatures() else bio.signature + "    /    OFF IN THIS MODE"
+		var detail: String = bio.effect
+		if bay.options.get("mode") == "rush":
+			title = "965 RUSH    /    NO WEAPONS"
+			detail = "Gates refill boost. Finish within 20 s of your rival."
+		elif bay.options.get("mode") == "heatball":
+			title = "HEATBALL    /    NO WEAPONS"
+			detail = "First to five goals wins. Jump, flip and boost into the ball."
 		text(ci, Vector2(x + 101, 470), title, 16, col, 474, false)
-		text(ci, Vector2(x + 101, 492), bio.effect, 18, D.IVORY, 475, false)
+		text(ci, Vector2(x + 101, 492), detail, 18, D.IVORY, 475, false)
 
 
 static func _rail(ci: Control, bay, seat: int) -> void:

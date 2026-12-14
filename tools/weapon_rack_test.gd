@@ -78,6 +78,16 @@ func _run() -> void:
 	_check(a.slot_label("freeze") == "3" and a.slot_label("mines") == "4", "stable direct selection keys")
 	_check(a.label("weapon_fire") == "RMB" and b.label("weapon_fire") == "R1", "per-seat trigger prompts")
 	_check(a.label("mg_fire") == "LMB" and b.label("mg_fire") == "L1", "separate MG prompts")
+	# Camera cuts and scripted input must leave both pilots' labels alone.
+	first.car.use_override = true
+	second.car.use_override = true
+	a.update(first, 0.0)
+	b.update(second, 0.0)
+	_check(a.label("mg_fire") == "LMB" and b.label("mg_fire") == "L1", "scripted motion preserves seat prompts")
+	first.car.use_override = false
+	second.car.use_override = false
+	a.update(first, 0.0)
+	b.update(second, 0.0)
 	_check(a.pickup_prompt("freeze") == ["3", "SELECT"], "pickup teaches its actual slot")
 	_check(b.pickup_prompt("napalm") == ["D-LEFT", "CYCLE ×1"], "pad pickup teaches shortest cycle")
 	UserSettings.rebind("weapon_prev", true, -1, 1)

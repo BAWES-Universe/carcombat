@@ -132,7 +132,7 @@ static func pad_label(key: String, device := -1) -> String:
 
 
 static func prompt(ci: CanvasItem, p: Vector2, key: String, label: String, color := IVORY, device := -1) -> void:
-	var shown := pad_label(key, device)
+	var shown := pad_label(key, device) if device >= 0 or using_pad() else key
 	var w := PADS.width(shown, 28)
 	PADS.draw_key(ci, p + Vector2(w * 0.5, 0), shown, color)
 	type(ci, p + Vector2(w + 11, 5), label, 15, color)

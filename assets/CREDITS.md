@@ -249,3 +249,8 @@ Original menu graphics drawn in Godot with the existing in-game cars, portraits,
 - **Music and motion.** The [encore cue](../tools/audio/signature_encore.py) uses original NumPy and SciPy synthesis of plucked strings, bowed strings, claps and mirwās-inspired percussion. No recorded samples. The cue, signature graphics, gallery graphics and portrait animation artwork are original project work under CC0 1.0.
 - **Frontiers.** The updated Wafra pivot uses the original CC0 generator above. The four compressed terrain meshes in `assets/frontier/` are generated from the project's own CC0 surfaces using Godot 4.6.3 and `--headless -s tools/frontier_height_cache_test.gd -- --bake`. The new irrigation graphics and shale treatment are CC0 1.0. No external environment assets were added.
 - **Demonstrations.** Godot 4.6.3, Mesa llvmpipe, Xvfb and FFmpeg with x264. The clips contain the same art and audio as the game.
+
+### Portrait compression
+
+- The 32 WebP sources under `assets/drivers/` and `assets/challengers/` preserve the lossless 768 × 768 top level of the original Godot 4.6.3 imports. The source PNGs and the unmodified HUD atlas are available at `593a365`. The underlying illustrations, credits, [AI disclosure and publisher review](../docs/STEAM_RIGHTS.md) carry forward.
+- Godot 4.6.3 (MIT) and libwebp (BSD) encode the game textures at 0.96 quality with mipmaps. The comparison report uses Pillow (HPND), NumPy and SciPy (BSD) to inspect the old and new payloads.

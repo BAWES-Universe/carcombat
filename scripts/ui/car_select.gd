@@ -14,6 +14,7 @@ signal chosen(variant: String)
 signal cancelled
 
 var options := {}
+var arena_loader: Node
 var split := false
 var online := false
 var pair: Array[int] = [-1, -1]
@@ -80,7 +81,10 @@ func _ready() -> void:
 		else:
 			var arena := "furnace" if options.get("mode") == "heatball" else str(options.get("map", ""))
 			if MapRegistry.has(arena):
-				loading.new().begin(self, arena)
+				if is_instance_valid(arena_loader):
+					arena_loader.handoff(self, arena)
+				else:
+					loading.new().begin(self, arena)
 
 
 func _visibility() -> void:
@@ -101,7 +105,7 @@ func _pad_changed(_id: int, _connected: bool) -> void:
 
 
 func connect_pads(pads: Array) -> void:
-	var next := SeatInput.allocate(pads, pair)
+	var next := SeatInput.assign(pads, pair)
 	for i in 2:
 		if next[i] != pair[i]:
 			locked[i] = false

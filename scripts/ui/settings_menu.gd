@@ -202,7 +202,10 @@ func _devices_changed(_device: int, _connected: bool) -> void:
 
 func _cycle_prompts() -> void:
 	var styles := UserSettings.PROMPT_STYLES
-	UserSettings.prompt_style = styles[(styles.find(UserSettings.prompt_style) + 1) % styles.size()]
+	if _seat == 1 and UITheme.PADS.second_device() >= 0:
+		UserSettings.p2_prompt_style = styles[(styles.find(UserSettings.p2_prompt_style) + 1) % styles.size()]
+	else:
+		UserSettings.prompt_style = styles[(styles.find(UserSettings.prompt_style) + 1) % styles.size()]
 	_save()
 	_refresh_controller()
 
@@ -226,10 +229,11 @@ func _toggle_lights() -> void:
 
 
 func _refresh_controller() -> void:
-	var style := UserSettings.prompt_style.to_upper()
+	var two := UITheme.PADS.second_device() >= 0
+	var style := (UserSettings.p2_prompt_style if _seat and two else UserSettings.prompt_style).to_upper()
 	if style == "AUTO" and not Input.get_connected_joypads().is_empty():
-		style += " / PS" if UITheme.PADS.is_playstation() else " / ABXY"
-	_prompts.text = style
+		style += " / PS" if UITheme.PADS.is_playstation(_preview_device()) else " / ABXY"
+	_prompts.text = ("P%d    " % (_seat + 1) if two else "") + style
 	_rumble.text = "%d%%" % roundi(UserSettings.rumble * 100.0) if UserSettings.rumble > 0 else "OFF"
 	_lights.text = "ON" if UserSettings.pad_light else "OFF"
 	_bg.queue_redraw()
@@ -427,7 +431,7 @@ func _build_controls() -> VBoxContainer:
 
 func _select_seat(index: int) -> void:
 	_seat = index
-	_refresh_keys()
+	_refresh_controller()
 
 
 func _use_p1() -> void:
@@ -791,9 +795,9 @@ func _preview_device() -> int:
 	if pads.is_empty():
 		return -1
 	var mode := scene_root.get("game") as GameMode if scene_root else null
-	var views = mode.get("cameras") if mode else null
-	if views is Array and views.size() > 1:
-		var driver := views[_seat].target.input_source as LocalCarInput
+	var car := SeatInput.local_car(mode, _seat) if mode else null
+	if car:
+		var driver := car.input_source as LocalCarInput
 		if driver and driver.device() in pads:
 			return driver.device()
 	return pads[mini(_seat, pads.size() - 1)]

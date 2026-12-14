@@ -49,7 +49,7 @@ func _draw() -> void:
 	var scale := minf(panel.size.x / 1280, panel.size.y / 720)
 	if scale <= 0:
 		return
-	var split: bool = (game.mode_id() == "clash" or (game is OnlineMode and game.couch_session))
+	var split: bool = game.get("cameras") is Array and game.cameras.size() == 2
 	var pos := Vector2(panel.size.x * 0.5, panel.size.y * 0.5 if split else scale * 101)
 	panel.draw_set_transform(pos, 0, Vector2.ONE * scale)
 	if _tick == 0:

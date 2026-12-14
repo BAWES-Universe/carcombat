@@ -148,12 +148,9 @@ func _physics_process(delta: float) -> void:
 	_play_ghost()
 	# Check the swept car centre. Gates are cylinders with asymmetric height,
 	# so a car on the lower road can't collect the flyover checkpoint.
-	var gate: Vector3 = gates[index]
-	var foot := Geometry3D.get_closest_point_to_segment(gate + Vector3.UP, _last, here)
+	var passed := _crossed(gates[index], _last, here)
 	_last = here
-	if foot.y < gate.y - 0.7 or foot.y > gate.y + 5.2:
-		return
-	if Vector2(foot.x - gate.x, foot.z - gate.z).length() > GATE_RADIUS:
+	if not passed:
 		return
 	last_gate_time = elapsed
 	splits.append(elapsed)
@@ -171,6 +168,13 @@ func _physics_process(delta: float) -> void:
 		_ghost.hide()
 	improved = BOOK.save_best(map.id, elapsed, _tape, splits)
 	_cue("heatball_goal")
+
+
+static func _crossed(gate: Vector3, previous: Vector3, here: Vector3) -> bool:
+	var foot := Geometry3D.get_closest_point_to_segment(gate + Vector3.UP, previous, here)
+	if foot.y < gate.y - 0.7 or foot.y > gate.y + 5.2:
+		return false
+	return Vector2(foot.x - gate.x, foot.z - gate.z).length() <= GATE_RADIUS
 
 
 func _sample() -> void:
@@ -240,9 +244,13 @@ func _make_gate(active: bool) -> Node3D:
 
 
 func _show_gates() -> void:
-	for j in _lights.size():
-		var n := index + j
-		var light := _lights[j]
+	_position_lights(_lights, index)
+
+
+func _position_lights(lights: Array, active: int) -> void:
+	for j in lights.size():
+		var n := active + j
+		var light: Node3D = lights[j]
 		light.visible = n < gates.size()
 		if not light.visible:
 			continue

@@ -3,9 +3,13 @@ extends RefCounted
 ## elevation samples, including graded clearings and driveable cuts. Ignore
 ## props small enough to dodge with the driver's short-range feelers.
 const CACHE := &"frontier_routes"
+const FILE := "res://assets/frontier/%s_routes.res"
+# Bump when grading or connectivity rules change. Geometry is checked separately.
+const VERSION := 1
 
 var grid := AStarGrid2D.new()
 var _aisles := {}
+var _signature: PackedByteArray
 var _step: float
 var _n: int
 var _mid: int
@@ -23,7 +27,9 @@ static func for_world(world: Node3D, radius: float):
 	return routes
 
 
-func build(ground: CollisionShape3D, world: Node3D, radius: float) -> void:
+## Returns true on a cache hit. The same survey runs in the bake tool and
+## whenever the playable scene no longer matches the checked-in routes.
+func build(ground: CollisionShape3D, world: Node3D, radius: float, use_cache := true) -> bool:
 	_step = ground.scale.x
 	var terrain := ground.shape as HeightMapShape3D
 	_n = terrain.map_width
@@ -37,6 +43,45 @@ func build(ground: CollisionShape3D, world: Node3D, radius: float) -> void:
 	var heights := terrain.map_data
 	var closed := PackedByteArray()
 	closed.resize(_n * _n)
+	_cover(world, heights, closed)
+	var id: String = world.get_meta(&"map_id", "")
+	if id in ["wafra", "jal"]:
+		# Hash the actual footprint, not scene nodes or platform-specific
+		# transforms. Any change to a blocked cell invalidates the survey.
+		var digest := HashingContext.new()
+		digest.start(HashingContext.HASH_SHA256)
+		digest.update(var_to_bytes([VERSION, _n, _step, radius]))
+		digest.update(heights.to_byte_array())
+		digest.update(closed)
+		_signature = digest.finish()
+		if use_cache and ResourceLoader.exists(FILE % id) and _restore(load(FILE % id)):
+			return true
+	_survey(heights, closed, radius)
+	return false
+
+
+func _restore(pack: Resource) -> bool:
+	if not pack or pack.get_meta(&"signature", PackedByteArray()) != _signature:
+		return false
+	# Exact positions and aisle directions at each covered supply stop.
+	if pack.get_meta(&"aisles", {}) != _aisles:
+		return false
+	var spans: PackedVector3Array = pack.get_meta(&"spans", PackedVector3Array())
+	var gaps: PackedInt32Array = pack.get_meta(&"gaps", PackedInt32Array())
+	var weights: PackedFloat32Array = pack.get_meta(&"weights", PackedFloat32Array())
+	if spans.is_empty() or gaps.is_empty() or gaps.size() != weights.size():
+		return false
+	for run in spans:
+		grid.fill_solid_region(Rect2i(int(run.x), int(run.y), int(run.z), 1), true)
+	# Only non-default slopes are stored, in row-major order.
+	var i := 0
+	for k in gaps.size():
+		i += gaps[k]
+		grid.set_point_weight_scale(Vector2i(i % _n - _mid, i / _n - _mid), weights[k])
+	return true
+
+
+func _survey(heights: PackedFloat32Array, closed: PackedByteArray, radius: float) -> void:
 	var reach := pow((radius - 5.0) / _step, 2)
 	for z in range(-_mid, _mid + 1):
 		for x in range(-_mid, _mid + 1):
@@ -54,7 +99,6 @@ func build(ground: CollisionShape3D, world: Node3D, radius: float) -> void:
 				closed[i] = 1
 			elif slope2 > 0.04:
 				grid.set_point_weight_scale(Vector2i(x, z), 1.0 + slope2 * 2.5)
-	_cover(world, heights, closed)
 	_connect(closed)
 
 

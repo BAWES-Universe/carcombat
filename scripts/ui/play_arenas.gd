@@ -19,22 +19,26 @@ var weather := 0
 var _mode := ""
 var _online := false
 var _storm := false
+var _full := false
 var _ids: Array[String] = []
 var _textures: Array[Texture2D] = []
 var _records := {}
 var _stick := Vector2.ZERO
 
 
-func configure(mode: String, current_map: String, current_weather: int, online := false) -> void:
+func configure(mode: String, current_map: String, current_weather: int, online := false, full_only := false) -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_mode = mode
 	_online = online
+	_full = full_only
 	_storm = mode in ["royale", "duos", "browse"]
 	weather = clampi(current_weather, 0, AIR.CHOICES.size() - 1)
 	_ids.clear()
 	_textures.clear()
 	_records.clear()
 	for arena: MapDef in MapRegistry.maps_for_mode("royale" if mode == "browse" else mode):
+		if _full and not BRIEF.RULES.is_frontier(arena.id):
+			continue
 		if BRIEF.RULES.is_frontier(arena.id) and not _storm:
 			continue
 		_ids.append(arena.id)
@@ -79,7 +83,7 @@ func _tile(i: int) -> Rect2:
 	var height := 416.0
 	if _storm:
 		if i < 2:
-			return Rect2(start + Vector2(i * 595, 0), Vector2(581, 150))
+			return Rect2(start + Vector2(i * 595, 0), Vector2(581, 395 if _full else 150))
 		cell -= 2
 		start.y += 164
 		height -= 164
@@ -96,7 +100,7 @@ func _move(dx: int, dy: int) -> void:
 	if _storm and index < 2:
 		if dx:
 			_focus(1 - index)
-		elif dy > 0:
+		elif dy > 0 and not _full:
 			_focus(offset + index * 3)
 		return
 	var col := (index - offset) % 5
@@ -190,6 +194,8 @@ func _draw() -> void:
 	var detail := "ONLINE    /    HOST ROOM" if _online else ""
 	if _mode == "browse":
 		detail = "PICK A MAP TO PREVIEW DUST CROWN OR FREE FOR ALL"
+	elif _full:
+		detail = "FULL STORM    /    32 DRIVERS    /    2 LOCAL + 30 BOTS"
 	elif _storm:
 		detail = "FULL STORM   /   32 DRIVERS        SPRINT   /   16 DRIVERS" if _online else "FULL STORM   /   16 DRIVERS        SPRINT   /   UP TO 12 DRIVERS"
 	if _mode == "clash":
@@ -240,7 +246,7 @@ func _card(i: int) -> void:
 	var big := flagship or _mode == "rush"
 	D.type(self, base, arena.display_name.to_upper(), 29 if big else 24, D.GOLD if i == index else D.IVORY, true)
 	var fit: Array = BRIEF.FIT.get(arena.id, ["4-6", "FREE FOR ALL", "FREE FOR ALL"])
-	var note := "BEST FOR %s CARS" % ("8-16" if flagship and not _online else fit[0])
+	var note := "BEST FOR %s CARS" % ("8-16" if flagship and not _online and not _full and _mode != "browse" else fit[0])
 	var tint := D.ICE
 	if _mode == "rush":
 		var best: float = _records[arena.id]

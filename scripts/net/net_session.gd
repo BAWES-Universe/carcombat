@@ -302,6 +302,7 @@ func _on_reconnecting(attempt: int, max_attempts: int) -> void:
 	print("NET reconnecting %d/%d" % [attempt, max_attempts])
 	if not resyncing:
 		resyncing = true
+		_crossed_pads.clear()
 		drops += 1
 		connection_lost.emit()
 
@@ -742,6 +743,16 @@ func car_state(id: int):
 
 # --- reducer calls (fire and forget; the server's rows are the answer) ---
 
+var _crossed_pads := {}
+var _last_move_tick := 0
+
+
+## Order fast drive-through proposals after the next movement reducer on
+## this seat's socket. Drop stale proposals on a disconnect, KO or pause.
+func claim_on_next_pose(pad_id: String) -> void:
+	_crossed_pads[pad_id] = {"expires": Engine.get_physics_frames() + 4, "retry": false}
+
+
 func send_car(car: RigidBody3D, tick: int) -> void:
 	if resyncing or not client.is_connected_db():
 		return
@@ -753,6 +764,36 @@ func send_car(car: RigidBody3D, tick: int) -> void:
 	var q := car.global_transform.basis.get_rotation_quaternion()
 	var v := car.linear_velocity
 	client.reducers.update_car_state(match_id, p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, tick)
+	_after_pose(tick)
+
+
+func _after_pose(tick: int) -> void:
+	_last_move_tick = tick
+	if _crossed_pads.is_empty():
+		return
+	var batch := _crossed_pads
+	_crossed_pads = {}
+	for id in batch:
+		if Engine.get_physics_frames() <= batch[id].expires:
+			var call := claim_pickup(id)
+			if call and not batch[id].retry:
+				_watch_crossing(call, id, tick)
+
+
+## A frame stall can bunch two movement updates inside the server's 30 ms
+## gate. A rejected crossing gets one more try against a newer pose, only
+## for the next 100 ms of driving. Never retry contention or lost requests.
+func _watch_crossing(call: SpacetimeDBReducerCall, pad_id: String, tick: int) -> void:
+	var expires := Engine.get_physics_frames() + 6
+	var generation := drops
+	await call.wait_for_response(0.25)
+	if call.error_message != "too far from the pad" or _leaving or resyncing or drops != generation \
+			or Engine.get_physics_frames() > expires:
+		return
+	if _last_move_tick > tick:
+		claim_pickup(pad_id)
+	else:
+		_crossed_pads[pad_id] = {"expires": expires, "retry": true}
 
 
 func fire(shot_id: int, weapon: String, origin: Vector3, dir: Vector3, target_mp: int) -> void:
@@ -866,9 +907,10 @@ func report_self_destruct() -> void:
 	client.reducers.report_self_destruct(match_id)
 
 
-func claim_pickup(pad_id: String) -> void:
+func claim_pickup(pad_id: String) -> SpacetimeDBReducerCall:
 	if match_state == CarcombatTypes.MatchState.Live and not _leaving and client.is_connected_db():
-		client.reducers.claim_pickup(match_id, pad_id)
+		return client.reducers.claim_pickup(match_id, pad_id)
+	return null
 
 
 ## Lobby exits have time for the server to release the seat before closing.

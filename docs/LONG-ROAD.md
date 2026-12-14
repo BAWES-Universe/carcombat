@@ -68,7 +68,7 @@ Open **Controls → Pickup Guide** before the round to see every mark.
 ![Signature earned, next selection and remaining ammunition](evidence/long-road/signature.jpg)
 ![Per-seat supplies, triggers and the shared start cue](evidence/long-road/split.jpg)
 
-The images above show the original Long Road controls. [Control Room](CONTROLS.md) keeps the machine gun on **left click**. Use **1–7** or the **wheel** to select a second weapon, **Q** to swap back and **right click** to fire it. You can hold both buttons.
+The images above show the original Long Road controls. [Control Room](CONTROLS.md) keeps the machine gun on **left click**. Use **1–6**, **R** for an earned local signature or the **wheel** to select a second weapon, **Q** to swap back and **right click** to fire it. You can hold both buttons.
 The camera looks around independently. **V** centers it. The muzzle still aims with your car
 and the reticle reflects that. Menus, focus loss and results release the cursor.
 The first split-screen seat owns the mouse. The second player's camera stays independent.

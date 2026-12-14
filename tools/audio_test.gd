@@ -21,6 +21,37 @@ func _frames(count: int) -> void:
 		await physics_frame
 
 
+func _wall_probe(stage: Node3D) -> void:
+	# Use a rotated body to catch local/world normal confusion. Verify
+	# the callback while the manifold is valid, not on an invented normal.
+	var wall := StaticBody3D.new()
+	var obstacle := CollisionShape3D.new()
+	obstacle.shape = BoxShape3D.new()
+	obstacle.shape.size = Vector3(1, 7, 12)
+	wall.add_child(obstacle)
+	stage.add_child(wall)
+	wall.global_position = Vector3(-160, 70, 160)
+	var body := RigidBody3D.new()
+	body.contact_monitor = true
+	body.max_contacts_reported = 4
+	body.gravity_scale = 0
+	var shape := CollisionShape3D.new()
+	shape.shape = SphereShape3D.new()
+	body.add_child(shape)
+	stage.add_child(body)
+	body.global_position = wall.global_position + Vector3.LEFT * 2.0
+	body.rotation.y = PI / 2
+	body.linear_velocity = Vector3.RIGHT * 17.0
+	var measured := []
+	body.body_entered.connect(func(other):
+		measured.append(AudioDirector.wall_approach(body, other, Vector3.RIGHT * 17.0))
+		measured.append(AudioDirector.wall_approach(body, other, Vector3.FORWARD * 42.0)))
+	await _frames(12)
+	_check(measured.size() == 2 and measured[0] > 16.0 and measured[1] < .1, "wall slam vs. full-speed glancing pass")
+	body.queue_free()
+	wall.queue_free()
+
+
 func _run() -> void:
 	_check(MOTOR.rpm_for(0, 0, false)[0] == MOTOR.RPM_IDLE, "idle")
 	_check(MOTOR.rpm_for(1, 1, false)[0] > 2300, "take-up while launching")
@@ -29,6 +60,10 @@ func _run() -> void:
 	_check(MOTOR.rpm_for(34, 1, false, 2)[1] == 1, "downshift after slowing")
 	_check(MOTOR.rpm_for(222, 1, false)[1] == 6, "boost uses top gear")
 	_check(MOTOR.rpm_for(84, 0, true, 2) == [MOTOR.RPM_IDLE, 2], "airborne wheels decouple")
+	_check(not MOTOR.loose_surface("jal", Vector2(832, 50)) and MOTOR.loose_surface("jal", Vector2(580, 205)),
+		"Jal ring and desert sound different")
+	_check(not MOTOR.loose_surface("wafra", Vector2(-480, 50)) and MOTOR.loose_surface("wafra", Vector2(610, 205)),
+		"Wafra farm road and dirt sound different")
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	var ad: AudioDirector = scene.get_node("AudioDirector")
@@ -91,6 +126,14 @@ func _run() -> void:
 		if p.stream in [ad._streams.mg_shot, ad._streams.mg_shot_b, ad._streams.mg_shot_c]:
 			variants[p.stream] = true
 	_check(variants.size() == 3, "three alternate MG takes")
+	var near_far := []
+	ad.sound_played.connect(func(id, pos):
+		if id == "bullet_hit":
+			near_far.append(pos))
+	for i in 24:
+		AudioDirector.play_bullet_hit(car.global_position + Vector3.LEFT * 45)
+	AudioDirector.play_bullet_hit(car.global_position)
+	_check(near_far.size() == 2 and near_far.back() == car.global_position, "distant volleys leave room for a close strike")
 	# Simulate a drift crossing readiness, jittering, then banking a second charge.
 	car.drifting = true
 	car.heat = 19.9
@@ -108,6 +151,7 @@ func _run() -> void:
 	car.heat = 40
 	motor._heat_feedback(false, 1.0 / 60)
 	_check(motor._readout.pitch_scale > 1.0, "higher banks raise the pitch")
+	await _wall_probe(scene)
 	scene.queue_free()
 	await process_frame
 	await process_frame
@@ -179,6 +223,40 @@ func _run() -> void:
 	var ping = mixer._locals[1].get_node("CarAudio")._hit
 	_check(ping.bus == "SFX P2" and ping.stream == mixer._streams.confirm, "server cue uses seat's hit voice")
 	_check(second.stream == mixer._streams.rack_freeze, "damage cue leaves selector intact")
+	var motor2 = mixer._locals[1].get_node("CarAudio")
+	var heard := []
+	mixer.sound_played.connect(func(id, _pos): heard.append(id))
+	# Reuse the split chase rig to model CrownStorm.switch_view. The guest
+	# watches a distant rival immediately, without moving the wreck or P1.
+	var watched := Node3D.new()
+	split.add_child(watched)
+	var guest = split.game.cameras[1]
+	var offset := Vector3.RIGHT * 500.0
+	watched.global_position = second_position + offset
+	mixer.play("freeze_fire", watched.global_position)
+	_check(heard.is_empty(), "a shot beyond both local views is culled")
+	guest.target = watched
+	guest.global_position += offset
+	mixer.play("freeze_fire", watched.global_position)
+	_check(heard == ["freeze_fire"] and mixer._distance(mixer._locals[0].global_position) < 0.01
+		and mixer._locals[1] == split.game.cars[2] and motor2.role == 2,
+		"distant P2 spectator hears a close launch without moving either audio seat")
+	guest.target = mixer._locals[1]
+	guest.global_position -= offset
+	watched.free()
+	for i in 5:
+		AudioDirector.play_signature_ready(mixer._locals[1])
+		AudioDirector.play_burn_tick(mixer._locals[1], true)
+	AudioDirector.play_burn_tick(mixer._locals[0], false)
+	_check(heard.count("signature_ready") == 1 and heard.count("burn_taken") == 1 and heard.count("burn_dealt") == 1,
+		"independent per-seat reward and burn debounce")
+	_check(motor2._reward.bus == "SFX P2" and motor2._burn.bus == "SFX P2" and motor2._reward.playing
+		and motor2._burn.playing and second.stream == mixer._streams.rack_freeze,
+		"unlock, fire and selector can sound together on P2")
+	AudioDirector.play_burn_tick(mixer._locals[0], true)
+	AudioDirector.play_burn_tick(mixer._locals[0], false)
+	_check(mixer._locals[0].get_node("CarAudio")._burn.stream == mixer._streams.burn_taken,
+		"receiving damage takes priority when both cars burn")
 	# An actual roof over just P1 must leave P2's engine dry.
 	var roof := StaticBody3D.new()
 	var box := CollisionShape3D.new()

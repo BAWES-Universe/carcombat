@@ -97,6 +97,42 @@ func _wing_jump() -> void:
 		if car.global_position.z > 90:
 			break
 	_check("full throttle takes wing pickup and clears freighter", taken and car.global_position.z > 90)
+	var field := scene.get_node("Game").pickups as PickupField
+	field.reset()
+	var sp := SpecialWeapons.of(car.get_node("Combat"))
+	car.global_position = Vector3(108, 1.35, 67)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.override_in.throttle = 0.0
+	for i in 8:
+		await physics_frame
+	_check("driving underneath leaves the wing armed", slot.ready and sp.count("power") == 0)
+
+	# Hold jump just before the lip. At boost speed the chassis clips the
+	# floating badge while missing the original floor sphere entirely.
+	for boost in [false, true]:
+		field.reset()
+		car.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(108, 1.35, -12))
+		car.linear_velocity = Vector3.ZERO
+		car.angular_velocity = Vector3.ZERO
+		car.heat = 100.0
+		car.override_in = {"throttle": 1.0, "nitro": boost, "jump": false}
+		var flight := false
+		var height := 0.0
+		var speed := 0.0
+		for i in 300:
+			await physics_frame
+			if car.global_position.z >= 47:
+				car.override_in.jump = true
+			if not slot.ready and not flight:
+				height = car.global_position.y - slot.position.y
+				speed = car.speed_kmh
+				flight = car.airborne
+			if car.global_position.z > 80:
+				break
+		print("WING boost=%s speed=%.1f km/h over_deck=%.2f m" % [boost, speed, height])
+		_check("airborne jump grants exactly one round, boost=%s" % boost,
+			flight and height > 3.0 and speed > (190 if boost else 110) and sp.count("power") == 1)
 	scene.queue_free()
 	await process_frame
 	await process_frame

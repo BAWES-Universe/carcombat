@@ -218,13 +218,21 @@ refuse to run unless the caller is the database itself.
 | `report_hit` | match_id, shot_id, victim_mp, damage | the shot is yours, the victim is alive and not shielded, no team kill in TDM, hit validation (below), then damage → kill → score → respawn → win check |
 | `report_ram` | match_id, victim_mp, closing_speed | cars within 9 m, horizontal closing speed > 10 m/s, attacker thrust ≥ 6 m/s, cap 30, 1 s cooldown |
 | `report_self_destruct` | match_id | your car died to the arena. Counts as a suicide (−1 in DM) |
-| `claim_pickup` | match_id, pad_id | Live, alive, pad ready, car within 5 m horizontally and 4 m vertically of the pad. **First valid claim wins**; later claims get `pad not ready`. Re-arms after the map's respawn time |
+| `claim_pickup` | match_id, pad_id | Live, alive, pad ready. The accepted car pose must be within 5 m horizontally and from 1 m below to 4.2 m above the pad (5.55 m above Power). **First valid claim wins**. Later claims get `pad not ready`. |
 | `collect_salvage` | match_id, drop_id | within 5 m. First one wins (the row is deleted) |
 | `buy_upgrade` | match_id, stat | `armor` / `speed` / `firepower`, max level 3, cost 2/4/6 salvage |
 
-Effects: heat pad +45 heat, repair +35 health, shield 3 s, and weapon pads add the game's magazine
-(homing 4, napalm 3, power 1, mines 3, freeze 2), capped at twice that. Repair and weapon
-pads stay armed when the driver is already full. Shield pickups never shorten an existing shield.
+Drivers and server pilots collect by crossing a 3.4 m radius around the badge, up to 3.8 m above
+the floor or 4.75 m for the large Power badge. This includes the underside of the car during jumps.
+Godot checks solid cover before proposing a pickup. The server allows for movement between 20 Hz
+poses and checks distance and height against its last accepted pose. It does not simulate Godot's
+collision meshes. Fast cars send their claim immediately after the next pose on the same connection.
+If the server reports the car too far away, the client retries once with a newer pose within 100 ms of driving.
+Server pilots use their actual driven segment without the network allowance.
+
+Heat adds 45, repair adds 35 health and shield grants at least 3 seconds of protection.
+Weapon pads add one magazine (homing 4, napalm 3, power 1, mines 3, freeze 2).
+Only homing can stack two magazines. Repair and weapon pads stay armed when the driver is full.
 Upgrades per level: armour
 −8 % damage taken, firepower +6 % to the per-shot cap, speed +5 % to the speed cap.
 
@@ -244,8 +252,9 @@ See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tes
   - The shot is at most the weapon's flight/fuse time old, plus 0.6 s.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
-    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°, napalm 25°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
+    - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
     - A sharp turn may also put a legitimate mid-burst hit outside the current cone. If both aim checks fail, the server retries the same 30° check once from the accepted pose closest to the estimated emission time. It matches the shooter's burst timestamp and spawn sequence, accounts for the projectile's 200 m/s speed and inherited car velocity, and allows a 75 ms timing error. It does not search for a favourable angle. The existing age, range and shared damage limits apply. Only accepted movements within a 0.95 s MG burst produce samples. This adds a private table with no changes to the Godot protocol.
+    - Napalm uses the recorded direction, 54 m/s launch speed, 32 m/s² gravity and 1.45 s flight limit. The server samples the arc up to the elapsed time plus clock allowance, accepting a short spill to the floor within 12 m below impact. This bounds plausible hits on slopes and decks without a server-side replica of Godot physics. The shared cap covers both the splash and the pool.
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 17, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.

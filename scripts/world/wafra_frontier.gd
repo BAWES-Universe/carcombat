@@ -356,23 +356,58 @@ func _backcountry(parent: Node3D, starts: Array) -> void:
 
 
 func _pivot(parent: Node3D, p: Vector3) -> void:
-	# The radial truss follows the ground profile of the circular plot.
+	# A galvanised centre-pivot irrigator on mobile A-frames. Keep the
+	# original four posts and all clearances on the drive-through route.
 	_new_body(parent, p, "Pivot")
+	var detail := not PostFX.light_terrain()
 	var last := Vector3.ZERO
+	var zinc := Color("b9b6aa")
+	var axle := Vector3(19 * signf(p.x), 0, -6 * signf(p.z)).normalized()
+	var travel := axle.cross(Vector3.UP)
 	for i in 4:
 		var q := p + Vector3(19 * i * signf(p.x), 0, -6 * i * signf(p.z))
 		q.y = LAND.height(q.x, q.z)
-		_block(q + Vector3.UP * 3.2, Vector3(1.8, 8.4, 1.8), MARINE)
-		box(q + Vector3.UP * 7.1, Vector3(3.5, 1.1, 2.2), STEEL)
-		pipe(q + Vector3(-2, 1, 0), q + Vector3(2, 1, 0), 1.3, INK)
 		var v := q + Vector3.UP * 7.5
-		if i > 0:
-			strut(last, v, 0.4, STEEL)
-			strut(last + Vector3.UP * 1.6, v + Vector3.UP * 1.6, 0.25, WHITE)
+		_block(q + Vector3.UP * 3.2, Vector3(1.8, 8.4, 1.8), Color("658079"))
+		box(q + Vector3.UP * 7.1, Vector3(2.25, .65, 2.25), STEEL)
+		for y in [2.5, 5.8]:
+			box(q + Vector3.UP * y, Vector3(1.92, .17, 1.92), zinc)
+		if i == 0:
+			box(q + Vector3.UP, Vector3(2.7, 2.3, 2.7), Color("95816c"))
+			pipe(q - axle * 1.4, v - axle * 1.4, .42, MARINE)
+			pipe(v - axle * 1.4, v, .42, MARINE)
+			box(q + Vector3.UP * 3.1, Vector3(2., 1., 2.), CITRUS)
+		else:
+			var a := v - Vector3.UP * .24
+			for side in [-1, 1]:
+				var hub: Vector3 = q + travel * (2.1 * side)
+				hub.y = LAND.height(hub.x, hub.z) + 1.03
+				pipe(hub - axle*.42, hub + axle*.42, 1.17, Color("262427"))
+				pipe(hub - axle*.48, hub + axle*.48, .66, zinc)
+				pipe(hub - axle*.53, hub + axle*.53, .36, RUST)
+				strut(hub, q + Vector3.UP, .37, STEEL)
+				strut(hub, a, .21, zinc)
+				if detail:
+					for k in 14:
+						var spoke := travel.rotated(axle, TAU*k/14.0)
+						var lug := hub + spoke*1.155
+						strut(lug - axle*.42, lug + axle*.42, .115, Color("312f2f"))
+			pipe(last, v, .24, zinc)
 			for j in 10:
-				var a := last.lerp(v, j * 0.1)
-				var b := last.lerp(v, (j + 1) * 0.1)
-				strut(a, b + Vector3.UP * 1.6, 0.18, WHITE)
-				if j % 2 == 0:
-					strut(a, a + Vector3.DOWN * 1.4, 0.19, STEEL)
+				var u := j*.1
+				var top := last.lerp(v,u)
+				var next := last.lerp(v,u+.1)
+				var lower := top - Vector3.UP * (1.8 * sin(u*PI))
+				var lower_end := next - Vector3.UP * (1.8 * sin((u+.1)*PI))
+				strut(lower, lower_end, .126, STEEL)
+				if j != 9:
+					strut(lower, next, .095, zinc)
+				if j % 2 == 1:
+					pipe(top - .245*axle, top + .245*axle, .30, STEEL)
+					if detail:
+						var hose := top + .5*travel
+						var head := hose + 2.9*Vector3.DOWN
+						strut(top,hose,.074,INK)
+						strut(hose,head,.074,INK)
+						pipe(head,head + Vector3.DOWN*.16,.19,CITRUS)
 		last = v

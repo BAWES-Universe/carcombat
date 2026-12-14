@@ -4,6 +4,11 @@ These credits cover the listed works. CC0 dedications apply only to rights held 
 contributors making them. They grant no rights in trademarks, identities, voice models or
 other third-party material. See [Steam editions and disclosure](../docs/STEAM_RIGHTS.md).
 
+## Gulf Shift
+
+- Original [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) synthesis in `assets/audio` includes the updated engine, surface, collision, boost, weather, weapon and signature takes, `signature_ready`, `burn_taken`, `burn_dealt` and both frontier wind loops. No recordings were added. See the [audio tools and listening test](../tools/audio/README.md). The generators use Python, NumPy and SciPy (BSD), FFmpeg and libvorbis.
+- Original CC0 game art includes the revised botanical atlas, instanced tree and irrigation meshes, lighter terrain material, flight wakes, burn receipts and unlock panel. The two compressed height fields are generated from the original procedural terrain. The new relief and sky grade reuse the credited textures and panoramas below. The HUD uses the existing game fonts and driver art under their respective terms.
+
 ## Living Frontiers
 
 All imported scans and terrain photographs below are from [Poly Haven](https://polyhaven.com/license), under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). These are source materials for fictional geography. No real-world maps or satellite imagery of Kuwait were used.

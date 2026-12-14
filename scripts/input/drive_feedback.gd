@@ -49,6 +49,14 @@ class Channel:
 	func _watch_special(node: Node) -> void:
 		if node is SpecialWeapons and not node.fired.is_connected(_special):
 			node.fired.connect(_special)
+			node.signature_ready.connect(_signature_ready)
+
+	func _signature_ready() -> void:
+		# Rising double tap. Leave the strong motor to hits and activation.
+		var now := Time.get_ticks_msec()
+		if pulse(0.38, 0.09, 0.052, now):
+			_reply_at = now + 120
+			_reply = Vector3(0.54, 0.13, 0.072)
 
 	func _special(kind: String) -> void:
 		if kind != "special":

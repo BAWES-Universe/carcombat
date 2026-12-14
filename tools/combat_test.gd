@@ -188,11 +188,12 @@ func _process(delta: float) -> bool:
 		SpecialWeapons.of(_b).give("freeze")   # armed: an unarmed bot now detours for weapon pads (#23)
 		_b.car.get_node("Brain").enabled = true
 		_p.shield = 999.0
+		# Sample the actual 60 m baseline at setup. On a loaded GPU a single
+		# frame can exceed 50 ms and skip the entire observation window.
+		_d0 = _b.car.global_position.distance_to(_p.car.global_position)
+		_d_min = _d0
 		_next(8)
 	elif _phase == 8:
-		if _t < 0.05:
-			_d0 = _b.car.global_position.distance_to(_p.car.global_position)
-			_d_min = _d0
 		_d_min = minf(_d_min, _b.car.global_position.distance_to(_p.car.global_position))
 		if _frames % 20 == 0 and "--debug" in OS.get_cmdline_user_args():
 			var br = _b.car.get_node("Brain")

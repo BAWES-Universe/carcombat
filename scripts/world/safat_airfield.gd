@@ -62,7 +62,7 @@ func _block(parent: Node3D, pos: Vector3, size: Vector3, tint: Color) -> void:
 	box(pos, size, tint)
 
 
-func _ramp(parent: Node3D, x: float, toe: float, lip: float, h: float, width: float) -> void:
+func _ramp(parent: Node3D, x: float, toe: float, lip: float, h: float, width: float, launch := false) -> void:
 	var body := StaticBody3D.new()
 	body.name = "BoardingRamp"
 	body.position = Vector3(x, -0.065, (toe + lip) * 0.5)
@@ -77,13 +77,27 @@ func _ramp(parent: Node3D, x: float, toe: float, lip: float, h: float, width: fl
 	parent.add_child(body)
 	var a := Vector3(x, 0, toe)
 	var b := Vector3(x, h, lip)
+	var color := CITRUS if launch else ICE
 	for side: int in [-1, 1]:
 		var edge := Vector3.RIGHT * (width * 0.5 - 0.18) * side
-		strut(a + edge, b + edge, 0.27, ICE, true)
+		strut(a + edge, b + edge, 0.27, color, true)
 		strut(a + edge + Vector3.DOWN * 0.38, b + edge + Vector3.DOWN * 0.38, 0.6, COBALT)
 		for f in [0.26, 0.47, 0.68]:
 			var p := a.lerp(b, f) + Vector3.UP * 0.06
 			strut(p, p + Vector3.RIGHT * 4 * side + (a - b).normalized() * 2.8, 0.39, WHITE, true)
+		if launch:
+			# Follow the gold power-pad colour up to the wing. Recessed
+			# threshold lamps converge at the lip. All in the apron batches.
+			for i in 5:
+				var lead := a + Vector3.FORWARD * (4 + 5 * i) + edge * (1.0 + i * 0.12)
+				box(lead, Vector3(0.36, 0.26, 1.7), INK)
+				box(lead + Vector3.UP * 0.15, Vector3(0.28, 0.11, 1.5), CITRUS, Basis.IDENTITY, true)
+			for f in [0.83, 0.90, 0.96]:
+				var tip := a.lerp(b, f) + Vector3.UP * 0.05
+				strut(tip, tip + edge * 0.6 + (a - b).normalized() * 1.65, 0.35, CITRUS, true)
+			var post := b + edge
+			box(post, Vector3(0.38, 2.7, 0.4), INK)
+			box(post + Vector3.UP, Vector3(0.41, 0.63, 0.44), CITRUS, Basis.IDENTITY, true)
 
 
 func _terminal(parent: Node3D) -> void:
@@ -292,7 +306,7 @@ func _strip(parent: Node3D) -> void:
 
 func _apron(parent: Node3D) -> void:
 	# Jump to the outer wing, then bank off it into the southern taxiway.
-	_ramp(parent, 108, 9, 55, 10.2, 10)
+	_ramp(parent, 108, 9, 55, 10.2, 10, true)
 	# Short rolling-stock cover on either side of the final circle. Keep the
 	# entire centreline available to cars headed straight for arrivals.
 	for s: int in [-1, 1]:

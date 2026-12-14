@@ -347,8 +347,11 @@ fn difficulty(tier: u8, margin: i32, humans: i32) -> f32 {
     [0.20, 0.50, 0.80][tier as usize] + offset
 }
 
-fn loot(ctx: &ReducerContext, id: u64, pos: Vec3, pads: &[PickupPad], drops: &[SalvageDrop]) {
-    if let Some(p) = pads.iter().find(|p| rules::dist_xz(pos, [p.x, p.y, p.z]) <= maps::PICKUP_RADIUS + 1.6) {
+fn loot(ctx: &ReducerContext, id: u64, prev: Vec3, pos: Vec3, pads: &[PickupPad], drops: &[SalvageDrop]) {
+    // Never sweep a recovery teleport. Height must be checked *before*
+    // choosing a pad, otherwise a pad underneath a bridge masks the top one.
+    let start = if rules::dist(prev, pos) <= 12.0 { prev } else { pos };
+    if let Some(p) = pads.iter().find(|p| rules::crosses_pad(start, pos, [p.x, p.y, p.z], &p.kind)) {
         if let (Ok(me), Some(pad)) = (get_mp(ctx, id), ctx.db.pickup_pad().id().find(p.id)) {
             let _ = take_pad(ctx, me, pad);
         }
@@ -415,7 +418,7 @@ pub fn rival_tick(ctx: &ReducerContext, timer: RivalClock) -> Result<(), String>
         c.updated_at = ctx.timestamp;
         let c = ctx.db.car_state().mp_id().update(c);
         if !active { continue; }
-        loot(ctx, me.id, car_pos(&c), &pads, &drops);
+        loot(ctx, me.id, car_pos(prev), car_pos(&c), &pads, &drops);
         if let Some((victim, car)) = field.iter().find(|(p, _)| Some(p.id) == target) {
             rival_combat::attack(ctx, &m, me, &c, victim, car, driver, skill);
         }

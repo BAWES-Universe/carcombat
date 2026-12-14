@@ -34,16 +34,34 @@ static func _pyro() -> ArrayMesh:
 	return _fireballs[lean]
 
 
-static func _mesh(twin: bool) -> ArrayMesh:
-	if _strips.has(twin):
-		return _strips[twin]
+static func _mesh(style: Style) -> ArrayMesh:
+	var lean := UserSettings.quality == "performance" or "--quality=performance" in OS.get_cmdline_user_args()
+	var key := Vector2i(style, int(lean))
+	if _strips.has(key):
+		return _strips[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var base := 0
+	# Overlapping eddies follow the actual historical positions. No separate
+	# particle systems, emitters or materials, even in a two-seat viewport.
+	if style != Style.ICE:
+		for layer in [4, 5]:
+			var stride := 1 if layer == 4 else 3
+			if lean:
+				stride *= 2
+			for i in range(SAMPLES - 2, 0, -stride):
+				for edge in 4:
+					var uv := Vector2(edge % 2, edge / 2)
+					st.set_uv(uv)
+					st.set_uv2(Vector2(layer, i))
+					st.add_vertex(Vector3(uv.x, uv.y, 0))
+				for offset in [0, 1, 2, 1, 3, 2]:
+					st.add_index(base + offset)
+				base += 4
 	# UV.x increases from the shot back through its history. Draw oldest
 	# first, then the two vane tracks (Homing only), then the ignition.
 	for layer in [0, 1, 2, 3]:
-		if not twin and layer in [1, 2]:
+		if style != Style.HOMING and layer in [1, 2]:
 			continue
 		var steps := 1 if layer == 3 else SAMPLES - 1
 		for i in range(steps, -1, -1):
@@ -56,12 +74,12 @@ static func _mesh(twin: bool) -> ArrayMesh:
 				for offset in [0, 1, 2, 1, 3, 2]:
 					st.add_index(base + offset)
 			base += 2
-	_strips[twin] = st.commit()
-	return _strips[twin]
+	_strips[key] = st.commit()
+	return _strips[key]
 
 
 func ignite(parent: Node3D, origin: Vector3, style: Style, body_scale := 1.0) -> void:
-	mesh = _pyro() if style == Style.EMBER else _mesh(style == Style.HOMING)
+	mesh = _pyro() if style == Style.EMBER else _mesh(style)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mat = ShaderMaterial.new()
 	_mat.shader = FIRE if style == Style.EMBER else WAKE
@@ -88,9 +106,8 @@ func advance(tail: Vector3) -> void:
 		_points[i] = _points[i - 1]
 	_points[0] = tail
 	_mat.set_shader_parameter("path", _points)
-	if _mat.shader == FIRE:
-		_mat.set_shader_parameter("ticks", float(_samples))
-		_samples += 1
+	_mat.set_shader_parameter("ticks", float(_samples))
+	_samples += 1
 	global_position = tail
 
 

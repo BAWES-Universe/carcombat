@@ -12,12 +12,15 @@ const READY := Color("93ffd3")
 const PLATE := Color("071220f5")
 const DIM := Color("8ca5ba")
 const WEAPONS := SpecialWeapons.WEAPONS
-const SLOT_WIDTH := 51.0
+const SLOT_WIDTH := 49.0
+const NUMBERED := 6
+const UNLOCK_SECONDS := 3.0
 
 var selected := "rocket"
 var mg_available := false
 var belt := ["rocket"]
 var _controls: LocalCarInput
+var _inventory: SpecialWeapons
 var rounds := 0
 var rockets := 0
 var state := ""
@@ -36,6 +39,7 @@ var _range_wait := 0.0
 var _picked := ""
 var _added := 0
 var _catch := 0.0
+var _unlock := 0.0
 var _ammo := {}
 var _heat := -1.0
 var _gain := 0.0
@@ -61,14 +65,17 @@ func update(driver: Combatant, delta: float) -> void:
 	_swap = maxf(0, _swap - delta)
 	_reloaded = maxf(0, _reloaded - delta)
 	_catch = maxf(0, _catch - delta)
+	_unlock = maxf(0, _unlock - delta)
 	_gain_hold = maxf(0, _gain_hold - delta)
 	var car: CarController = driver.car
 	var sp: SpecialWeapons = car.get_node_or_null("Specials")
+	_inventory = sp
 	if _source != driver.get_instance_id() or not driver.alive:
 		_source = driver.get_instance_id()
 		_heat = car.heat
 		_ammo.clear()
 		_catch = 0
+		_unlock = 0
 		_gain_hold = 0
 		_dry = 0.0
 		belt = ["rocket"]
@@ -95,12 +102,19 @@ func update(driver: Combatant, delta: float) -> void:
 	if changed:
 		for kind in sp.ammo:
 			var increase: int = sp.count(kind) - int(_ammo.get(kind, 0))
-			if increase > 0 and WEAPONS.has(kind):
+			if increase > 0 and kind == "special" and sp.signature:
+				# Separate from normal receipts. A simultaneous pickup can't
+				# bury a driver's moment, or re-arm it on the next snapshot.
+				_unlock = UNLOCK_SECONDS
+				received = true
+			elif increase > 0 and WEAPONS.has(kind):
 				_picked = kind
 				_added = increase
 				_catch = 2.1
 				received = true
 		_ammo = sp.ammo.duplicate()
+		if not _ammo.has("special"):
+			_unlock = 0
 
 	_controls = car.active_input() as LocalCarInput
 	mg_available = not blocked and label("mg_fire") != "—"
@@ -189,8 +203,8 @@ func label(action: String) -> String:
 
 
 func slot_label(kind: String) -> String:
-	var index := SELECTOR.ORDER.find(kind)
-	return label(SELECTOR.SLOTS[index]) if index >= 0 else "—"
+	var action := SELECTOR.slot_for(kind, _inventory)
+	return label(action) if action != &"" else "—"
 
 
 func draw(ci: CanvasItem, size: Vector2, driver: Combatant, split := false) -> void:
@@ -202,20 +216,27 @@ func draw(ci: CanvasItem, size: Vector2, driver: Combatant, split := false) -> v
 	_main(ci, pos + Vector2(147, 0), h, info, driver)
 	var strip_h := 45.0 if split else 51.0
 	var strip := pos - Vector2(0, strip_h + 6)
-	_controls_panel(ci, strip, strip_h, sp, info)
 	_belt(ci, strip, strip_h, driver)
-	var empty := _controls.loadout.empty_slot() if _controls else ""
-	if empty != "" and not _ammo.has(empty):
+	_controls_panel(ci, strip + Vector2(SLOT_WIDTH * NUMBERED + 2, 0), strip_h, sp, info)
+	var empty := _controls.loadout.empty_slot(sp) if _controls else ""
+	if empty != "":
 		# An unowned shortcut gets its own receipt. The live trigger plate
 		# continues to show precisely what the next click will fire.
 		var origin := Vector2(26, 38) if split else strip + Vector2(WIDTH - 246, -50)
-		var text: String = WEAPONS[empty].name + "   /   EMPTY"
-		if empty == "special":
-			text = "CHARGE WITH HITS" if info else "LOCAL MODE ONLY"
 		D.field(ci, Rect2(origin, Vector2(246, 39)), PLATE)
-		_glyph(ci, empty, origin + Vector2(24, 19), 15)
+		var text := "EMPTY   /   FIND A PICKUP"
+		var mark := origin + Vector2(24, 19)
+		if empty == "special":
+			text = "OFF IN THIS MODE"
+			if info:
+				var remaining := ceili(sp.signature.THRESHOLD - sp.signature.charge)
+				text = "DEAL %d MORE DAMAGE" % remaining
+			_glyph(ci, "special", mark, 15)
+		else:
+			ci.draw_line(mark - Vector2(7, 0), mark + Vector2(7, 0), D.CYAN, 3)
+			ci.draw_line(mark - Vector2(0, 7), mark + Vector2(0, 7), D.CYAN, 3)
 		D.label(ci, origin + Vector2(139, 19), text, 17, D.GOLD)
-	elif ice_time > 0.0 and (ice_label != "STUN IMMUNE" or _catch <= 0):
+	elif ice_time > 0.0 and (ice_label != "STUN IMMUNE" or (_catch <= 0 and _unlock <= 0)):
 		var origin := Vector2(26, 38) if split else strip + Vector2(WIDTH - 272, -51)
 		var color := D.GOLD if ice_label.begins_with("FOE") else D.CYAN
 		D.field(ci, Rect2(origin, Vector2(272, 43)), PLATE)
@@ -223,8 +244,10 @@ func draw(ci: CanvasItem, size: Vector2, driver: Combatant, split := false) -> v
 		D.label(ci, origin + Vector2(121, 18), ice_label, 17, color)
 		D.label(ci, origin + Vector2(235, 18), _timer(ice_time), 20, D.IVORY)
 		_track(ci, origin + Vector2(46, 34), 211, clampf(ice_time / _ice_span, 0, 1), color)
+	elif _unlock > 0 and info and not driver.ceasefire:
+		_signature_banner(ci, strip, info, split)
 	elif _catch > 0 and not driver.ceasefire and _ammo.has(_picked):
-		_collection(ci, strip, info, split)
+		_collection(ci, strip, split)
 
 
 # Fit custom long key names without shrinking normal controller prompts.
@@ -352,31 +375,51 @@ func _ammo_label(ci: CanvasItem, kind: String, p: Vector2, px: int, tint: Color)
 		D.label(ci, p, str(count), px, tint if count else D.ALERT)
 
 
+# This cell always occupies the far end of the strip. The signature lives
+# outside numbered pockets and a single previous detent from the rocket.
 func _controls_panel(ci: CanvasItem, p: Vector2, h: float, sp: SpecialWeapons, info: Dictionary) -> void:
-	var width := clampf(WIDTH - SLOT_WIDTH * belt.size() - 2, 116, 145)
-	var row := 25.0
-	D.field(ci, Rect2(p + Vector2(3, 0), Vector2(width - 3, row)), PLATE, 4)
-	var center := p + Vector2(width * 0.5 + 1, row * 0.5)
-	for side in [-1, 1]:
-		var key := label("weapon_prev" if side < 0 else "weapon_next")
-		_key(ci, center + Vector2((width * 0.5 - 21) * side, 0), key, D.IVORY, 20, 35)
-	D.label(ci, center, "CYCLE", 16, D.IVORY)
-	var base := p + Vector2(0, row + 2)
-	var half := (h - row - 2) * 0.5
-	D.field(ci, Rect2(base, Vector2(width - 3, half * 2)), PLATE, 4)
+	var w := WIDTH - SLOT_WIDTH * NUMBERED - 2
+	var center := p + Vector2(w * 0.5, h * 0.25)
+	if info and _count("special") > 0:
+		var equipped := selected == "special"
+		var color := D.IVORY if equipped else D.GOLD
+		var pulse := clampf((_unlock - UNLOCK_SECONDS + 0.5) * 2, 0, 1)
+		D.plate(ci, Rect2(p, Vector2(w, h)), color, D.GOLD, 6)
+		if not equipped:
+			D.plate(ci, Rect2(p, Vector2(w, h)).grow(-2), Color("7a500e").lerp(D.GOLD, pulse), D.INK, 6)
+		var ink := D.INK if equipped else D.IVORY
+		_glyph(ci, "special", center - Vector2(38, 0), 9, Color.BLACK if equipped else Color.WHITE)
+		if equipped:
+			D.label(ci, center + Vector2(12, 0), "SPECIAL", 16, ink)
+			_cycle_keys(ci, center + Vector2(0, h * 0.48), ink)
+		else:
+			D.label(ci, center + Vector2(12, 0), info.signature, 16, ink)
+			var cue := pickup_prompt("special")
+			_key(ci, p + Vector2(24, h * 0.73), cue[0], ink, 20, 32)
+			D.label(ci, p + Vector2(74, h * 0.73), cue[1], 15, ink)
+		return
+	D.field(ci, Rect2(p, Vector2(w, h)), PLATE, 5)
+	_cycle_keys(ci, center, D.IVORY)
+	var base := p + Vector2(0, h * 0.69)
 	if info:
 		var fraction: float = sp.signature.charge / sp.signature.THRESHOLD
-		var tint := D.GOLD if fraction >= 1 else D.IVORY
-		var compact := width < 132
-		if not compact:
-			_glyph(ci, "special", base + Vector2(15, half - 1), 9)
-		D.label(ci, base + Vector2(40 if compact else 65, half - 2), info.signature, 14, tint)
-		var status := "FULL" if fraction >= 1 else "%d%%" % floori(fraction * 100)
-		D.label(ci, base + Vector2(width - 25, half - 2), status, 14, D.GOLD)
-		_track(ci, base + Vector2(6, half * 2 - 3), width - 17, fraction, D.GOLD)
+		D.label(ci, base + Vector2(41, 0), info.signature, 14, D.IVORY)
+		D.label(ci, base + Vector2(93, 0), "%d%%" % floori(fraction * 100), 14, D.GOLD)
+		_track(ci, p + Vector2(6, h - 5), w - 14, fraction, D.GOLD)
+	elif _controls and _controls.loadout.last in belt and _controls.loadout.last != selected and label("weapon_last") != "—":
+		_key(ci, base + Vector2(23, 1), label("weapon_last"), D.IVORY, 18, 32)
+		D.label(ci, base + Vector2(59, 1), "LAST", 15, D.IVORY)
+		_glyph(ci, _controls.loadout.last, base + Vector2(95, 1), 10)
 	else:
-		_key(ci, base + Vector2(23, half), label("cam_target"), D.CYAN, 17, 35)
-		D.label(ci, base + Vector2(width * 0.64, half), "TARGET CAM", 14, D.IVORY)
+		_key(ci, base + Vector2(20, 1), label("cam_target"), D.CYAN, 17, 31)
+		D.label(ci, base + Vector2(73, 1), "TARGET CAM", 14, D.IVORY)
+
+
+func _cycle_keys(ci: CanvasItem, center: Vector2, color: Color) -> void:
+	for side in [-1, 1]:
+		var key := label("weapon_prev" if side < 0 else "weapon_next")
+		_key(ci, center + Vector2(39 * side, 0), key, color, 20, 33)
+	D.label(ci, center, "CYCLE", 15, color)
 
 
 # Reuse one set of positions and resolved prompts per seat. Keeping all
@@ -394,28 +437,28 @@ class Slot:
 var _slots: Array[Slot] = []
 
 
-# Stable numbers, contiguous carried items. The highlighted tile is raised
-# and outlined so colour is never the sole indication of the active weapon.
+# Numbered cells never move. A spent round leaves a dim vacancy and
+# cycling skips it. The next new pickup lights that exact position.
 func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
-	var span := minf(SLOT_WIDTH, floorf((WIDTH - 118) / belt.size()))
-	var first := WIDTH - span * belt.size()
-	if first >= 269 and _controls and _controls.loadout.last in belt and _controls.loadout.last != selected \
-			and label("weapon_last") != "—":
-		var chip := p + Vector2(first - 124, h - 33)
-		D.field(ci, Rect2(chip, Vector2(123, 33)), PLATE)
-		_key(ci, chip + Vector2(27, 16), label("weapon_last"), D.IVORY, 21, 43)
-		D.label(ci, chip + Vector2(67, 16), "LAST", 17, D.IVORY)
-		_glyph(ci, _controls.loadout.last, chip + Vector2(101, 16), 13)
-	while _slots.size() < belt.size():
+	var span := SLOT_WIDTH
+	while _slots.size() < NUMBERED:
 		_slots.append(Slot.new())
-	for j in belt.size():
-		var kind: String = belt[j]
+	for j in NUMBERED:
+		var slot := _slots[j]
+		slot.kind = "rocket" if j == 0 else (_inventory.pockets[j - 1] if _inventory else "")
+		slot.key = label(SELECTOR.SLOTS[j])
+		var kind := slot.kind
+		if kind.is_empty():
+			var hole := p + Vector2(j * span, 0)
+			D.plate(ci, Rect2(hole, Vector2(span - 1, h)), Color("122133cf"), Color("0a121dce"), 5)
+			slot.icon = hole + Vector2(span * 0.5, h * 0.5)
+			continue
 		var current := kind == selected
 		var color := HudIcons.color_for(kind)
 		var gain := clampf((_catch - 1.6) * 2, 0, 1) if _picked == kind else 0.0
 		if kind == "rocket":
 			gain = maxf(gain, _reloaded / 0.32)
-		var base := p + Vector2(first + j * span, -4 if current else 0)
+		var base := p + Vector2(j * span, -4 if current else 0)
 		var tile := Rect2(base, Vector2(span - 1, h))
 		var edge := color.lerp(D.IVORY, gain)
 		var body := PLATE.lerp(edge, (0.28 if current else 0.06) + 0.32 * gain)
@@ -425,9 +468,6 @@ func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
 			var at := tile.position + Vector2(tile.size.x * 0.5, tile.size.y + 1)
 			ci.draw_colored_polygon([at + Vector2(-8, 0), at + Vector2(8, 0), at + Vector2(0, 7)], color)
 		D.plate(ci, tile, body, PLATE, 5)
-		var slot := _slots[j]
-		slot.kind = kind
-		slot.key = slot_label(kind)
 		var cap := D.IVORY if current else D.STEEL
 		if slot.key.length() == 1 and slot.key != "—":
 			D.plate(ci, Rect2(base + Vector2(4, h - 21), Vector2(17, 18)), cap, cap, 2)
@@ -452,23 +492,30 @@ func _belt(ci: CanvasItem, p: Vector2, h: float, driver: Combatant) -> void:
 			slot.size = 18
 		if kind == "rocket" and not rocket_ready:
 			_track(ci, base + Vector2(5, h - 4), span - 11, _rocket_fill(driver), D.HOT)
-	for j in belt.size():
-		var slot := _slots[j]
-		_glyph(ci, slot.kind, slot.icon, slot.radius)
-	for j in belt.size():
-		var slot := _slots[j]
-		if slot.number.is_finite():
+	for slot in _slots:
+		if not slot.kind.is_empty():
+			_glyph(ci, slot.kind, slot.icon, slot.radius)
+	for slot in _slots:
+		if slot.kind.is_empty():
+			if slot.key.length() == 1:
+				D.label(ci, slot.icon, slot.key, 17, DIM)
+			else:
+				_key(ci, slot.icon, slot.key, DIM, 16, span - 7)
+		elif slot.number.is_finite():
 			D.label(ci, slot.number, slot.key, 16, D.INK)
-	for j in belt.size():
-		var slot := _slots[j]
-		_ammo_label(ci, slot.kind, slot.ammo, slot.size, D.IVORY)
+	for slot in _slots:
+		if not slot.kind.is_empty():
+			_ammo_label(ci, slot.kind, slot.ammo, slot.size, D.IVORY)
 
 
 ## Prefer a direct slot. Otherwise teach the shortest *bound* direction
 ## around the belt. A remap may leave one or both cycle actions unassigned.
 func pickup_prompt(kind: String) -> Array:
 	if selected == kind:
-		return [label("weapon_fire"), "FIRE" if state == "READY" else "WAIT"]
+		var verb := "FIRE" if state == "READY" else "WAIT"
+		if state in ["GET CLOSE", "RELEASE", "UNBOUND"]:
+			verb = state
+		return [label("weapon_fire"), verb]
 	var direct := slot_label(kind)
 	if direct != "—":
 		return [direct, "SELECT"]
@@ -482,19 +529,53 @@ func pickup_prompt(kind: String) -> Array:
 	return ["—", "UNBOUND"]
 
 
-func _collection(ci: CanvasItem, p: Vector2, info: Dictionary, split: bool) -> void:
+## The same roster name, emblem and effect used by the Garage. A short
+## sweep settles into the persistent gold cell. No viewport or particle node.
+func _signature_banner(ci: CanvasItem, p: Vector2, info: Dictionary, split: bool) -> void:
+	var h := 56 if split else 76
+	var age := UNLOCK_SECONDS - _unlock
+	var phase: float = 0.0 if UserSettings.reduced_motion else pow(1.0 - clampf(age * 4, 0, 1), 3)
+	var at := Vector2(26, 36) if split else p - Vector2(0, h + 10)
+	at.x += phase * (-40 if split else 40)
+	var box := Rect2(at, Vector2(WIDTH, h))
+	var ink: Color = info.accent
+	D.plate(ci, box, D.IVORY.lerp(D.GOLD, 1.0 - phase), D.GOLD, 9)
+	D.plate(ci, box.grow(-2), D.INK.lerp(ink, 0.28), D.INK, 9)
+	var crest := at + Vector2(42, h * 0.5)
+	var r := h * 0.40
+	# Nested lozenges echo the woven ring around a fired signature.
+	for i in [0, 1, 2]:
+		var size: float = r * (1.0 - i * 0.14)
+		ci.draw_colored_polygon([crest + Vector2.UP * size, crest + Vector2.RIGHT * size,
+			crest + Vector2.DOWN * size, crest + Vector2.LEFT * size], [D.GOLD, D.INK, ink.darkened(0.6)][i])
+	HudIcons.draw_emblem(ci, info.emblem, crest, r * 0.49, D.IVORY)
+	var text := at + Vector2(78, 0)
+	var px := 26 if split else 31
+	var width := D.SMALL.get_string_size(info.signature, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	ci.draw_string(D.SMALL, text + Vector2(0, h * 0.48), info.signature,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, mini(px, floori(139.0 * px / width)), D.IVORY)
+	D.plate(ci, Rect2(text + Vector2(145, h * 0.10), Vector2(92, h * 0.39)), D.GOLD, D.GOLD, 4)
+	var badge := "ARMED" if selected == "special" else "UNLOCKED"
+	D.label(ci, text + Vector2(191, h * 0.29), badge, 17, D.INK)
+	var tip: String = info.effect.to_upper().trim_suffix(".")
+	var fit := mini(18, floori(18 * 234.0 / maxf(1, D.SMALL.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)))
+	ci.draw_string(D.SMALL, text + Vector2(0, h * 0.84), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, fit, D.IVORY)
+	var key := at + Vector2(WIDTH - 52, h * 0.35)
+	var cue := pickup_prompt("special")
+	_key(ci, key, cue[0], D.GOLD, h * 0.42, 68)
+	D.label(ci, key + Vector2(0, h * 0.40), cue[1], 16, D.IVORY)
+
+
+func _collection(ci: CanvasItem, p: Vector2, split: bool) -> void:
 	var k := clampf((_catch - 1.84) / 0.26, 0, 1) if not UserSettings.reduced_motion else 0.0
 	var a := clampf(_catch * 4, 0, 1)
 	var title: String = WEAPONS[_picked].name + "   +%d" % _added
 	var tip: String = LABELS.TIPS.get(_picked, "")
-	if _picked == "special" and info:
-		title = info.signature + "  EARNED"
-		tip = info.effect.to_upper().trim_suffix(".")
 	var prompt := pickup_prompt(_picked)
 	var binding: String = prompt[0]
 	var cue: String = prompt[1]
 	var tint := HudIcons.color_for(_picked)
-	var w := 351 if _picked == "special" else 276
+	var w := 300
 	var h := 45 if split else 52
 	var origin := p + Vector2(WIDTH - w - k * k * 40, -10 - h)
 	# The map caption occupies the rack's top edge in a half-height

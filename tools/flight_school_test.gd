@@ -193,11 +193,11 @@ func _run() -> void:
 	_key(KEY_Q)
 	_key(KEY_Q, false)
 	_check(controls.loadout.selected == "rocket", "swap recalls the Heat rocket")
-	UserSettings.rebind("slot_4", false, KEY_T)
+	UserSettings.rebind("slot_3", false, KEY_T)
 	UserSettings.apply_controls()
 	_key(KEY_T)
 	_key(KEY_T, false)
-	_check(controls.label("slot_4") == "T" and controls.loadout.selected == "freeze",
+	_check(controls.label("slot_3") == "T" and controls.loadout.selected == "freeze",
 		"rebound shortcut selects the weapon shown in the lesson")
 	_click(MOUSE_BUTTON_RIGHT)
 	await _step(2)

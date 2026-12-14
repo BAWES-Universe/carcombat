@@ -13,6 +13,7 @@ const ENAMEL := [Color("ab311b"), Color("116c75"), Color("803836"), Color("bc741
 
 var _meshes := {}
 var _coats := {}
+var _lean := PostFX.light_terrain()
 
 
 func dress(body: StaticBody3D, entry: Array) -> void:
@@ -50,7 +51,7 @@ func dress(body: StaticBody3D, entry: Array) -> void:
 		layer.name = "Trim" if i else "Shell"
 		layer.mesh = _meshes[kind][i]
 		layer.material_override = _coats[accent]
-		layer.visibility_range_end = 172 if i else 710
+		layer.visibility_range_end = (94 if _lean else 172) if i else 710
 		layer.visibility_range_end_margin = 14
 		layer.extra_cull_margin = 1.65
 		if i:

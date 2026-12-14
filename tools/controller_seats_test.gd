@@ -199,6 +199,15 @@ func _run() -> void:
 	feedback._physics_process(1.0 / 60.0)
 	var channel = feedback._channels[1]
 	_check(feedback._color(1, channel) == FurnaceBay.COLORS[1], "P2 light follows seat colour")
+	var rack := SpecialWeapons.of(game.seats[1])
+	rack.equip_signature("police")
+	game.seats[1].hit_dealt.emit({"amount": 65.0})
+	_check(Input.get_joy_vibration_strength(B).is_equal_approx(Vector2(0.19, 0.045))
+		and Input.get_joy_vibration_strength(A) == Vector2.ZERO, "charge cue belongs to P2 only")
+	channel._reply_if_due(channel._reply_at)
+	_check(Input.get_joy_vibration_strength(B).is_equal_approx(Vector2(0.27, 0.065)),
+		"signature cue rises on the second tap")
+	rack.clear()
 	game.seats[1].health = 1
 	_check(feedback._color(1, channel) == Color("ff0718"), "critical armour light")
 	game.seats[1].hit_taken.emit({"amount": 40.0})

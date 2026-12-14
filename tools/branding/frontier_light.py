@@ -56,4 +56,4 @@ def bake(name, width, azimuth, altitude):
 
 
 bake('jal', 361, -69, 18)
-bake('wafra', 273, 115, 13)
+bake('wafra', 273, 115, 31)

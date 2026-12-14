@@ -22,6 +22,25 @@ static func quality() -> String:
 	return mode if mode in ["performance", "cinematic"] else "balanced"
 
 
+## Map-build switches. CLI overrides are useful for benchmarking the same view.
+static func _detail(key: String, choices: Array, fallback: String) -> String:
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	var setting := str(cfg.get_value("video", key, "auto"))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--" + key + "="):
+			setting = arg.get_slice("=", 1)
+	return setting if setting in choices else fallback
+
+
+static func foliage() -> String:
+	return _detail("foliage", ["low", "medium", "high"], {"performance": "low", "balanced": "medium", "cinematic": "high"}[quality()])
+
+
+static func light_terrain() -> bool:
+	return _detail("terrain", ["light", "full"], "light" if quality() == "performance" else "full") == "light"
+
+
 static func apply(env: Environment, camera: Camera3D = null) -> void:
 	var args := OS.get_cmdline_user_args()
 	var mode := quality()

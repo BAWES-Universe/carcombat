@@ -39,7 +39,7 @@ const CARDS := [
 	["homing", "Carry up to 8 seekers.", "Dodge across their path."],
 	["power", "One shot. Lead your mark.", "Cover stops blast damage."],
 	["freeze", "Stop a car for 1.3 s.", "Then 4.5 s stun immunity."],
-	["napalm", "Lob a firebomb ahead.", "Exit flames to stop burns."],
+	["napalm", "Ignite an escape route.", "Jump over burning oil."],
 	["mines", "Arm behind you in 0.8 s.", "Jump clear or swerve."],
 	["shield", "Blocks hits and Freeze.", "Storm damage still gets in."],
 	["repair", "Patch up lost armor.", "Drive over it while hurt."],
@@ -140,7 +140,7 @@ func _draw() -> void:
 		_draw_guide()
 		return
 	D.heading(self, "CONTROLS", "CHANGE BINDINGS IN SETTINGS     /     " + RELEASE.version())
-	D.type(self, Vector2(349, 58), "FIRE BOTH WEAPONS AT ONCE", 20, D.GOLD, true)
+	D.type(self, Vector2(349, 58), "FIRE BOTH AT ONCE    /    PICKUPS FILL THE FIRST OPEN SLOT", 19, D.GOLD, true)
 	_draw_slots()
 	_draw_bank(60, "WEAPONS  /  VIEW", COMBAT)
 	_draw_bank(649, "DRIVE  /  GEAR", DRIVE)
@@ -155,22 +155,28 @@ func _draw() -> void:
 
 
 func _draw_slots() -> void:
-	# The machine gun has a dedicated trigger beside the seven direct slots.
-	for i in SELECTOR.ORDER.size() + 1:
-		var kind: String = "mg" if i == 0 else SELECTOR.ORDER[i - 1]
+	# Avoid assigning a fixed pickup icon to a slot in the controls guide.
+	for i in SELECTOR.SLOTS.size() + 1:
+		var kind: String = {0: "mg", 1: "rocket", 7: "special"}.get(i, "")
 		var action: String = "mg_fire" if i == 0 else SELECTOR.SLOTS[i - 1]
-		var color := HudIcons.color_for(kind)
+		var color := HudIcons.color_for(kind) if kind else D.ICE
 		var origin := Vector2(60 + i * 146, 104)
 		D.plate(self, Rect2(origin, Vector2(138, 99)), Color("493426") if i == 0 else Color("1d3044"), 10)
 		D.fade(self, Rect2(origin + Vector2(9, 0), Vector2(119, 91)), Color(color, 0.11), Color(color, 0), false)
 		draw_rect(Rect2(origin + Vector2(10, 0), Vector2(128, 3)), color)
-		LABELS.draw(self, kind, origin + Vector2(94, 39), 30)
+		if kind:
+			LABELS.draw(self, kind, origin + Vector2(94, 39), 30)
+		else:
+			var p := origin + Vector2(94, 39)
+			draw_arc(p, 23, 0, TAU, 32, Color(D.ICE, 0.36), 2, true)
+			for axis in [Vector2.RIGHT, Vector2.DOWN]:
+				draw_line(p - axis * 10, p + axis * 10, D.ICE, 3, true)
 		var pad := _pad_key(action)
 		var direct := pad != "—"
 		_chips(origin + Vector2(33, 24 if direct else 39), [UserSettings.keyboard_label(action)], D.GOLD, 56)
 		if direct:
 			_chips(origin + Vector2(33, 55), [pad], D.ICE, 56)
-		var title := LABELS.title(kind).get_slice("  ", 0)
+		var title := LABELS.title(kind).get_slice("  ", 0) if kind else "PICKUP SLOT %d" % i
 		draw_string(HudIcons.display_font(), origin + Vector2(0, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 138, 18, color.lightened(0.25))
 
 

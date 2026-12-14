@@ -23,6 +23,7 @@ func _run() -> void:
 	await _flight("power", 34.0, 45, 67.5)
 	await _mg()
 	await _napalm()
+	await _crossing()
 	var scene := Node3D.new()
 	root.add_child(scene)
 	var car := CarController.new()
@@ -156,9 +157,23 @@ func _mg() -> void:
 	await process_frame
 
 
+func _road(scene: Node3D, point: Vector3, grade: float) -> void:
+	var road := StaticBody3D.new()
+	var surface := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(30, 1, 50)
+	surface.shape = box
+	surface.position.y = -0.5
+	road.add_child(surface)
+	road.position = point
+	road.rotation.z = grade
+	scene.add_child(road)
+
+
 func _napalm() -> void:
 	var scene := Node3D.new()
 	root.add_child(scene)
+	_road(scene, Vector3(0, -0.7, -30), 0.0)
 	var driver := _park(scene, 0.0)
 	var rival := _park(scene, -30.0)
 	var rack := SpecialWeapons.of(driver)
@@ -175,18 +190,19 @@ func _napalm() -> void:
 		await process_frame
 		return
 	var launch_id := shot.shot_id
+	_check(is_equal_approx(shot.velocity.length(), 54.0), "reproducible 54 m/s launch from the fire row")
 	await physics_frame
 	for i in 24:
 		await physics_frame
-	_check(is_instance_valid(shot) and shot.global_position.distance_to(Vector3(0, 2.71645, -13.6)) < 0.01,
-		"napalm follows the same arc at tick 24")
-	for i in range(24, 52):
+	_check(is_instance_valid(shot) and shot.global_position.distance_to(Vector3(0, 1.16704, -23.07429)) < 0.01,
+		"napalm follows the fast arc at tick 24")
+	for i in range(24, 29):
 		await physics_frame
 	_check(is_instance_valid(shot) and rival.health == 100.0, "napalm has no early hit")
 	await physics_frame
 	var after_splash := rival.health
-	_check(not is_instance_valid(shot) and absf(100.0 - after_splash - 7.411) < 0.01,
-		"napalm splashes on tick 53 with unchanged falloff")
+	_check(not is_instance_valid(shot) and absf(100.0 - after_splash - 7.467) < 0.01,
+		"napalm splashes on tick 30 with unchanged falloff")
 	var pool := get_first_node_in_group("round_ordnance") as SpecialOrdnance
 	_check(get_node_count_in_group("round_ordnance") == 1 and pool != null
 		and pool.kind == SpecialOrdnance.FIRE_POOL and pool.shot_id == launch_id and pool.life == 4.5,
@@ -199,15 +215,75 @@ func _napalm() -> void:
 		await physics_frame
 	_check(is_instance_valid(flame) and flame == rival.car.get_node_or_null("BurnWake")
 		and is_equal_approx(after_splash - rival.health, 5.0), "next tick reuses the car flame")
-	# At 60 Hz the existing timer produces 17 separate 2.5 HP ticks.
+	# The driver stays in the pool for its full 4.5 s at 10 HP/s.
 	for i in 259:
 		await physics_frame
-	_check(not is_instance_valid(pool) and driver.hits_landed == 18
-		and is_equal_approx(after_splash - rival.health, 42.5), "pool expires after the original burn damage")
+	_check(not is_instance_valid(pool) and driver.hits_landed == 19
+		and is_equal_approx(after_splash - rival.health, 45.0), "pool expires at the same 18-tick damage cap as the server")
 	for i in 45:
 		await physics_frame
-	_check(not rival.car.has_node("BurnWake") and driver.hits_landed == 18,
+	_check(not rival.car.has_node("BurnWake") and driver.hits_landed == 19,
 		"remaining flame dies without additional damage")
+	scene.queue_free()
+	await process_frame
+
+
+func _crossing() -> void:
+	var velocity := SpecialWeapons.napalm_velocity(Vector3(0, -2, -32), Vector3(19, 0, 0))
+	var t := -32.0 / velocity.z
+	var land := velocity * t + Vector3.DOWN * 0.5 * SpecialOrdnance.NAPALM_GRAVITY * t * t
+	_check(t < 0.7 and land.distance_to(Vector3(19 * t, -2, -32)) < 0.1,
+		"napalm leads a moving target without homing")
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var center := Vector3(0, -15, -34)
+	_road(scene, center, 0.2)
+	var driver := _park(scene, 0.0)
+	var rival := _park(scene, -34)
+	rival.car.position = center + Vector3.UP * 4
+	var outgoing := TargetReticle.new(driver)
+	var incoming := TargetReticle.new(rival)
+	rival.hit_taken.connect(outgoing.on_burn)
+	rival.hit_taken.connect(incoming.on_burn)
+	await physics_frame
+	await process_frame
+	var burst := SpecialOrdnance.spawn(SpecialOrdnance.NAPALM, driver, center + Vector3.UP * 22, Vector3.ZERO)
+	scene.add_child(burst)
+	burst._ignite(burst.global_position)
+	await process_frame
+	_check(get_node_count_in_group("round_ordnance") == 0, "airburst cannot light a valley far below")
+	var lob := SpecialOrdnance.spawn(SpecialOrdnance.NAPALM, driver, center + Vector3.UP * 12, Vector3.ZERO)
+	scene.add_child(lob)
+	lob._ignite(lob.global_position)
+	await process_frame
+	var pool := get_first_node_in_group("round_ordnance") as SpecialOrdnance
+	_check(pool != null and pool.global_position.distance_to(center) < 0.01
+			and absf(pool.global_basis.y.x + sin(0.2)) < 0.001,
+		"pool lands on the sloped road below sea level, not on the airborne car")
+	driver.team = 1
+	rival.team = 1
+	rival.car.position = center + Vector3.UP
+	for i in 3:
+		await physics_frame
+	rival.team = 2
+	rival.shield = 1.0
+	for i in 3:
+		await physics_frame
+	rival.shield = 0
+	rival.car.position = center + Vector3.UP * 4
+	for i in 3:
+		await physics_frame
+	_check(rival.health == 100 and outgoing._burns.is_empty() and incoming._burns.is_empty()
+			and not rival.car.has_node("BurnWake"), "ally, shield and jump grant no false burn confirms")
+	# A short boosted graze between two old 4 Hz samples, then re-entry.
+	for x in [-7, -3, 2, 7, 2, 7]:
+		rival.car.position = center + Vector3(x, 0.75, 5.0)
+		await physics_frame
+	_check(rival.health == 97.5 and driver.hits_landed == 1 and rival.car.has_node("BurnWake"),
+		"boost graze pays immediately and re-entry cannot reset the cooldown")
+	_check(outgoing._burns.get(false, {}).get("amount") == 2.5
+			and incoming._burns.get(true, {}).get("amount") == 2.5,
+		"both seats see exactly the applied burn")
 	scene.queue_free()
 	await process_frame
 
@@ -234,6 +310,8 @@ func _flight(kind: String, speed: float, ticks: int, damage: float) -> void:
 		await process_frame
 		return
 	var wake := p._wake
+	_check(wake.mesh.get_surface_count() == 1 and wake.mesh.surface_get_array_len(0) <= 300,
+		kind + " jet, smoke and sparks remain a single bounded surface")
 	_check(wake._mat.get_shader_parameter("style") == WAKE.Style[kind.to_upper()],
 		kind + " has its own flight style")
 	_check(NetworkAuthority.weapon_of(p) == kind and is_equal_approx(p.velocity.length(), speed),

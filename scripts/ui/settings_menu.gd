@@ -45,6 +45,8 @@ var _last_style := ""
 var _big: Font
 var _font: Font
 var _quality_btns := {}
+var _foliage: Button
+var _terrain: Button
 var _sliders := {}
 var _key_btns := {}
 var _steering: HSlider
@@ -245,7 +247,19 @@ func _build_left() -> VBoxContainer:
 		_quality_btns[q] = b
 		qrow.add_child(b)
 	col.add_child(qrow)
-	col.add_child(_note("Arena detail changes apply from the next match."))
+	var detail := HBoxContainer.new()
+	detail.add_theme_constant_override("separation", 12)
+	col.add_child(detail)
+	_foliage = _button("", 21)
+	_terrain = _button("", 21)
+	for b in [_foliage, _terrain]:
+		b.custom_minimum_size = Vector2(224, 42)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = "Royale detail from the next match. Auto follows the graphics preset."
+		detail.add_child(b)
+	detail.add_child(_note("Next match"))
+	_foliage.pressed.connect(_cycle_detail.bind(true))
+	_terrain.pressed.connect(_cycle_detail.bind(false))
 	var display := HBoxContainer.new()
 	col.add_child(display)
 	_screen = _button("", 21)
@@ -742,7 +756,20 @@ func _refresh_invert() -> void:
 	_invert_stick.text = "STICK Y   INVERTED" if UserSettings.stick_invert_y else "STICK Y   NORMAL"
 
 
+func _cycle_detail(plants: bool) -> void:
+	if plants:
+		var options := UserSettings.FOLIAGE
+		UserSettings.foliage = options[(options.find(UserSettings.foliage) + 1) % options.size()]
+	else:
+		var options := UserSettings.TERRAIN
+		UserSettings.terrain = options[(options.find(UserSettings.terrain) + 1) % options.size()]
+	_save()
+	_refresh_quality()
+
+
 func _refresh_quality() -> void:
+	_foliage.text = "FOLIAGE   " + UserSettings.foliage.to_upper()
+	_terrain.text = "TERRAIN   " + UserSettings.terrain.to_upper()
 	for q in _quality_btns:
 		(_quality_btns[q] as Button).button_pressed = q == UserSettings.quality
 

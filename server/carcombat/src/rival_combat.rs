@@ -93,7 +93,7 @@ fn motion(id: &str) -> Motion {
         "homing" => (46., 4., 3.4, 2., 2.3),
         "power" => (34., 5., 0.8, 2., 2.3),
         "freeze" => (85., 1.8, 4.5, 0., 2.6),
-        "napalm" => (30., 4., 0., 18., 1.3),
+        "napalm" => (rules::NAPALM_SPEED, rules::NAPALM_LIFE, 0., rules::NAPALM_GRAVITY, 1.3),
         "mines" => (0., 40., 0., 0., 3.4),
         _ => unreachable!("uncatalogued rival shot"),
     };
@@ -134,7 +134,7 @@ impl Opportunity {
                 "freeze" => !self.target_frozen && a > 0.71 && (9.0..87.0).contains(&d),
                 "power" => a > 0.85 && d > 9. && (d < 53. || self.target_frozen),
                 "homing" => a > 0.51 && (12.0..118.0).contains(&d),
-                "napalm" => a > 0.77 && (8.0..45.0).contains(&d),
+                "napalm" => a > 0.77 && (8.0..60.0).contains(&d),
                 _ => false,
             };
             for id in [favorite, "freeze", "power", "napalm", "homing"] {
@@ -157,20 +157,22 @@ fn aim(id: &str, from: Vec3, forward: Vec3, to: Vec3, tv: Vec3, skill: f32, erro
     if id == "mines" { return forward; }
     let spec = motion(id);
     let d = dist(from, to);
-    let lead = match id {
-        "napalm" => 0.6,
-        "homing" | "freeze" => 0.,
-        _ => (d / spec.speed).min(1.25),
-    };
-    let mut delta = sub(moved(to, tv, lead * (0.45 + skill * 0.5)), from);
+    let lead = if matches!(id, "homing" | "freeze") { 0. } else { (d / spec.speed).min(1.25) };
+    let motion = scale(tv, 0.45 + skill * 0.5);
+    let mut delta = moved(sub(to, from), motion, lead);
     if id == "napalm" {
-        // Remote canisters always fly at 30 m/s. Compensate for the visual arc
-        // instead of changing velocity or teleporting a pool onto the victim.
-        let flat = (delta[0].powi(2) + delta[2].powi(2)).sqrt().max(0.1);
+        // SpecialWeapons.napalm_velocity. Bound the lead, never steer after launch.
+        let mut t = 0.;
         let v2 = spec.speed.powi(2);
         let g = spec.gravity;
-        let disc = v2 * v2 - g * (g * flat * flat + 2. * delta[1] * v2);
-        delta[1] = (v2 - disc.max(0.).sqrt()) / g;
+        for _ in 0..4 {
+            delta = moved(sub(to, from), motion, t);
+            delta = scale(delta, 68. / len(delta).max(68.));
+            let flat2 = delta[0].powi(2) + delta[2].powi(2);
+            let disc = v2 * v2 - g * (g * flat2 + 2. * delta[1] * v2);
+            delta[1] = (v2 - disc.max(0.).sqrt()) / g;
+            t = (len(delta) / spec.speed).min(1.15);
+        }
     }
     let mut dir = norm_dir(delta).unwrap_or(forward);
     if matches!(id, "power" | "homing") {
@@ -256,6 +258,23 @@ fn contact(start: Vec3, end: Vec3, radius: f32) -> Option<f32> {
     if disc < 0. || a < 0.000001 { return None; }
     let t = (-b - disc.sqrt()) / a;
     (0.0..=1.0).contains(&t).then_some(t)
+}
+
+/// Keep the 4 Hz pool budget. A boosting car can travel farther than
+/// the whole diameter in a tick. Count a complete crossing between samples,
+/// never charge again just for exiting a pool that already paid last tick.
+fn pool_contact(pool: Vec3, pos: Vec3, vel: Vec3) -> Option<Vec3> {
+    let now = sub(pos, pool);
+    let flat = |v: Vec3| [v[0], 0., v[2]];
+    let at = if dot(flat(now), flat(now)) < 36. {
+        pos
+    } else {
+        let prev = moved(now, vel, -0.25);
+        if dot(flat(prev), flat(prev)) < 36. { return None; }
+        let t = contact(flat(prev), flat(now), 6.)?;
+        moved(pos, vel, (t - 1.) * 0.25)
+    };
+    ((at[1] - pool[1]).abs() < 3.).then_some(at)
 }
 
 /// Rotate on the shortest arc up to the same angular budget as the cosmetic
@@ -458,9 +477,9 @@ impl Frame<'_> {
             let b = &self.cars[i];
             if self.stopped || !self.enemy(shot, b) { continue; }
             let pos = car_pos(&b.car);
-            if rules::dist_xz(p, pos) < 6. && (p[1] - pos[1]).abs() < 3.
-                && rival_nav::clear(&self.room.map_id, p, pos) {
-                self.damage(shot, i, 2.5 * (due - shot.burns) as f32, shot.origin.into(), pos);
+            let Some(at) = pool_contact(p, pos, car_vel(&b.car)) else { continue };
+            if rival_nav::clear(&self.room.map_id, p, at) {
+                self.damage(shot, i, 2.5, shot.origin.into(), at);
             }
         }
         shot.burns = due;
@@ -540,7 +559,9 @@ impl Frame<'_> {
         let (impact, direct) = hit.unwrap_or((end, None));
         self.explode(shot, impact, direct);
         if shot.weapon == "napalm" {
-            if let Some(floor) = rival_nav::surface(&self.room.map_id, impact) {
+            if let Some(floor) = rival_nav::surface(&self.room.map_id, impact)
+                .or_else(|| rival_nav::landing(&self.room.map_id, impact))
+                .filter(|floor| (impact[1] - floor).abs() <= rules::NAPALM_SPILL) {
                 shot.pos = [impact[0], floor, impact[2]].into();
                 shot.burning_since = Some(self.ctx.timestamp);
                 return Step::Update;
@@ -662,6 +683,28 @@ mod tests {
         assert!(dist(landed, target) < 0.01);
         let max = splash("napalm", 0., false) + 2.5 * POOL_TICKS as f32;
         assert_eq!(max, rules::weapon("napalm").unwrap().cap_per_victim);
+    }
+
+    #[test]
+    fn napalm_leads_a_crossing_but_never_needs_to_home() {
+        let from = [0., 2., 0.];
+        let target = [0., 0., -32.];
+        let moving = [19., 0., 0.];
+        let dir = aim("napalm", from, [0., 0., -1.], target, moving, 1., 0.);
+        let vel = scale(dir, motion("napalm").speed);
+        let t = -32. / vel[2];
+        let landed = up(moved(from, vel, t), -0.5 * motion("napalm").gravity * t * t);
+        assert!(t < 0.7 && dist(landed, moved(target, moving, t)) < 1.);
+    }
+
+    #[test]
+    fn oil_catches_a_boost_between_samples_without_double_billing_exits() {
+        let boost = [62., 0., 0.];
+        assert!(pool_contact([0.; 3], [7., 0.8, 1.], boost).is_some());
+        assert!(pool_contact([0.; 3], [7., 3.1, 1.], boost).is_none());
+        assert!(pool_contact([0.; 3], [7., 0.8, 6.1], boost).is_none());
+        assert!(pool_contact([0.; 3], [12., 0.8, 1.], boost).is_none());
+        assert!(pool_contact([0.; 3], [0., 0.8, 0.], [0.; 3]).is_some());
     }
 
     #[test]

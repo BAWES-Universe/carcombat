@@ -13,9 +13,9 @@
 
 [Full control list](WINDOWS.md) · [Before the change](evidence/controls/before-guide.jpg) · [Practice drill](evidence/controls/drill.jpg)
 
-![The controls guide with permanent MG, seven weapon shortcuts and two input families](evidence/controls/after-guide.jpg)
+The [original Control Room guide](evidence/controls/after-guide.jpg) and older clips below show the previous fixed weapon numbers.
 
-Try **Controls → Safat Flight School**. In the last drill, choose Freeze with **4**, a wheel turn or the indicated D-pad direction. Hold the gun and launch the ice shot. Keep the gun down as you select another weapon. Both sides of the HUD show their own live button.
+Try **Controls → Safat Flight School**. In the last drill, Homing takes **2** and Freeze takes **3**. Select Freeze with **3**, a wheel turn or the indicated D-pad direction. Hold the gun and launch the ice shot. Keep the gun down as you select another weapon. Both sides of the HUD show their own live button.
 
 ## What changes in a fight
 
@@ -28,10 +28,27 @@ Try **Controls → Safat Flight School**. In the last drill, choose Freeze with 
 ![P1 has Freeze, P2 has Napalm. Both can sustain MG fire.](evidence/controls/after-couch.jpg)
 
 - The unlimited gun has its own button, even at zero Heat. Normal deployment, stun, death and mode restrictions still apply. The gun never enters the wheel.
-- You start with **1** Heat rocket selected. **2** Power, **3** Homing, **4** Freeze, **5** Napalm, **6** Mines and **7** the earned local signature keep those numbers all round. The wheel and D-pad skip empty pickups. The rocket stays selectable even while charging. **Q** switches back. You can bind last weapon and direct slots on a controller too.
+- **1** always selects the Heat rocket. **2–6** are the five pickup slots, in the order you see on screen. For example, find Napalm, then Homing. They go to **2** and **3**. Spend the last Napalm and pick up Mines. Mines take **2** and Homing stays on **3**. Ammo top-ups stay with their weapon.
+- The wheel and D-pad follow the row, skipping gaps. Rockets stay selectable even while charging. **Q** switches back. You can bind last weapon and individual slots on a controller too.
+- **R** selects your driver's signature after 65 damage in supported offline modes. From rockets, one wheel step up or D-pad left reaches it even with a full rack. The gold panel shows the shortest bound route from any other position. Fire with the usual selected trigger. If a pulse needs an exposed rival, move closer and clear the line of sight. Your charge stays intact until activation.
+- Existing custom slot keys still select the same **positions**. Their contents now follow your pickups each life. A saved signature binding takes priority. If an earlier layout already used **R** for another action, the signature retains **7**. Check **Settings → Slots** for your bindings.
+- Online slots follow the server's confirmed quantities. A reconnect or several new pickups arriving in a single snapshot have no acquisition timestamps, so ties use server inventory order. Signature moves remain limited to the offline formats shown in the Garage.
 - A pickup shows the key or shortest available direction. An empty shortcut explains what's missing and keeps the existing selection. Pickups and server refills leave the trigger alone.
 - Hold for repeated rockets. Tap once for each limited shot. A switch while holding the selected trigger requires a fresh pull before spending the next round. Exhausting a pickup returns to rockets with the same protection. The MG continues throughout.
 - **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu**.
+
+### Why these positions?
+
+The old quickbar hid empty slots and sorted by weapon type. The second visible tile could be labelled **5**. Another pickup could then move that tile halfway across the row. The new rack keeps the Heat rocket, five visible spaces and a separate gold charge panel in fixed locations. Its first new pickup always takes the slot beside the rocket. A player can look at the row once and keep steering.
+
+| Design reference | Decision for Junkyard Heat |
+|---|---|
+| [Twisted Metal 2 control table](https://psxdatacenter.com/games/U/T/SCUS-94306.html) | The gun and selected item have independent triggers. Keep the gun live during every switch, including when a signature unlocks. |
+| [Fortnite Quick Weapon beta](https://www.fortnite.com/news/fortnitemares-2023-dawns-in-the-fortnite-battle-royale-v26-30-update) | Its controller action makes slot positions directly accessible. Our face buttons already handle movement and rear view. We preserve those actions and show the shortest D-pad path instead of adding a chord. |
+| [PUBG PC commands](https://support.pubg.com/hc/en-us/articles/360002074913-What-are-the-basic-game-commands) | Wheel and number keys both access carried items. The rack shows exactly what each shortcut selects and skips empty cells when scrolling. |
+| [EA’s Apex beginner guide](https://help.ea.com/en/articles/apex-legends/how-to-play/) and [Apex controls](https://apexlegends.wiki.gg/wiki/Controls) | A character ability deserves its own shortcut and unmistakable ready cue. An earned signature gets a named unlock banner, driver emblem, a rising double tap on the controller and a distinct sound. Selecting it still requires a separate fire input so a held trigger can never waste it. |
+
+Reproduce the rack comparison at 24 fps with `godot --path . --fixed-fps 24 --write-movie /tmp/rack.avi --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/rack_reel.gd -- /tmp/rack`. Append `split` for a simulated second pad. Use the same script against 768173c. The scene stages the vehicles at Safat, grants Napalm then Homing, injects two damage receipts worth 27 and 38 and turns the wheel once. This isolates input and presentation from projectile and bot timing.
 
 ### Finding your way
 

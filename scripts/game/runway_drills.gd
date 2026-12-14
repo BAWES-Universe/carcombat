@@ -226,7 +226,8 @@ func _draw_board() -> void:
 			verbs = ["GAS", "TURN", "SLIDE", "BOOST"]
 			detail = "Release slide and hold boost." if _charged else "Slide at speed to earn Heat. Spend it before it cools."
 		4:
-			var direct := controls.label(SELECTOR.SLOTS[SELECTOR.ORDER.find("freeze")])
+			var slot := SELECTOR.slot_for("freeze", car.get_node_or_null("Specials"))
+			var direct := controls.label(slot) if slot != &"" else "—"
 			if controls.loadout.selected == "freeze":
 				keys = [controls.label("weapon_fire")]
 				verbs = ["FIRE FREEZE"]
@@ -254,7 +255,7 @@ func _draw_board() -> void:
 				if direct != "—":
 					keys.append(direct)
 					verbs.append("SELECT FREEZE")
-				detail = "Select the snowflake. Your machine gun stays on its own trigger."
+				detail = "Pickups fill the first open slot. Choose the snowflake for Freeze."
 		_:
 			keys = [D.pad_label("START", controls.prompt_device()) if pad else "ESC"]
 			verbs = ["RESTART OR LEAVE"]

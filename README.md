@@ -64,7 +64,7 @@ Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her fa
 | Field map / hold while open to pin | M | Create | View |
 | Glance behind | Hold C | Hold Triangle | Hold Y |
 
-**1** Heat rocket · **2** power missile · **3** homing · **4** freeze · **5** napalm · **6** mines · **7** local signature. The numbers stay fixed as you pick up and spend ammunition.
+**1** selects Heat rockets. **2–6** fill from left to right as you collect weapons. Empty a slot and the next new weapon fills the gap. **R** selects your earned signature in supported offline modes. From rockets, one step back also selects a charged signature. [How the rack works](docs/CONTROLS.md#what-changes-in-a-fight)
 
 Choose **Controls** on the title screen for your live layout or **Settings** to rebind. [Read the design notes and compare recordings](docs/CONTROLS.md).
 
@@ -180,7 +180,7 @@ See the [live control guide](docs/CONTROLS.md) and the [combat effects breakdown
 - Hold **W** through a jump to keep driving level. Release and press **W** in the air for pitch.
 - Tap **Space** again with **W** held for a front flip, with a side direction for a dodge, or with no direction for a double jump.
 - Turn at speed with **Ctrl** to earn Heat. Hold **Shift** to boost. Rockets spend the same Heat.
-- In the last drill, choose Freeze with **4** or the wheel. Keep the machine gun firing and tap right click when Freeze is ready.
+- In the last drill, choose Freeze with **3** or the wheel. Keep the machine gun firing and tap right click when Freeze is ready.
 - Choose **Motion Low** in Settings to turn off camera shake, speed zoom and screen streaks.
 
 ## Deathmatch

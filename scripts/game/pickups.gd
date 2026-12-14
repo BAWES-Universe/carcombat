@@ -26,8 +26,14 @@ const KINDS := {
 }
 const SLOTS := 8               ## legacy (#9) minimum; arena v2 places Junkyard.PICKUP_SPOTS.size()
 const RESPAWN_S := 12.0        ## default re-arm when a kind has no "respawn"
-const RADIUS := 3.4          ## drive-over radius, metres
-const MIN_Y := 3.0           ## must be roughly on this side of the sand
+# The badge floats above the floor. Its highest edge is at 2.80 m (3.78 m
+# on the larger Power badge), plus about a metre from wheels to car centre.
+# Match server/carcombat/src/rules.rs. The locator beam isn't a pickup.
+const RADIUS := 3.4
+const BELOW := -1.0
+const HEIGHT := 3.8
+const POWER_HEIGHT := 4.75
+const MAX_STEP := 2.0  # 120 m/s at 60 Hz. Never sweep a respawn or correction.
 
 var slots: Array = []        ## [{kind, position, node, ready_at, ready}]
 const CELL_SIZE := 24.0
@@ -37,6 +43,8 @@ var _run_pad := ""
 var _run_end := 0.0
 var _salvage
 var _cells := {}
+var _previous := {}
+var _full := {}
 var _by_id := {}
 var _visible_slots: Array = []
 var _next_cull := 0.0
@@ -85,14 +93,14 @@ func _add_slot(kind: String, pos: Vector3, pad_id: String = "") -> void:
 	add_child(node)
 	var slot := {"id": pad_id, "kind": kind, "position": pos, "node": node,
 		"icon": node.get_node("Icon"), "timer": node.get_node("Timer"),
-		"ready_at": 0.0, "ready": true}
+		"ready_at": 0.0, "ready": true, "armed_at": _clock}
 	slots.append(slot)
 	_by_id[pad_id] = slot
 	_visible_slots.append(slot)
-	# Every cell touched by the drive-over sphere. Cars check one cell, including
-	# on boundaries. Keep the same slot and claimant priority as the small arenas.
-	var lo := _cell(pos - Vector3.ONE * RADIUS)
-	var hi := _cell(pos + Vector3.ONE * RADIUS)
+	# Include pads touched along the way, even on a diagonal across a cell
+	# corner. One cell lookup per car, no search of the whole royale field.
+	var lo := _cell(pos - Vector3.ONE * (RADIUS + MAX_STEP))
+	var hi := _cell(pos + Vector3.ONE * (RADIUS + MAX_STEP))
 	for x in range(lo.x, hi.x + 1):
 		for z in range(lo.y, hi.y + 1):
 			_cells.get_or_add(Vector2i(x, z), []).append(slot)
@@ -142,6 +150,7 @@ func _make_pad(kind: String) -> Node3D:
 
 	# Base: dark steel disc with a glowing rim, stays put while the pad re-arms.
 	var base := MeshInstance3D.new()
+	base.name = "Base"
 	var bm := CylinderMesh.new()
 	bm.top_radius = 2.0 if not big else 2.6
 	bm.bottom_radius = bm.top_radius + 0.15
@@ -232,6 +241,16 @@ func _clip_beams() -> void:
 		if beam == null:
 			continue
 		var base: Vector3 = slot.node.global_position
+		# Seat the disc on sloped wings and hills. Keep the floating badge
+		# upright and the authoritative map coordinates exactly as authored.
+		var floor_ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.5,
+			base - Vector3.UP * 0.5, 1, exclude)
+		var floor_hit := space.intersect_ray(floor_ray)
+		if floor_hit and floor_hit.normal.y > 0.72:
+			for part in ["Base", "Rim"]:
+				var disc: Node3D = slot.node.get_node(part)
+				disc.quaternion = Quaternion(Vector3.UP, floor_hit.normal)
+				disc.position = floor_hit.position - base + floor_hit.normal * (0.06 if part == "Base" else 0.13)
 		var top := base + Vector3.UP * float(beam.mesh.height)
 		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 0.4, top, 1, exclude)
 		var hit := space.intersect_ray(ray)
@@ -282,28 +301,86 @@ func _physics_process(delta: float) -> void:
 			_set_armed(s, true)
 		elif s.node.visible:
 			s.timer.text = str(ceili(s.ready_at - _clock))
-	var cars := get_tree().get_nodes_in_group("car")
-	for car in cars:
+	for car in get_tree().get_nodes_in_group("car"):
 		var pos: Vector3 = car.global_position
+		var id := car.get_instance_id()
+		var start: Vector3 = _previous.get(id, pos)
+		_previous[id] = pos
 		var key := _cell(pos)
 		if not _cells.has(key):
 			continue
+		var c := car.get_node_or_null("Combat") as Combatant
+		if not _active(car, c):
+			_previous.erase(id)
+			_full.erase(id)
+			continue
+		if pos.distance_squared_to(start) > MAX_STEP * MAX_STEP:
+			start = pos
 		for s in _cells[key]:
-			if s.ready and pos.distance_squared_to(s.position) < RADIUS * RADIUS:
-				if _can_collect(s, car):
+			if not s.ready:
+				continue
+			var at := contact(pos if s.armed_at >= _clock else start, pos, s.position, s.kind)
+			if not at.is_finite():
+				continue
+			if _can_collect(s, car):
+				if _reachable(at, s, car):
+					_full.erase(id)
 					_collect(s, car)
+			elif c and c.is_player and s.kind != "heat" and full_kind(car).is_empty() and _reachable(at, s, car):
+				_full[id] = {"kind": s.kind, "until": _clock + 1.1}
+
+
+## The approach tag is behind the car within a few frames at boost speed.
+## Explain a refused pickup to the seat that crossed it, never the other car.
+func full_kind(car: Node3D) -> String:
+	var receipt = _full.get(car.get_instance_id())
+	return receipt.kind if receipt and receipt.until > _clock else ""
+
+
+## Clip the segment to the badge's vertical band, then find its nearest
+## horizontal point. Testing the endpoint or distance to the floor misses
+## jump arcs, particularly on the outer wing at Safat.
+static func contact(start: Vector3, end: Vector3, pad: Vector3, kind: String) -> Vector3:
+	if absf(end.x - pad.x) > RADIUS + MAX_STEP or absf(end.z - pad.z) > RADIUS + MAX_STEP:
+		return Vector3.INF
+	var top := POWER_HEIGHT if kind == "power" else HEIGHT
+	var local := start - pad
+	var dy := end.y - pad.y
+	if minf(local.y, dy) > top or maxf(local.y, dy) < BELOW:
+		return Vector3.INF
+	var travel := end - start
+	var lo := 0.0
+	var hi := 1.0
+	if not is_zero_approx(travel.y):
+		var a := (BELOW - local.y) / travel.y
+		var b := (top - local.y) / travel.y
+		lo = maxf(lo, minf(a, b))
+		hi = minf(hi, maxf(a, b))
+	var step := Vector2(travel.x, travel.z)
+	var offset := Vector2(local.x, local.z)
+	var d2 := step.length_squared()
+	var t := clampf(-offset.dot(step) / d2, lo, hi) if d2 > 0.0 else hi
+	return start + travel * t if (offset + step * t).length_squared() <= RADIUS * RADIUS else Vector3.INF
+
+
+## Reject short grabs through the side of a ramp, deck or wall. Only query
+## physics for a live, eligible contact. A rival isn't a wall.
+func _reachable(at: Vector3, slot: Dictionary, car: RigidBody3D) -> bool:
+	var badge: Vector3 = slot.position + Vector3.UP * 1.5
+	var ray := PhysicsRayQueryParameters3D.create(at, badge, 1, [car.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.is_empty() or hit.collider.is_in_group("car")
 
 
 ## A parked full car must neither monopolize a pad nor spam claims online.
 ## The outer cell loop already visits overlapping cars in collection order.
+func _active(_car: RigidBody3D, combat: Combatant) -> bool:
+	return combat != null and combat.alive and not combat.ceasefire
+
+
 func _can_collect(slot: Dictionary, car: RigidBody3D) -> bool:
-	var height: float = car.global_position.y - slot.position.y
-	if height < -1.0 or height >= MIN_Y:
-		return false
-	var combat := car.get_node_or_null("Combat") as Combatant
-	if not combat or not combat.alive or combat.ceasefire:
-		return false
 	if slot.kind == "repair":
+		var combat := car.get_node("Combat") as Combatant
 		return combat.health < combat.max_health
 	if SpecialWeapons.is_weapon(slot.kind):
 		var sp := car.get_node_or_null("Specials") as SpecialWeapons
@@ -361,6 +438,7 @@ func _set_armed(s: Dictionary, on: bool) -> void:
 	if on != s.ready:
 		if on:
 			_rearming.erase(s)
+			s.armed_at = _clock
 		else:
 			_rearming.append(s)
 	s.ready = on
@@ -375,6 +453,8 @@ func _set_armed(s: Dictionary, on: bool) -> void:
 
 ## Re-arm every pad (new round, or a tool setting up a deterministic test).
 func reset() -> void:
+	_previous.clear()
+	_full.clear()
 	supply_run("", 0.0, null)
 	for s in slots:
 		s.ready_at = 0.0

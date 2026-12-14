@@ -22,6 +22,15 @@ func _frames(count: int) -> void:
 
 
 func _run() -> void:
+	# Both sampled centres are outside the radius during a glancing,
+	# airborne pass. The middle of the path crosses the visible badge.
+	var a := Vector3(-0.6, 3.6, 3.39)
+	var b := Vector3(0.6, 3.7, 3.39)
+	_check(PickupField.contact(a, b, Vector3.ZERO, "freeze").is_finite(), "swept contact")
+	_check(not PickupField.contact(a + Vector3.UP, b + Vector3.UP, Vector3.ZERO, "freeze").is_finite(),
+		"the tall beacon is not collectible")
+	_check(not PickupField.contact(Vector3(0, 3.7, 3.8), Vector3(0, 4.6, 3.0), Vector3.ZERO, "freeze").is_finite(),
+		"horizontal and vertical overlaps must be simultaneous")
 	var cards := []
 	for item in GUIDE.CARDS:
 		cards.append(item[0])
@@ -92,6 +101,25 @@ func _run() -> void:
 	await _frames(8)
 	probe.update(camera, driver, one, 0.2)
 	_check(probe.kind.is_empty(), "roof occludes the approach tag")
+	_check(not field._reachable(camera.global_position, slot, driver.car), "solid cover blocks collection")
 	_check(not far.visible and field.slots.back().ready, "hidden pad still re-arms")
+	driver.ceasefire = false
+	sp.give("power")
+	field.spawn_at("power", at)
+	await _frames(4)
+	_check(field.slots.back().ready and field.full_kind(driver.car) == "power",
+		"a full driver leaves the pad armed and gets a reason")
+	field.reset()
+	_check(field.full_kind(driver.car).is_empty(), "reset clears refusal receipts")
+	# Online Heatball disables combat even after kickoff. Its separate
+	# drive-over pads follow the kickoff lock, never the weapons truce.
+	var pitch := preload("res://scripts/heatball/boost_pads.gd").new()
+	current_scene.add_child(pitch)
+	driver.ceasefire = true
+	driver.car.input_enabled = true
+	driver.car.heat = 0.0
+	pitch.spawn_at("heat", at)
+	await _frames(4)
+	_check(not pitch.slots.back().ready and driver.car.heat > 40, "Heatball turbo during weapon lock")
 	print("SUPPLY_RESULT failures=", failures)
 	quit(failures)

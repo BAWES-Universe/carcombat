@@ -86,29 +86,48 @@ LOOPS = {"engine_idle": .25, "engine_low": .25, "engine_high": .25,
          "napalm_air": .24, "napalm_ground": .4}
 
 
+def texture(t, low, high):
+    """Unit RMS before envelopes so a narrow rumble survives a broadband snap."""
+    x = band(noise(t), low, high)
+    return x / np.sqrt(np.mean(x*x))
+
+
 def engine(rpm, load):
-    """Two uneven exhaust banks. Air, crank and pipe modes live in separate bands."""
+    """Two uneven banks, pressure pulses and a breathing intake.
+
+    A cylinder fires every quarter turn. Each collector receives different
+    gaps, including double pulses. Shape the exhaust *after* collecting each
+    bank, so a pair really does compress the next return in its pipe.
+    """
     t = time(2.25)
     crank = rpm / 60
-    y = np.zeros_like(t)
-    # Pressure pulses alternate along the manifolds, delayed by different runner lengths.
-    pattern = [1, .57, .82, .44, .96, .69, .49, .83]
-    jitter = [0, .03, -.04, .02, -.01, .05, -.03, .01]
-    k = time(.085)
+    banks = [np.zeros_like(t), np.zeros_like(t)]
+    pattern = (0, 1, 0, 0, 1, 0, 1, 1)
+    runners = np.array([.3, .65, .48, .2, .52, .68, .24, .33]) / 420
+    strength = [1, .59, .91, .88, .65, .97, .78, .73]
+    k = time(.044)
     for n in range(int(t[-1] * crank * 4)):
-        offset = (n + jitter[n % 8] + rng.normal(0, .017)) / (4 * crank)
-        left = n % 8 in (0, 3, 5, 6)
-        pipe = (103 if left else 131) + crank * .74
-        stroke = sweep(k, 2.8 * pipe, pipe, .003) * env(k, .013, .0004)
-        stroke += .43 * wave(2.2 * pipe, k) * env(k, .007)
-        stroke += (.29 + load) * band(noise(k), 720, 5800) * env(k, .002, .0002)
-        put(y, .001 + offset + .0006 * left, stroke * pattern[n % 8] * rng.uniform(.9, 1.1))
-    y += .54 * band(y, 65, 218) + band(y, 440, 590) * .35
-    intake = band(noise(t), 150, 1050 + 2600 * load) * (.26 + .74 * load)
-    intake *= 1 + .37 * wave(2 * crank, t)
-    y = np.tanh(y * (1.25 + load)) + intake * .4
-    y += .12 * wave(crank * 2, t, .18 * wave(6, t)) + .065 * wave(7 * crank, t)
-    return y
+        index = n % 8
+        b = pattern[index]
+        offset = (n + rng.normal(0, .011)) / (4 * crank) + runners[index]
+        # Blowdown, negative return and short turbulent wake.
+        width = (.0042 - load * .002) * rng.uniform(.9, 1.1)
+        pulse = (1. - k/width) * env(k, width, .00026)
+        pulse += (.025 + .09 * load) * noise(k) * env(k, width * 1.2, .00028)
+        put(banks[b], offset, pulse * strength[index] * rng.uniform(.85, 1.1))
+    exhaust = np.zeros_like(t)
+    for b, x in enumerate(banks):
+        x += band(x, 74 + 28*b, 162 + 30*b) * 1.35 + band(x, 248, 460) * .29
+        exhaust += np.tanh(x * (1.92 + .41 * load))
+    air = texture(t, 207, 810 + load * 1500)
+    air *= .076 + .042 * load + .041 * wave(2 * crank, t, wave(3, t))
+    # Second order and crank carry the note through small speakers and
+    # changing sample rates. Leave room for the road and projectile hiss.
+    phase = .105 * wave(2, t) + .067 * wave(5, t)
+    y = band(exhaust, 37, 1260 + load * 1760)
+    y += .27 * wave(2 * crank, t, phase) + .24 * wave(crank, t, phase)
+    y += .13 * wave(6 * crank, t, phase * 3.0)
+    return band(np.tanh(y * 1.52 + air), 31, 2420 + 880 * load)
 
 
 def scatter(t, count, low, high, start=0.0):
@@ -121,46 +140,54 @@ def scatter(t, count, low, high, start=0.0):
 
 def surfaces(out):
     t = time(2.2)
-    n = noise(t)
-    # Front and back tyres break traction at slightly different frequencies.
-    f = 770 + 72 * wave(3, t) + 15 * wave(8, t) + 260 * band(n, 4, 19)
-    phase = TAU * np.cumsum(f) / SR
-    rubber = .16 * np.sin(phase) + .08 * np.sin(1.36 * phase)
-    grit = band(n, 440, 3700) * .56 + band(n, 620, 980)
-    write(out, "tire_squeal", (rubber + grit) * (.77 + .13 * wave(13, t)), .71)
-    write(out, "tire_gravel", scatter(t, 2800, 180, 6200) + 1.4 * band(n, 55, 430))
-    write(out, "road", band(n, 45, 450) * 1.8 + .26 * band(n, 500, 3100)
-          + scatter(t, 350, 940, 5200) * .14)
-    metal = sum(band(n, f, f + 63) for f in [521, 823, 1241, 2422, 3710])
-    write(out, "scrape", metal + scatter(t, 215, 1130, 5400) * .72)
-    # A modulated turbine over uneven afterburner pulses. Keep the intake
-    # below tyre noise and vary playback speed with the local driver's spool.
-    jet = band(n, 53, 540) * 1.91 + band(n, 813, 3710) * .47
-    jet *= .94 + .16 * wave(16, t, .6 * wave(3, t)) + .08 * wave(31, t)
-    fan = .046 * wave(734, t, 1.08 * wave(3, t)) + .026 * wave(1102, t, .53 * wave(5, t))
-    write(out, "boost_hold", np.tanh(jet + fan + .137 * wave(94, t) + .08 * wave(143, t)), .74)
+    # A pair of tyres judder independently as the contact patches slide.
+    rubber = np.zeros_like(t)
+    for f, rate in [(644, 4.2), (773, 3.53)]:
+        pitch = f + 56 * wave(rate, t) + 25 * texture(t, 6, 32)
+        phase = TAU * np.cumsum(pitch) / SR
+        rubber += (.14 * np.sin(phase) + .05 * np.sin(phase * 2)) * (1 + .25 * wave(12, t))
+    grit = texture(t, 302, 2370) * .18 + texture(t, 500, 940) * .14
+    write(out, "tire_squeal", np.tanh(rubber + grit), .72)
+    stones = scatter(t, 1530, 440, 4900)
+    dirt = texture(t, 65, 530) * .32 + texture(t, 590, 2760) * .12
+    write(out, "tire_gravel", np.tanh(dirt + .73 * stones))
+    roll = texture(t, 45, 340) * .32 + .084 * texture(t, 500, 3300)
+    write(out, "road", np.tanh(roll + scatter(t, 350, 940, 5200) * .19), .71)
+    # Dragging bodywork: broad torn edges instead of sustained metal tones.
+    drag = .34 * texture(t, 160, 860) + .17 * texture(t, 1090, 3890)
+    drag *= .82 + .19 * texture(t, 3, 43)
+    write(out, "scrape", np.tanh(drag + scatter(t, 215, 1130, 6700) * .41), .75)
+    jet = texture(t, 55, 480) * .38 + texture(t, 689, 3790) * .14
+    jet *= .93 + .16 * wave(16, t, .6 * wave(3, t)) + .08 * wave(31, t)
+    write(out, "boost_hold", np.tanh(jet + .123 * wave(94, t) + .046 * wave(734, t)), .76)
     t = time(6.5)
     gust = .77 + .17 * wave(.33, t) + .08 * wave(.83, t)
-    write(out, "wind_loop", (band(noise(t), 67, 450) + .25 * band(noise(t), 860, 1810)) * gust)
+    write(out, "wind_loop", (texture(t, 72, 420) + .36 * texture(t, 420, 2140)) * gust)
+    for terrain in ("wafra", "jal"):
+        frontier_wind(out, terrain)
     t = time(4.4)
-    roof = np.zeros_like(t)
-    k = time(.032)
-    for p in rng.uniform(0, t[-1], 480):
-        hz = rng.uniform(435, 2650)
-        tap = wave(hz, k) * env(k, .003, .0003) + .52 * wave(hz * .58, k) * env(k, .01)
-        put(roof, p, tap * rng.uniform(.04, .54))
-    write(out, "rain_roof", roof + .17 * band(noise(t), 690, 7200)
-          + scatter(t, 2700, 1260, 8100) * .25)
+    rain = texture(t, 680, 6260) * .21 + texture(t, 120, 670) * .19
+    write(out, "rain_roof", np.tanh(rain + scatter(t, 5300, 440, 7200) * .45), .81)
 
 
-def blast(duration, pitch=1.0):
-    t = time(duration)
-    n = noise(t)
-    whack = sweep(t, 182, 42 * pitch, .042) * env(t, .22)
-    crack = band(n, 2400, 13000) * env(t, .012, .0002)
-    sparks = scatter(t, int(duration * 78), 1550, 6200, .073) * env(t, .52, .08)
-    body = band(n, 170, 960) * env(t, .21) + band(n, 28, 122) * env(t, .65, .022) * 2.46
-    return np.tanh(1.19 * whack + 1.5 * crack + 2.6 * body + .8 * sparks)
+def frontier_wind(out, terrain):
+    """One wide stereo bed replaces (never stacks with) the mono wind loop."""
+    t = time(18.5)
+    gust = .72 + .16 * wave(.187, t) + .085 * wave(.61, t)
+    air = .36 * texture(t, 58, 530) * gust
+    sides = []
+    for phase in (0, 1.3):
+        wash = texture(t, 178, 1420) * .11 * gust
+        if terrain == "wafra":
+            leaves = texture(t, 720, 4700) * .071 + .135 * scatter(t, 4200, 460, 4340)
+            wash += leaves * (.82 + .41 * wave(.3, t, phase) + .14 * wave(5, t, phase))
+        else:
+            # Wind blowing over a ledge and distant rolling surf.
+            wavelets = (.55 + .42 * wave(.19, t, phase + .45 * wave(.23, t))) ** 2
+            wash += texture(t, 198, 283) * .092 * gust
+            wash += (.159 * texture(t, 95, 379) + .087 * texture(t, 770, 4010)) * wavelets
+        sides.append(loop(np.tanh(wash + air), .5))
+    write(out, terrain + "_wind", np.column_stack(sides), .8)
 
 
 def echo(x):
@@ -170,106 +197,110 @@ def echo(x):
     return y
 
 
+def outside(x, size=1.0):
+    """Irregular early returns, then diffuse dark decay. Baked, no runtime DSP."""
+    t = time(.39 * size)
+    tail = texture(t, 191, 2400) * env(t, .082 * size, .042 * size)
+    tail *= .22 / np.linalg.norm(tail)
+    wet = signal.fftconvolve(x, tail)[:len(x)]
+    wall = band(x, 195, 3780)
+    put(wet, .022 * size, wall * .21)
+    put(wet, .057 * size, wall * .13)
+    return x + wet
+
+
 def shell(length, pitch):
-    # Drop the upper partials quickly so the pressure wave reads through
-    # the music on small speakers. Later fragments scatter in the gaps.
+    """A short pressure front, secondary rupture, debris and distant low return."""
     t = time(length)
-    y = blast(length, pitch)
-    ring = sum(wave(f * pitch, t) * env(t, decay, .004) for f, decay in [
-        (112, .14), (173, .12), (321, .09), (453, .12)])
-    put(y, .046, .38 * ring)
-    put(y, .151 / pitch, .49 * np.tanh(1.42 * sweep(t, 146, 39 * pitch, .064) * env(t, .339, .009)))
-    shrapnel = np.random.default_rng(round(pitch * 965))
-    for at in shrapnel.uniform(.117, .81 * length, 31):
-        k = time(.231)
-        hz = shrapnel.uniform(344, 2200)
-        clang = (wave(hz, k) + .42 * wave(1.64 * hz, k)) * env(k, .027)
-        clang += band(shrapnel.normal(size=len(k)), 970, 6200) * env(k, .009)
-        put(y, at, clang * shrapnel.uniform(.12, .38) * (1 - at / length))
-    return echo(np.tanh(1.1 * y))
+    slap = texture(t, 1060, 11500) * env(t, .014, .00025)
+    punch = sweep(t, 196 * pitch, 49 * pitch, .036) * env(t, .18)
+    rubble = texture(t, 117, 897) * env(t, .208 / pitch)
+    low = texture(t, 39, 127 * pitch) * env(t, .59 / pitch, .052)
+    distant = texture(t, 135, 450) * env(t, .36 / pitch, .14)
+    y = slap + 1.29 * punch + .85 * rubble + .91 * low + .35 * distant
+    put(y, .13 / pitch, .69 * sweep(t, 141, 38 * pitch, .06) * env(t, .25, .007))
+    put(y, .17 / pitch, .35 * texture(t, 554, 3780) * env(t, .15, .004))
+    # Fragment returns are transients with varying bandwidths. No metallic chime.
+    for at in rng.uniform(.117, .8 * length, 33):
+        k = time(.149)
+        f = rng.uniform(206, 1570)
+        shard = texture(k, f, f * rng.uniform(1.6, 4.8)) * env(k, rng.uniform(.005, .026))
+        put(y, at, shard * rng.uniform(.07, .24) * (1 - at / length))
+    return outside(np.tanh(1.04 * y), 1.36)
 
 
 def rapid(out, suffix, ratio):
-    # Retain the original three seeded draws per take. The rest of the
-    # driving instruments share this RNG. Keep the transient short enough
-    # to expose a pocket of silence before the next round at 10 Hz.
+    """Weight and timing from the original short bark, with a dry, wide snap.
+    A slight low-mid reflection reaches the listener before the next shot.
+    """
     t = time(.39)
-    edge, body, metal = noise(t), noise(t), noise(t)
-    crack = band(edge, 1700, 11000) * env(t, .009, .00014)
-    kick = sweep(t, 402 * ratio, 76 * ratio, .006) * env(t, .031, .00035)
-    chest = band(body, 130, 970) * env(t, .029)
-    bark = band(body, 650, 3600) * env(t, .019, .00023)
-    slam = 2.05 * kick + 4.6 * chest + 1.8 * bark + 2.1 * crack
-    # Two short body reflections and an off-beat spring return. The dry
-    # snap stays up front while the quieter plate rings into the gap.
-    snap = band(metal, 920, 6700) * env(t, .006, .00018)
-    ring = sum(wave(f * ratio, t) for f in [422, 997, 2081]) * env(t, .012, .0002)
-    put(slam, .012 / ratio, .62 * snap + .27 * ring)
-    put(slam, .052 * ratio, .51 * snap + .11 * ring)
-    put(slam, .032, .19 * band(slam, 240, 1240))
-    write(out, "mg_shot" + suffix, echo(np.tanh(slam)), .91)
-    # Armoured plate, with a brief travelling zing and a lower panel knock.
-    ding = sum(.27 * wave(f * ratio, t) * env(t, d, .00024)
-               for f, d in [(283, .035), (782, .042), (1827, .069), (3180, .026)])
-    glance = sweep(t, 4460 * ratio, 1290, .031) * env(t, .038, .003)
-    strike = band(metal, 1350, 9100) * env(t, .011, .00012)
-    write(out, "bullet_hit" + suffix, np.tanh(1.75 * strike + ding + .28 * glance
-          + .78 * sweep(t, 535, 108, .008) * env(t, .035)), .84)
+    body = sweep(t, 301 * ratio, 87 * ratio, .012) * env(t, .049, .00043)
+    bark = texture(t, 276, 2120) * env(t, .028)
+    snap = texture(t, 1640, 9800) * env(t, .0071, .00014)
+    slam = 1.49 * body + .82 * bark + .98 * snap
+    put(slam, .006 / ratio, .53 * texture(t, 127, 549) * env(t, .031))
+    put(slam, .045 * ratio, .17 * texture(t, 740, 4200) * env(t, .009))
+    write(out, "mg_shot" + suffix, outside(np.tanh(slam), .61), .91)
+    # Dented panel, tiny spray of grit. The driver's confirm owns the high tick.
+    hit = .77 * sweep(t, 379 * ratio, 114, .006) * env(t, .036)
+    hit += texture(t, 410, 1430) * env(t, .014)
+    hit += .73 * texture(t, 1660, 7910) * env(t, .009, .00018)
+    put(hit, .027, .21 * texture(t, 710, 3670) * env(t, .014))
+    write(out, "bullet_hit" + suffix, outside(np.tanh(hit), .54), .8)
     if not suffix:
-        # Concrete grit has a duller tick and three diminishing chips.
-        grit = band(edge, 540, 7200) * env(t, .008, .00016)
-        for delay, gain in [(.013, .56), (.037, .29), (.074, .17)]:
+        grit = texture(t, 710, 4400) * env(t, .01, .00017)
+        for delay, gain in [(.014, .45), (.039, .29), (.074, .17)]:
             put(grit, delay, gain * snap)
-        write(out, "ground_hit", np.tanh(grit * 2.0 + chest * 2.4 + .36 * kick), .77)
+        write(out, "ground_hit", np.tanh(grit + .42 * body + .47 * bark), .77)
 
 
 def transients(out):
     for name, length, pitch in [("explosion", 2.8, 1), ("explosion_small", 1.52, 1.36)]:
         write(out, name, shell(length, pitch), .91)
-    rapid(out, "", 1.0)
+    for suffix, ratio in [("", 1.), ("_b", .946), ("_c", 1.058)]:
+        rapid(out, suffix, ratio)
     t = time(1.4)
-    pressure = sweep(t, 227, 64, .028) * env(t, .19)
-    air = band(noise(t), 60, 940) * env(t, .35, .04)
-    trail = band(noise(t), 1420, 8300) * env(t, .18, .02)
-    write(out, "rocket_launch", echo(np.tanh(.65 * blast(1.4, 1.18)
-          + pressure + 2.8 * air + .92 * trail + .13 * sweep(t, 1660, 260, .29) * env(t, .3, .1)
-          + .32 * sweep(t, 417, 78, .073) * env(t, .177, .024))))
-    t = time(.52)
-    woosh = band(noise(t), 173, 5400) * env(t, .116, .009)
-    fuel = sweep(t, 111, 47, .026) * env(t, .124)
+    pressure = sweep(t, 247, 67, .023) * env(t, .148)
+    crack = texture(t, 1270, 8900) * env(t, .021, .0003)
+    jet = texture(t, 103, 876) * env(t, .29, .036)
+    trail = texture(t, 880, 5070) * env(t, .19, .034)
+    y = pressure + .83 * crack + .76 * jet + .45 * trail
+    put(y, .063, .58 * sweep(t, 184, 51, .033) * env(t, .173, .012))
+    write(out, "rocket_launch", outside(np.tanh(y * 1.29)), .93)
+    t = time(.63)
+    woosh = texture(t, 173, 4560) * env(t, .125, .013)
+    fuel = sweep(t, 111, 51, .026) * env(t, .137)
     turbine = sweep(t, 154, 734, .129) * env(t, .142, .029)
-    write(out, "boost", echo(np.tanh(fuel + 1.52 * woosh + .33 * turbine
-          + .47 * sweep(t, 409, 99, .038) * env(t, .057))))
-    # Turbo bypass flutter slows as pressure falls. The release is a separate
-    # one-shot so repeated short boost taps stay responsive.
+    write(out, "boost", outside(np.tanh(fuel + .63 * woosh + .19 * turbine
+          + .47 * sweep(t, 409, 99, .038) * env(t, .057))), .83)
     flutter = .65 + .34 * sweep(t, 25, 6, .112)
-    hiss = (band(woosh, 736, 4630) * 1.32 + .18 * sweep(t, 1028, 136, .117)
-            * env(t, .103, .035)) * flutter
-    write(out, "boost_release", hiss + .31 * sweep(t, 292, 70, .044) * env(t, .053), .72)
-    write(out, "gear", .45 * woosh + band(noise(t), 251, 1190) * env(t, .024)
-          + .59 * sweep(t, 159, 70, .018) * env(t, .053)
-          + .18 * sweep(t, 2140, 1020, .062) * env(t, .07, .037))
+    hiss = band(woosh, 736, 4630) * flutter
+    write(out, "boost_release", np.tanh(hiss + .47 * sweep(t, 292, 70, .044) * env(t, .053)), .72)
+    # Compression release, then a single restrained exhaust bark as drive returns.
+    shift = texture(t, 169, 1400) * env(t, .046, .013) * .39
+    put(shift, .064, .71 * sweep(t, 178, 70, .014) * env(t, .051)
+        + .31 * texture(t, 183, 2160) * env(t, .023))
+    write(out, "gear", np.tanh(shift), .73)
     t = time(.93)
-    body = sum(wave(hz, t) * env(t, tau) for hz, tau in
-               [(128, .065), (305, .17), (728, .09), (1257, .08), (2771, .061)])
-    crunch = band(noise(t), 250, 2870) * env(t, .085)
-    write(out, "impact_metal", echo(np.tanh(.28 * body + 2.4 * crunch
-          + .6 * sweep(t, 236, 66, .021) * env(t, .14) + .72 * scatter(t, 52, 1500, 8300) * env(t, .22))))
-    spring = sweep(t, 172, 50, .033) * env(t, .09)
-    put(spring, .067, .53 * sweep(t, 201, 77, .018) * env(t, .11))
-    write(out, "landing", np.tanh(spring + crunch + .08 * body + .26 * scatter(t, 29, 410, 4200) * env(t, .21)))
+    crunch = texture(t, 197, 1630) * env(t, .077)
+    dent = sweep(t, 192, 61, .021) * env(t, .116)
+    impact = .85 * crunch + 1.19 * dent + .69 * texture(t, 1618, 6600) * env(t, .027)
+    put(impact, .046, .58 * texture(t, 201, 1109) * env(t, .077))
+    put(impact, .107, .46 * sweep(t, 122, 47, .033) * env(t, .099))
+    write(out, "impact_metal", outside(np.tanh(impact + .58 * scatter(t, 86, 748, 5500) * env(t, .25))), .9)
+    spring = sweep(t, 162, 61, .021) * env(t, .101)
+    put(spring, .076, .53 * sweep(t, 201, 77, .018) * env(t, .093))
+    write(out, "landing", np.tanh(spring + .38 * crunch + .32 * scatter(t, 32, 410, 4190) * env(t, .21)))
     t = time(3.85)
     roll = np.zeros_like(t)
+    k = time(2.55)
     for j in [0, .22, .61, 1.3]:
-        put(roll, j, band(blast(2.55), 28, 530 / (j + .57)) * (.88 - .46 * j))
-    write(out, "thunder", roll)
+        put(roll, j, texture(k, 32, 550 / (j + .79)) * (.93 - .46 * j) * env(k, .54, .017))
+    write(out, "thunder", np.tanh(roll))
     t = time(1.15)
     warn = sum(wave(f, t) * env(t, .24, .024) for f in [233, 349, 468])
     put(warn, .245, .74 * warn.copy())
     write(out, "warning", echo(warn))
-    # Keep extra takes last so the original seeded ambience is stable.
-    rapid(out, "_b", .91)
-    rapid(out, "_c", 1.09)
 
 
 if __name__ == "__main__":

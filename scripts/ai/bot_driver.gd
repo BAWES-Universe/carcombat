@@ -576,7 +576,7 @@ func _specials(delta: float) -> void:
 			pick = "freeze"
 		elif sp.count("homing") > 0 and d < 80.0:
 			pick = "homing"
-		elif sp.count("napalm") > 0 and d > 10.0 and d < 40.0 and a < deg_to_rad(20.0):
+		elif sp.count("napalm") > 0 and d > 10.0 and d < 60.0 and a < deg_to_rad(20.0):
 			pick = "napalm"
 	if pick == "":
 		_special_t = 0.2

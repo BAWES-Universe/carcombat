@@ -15,32 +15,34 @@ func plant(parent: Node3D, districts: Array) -> void:
 				for j in [-1, 0, 1]:
 					var q := Vector2(d[1] + (x - edge) * side, d[2] + z * end + j * 9)
 					_plant("palm", q, _rng.randf_range(0.84, 1.45), 1.04)
-					_undergrowth(q, 8, true)
 	for side: int in [-1, 1]:
 		for bay in [Vector2(52, 338), Vector2(67, 1032), Vector2(268, 422),
 				Vector2(709, 681), Vector2(364, 1124), Vector2(946, 277)]:
-			_oasis(bay * Vector2(side, 1), 56, 56)
+			_oasis(bay * Vector2(side, 1), 49, 31)
 		# A string of windbreaks along the coast, with sightlines to the sea.
 		for i in 11:
 			var origin := Vector2.DOWN.rotated((0.11 + i * 0.074) * side) * _rng.randf_range(1302, 1341)
-			_oasis(origin, 33, 15)
+			_oasis(origin, 33, 9)
 		for i in 7:
 			var q := Vector2(164 + i * 130, -_rng.randf_range(40, 76))
-			_oasis(q * Vector2(side, 1), 31, 12)
-	_steppe(6330, 1388)
+			_oasis(q * Vector2(side, 1), 31, 8)
+	_steppe(2940, 1388)
+	if _detail == "low":
+		_finish(parent)
+		return
 	_margins()
-	# Bands of flowering saltbush mark the strandline. Between and behind
+	# Bands of saltbush mark the strandline. Between and behind
 	# the palms the shore is low enough for a clear view of Kuwait Bay.
-	for i in 346:
-		var coast := Vector2.DOWN.rotated(-1.1 + i * 0.00632)
+	for i in 154:
+		var coast := Vector2.DOWN.rotated(-1.1 + i * 0.0143)
 		var at := coast * (1345 + sin(i * 0.14) * 31 + _rng.randf_range(-26, 12))
 		if _clear(at, 23):
 			_drift(at, true)
 	_works(districts)
-	# Eddies of straw and short-lived yellow bloom collect to one side
+	# Eddies of straw and scrub collect to one side
 	# of dune shoulders. Leave the fast crest lines open between them.
 	_rng.seed = 596
-	for i in 960:
+	for i in 446:
 		var q := _offset(1375)
 		var cross := q.abs()
 		if not _clear(q, 27) or absf(minf(cross.x,cross.y)*0.924 - maxf(cross.x,cross.y)*0.383) < 28:
@@ -48,7 +50,6 @@ func plant(parent: Node3D, districts: Array) -> void:
 		if sin(q.x*0.026 - q.y*0.008) + cos(q.y*0.039) < 0.25:
 			continue
 		_drift(q, false)
-		_drift(q + Vector2(8, -1), false)
 	_finish(parent)
 
 

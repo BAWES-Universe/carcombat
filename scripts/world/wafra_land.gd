@@ -100,7 +100,7 @@ static func surface() -> ShaderMaterial:
 
 
 static func build(parent: Node3D) -> void:
-	preload("res://scripts/world/frontier_surface.gd").build(parent, HALF, CELL, 68, height, surface, _horizon)
+	preload("res://scripts/world/frontier_surface.gd").build("wafra", parent, HALF, CELL, 68, height, surface, _horizon)
 
 
 static func _horizon(parent: Node3D, material: Material) -> void:

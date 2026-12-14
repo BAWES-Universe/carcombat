@@ -56,7 +56,7 @@ func _run() -> void:
 	game.salvage.set_balance(driver, 14)
 	car.heat = 0
 	car.add_heat(60)
-	_check(belt.ORDER.slice(1) == SpecialWeapons.ORDER, "persistent slot IDs agree with inventory")
+	_check(sp.pockets.size() + 2 == belt.SLOTS.size() and belt.SLOTS.size() == SpecialWeapons.ORDER.size() + 1, "room for every pickup, rocket and signature")
 	_check(belt.available(car) == ["rocket"] and seat.label("mg_fire") == "LMB", "both base weapons available at spawn")
 	_tap(-MOUSE_BUTTON_LEFT)
 	await _frames()
@@ -73,18 +73,20 @@ func _run() -> void:
 	await _frames()
 	_check(driver.salvage == 12 and driver.upgrades.speed == 1, "dedicated upgrade input")
 	_tap(KEY_5)
-	_check(belt.selected == "rocket" and belt.empty_slot() == "napalm", "empty shortcut explains the missing item")
+	_check(belt.selected == "rocket" and belt.empty_slot() == "pickup", "empty shortcut explains the missing item")
 	sp.give("mines", 1)
 	sp.give("homing", 2)
 	sp.give("freeze")
 	_check(belt.selected == "rocket", "pickup never grabs the trigger")
+	_check(sp.pockets == ["mines", "homing", "freeze", "", ""], "new kinds take the next free pocket")
+	_check(belt.available(car) == ["rocket", "mines", "homing", "freeze"], "cycle follows pickup order")
 	for i in 3:
 		_tap(-MOUSE_BUTTON_WHEEL_DOWN)
-	_check(belt.selected == "mines", "wheel burst skips empty slots and counts all notches")
+	_check(belt.selected == "freeze", "wheel burst skips empty slots and counts all notches")
 	_tap(-MOUSE_BUTTON_WHEEL_DOWN)
 	_check(belt.selected == "rocket", "wrap to rocket")
 	_tap(-MOUSE_BUTTON_WHEEL_UP)
-	_check(belt.selected == "mines", "reverse wraps")
+	_check(belt.selected == "freeze", "reverse wraps")
 	_tap(KEY_Q)
 	_check(belt.selected == "rocket", "quick swap recalls previous selection")
 	_press(-MOUSE_BUTTON_LEFT, true)
@@ -92,7 +94,7 @@ func _run() -> void:
 	var bullets := driver.shots_fired
 	_check(bullets >= 3, "held MG repeats")
 	_press(-MOUSE_BUTTON_RIGHT, true)
-	_tap(KEY_6)
+	_tap(KEY_2)
 	await _frames(12)
 	_check(belt.release_required and sp.count("mines") == 1 and driver.shots_fired > bullets,
 		"switching while holding both triggers pauses only the selected weapon")
@@ -109,6 +111,7 @@ func _run() -> void:
 	await _frames(32)
 	var row := {"ammo_power": 1, "ammo_homing": 2, "ammo_napalm": 0, "ammo_mines": 0, "ammo_freeze": 2}
 	OnlineMode.sync_inventory(sp, row)
+	_check(sp.pockets == ["power", "homing", "freeze", "", ""], "new confirmation fills first hole without shifting")
 	_press(-MOUSE_BUTTON_RIGHT, true)
 	await _frames(40)
 	_check(sp.count("homing") == 1 and sp.count("power") == 1 and belt.selected == "homing",
@@ -139,8 +142,27 @@ func _run() -> void:
 	_tap(-MOUSE_BUTTON_XBUTTON1)
 	await _frames()
 	_check(sp.count("freeze") == 1, "thumb button launches selected weapon")
+	sp.reset_for_round()
 	driver.reset_for_round(car.global_transform)
 	_check(belt.selected == "rocket", "round reset clears stale selection")
+	_check(sp.pockets == ["", "", "", "", ""], "round reset clears pocket assignment")
+	# Exercise a full authoritative snapshot, refills, loss and reacquisition.
+	row.ammo_homing = 4
+	row.ammo_napalm = 1
+	row.ammo_mines = 2
+	OnlineMode.sync_inventory(sp, row)
+	var initial := sp.pockets.duplicate()
+	row.ammo_homing = 8
+	OnlineMode.sync_inventory(sp, row)
+	_check(sp.pockets == initial and not initial.has(""), "full snapshot stacks without duplicating")
+	row.ammo_homing = 0
+	row.ammo_napalm = 0
+	OnlineMode.sync_inventory(sp, row)
+	sp.give("napalm")
+	sp.give("homing")
+	_check(sp.pockets == ["power", "napalm", "freeze", "homing", "mines"], "old slot indices never leak after reacquisition")
+	sp.reset_for_round()
+	driver.reset_for_round(car.global_transform)
 	await _cadence(driver)
 	unload_current_scene()
 	await process_frame

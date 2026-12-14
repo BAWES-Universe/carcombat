@@ -8,15 +8,15 @@ const PROFILES := {
 		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(-69, 18), "elev": 48,
 		"tint": Vector3(.86, .98, 1.1), "horizon": Vector3(1.06, .93, .82),
 		"power": .81, "warmth": .53, "haze": .55,
-		"sun": Color("ffdcad"), "energy": 1.61, "fill": Color("88bdef"),
-		"bounce": .64, "fog": Color("ccc7c2"), "density": .00146,
+		"sun": Color("ffe2ba"), "energy": 1.48, "fill": Color("c8d2d7"),
+		"bounce": .72, "fog": Color("dfc9ab"), "density": .00146,
 	},
 	"wafra": {
-		"source": "wasteland_clouds_puresky", "key": Vector2(115, 13), "elev": 7.7,
-		"tint": Vector3(.84, .90, 1.13), "horizon": Vector3(1.36, .78, .46),
-		"power": .76, "warmth": .79, "haze": .5,
-		"sun": Color("ffca91"), "energy": 1.98, "fill": Color("a9d4ff"),
-		"bounce": .54, "fog": Color("e2a478"), "density": .00159,
+		"source": "kloofendal_48d_partly_cloudy_puresky", "key": Vector2(115, 31), "elev": 48,
+		"tint": Vector3(.72, 1.02, 1.31), "horizon": Vector3(1.31, 1.08, .83),
+		"power": 1.09, "warmth": .54, "haze": .49,
+		"sun": Color("ffdfb5"), "energy": 1.56, "fill": Color("c1d7ee"),
+		"bounce": .72, "fog": Color("e8c599"), "density": .00139,
 	},
 	"safat": {
 		"source": "wasteland_clouds_puresky", "key": Vector2(-38, 15), "elev": 7.7,
@@ -134,8 +134,22 @@ const PROFILES := {
 }
 
 
+# The directional atlas is global to the renderer. Re-evaluate its budget
+# at every arena transition so a frontier tier cannot leak into another map.
+static func _shadow_budget(frontier: bool, quality: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	const KEY := "rendering/lights_and_shadows/directional_shadow/"
+	var size := int(ProjectSettings.get_setting_with_override(KEY + "size"))
+	if frontier and quality != "cinematic":
+		size = mini(size, 1024 if quality == "performance" else 2048)
+	RenderingServer.directional_shadow_atlas_set_size(size,
+		bool(ProjectSettings.get_setting_with_override(KEY + "16_bits")))
+
+
 static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: DirectionalLight3D) -> void:
 	var quality := PostFX.quality()
+	_shadow_budget(id in ["jal", "wafra"], quality)
 	sun.directional_shadow_max_distance = 95 if quality == "performance" else 145
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1 = 0.29
@@ -145,7 +159,17 @@ static func light(id: String, env: Environment, sun: DirectionalLight3D, fill: D
 	if id not in PROFILES:
 		return
 	var p: Dictionary = PROFILES[id]
-	env.ambient_light_energy = 0.67 if id == "jal" else 0.52
+	env.ambient_light_energy = 0.52
+	if id in ["jal", "wafra"]:
+		if quality == "performance":
+			sun.directional_shadow_max_distance = 60.0
+		elif quality == "balanced":
+			sun.directional_shadow_max_distance = 122.0
+		# Sun-baked soil bounces light onto the back of the windbreaks.
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("efe4d7")
+		env.ambient_light_sky_contribution = 0.34
+		env.ambient_light_energy = 0.52
 	env.fog_light_color = p.fog
 	env.fog_light_energy = 0.56
 	env.fog_density = p.density

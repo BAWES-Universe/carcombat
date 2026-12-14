@@ -8,6 +8,8 @@ render_mode cull_disabled;
 varying vec3 pos;
 
 void vertex() {
+	TANGENT = normalize(vec3(NORMAL.y, -NORMAL.x, 0.));
+	BINORMAL = cross(NORMAL,TANGENT);
 	terrain_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -20,7 +22,6 @@ void fragment() {
 	vec2 p = pos.xz;
 	vec2 metres = abs(p);
 	vec2 crossroad = min(metres, abs(metres - 480.0));
-	vec2 acre = abs(metres - 480.0 * step(vec2(240.0), metres));
 	float ringroad = abs(length(p) - 792.0);
 	float road = min(ringroad, min(crossroad.x, crossroad.y)) + 30.0 * smoothstep(1060.,1090.,length(p));
 	float along = crossroad.x < crossroad.y ? p.y : p.x;
@@ -43,15 +44,23 @@ void fragment() {
 	float aa = min(1.0, max(fwidth(road),0.015));
 	float angle = 0.5 + 0.5 * sin(p.x * 0.047 - p.y * 0.157 + 12.0 * dust);
 	dirt *= 0.77 + 0.16 * angle + .16*dust;
-	float field = stroke(acre.x - 61.0,39.0,1.2) * stroke(acre.y - 61.0,39.0,1.2);
-	float pivot = length(metres - vec2(640,356));
-	float bed = max(0.,1.0 - smoothstep(63.0, 65.0, pivot));
-	float plot = max(field * step(0.0, sin(p.x / 152.79) * sin(p.y / 152.79)), bed);
-	float rows = 0.5 + 0.5 * sin(mix(p.y, pivot, bed) * 3.14);
-	vec3 leaves = mix(vec3(0.09,0.17,0.06),vec3(0.27,0.37,0.12),dust) * (0.78 + fine * 0.7);
-	dirt = mix(dirt,leaves,plot * (0.92 - rows * close * 0.42));
+	// Date farms have dry alleys. Only the four pivots have planted beds,
+	// with irrigation furrows on the same 4 m grid as the crop meshes.
+	float plot = 1. - smoothstep(62.,65.,length(metres-vec2(640.,356.)) + dust);
+	float ridge = .5 + .5*cos(p.y*1.570796);
+	vec3 earth = mix(vec3(.49,.358,.229),vec3(.332,.269,.166),dust);
+	dirt = mix(dirt,earth*(.30+1.04*fine)*(.83+.17*close*ridge),plot);
 	float yard = 1.0 - smoothstep(103.0,109.0,max(crossroad.x,crossroad.y));
-	dirt = mix(dirt,vec3(0.52,0.45,0.35) * (0.61 + fine), yard * (1.0 - plot));
+	// Scale the clods up in packed courtyards. A harrow has left
+	// alternating dry stripes and compacted tyre tracks down the alleys.
+	float grit_patch = texture(hardpan, p*.037 + mask.b*.54).r;
+	float packed = smoothstep(.24,.71,grit_patch * .69 + .48*ripple + .44*dust - .21);
+	vec3 loam = mix(vec3(.346,.254,.168),vec3(.57,.467,.332),packed);
+	float track = abs(mod(p.x + 3.5, 15.)-7.5);
+	float tyres = stroke(track-1.0,.225,.12+.48*aa);
+	float orchard = 1.-smoothstep(98.,113.,max(abs(p.x+480.),abs(p.y)));
+	loam *= (.25 + .92*fine + .42*grit_patch) * (1. - .18*tyres*orchard*close);
+	dirt = mix(dirt,loam, yard * (1.0 - plot));
 	float channel = smoothstep(2.0,8.0,-pos.y);
 	float apron = 1.0 - smoothstep(10.0,14.0,road);
 	vec3 gravel = mix(aggregate,texture(hardpan,p*.16).rgb,channel*.85) * vec3(.88,.92,.98);
@@ -67,7 +76,7 @@ void fragment() {
 	float asphalt = 1.0 - smoothstep(10.0-aa,10.1+aa,road + (ripple-0.5)*0.14);
 	vec3 shade = mix(mix(dirt,gravel,apron),tarmac,asphalt);
 	shade = mix(shade,gravel * (0.62 + dust * 0.66),channel);
-	ALBEDO = desert_light(shade,p,mask);
+	ALBEDO = desert_light(shade,mask);
 	ROUGHNESS = mix(.92,.71,asphalt);
 	SPECULAR = .14;
 	NORMAL_MAP = mix(texture(bumps,p*.21,1.3).rgb,rock_bump,strata);

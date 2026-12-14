@@ -76,7 +76,12 @@ func submit_pickup(_field, slot: Dictionary, car) -> void:
 	if now - float(_claim_t.get(slot.id, -10.0)) < 0.5:
 		return
 	_claim_t[slot.id] = now
-	session.claim_pickup(slot.id)
+	# At boost speed the last 20 Hz pose can still be three metres before
+	# contact. A rejected claim can't be retried in the middle of a jump.
+	if car.linear_velocity.length_squared() > 18.0 * 18.0:
+		session.claim_on_next_pose(slot.id)
+	else:
+		session.claim_pickup(slot.id)
 
 
 func submit_kill(_victim, _killer, _weapon: String) -> void:

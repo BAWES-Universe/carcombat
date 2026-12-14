@@ -44,6 +44,8 @@ var _fire_sources: Array[Node3D] = [null, null]
 var _last_round := {}
 var _clock := 0.0
 var _next_ground := 0.0
+var _next_far_strike := 0.0
+var _next_far_shot := 0.0
 var _dice := RandomNumberGenerator.new()
 var _music: AudioStreamPlayer
 var _score: AudioStreamSynchronized
@@ -175,6 +177,9 @@ func _ready() -> void:
 		"heat_tick",
 		"heat_pickup",
 		"confirm",
+		"burn_taken",
+		"burn_dealt",
+		"signature_ready",
 		"armed",
 		"thaw",
 		"homing_launch",
@@ -224,7 +229,10 @@ func _ready() -> void:
 	_ending = _channel(load_stream("boom_home"), "Music")
 	_ending.volume_db = 0.0
 	_music.volume_db = 1.0
-	_wind = _channel(load_stream("wind_loop", true))
+	# Same survey as main.gd, including --map. Only one wind decoder runs.
+	var terrain := MapRegistry.requested_id(opts)
+	var wind_id := terrain + "_wind" if terrain in ["wafra", "jal"] else "wind_loop"
+	_wind = _channel(load_stream(wind_id, true))
 	_rain = _channel(load_stream("rain_roof", true))
 	_ambience = _channel()
 	_ui = _channel()
@@ -338,7 +346,14 @@ func _allocate() -> void:
 
 func _distance(pos: Vector3) -> float:
 	var distance := INF
-	for seat in _locals:
+	# In split royale a wreck can be kilometres from the car now on screen.
+	# Follow each camera's live target for spatial culling and priority, but
+	# keep engine, controller and reward channels bound to the real seats.
+	var split: bool = _locals.size() == 2 and is_instance_valid(_game) and _game.cameras.size() == 2
+	for i in _locals.size():
+		var seat = _locals[i]
+		if split and is_instance_valid(_game.cameras[i]) and is_instance_valid(_game.cameras[i].target):
+			seat = _game.cameras[i].target
 		if is_instance_valid(seat):
 			distance = minf(distance, seat.global_position.distance_to(pos))
 	return distance
@@ -422,7 +437,7 @@ func _process(delta: float) -> void:
 		_ui.play()
 	_warning = closing
 	var wind := maxf(_gust, 1.0 if exposed else (0.55 if closing else 0.0))
-	var volume := (0.046 + 0.29 * wind + 0.28 * clampf(speed / 215.0, 0, 1)) * (1.0 - cover * .62)
+	var volume := (0.074 + 0.27 * wind + 0.23 * clampf(speed / 215.0, 0, 1)) * (1.0 - cover * .62)
 	var k := 1.0 - exp(-4.5 * delta)
 	_wind.volume_linear = lerpf(_wind.volume_linear, volume, k)
 	_wind.pitch_scale = 0.76 + clampf(speed / 260.0, 0, 0.72)
@@ -477,6 +492,24 @@ func play(id: String, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 		sound_played.emit(id, pos)
 		return
 	var dist := _distance(pos)
+	# No spatial voice can reach beyond 155 m. Leave room for the actual
+	# camera offset, then discard inaudible volleys before stealing a voice.
+	if dist > 175.0 and is_finite(dist):
+		return
+	# A squad firing across the arena should not displace a close cue
+	# every frame. Give distant shots and strikes separate budgets. Hits
+	# on either local car, nearby fire and all seat feedback bypass this.
+	if dist > 25.0 and is_finite(dist):
+		if id == "bullet_hit":
+			if _clock < _next_far_strike:
+				return
+			_next_far_strike = _clock + .1
+			volume_db -= 6.0 * smoothstep(25.0, 62.0, dist)
+		elif id == "mg_shot":
+			if _clock < _next_far_shot:
+				return
+			_next_far_shot = _clock + .054
+			volume_db -= 3.0 * smoothstep(25.0, 78.0, dist)
 	var heavy := id in HEAVY or id.begins_with("sig_")
 	if heavy and dist < 41.0:
 		_pressure = .53
@@ -518,6 +551,22 @@ static func play_selector(car: Node3D, id: String, pitch := 1.0) -> void:
 			motor.play_readout(id, -8.0, pitch)
 
 
+## Route award and damage feedback through the actual seat rather than the
+## projectile or world position. A missing / remote / unallocated seat is silent.
+static func play_signature_ready(car: Node) -> void:
+	if is_instance_valid(_inst) and _inst._enabled and is_instance_valid(car):
+		var motor = car.get_node_or_null("CarAudio")
+		if motor and motor.role >= 0:
+			motor.signature_ready()
+
+
+static func play_burn_tick(car: Node, victim: bool) -> void:
+	if is_instance_valid(_inst) and _inst._enabled and is_instance_valid(car):
+		var motor = car.get_node_or_null("CarAudio")
+		if motor and motor.role >= 0:
+			motor.burn_tick(victim)
+
+
 ## Networked matches call this on confirmed damage events instead of the
 ## local Combatant hit signal. A rejected shot stays silent.
 static func play_confirm(car: Node3D, amount: float) -> void:
@@ -541,7 +590,7 @@ static func play_mg(pos: Vector3, car: Node3D = null) -> void:
 		var id := car.get_instance_id()
 		var opening := _inst._clock - float(_inst._last_round.get(id, -1.0)) > 0.19
 		_inst._last_round[id] = _inst._clock
-		_do("mg_shot", pos, 0.0 if opening else -2.0, 0.95 if opening else 1.0)
+		_do("mg_shot", pos, 0.5 if opening else -1.25, 0.95 if opening else 1.0)
 	else:
 		_do("mg_shot", pos, -4.0)
 
@@ -567,12 +616,29 @@ static func play_explosion(pos: Vector3, big := true) -> void:
 		cam.add_shake(clampf((1.0 if big else 0.4) * (1.0 - d / 60.0), 0.0, 1.0))
 
 
+## Called from body_entered, while contact normals are still available.
+## The physics server reports normals in world space. A tyre landing or a
+## side brushing a rail at 150 km/h is not a 150 km/h head-on collision.
+static func wall_approach(car: RigidBody3D, body: StaticBody3D, incoming: Vector3) -> float:
+	if not is_instance_valid(_inst) or not _inst._enabled or incoming.length_squared() <= 49.0:
+		return 0.0
+	var state := PhysicsServer3D.body_get_direct_state(car.get_rid())
+	var speed := 0.0
+	if state:
+		for i in state.get_contact_count():
+			if state.get_contact_collider(i) == body.get_rid():
+				var normal := state.get_contact_local_normal(i)
+				if normal.y < .65:  # suspension / landing cue owns the ground
+					speed = maxf(speed, -normal.dot(incoming))
+	return speed
+
+
 static func play_impact(pos: Vector3, strength := 0.6) -> void:
 	_do("impact_metal", pos, linear_to_db(clampf(strength, 0.05, 1.0)) + 2.0, lerpf(1.15, 0.85, strength))
 
 
 static func play_bullet_hit(pos: Vector3) -> void:
-	_do("bullet_hit", pos, -4.0)
+	_do("bullet_hit", pos, -5.5)
 
 
 ## Any loaded cue by id (pickups, special weapons, ...).

@@ -13,11 +13,15 @@ var _side := 1.0
 var _score := INF
 var _candidate: Node3D
 var _candidate_kind := ""
+var _full := ""
 
 
 func update(camera: Camera3D, driver: Combatant, field, delta: float, seat := -1) -> void:
+	_full = ""
 	if camera and field is PickupField:
 		field.set_sight(maxi(seat, 0), camera, driver)
+		if driver.alive and not driver.ceasefire:
+			_full = field.full_kind(driver.car)
 	if not camera or not driver.alive or not field:
 		_anchor = null
 		kind = ""
@@ -77,6 +81,15 @@ func benefit(driver: Combatant) -> String:
 
 
 func draw(ci: CanvasItem, camera: Camera3D, size: Vector2, driver: Combatant, split := false) -> void:
+	if _full != "":
+		var at := Vector2(size.x * 0.5, size.y - (52 if split else 62))
+		var text := "ARMOR FULL"
+		if SpecialWeapons.is_weapon(_full):
+			var cap := SpecialWeapons.ammo_cap(_full)
+			text = "%s   FULL %d/%d" % [SpecialWeapons.WEAPONS[_full].name, cap, cap]
+		D.field(ci, Rect2(at - Vector2(115, 20), Vector2(230, 40)), Color(D.INK, 0.91))
+		LABELS.draw(ci, _full, at - Vector2(88, 0), 16)
+		D.label(ci, at + Vector2(17, 0), text, 17, D.IVORY)
 	if not is_instance_valid(_anchor) or not _anchor.is_visible_in_tree() or not camera:
 		return
 	var point := _anchor.global_position

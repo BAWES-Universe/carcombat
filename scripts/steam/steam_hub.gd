@@ -48,8 +48,10 @@ func _ready() -> void:
 			else:
 				_api.steamShutdown()
 	DIAG.platform(connected, deck)
-	if OS.has_feature("steam") and not connected:
-		var offline := _demo or not str(ProjectSettings.get_setting("steam/accounts/issuer", "")).is_empty()
+	# The sampler always runs offline and already labels its mode. A
+	# connection notice would cover the badge and imply a failed login.
+	if OS.has_feature("steam") and not connected and not _demo:
+		var offline := not str(ProjectSettings.get_setting("steam/accounts/issuer", "")).is_empty()
 		_notify("Steam unavailable   /   Playing offline." if offline else "Steam unavailable   /   Local play and room codes are available.")
 	elif DIAG.interrupted:
 		_notify("Session interrupted   /   Settings → Display + Support")

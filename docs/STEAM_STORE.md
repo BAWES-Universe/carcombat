@@ -17,7 +17,7 @@ set -e
 out="$HOME/Junkyard-Heat-takes"
 mkdir -p "$out"
 godot --headless --path . --import
-for beat in runway market ramp frontier kickoff clash; do
+for beat in runway market ramp frontier ridge kickoff clash; do
   godot --path . --resolution 1920x1080 --fixed-fps 60 --disable-render-loop \
     -s tools/steam_capture.gd -- --beat="$beat" --out="$out"
 done
@@ -30,6 +30,36 @@ godot --path . --fixed-fps 60 --write-movie "$out/runway.avi" \
 The capture tool loads the field illustrations and disables cast recordings and captions for the session. It leaves the career off. See [content and rights](STEAM_RIGHTS.md). Names include the cue time in milliseconds. Set `--at=1.72` after the separator to pick a different instant between 0.1 and 5 seconds. Use `--clean` for a HUD-free take or `--track` for the runway camera. Remove `--disable-render-loop` to keep temporal effects running when preparing finals. Check lighting and timing on the target renderer. Re-record after testing the [release build](STEAM_BUILD.md) on Steam. The review images use the OpenGL compatibility renderer and JPEG compression.
 
 Pair `--movie` with `--write-movie` for roughly five seconds per take. Repeat with each beat, omitting `--track` for the normal view and choosing a different output filename. Godot Movie Maker records the project viewport, currently 1280×720, independently of the still window size. For native 1080p masters record the 1920×1080 window with OBS Studio at 60 fps on a capable PC, without `--write-movie`, `--fixed-fps` or `--disable-render-loop`, keeping `--movie` for the timed run. Trim startup and shutdown frames. Deliver a 16:9 H.264 MP4, 30 or 60 fps, 5 Mbps or higher with stereo AAC at 48 kHz. Confirm sync and check the trailer muted.
+
+### Rebuild the 30-second trailer
+
+![Frames from the actual trailer](evidence/first-light/edit.jpg)
+
+The Sky Array chase starts 380 seconds into a four-car offline match with storm exposure advanced to the same instant. The signature fixture supplies charge before the real activation. The camera track and generated title frame belong in the trailer only. Capture with the same project and a clean profile. The exported movie does not contain Steam or player data.
+
+```bash
+# Set out as above and place the output of tools/first_light_art.gd under $art.
+art="$HOME/Junkyard-Heat-art"
+capture() {
+  local name=$1 script=$2
+  shift 2
+  godot --path . --windowed --resolution 1280x720 --rendering-method gl_compatibility \
+    --disable-vsync --fixed-fps 30 --write-movie "$out/$name.avi" -s "tools/$script.gd" -- "$@" --quality=performance
+}
+for name in ramp runway kickoff frontier ridge; do
+  capture "$name" steam_capture --beat="$name" --movie --end=3.7
+done
+capture souq steam_capture --beat=market --movie --end=2.65
+capture runwaytrack steam_capture --beat=runway --track --movie --end=3.1
+capture wing wing_reel --field
+for name in jump bounty; do capture "$name" kuwait_clip "$name" --field; done
+capture hero signature_reel "$out/sig" hero --field
+capture policeenemy signature_reel "$out/sig" police --field enemy
+capture toxicsplit signature_reel "$out/sig" toxic --field split
+python3 -B tools/release/store_cut.py "$out" "$art" "$out/trailer.mp4"
+```
+
+The Python script uses FFmpeg and ffprobe. It combines the final 16 bars of the game's score with the original effects from the takes. Use a new output filename on a recut. Preview all cuts in motion, check the levels, then pick a 1920 × 1080 poster frame directly from the trailer. The first cut was produced at native 720p and the poster frame was scaled to 1080p. The separate store screenshots are native 1080p.
 
 ## What the Steamworks partner must do
 

@@ -21,11 +21,15 @@ Six playable leads, 26 invited AI rivals and six combat kits. The Steam field ed
 
 [Store handoff](STEAM_STORE.md) · [English](../steam/store/english.txt) · [Arabic draft](../steam/store/arabic.txt) · [EA answers](../steam/store/early-access.txt) · [Playtest](../steam/store/playtest.txt)
 
+![Jal Al-Zor at the closing eye](evidence/first-light/sky.jpg)
+
 ![Staged game captures, offline with field art](evidence/first-light/play.jpg)
 
 Left is 340bfe2 and right is First Light. The first three pairs are Performance. The cliff is Balanced. These are GL Compatibility views on llvmpipe. They show irregular pivot irrigation, a drier grove and corrected cliff shading. The lighter path cut submitted triangles in the three views by 15–20% but increased draw calls. Four groups of roadside details load from reusable mesh resources. Neither change predicts wall time on a given PC.
 
 ![Matched Wafra and Jal views](evidence/first-light/world.jpg)
+
+[Balanced Wafra gallery](evidence/first-light/crops.jpg)
 
 ## Evidence and its limits
 
@@ -36,6 +40,16 @@ Left is 340bfe2 and right is First Light. The first three pairs are Performance.
 | Four simultaneous rooms, 45 seconds Live | 8 SDK seats in one process plus 120 bots. 136 of 136 shot triggers replicated. 6,700 of 6,891 pose echoes observed. p95 echo 47 ms. Six transient tables empty after disconnect | Bot fills are cheaper than 128 human clients. This excludes WAN, Valve, combat reporting load and Maincloud costs |
 | [Local identity rehearsal](evidence/first-light/accounts.txt) | Two verified seats, P2 host denial, server XP on fresh login and rejected credentials | Mock Valve responses and a locally trusted issuer key. No live ownership proof |
 | Audio teardown | Six of six old exits with a busy 16-voice mixer held resources. Zero of 18 exits in that reproducer after draining it | Other exit paths and physical device changes still need soak testing |
+
+### Real exports, simulated hardware
+
+![Installed Windows field build running on Wine](evidence/first-light/windows.jpg)
+
+A network-disabled Wine 10 prefix installed the standalone field edition, created Start Menu and desktop shortcuts and launched the game. All four payload files matched the portable ZIP by SHA-256. The picture above is the Windows EXE using llvmpipe in Wine with dummy audio. It cannot validate SmartScreen, Bluetooth, physical controllers, an actual GPU or the Steam overlay. The editor fell back to file paths for four SVG icons in the SpacetimeDB add-on during export. Neither game boot nor the release pack probe depended on their editor UIDs.
+
+Both 480 configurations passed the native GodotSteam API probe with 53 methods and 15 callbacks. The real demo EXE opened its offline sampler under Wine with no Steam client. This caught a redundant disconnected banner over the offline badge. The sampler now omits that notice. No 480 binaries are for redistribution.
+
+Two complete local 32-driver matches used a split-screen host plus an independent guest process. All 29 AI seats moved on both maps. Jal peers agreed on 213 first-minute shots, 27 bot signature casts and the podium. Wafra peers agreed on 244 first-minute shots, 20 casts and the podium. The same suite tested co-op, host recovery and a Diwaniya rematch. [Both peers' reports](evidence/first-light/server.txt).
 
 ## Go or hold
 

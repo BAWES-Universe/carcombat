@@ -52,3 +52,5 @@ jobs:
           python-version: '3.12'
       - name: Check the pinned engine and native App 480 export without publishing
         run: python -B tools/release/steam.py
+      - name: Check the offline demo with its isolated saves and parent link disabled
+        run: python -B tools/release/steam.py --demo-preview

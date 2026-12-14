@@ -42,6 +42,8 @@ func _initialize() -> void:
 
 
 func _process(dt: float) -> bool:
+	if has_meta(&"exiting"):
+		return false
 	var g = scene.game
 	var car = scene.car
 	if time == 0.0:
@@ -101,5 +103,5 @@ func _process(dt: float) -> bool:
 		print("Take ", take, " complete at ", car.global_position)
 		if take == "bounty":
 			print("Score ", g.score_for(g.player))
-		quit()
+		preload("res://scripts/audio/audio_shutdown.gd").request(self, scene)
 	return false

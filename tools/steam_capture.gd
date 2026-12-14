@@ -8,6 +8,7 @@ const BEATS := {
 	"market": {"map": "souq", "still": 1.85, "variant": "police"},
 	"kickoff": {"map": "furnace", "mode": "heatball", "still": 1.43},
 	"ramp": {"map": "junkyard", "still": 1.44},
+	"ridge": {"map": "jal", "mode": "royale", "still": 1.64, "variant": "raider"},
 	"frontier": {"map": "wafra", "mode": "royale", "still": 2.5, "variant": "desert"},
 }
 var _beat := "runway"
@@ -87,7 +88,10 @@ func _initialize() -> void:
 		opts.merge({"bots": 0, "rivals": ["hero", "raider"]})
 	else:
 		opts["variant"] = cue.get("variant", "hero")
-		if _beat != "frontier":
+		if _beat == "ridge":
+			opts["seed"] = 966
+			opts["bots"] = 3
+		elif _beat != "frontier":
 			opts["bots"] = 1 if _beat == "runway" else 3
 	_scene.game_options = opts
 	root.add_child(_scene)
@@ -147,6 +151,23 @@ func _stage() -> void:
 			_place(p, Vector3(29, 0.69, 70), 8.0)
 		"ramp":
 			_place(p, Vector3(0, 0.69, -23), 10.0)
+		"ridge":
+			# Stage the closing eye on the approach to the Sky Array. Advance
+			# exposure with the clock so the cut doesn't replay all storm ticks.
+			_game.flow.tick(380.0)
+			_game.time_left = _game.round_time - 380.0
+			_game._last_tick = 380
+			_game._update_deployment()
+			_place(p, Vector3(-5, 26.69, -632), 26.0)
+			_place(_game.bots[0], Vector3(-4, 26.69, -672), 15.0)
+			_place(_game.bots[1], Vector3(6, 26.69, -646), 23.0)
+			_place(_game.bots[2], Vector3(-12, 26.69, -660), 12.0)
+			for foe in _game.bots:
+				foe.shield = 0
+				foe.car.override_in = {"throttle": 0.43}
+			var rack := SpecialWeapons.of(p)
+			rack.give("homing")
+			rack.select("homing")
 		"frontier":
 			_place(p, Vector3(0, 0.69, 132), 18.0)
 	_game.cam.snap_to_target()
@@ -176,6 +197,11 @@ func _physics_process(delta: float) -> bool:
 			p.car.override_in = {"throttle": 1.0, "nitro": _age > 1.1 and _age < 2.0}
 		"ramp":
 			p.car.override_in = {"throttle": 1.0}
+		"ridge":
+			p.car.override_in = {"throttle": 0.75, "nitro": _age > 1.98 and _age < 2.52}
+			p.want_mg = _age > 0.4 and _age < 1.92
+			if _age >= 1.12 and not _fired:
+				_fired = SpecialWeapons.of(p).fire()
 		"frontier":
 			p.car.override_in = {"throttle": 1.0, "nitro": _age > 1.85 and _age < 2.9}
 	return false

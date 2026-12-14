@@ -762,7 +762,7 @@ var _last_move_tick := 0
 ## Order fast drive-through proposals after the next movement reducer on
 ## this seat's socket. Drop stale proposals on a disconnect, KO or pause.
 func claim_on_next_pose(pad_id: String) -> void:
-	_crossed_pads[pad_id] = {"expires": Engine.get_physics_frames() + 4, "retry": false}
+	_crossed_pads[pad_id] = {"expires": Engine.get_physics_frames() + 4}
 
 
 func send_car(car: RigidBody3D, tick: int) -> void:
@@ -786,26 +786,20 @@ func _after_pose(tick: int) -> void:
 	var batch := _crossed_pads
 	_crossed_pads = {}
 	for id in batch:
-		if Engine.get_physics_frames() <= batch[id].expires:
-			var call := claim_pickup(id)
-			if call and not batch[id].retry:
-				_watch_crossing(call, id, tick)
-
-
-## A frame stall can bunch two movement updates inside the server's 30 ms
-## gate. A rejected crossing gets one more try against a newer pose, only
-## for the next 100 ms of driving. Never retry contention or lost requests.
-func _watch_crossing(call: SpacetimeDBReducerCall, pad_id: String, tick: int) -> void:
-	var expires := Engine.get_physics_frames() + 6
-	var generation := drops
-	await call.wait_for_response(0.25)
-	if call.error_message != "too far from the pad" or _leaving or resyncing or drops != generation \
-			or Engine.get_physics_frames() > expires:
-		return
-	if _last_move_tick > tick:
-		claim_pickup(pad_id)
-	else:
-		_crossed_pads[pad_id] = {"expires": expires, "retry": true}
+		if Engine.get_physics_frames() > batch[id].expires:
+			continue
+		# A car can cover the entire wing pickup before a round-trip.
+		# Keep one retry ordered behind the very next pose. The first
+		# response may still be in flight. Cooldown and contact are
+		# always checked atomically by the server on both requests.
+		if batch[id].has("first"):
+			var first: SpacetimeDBReducerCall = batch[id].first
+			if tick > batch[id].tick and (not first.is_completed() or first.error_message == "too far from the pad"):
+				claim_pickup(id)
+			continue
+		var call := claim_pickup(id)
+		if call:
+			_crossed_pads[id] = {"expires": Engine.get_physics_frames() + 6, "tick": tick, "first": call}
 
 
 func activate_signature(seq: int) -> void:

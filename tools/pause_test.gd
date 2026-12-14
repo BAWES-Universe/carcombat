@@ -87,12 +87,20 @@ func _process(_delta: float) -> bool:
 			_check(menu._support and menu._support.visible, "support opens within settings")
 			_escape()
 			_check(_pause._settings == menu and menu._panel.visible, "first Escape leaves support")
-			_escape()
+			var back := menu.find_child("SettingsBack", true, false) as Button
+			_check(back != null and root.get_visible_rect().encloses(
+				back.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, back.size)),
+				"settings Back stays entirely inside the viewport")
+			if back:
+				_click(back)
 		4:
 			_check(_pause._settings == null, "settings closes back to pause")
 			_check(_pause.is_open() and paused, "still paused after settings")
 			_check(_pause._buttons.settings.is_visible_in_tree() and root.gui_get_focus_owner() == _pause._buttons.settings,
 				"pause regains focus on the opener")
+			_click(_pause._buttons.settings)
+			_escape()
+			_check(_pause._settings == null and paused, "Escape closes settings without resuming")
 			_escape()
 			_check(not paused and not _pause.is_open(), "resume unpauses")
 		5:

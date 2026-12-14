@@ -262,7 +262,10 @@ func _build_left() -> VBoxContainer:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = "Royale detail from the next match. Auto follows the graphics preset."
 		detail.add_child(b)
-	detail.add_child(_note("Next match"))
+	# A wrapping help note reserves 400 px, pushing Back past the viewport.
+	var timing := _label("Next match", 19)
+	timing.add_theme_color_override("font_color", UITheme.SOFT)
+	detail.add_child(timing)
 	_foliage.pressed.connect(_cycle_detail.bind(true))
 	_terrain.pressed.connect(_cycle_detail.bind(false))
 	var display := HBoxContainer.new()
@@ -413,6 +416,7 @@ func _build_controls() -> VBoxContainer:
 	_reset.focus_exited.connect(_disarm_reset)
 	brow.add_child(_reset)
 	var back := _button("BACK", 28)
+	back.name = "SettingsBack"
 	back.custom_minimum_size = Vector2(392, 52)
 	back.pressed.connect(close)
 	brow.add_child(back)

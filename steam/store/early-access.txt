@@ -1,0 +1,30 @@
+EARLY ACCESS QUESTIONNAIRE  /  DRAFT FOR OWNER REVIEW
+Publish only if the schedule, pricing intent, feedback channel and build match your actual plans. The time estimate below is a proposal.
+
+Why Early Access?
+
+The best test for a car fight is a group of friends who learn each other’s habits. We want to see which routes become traps, which signature moves still feel fair after twenty matches, and how much time a group spends getting back into the same room. Early Access gives us a way to tune the game with those groups while people can already enjoy the full match loop.
+
+Approximately how long will this game be in Early Access?
+
+We currently estimate about a year. That could change as we learn how well the game runs on different PCs and how the online service performs with a larger audience.
+
+How is the full version planned to differ from the Early Access version?
+
+Our priorities are wider hardware coverage, stronger online reliability and more variety in how matches play out. We want feedback to guide the order of that work. We have no fixed list of additional maps or modes to announce.
+
+What is the current state of the Early Access version?
+
+Six playable drivers have their own cars, signature moves and stories. You can play against bots, share a PC in two-player split-screen or play online. Dust Crown has two large maps and supports up to 32 drivers online with bot fill. Other activities include team battles, Bounty, Heatball, 965 Rush time trials and a tournament. See About This Game for the full description. Online balance and performance remain areas of active work.
+
+Will the game be priced differently during and after Early Access?
+
+We may revisit the price as development progresses. Please base your purchase on the game you can play today.
+
+How are you planning on involving the Community in your development process?
+
+We plan to gather feedback through Steam Discussions and post updates on Steam. Replays of a close escape or an unfair hit help us understand balance. For performance issues, the game can make a local benchmark report that you can choose to share.
+
+SAVE NOTICE
+
+Updates during Early Access may change progression, records or how online accounts work. Back up a career before switching branches. Demo progress is separate.

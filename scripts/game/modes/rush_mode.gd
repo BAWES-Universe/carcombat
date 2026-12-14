@@ -82,6 +82,8 @@ func _reset_at(p: Vector3) -> void:
 
 
 func _cue(id: String, pitch := 1.0) -> void:
+	if not AudioDirector.playback_enabled():
+		return
 	_audio.stream = AudioDirector.load_stream(id)
 	_audio.pitch_scale = pitch
 	_audio.play()

@@ -2,13 +2,13 @@ extends SceneTree
 ## Offline art direction for the store team. See docs/STEAM_STORE.md.
 ## The camera, inputs and starting grid are staged. Projectile flight, collisions,
 ## tyre slip, boost, scoring, lights, weather and post effects belong to the game.
-const FACES := preload("res://scripts/ui/driver_faces.gd")
 const BEATS := {
 	"runway": {"map": "safat", "still": 2.02},
 	"clash": {"map": "safat", "mode": "clash", "still": 2.08},
 	"market": {"map": "souq", "still": 1.85, "variant": "police"},
 	"kickoff": {"map": "furnace", "mode": "heatball", "still": 1.43},
 	"ramp": {"map": "junkyard", "still": 1.44},
+	"ridge": {"map": "jal", "mode": "royale", "still": 1.64, "variant": "raider"},
 	"frontier": {"map": "wafra", "mode": "royale", "still": 2.5, "variant": "desert"},
 }
 var _beat := "runway"
@@ -17,6 +17,7 @@ var _still := -1.0
 var _clean := false
 var _track := false
 var _movie := false
+var _end := 5.0
 var _scene
 var _game
 var _lens: Camera3D
@@ -40,6 +41,8 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--beat="):
 			_beat = arg.trim_prefix("--beat=")
+		elif arg.begins_with("--quality="):
+			continue  # PostFX preset
 		elif arg.begins_with("--at="):
 			_still = arg.trim_prefix("--at=").to_float()
 		elif arg.begins_with("--out="):
@@ -49,6 +52,8 @@ func _initialize() -> void:
 		elif arg == "--track":
 			_track = true
 			_clean = true
+		elif arg.begins_with("--end="):
+			_end = clampf(arg.trim_prefix("--end=").to_float(), 1.0, 5.0)
 		elif arg == "--movie":
 			_movie = true
 		else:
@@ -66,15 +71,10 @@ func _initialize() -> void:
 	if not _movie and not (_still >= 0.1 and _still <= 5.0):
 		_fail("Still time must be between 0.1 and 5 seconds.")
 		return
-	# Mirror the public Steam package. These originals are deliberately outside
-	# the editor's import path and cannot be substituted by a user's art cache.
-	FACES.field_cast = true
-	for driver in FACES.CROPS:
-		var art := Image.load_from_file("res://tools/release/content_audit_helmets/%s.png" % driver)
-		if not art or art.is_empty():
-			_fail("Missing helmet for " + driver)
-			return
-		FACES._prints[driver] = ImageTexture.create_from_image(art)
+	# Mirror the public Steam field package, even in editor captures.
+	if not preload("res://tools/steam_scene.gd").install():
+		_fail("Missing field art")
+		return
 	UserSettings.driver_voices = false
 	UserSettings.driver_captions = false
 	_scene = load("res://main.tscn").instantiate()
@@ -88,7 +88,10 @@ func _initialize() -> void:
 		opts.merge({"bots": 0, "rivals": ["hero", "raider"]})
 	else:
 		opts["variant"] = cue.get("variant", "hero")
-		if _beat != "frontier":
+		if _beat == "ridge":
+			opts["seed"] = 966
+			opts["bots"] = 3
+		elif _beat != "frontier":
 			opts["bots"] = 1 if _beat == "runway" else 3
 	_scene.game_options = opts
 	root.add_child(_scene)
@@ -114,6 +117,7 @@ func _place(c, pos: Vector3, speed: float) -> void:
 
 
 func _stage() -> void:
+	preload("res://tools/steam_scene.gd").mute_score()
 	_game = _scene.game
 	if not is_instance_valid(_game):
 		_fail("Could not start an offline match")
@@ -147,6 +151,23 @@ func _stage() -> void:
 			_place(p, Vector3(29, 0.69, 70), 8.0)
 		"ramp":
 			_place(p, Vector3(0, 0.69, -23), 10.0)
+		"ridge":
+			# Stage the closing eye on the approach to the Sky Array. Advance
+			# exposure with the clock so the cut doesn't replay all storm ticks.
+			_game.flow.tick(380.0)
+			_game.time_left = _game.round_time - 380.0
+			_game._last_tick = 380
+			_game._update_deployment()
+			_place(p, Vector3(-5, 26.69, -632), 26.0)
+			_place(_game.bots[0], Vector3(-4, 26.69, -672), 15.0)
+			_place(_game.bots[1], Vector3(6, 26.69, -646), 23.0)
+			_place(_game.bots[2], Vector3(-12, 26.69, -660), 12.0)
+			for foe in _game.bots:
+				foe.shield = 0
+				foe.car.override_in = {"throttle": 0.43}
+			var rack := SpecialWeapons.of(p)
+			rack.give("homing")
+			rack.select("homing")
 		"frontier":
 			_place(p, Vector3(0, 0.69, 132), 18.0)
 	_game.cam.snap_to_target()
@@ -176,6 +197,11 @@ func _physics_process(delta: float) -> bool:
 			p.car.override_in = {"throttle": 1.0, "nitro": _age > 1.1 and _age < 2.0}
 		"ramp":
 			p.car.override_in = {"throttle": 1.0}
+		"ridge":
+			p.car.override_in = {"throttle": 0.75, "nitro": _age > 1.98 and _age < 2.52}
+			p.want_mg = _age > 0.4 and _age < 1.92
+			if _age >= 1.12 and not _fired:
+				_fired = SpecialWeapons.of(p).fire()
 		"frontier":
 			p.car.override_in = {"throttle": 1.0, "nitro": _age > 1.85 and _age < 2.9}
 	return false
@@ -193,7 +219,7 @@ func _process(_delta: float) -> bool:
 		_lens.look_at_from_position(pos + Vector3(-11, 3, 7).lerp(Vector3(-6, 2.4, 5), t),
 			pos + Vector3(0, 0.6, -6.0))
 	if _movie:
-		if _age >= 5.0:
+		if _age >= _end:
 			# Release active emitters and mixer voices before closing the writer.
 			_scene.queue_free()
 	elif _age >= _still:

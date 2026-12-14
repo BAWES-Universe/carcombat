@@ -11,6 +11,7 @@ const NAMES := {"deathmatch": "Free for all", "team_deathmatch": "Teams", "royal
 var social = preload("res://scripts/steam/steam_social.gd").new()
 var progress = preload("res://scripts/steam/steam_progress.gd").new()
 var connected := false
+var _demo := OS.has_feature("steam_demo")
 var deck := false
 var panel
 var _api
@@ -32,22 +33,28 @@ func _ready() -> void:
 			if _api.getAppID() == app and _api.getSteamID() > 0:
 				connected = true
 				deck = OS.get_environment("SteamDeck") == "1" or _api.isRunningOnSteamHardware() == ClassDB.class_get_integer_constant(_api.get_class(), "STEAM_HARDWARE_TYPE_STEAM_DECK")
-				progress.start(_api)
-				social.start(_api)
-				social.room_requested.connect(_request, CONNECT_DEFERRED)
-				social.notice.connect(_notify)
+				UserSettings.deck = deck
+				if not _demo:
+					progress.start(_api)
+					social.start(_api)
+					social.room_requested.connect(_request, CONNECT_DEFERRED)
+					social.notice.connect(_notify)
 				_api.overlay_toggled.connect(_overlay)
 				if deck:
 					get_viewport().gui_focus_changed.connect(_keyboard)
 				set_process(true)
-				_cold_start.call_deferred()
+				if not _demo:
+					_cold_start.call_deferred()
 			else:
 				_api.steamShutdown()
 	DIAG.platform(connected, deck)
-	if OS.has_feature("steam") and not connected:
-		_notify("Steam unavailable   /   Local play and room codes are available.")
+	# The sampler always runs offline and already labels its mode. A
+	# connection notice would cover the badge and imply a failed login.
+	if OS.has_feature("steam") and not connected and not _demo:
+		var offline := not str(ProjectSettings.get_setting("steam/accounts/issuer", "")).is_empty()
+		_notify("Steam unavailable   /   Playing offline." if offline else "Steam unavailable   /   Local play and room codes are available.")
 	elif DIAG.interrupted:
-		_notify("Session interrupted   /   Settings → Display + Support")
+		_notify("Session interrupted   /   Settings   /   Display + Support")
 
 
 func _cold_start() -> void:
@@ -72,7 +79,8 @@ func _overlay(active: bool, _initiated: bool, _app: int) -> void:
 
 func _exit_tree() -> void:
 	if connected:
-		social.stop()
+		if not _demo:
+			social.stop()
 		_api.steamShutdown()
 	DIAG.finish()
 
@@ -86,6 +94,8 @@ func _process(delta: float) -> void:
 		var menu = get_tree().current_scene.get_node_or_null("MatchMenu")
 		if menu and not menu.visible:
 			menu.open_pause()
+	if _demo:
+		return
 	_poll += delta
 	if _poll >= 1.0:
 		refresh(_poll)
@@ -132,8 +142,19 @@ func refresh(delta := 0.0) -> void:
 	social.update(delta, status, active, joinable, humans)
 
 
+func view_full_game() -> bool:
+	var parent := int(ProjectSettings.get_setting("steam/parent_app_id", 0))
+	if not _demo or parent <= 0 or parent == 480:
+		_notify("Store page unavailable in this preview.")
+		return false
+	if connected and _api.isOverlayEnabled():
+		_api.activateGameOverlayToStore(parent, 0)
+		return true
+	return OS.shell_open("https://store.steampowered.com/app/%d/" % parent) == OK
+
+
 func open_friends() -> void:
-	if not connected or not get_tree().current_scene or is_instance_valid(panel):
+	if _demo or not connected or not get_tree().current_scene or is_instance_valid(panel):
 		return
 	refresh()
 	panel = load("res://scripts/steam/steam_friends.gd").new(self)
@@ -152,8 +173,10 @@ func _notify(message: String) -> void:
 		_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_alert.position = Vector2(210, 14)
-		_alert.size = Vector2(860, 52)
+		# The sampler has room beside its badge. The full title has a
+		# wider First Drive card, so use the strip above it instead.
+		_alert.position = Vector2(300, 14) if _demo else Vector2(210, 0)
+		_alert.size = Vector2(680, 52) if _demo else Vector2(860, 36)
 		_alert.add_theme_font_size_override("font_size", 20)
 		_alert.add_theme_color_override("font_color", UITheme.GOLD)
 		var bg := StyleBoxFlat.new()

@@ -137,17 +137,30 @@ def build(args):
         project, payload = work / "game", work / "windows"
         payload.mkdir()
         stage(project, template, args.database)
+        field = getattr(args, "field", False)
+        if field:
+            import content_audit
+            import rights
+            if os.environ.get("JH_STEAM_CAST", "field") != "field":
+                raise ValueError("Remove JH_STEAM_CAST to create a field preview")
+            rights.check()
+            content_audit.prepare(project, public=True)
+            preset = project / "export_presets.cfg"
+            text = preset.read_text(encoding="utf-8").replace('custom_features=""', 'custom_features="steam_field_cast"')
+            preset.write_text(text, encoding="utf-8")
         env = dict(os.environ, XDG_CONFIG_HOME=str(work / "config"), XDG_DATA_HOME=str(work / "data"),
                    XDG_CACHE_HOME=str(work / "cache"), GODOT_SILENCE_ROOT_WARNING="1")
         cmd = [engine, "--headless", "--path", project]
         run(cmd + ["--import"], work, OUT / "import.log", env)
         run(cmd + ["--export-release", "Windows", payload / "Junkyard Heat.exe"], work, OUT / "export.log", env)
         verify(payload, version)
+        if field:
+            content_audit.verify_pack(payload / "Junkyard Heat.pck", "field")
         file = payload / "NOTICES.txt"
         run(cmd + ["-s", HERE / "notices.gd", "--", file], work, OUT / "notices.log", env)
         with file.open("a", encoding="utf-8") as dest:
             for name in ("assets/CREDITS.md", "assets/fonts/BLACK_OPS_ONE_OFL.txt", "addons/SpacetimeDB/LICENSE"):
-                dest.write("\n\n" + (ROOT / name).read_text(encoding="utf-8"))
+                dest.write("\n\n" + (project / name).read_text(encoding="utf-8"))
         readme = (HERE / "player.txt").read_text(encoding="utf-8").replace("@VERSION@", version)
         (payload / "READ ME.txt").write_text(readme, encoding="utf-8")
         # A release runtime, outside the source project, must load the actual shipped pack.
@@ -174,6 +187,7 @@ def build(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", default=ROOT / ".release-cache" / ENGINE)
+    parser.add_argument("--field", action="store_true", help="Match Steam field artwork and captions in an independent portable build")
     parser.add_argument("--tag", help="Require this release tag to match project.godot")
     parser.add_argument("--database", help="Bake in a Maincloud database override for this build only")
     parser.add_argument("--portable-only", action="store_true", help="Skip NSIS")

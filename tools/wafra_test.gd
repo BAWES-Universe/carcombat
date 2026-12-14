@@ -30,6 +30,7 @@ func _run() -> void:
 	await physics_frame
 	_space = terrain.get_world_3d().direct_space_state
 	_check_orchards(terrain)
+	_check_irrigation(terrain)
 	var grid := def.spawns_in(MapDef.GROUP_FFA)
 	_check(grid.size() == 32, "32 royale seats")
 	_check(def.pads.size() >= 100, "loot across the map")
@@ -97,3 +98,25 @@ func _check_orchards(terrain: Node3D) -> void:
 					"tree clear of shoulder at %s" % root_pos)
 			count += 1
 	_check(count >= 580, "date palms and shelter belts preserved")
+
+
+func _check_irrigation(terrain: Node3D) -> void:
+	# Headless map builds omit decorative leaf fans. Exercise them against
+	# the sampled ground and verify the mirrored swaths of harvested hay.
+	var grower := preload("res://scripts/world/wafra_green.gd").new()
+	grower._read_ground(terrain)
+	grower._irrigation()
+	var fields := {}
+	for parcel: Array in grower._parcels.get("lucerne", {}).values():
+		for shoot: Transform3D in parcel:
+			var p := Vector2(shoot.origin.x, shoot.origin.z)
+			var q := p.abs() - Vector2(640, 356)
+			var harvested := (q.y > -42 and q.y < -30) or (q.y > -10 and q.y < 6)
+			harvested = harvested or (q.y > 30 and q.y < 50 and q.x < 8)
+			_check(not harvested and shoot.is_finite(), "clear harvest lane at %s" % p)
+			_check(grower._road_gap(p) >= 16 and shoot.basis.y.length() < .65, "low shoots clear of shoulder at %s" % p)
+			fields[p.sign()] = true
+	_check(fields.size() == 4, "lucerne under every irrigation boom")
+	for detail in ["medium", "high"]:
+		var mesh: Mesh = grower.PLANTS.new().mesh("lucerne", detail)
+		_check(mesh.get_surface_count() == 1 and mesh.get_aabb().is_finite(), "leaf fans " + detail)

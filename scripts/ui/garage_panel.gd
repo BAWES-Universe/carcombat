@@ -36,7 +36,7 @@ static func context(bay) -> Array:
 		if o.has("variant"):
 			arena = CarRoster.PASS.checkpoint(bay.variant()).map
 	elif o.get("drills", false):
-		name = "FLIGHT SCHOOL"
+		name = "FIRST DRIVE" if o.get("first_drive", false) else "FLIGHT SCHOOL"
 	elif o.get("driver_duel", false) or o.get("night_duel", false):
 		name = "DRIVER DUEL" if bay.split else "NIGHT SHIFT"
 		arena = bay.NIGHT.CASES.get(bay.variant(), {}).get("map", arena)
@@ -237,7 +237,10 @@ static func _actions(ci: Control, bay, seat: int) -> void:
 		bay._hits.finish = Rect2(finish_x, 637, 223, 67)
 		D.prompt(ci, Vector2(34, 669), "B" if pad else "ESC", "BACK" if not bay.online or on else "LEAVE", D.IVORY, device)
 	elif pad:
-		D.prompt(ci, Vector2(x + 29, 669), "D-PAD", "PICK", D.IVORY, device)
+		if not bay.online and bay._pad(0) < 0 and not on:
+			D.prompt(ci, Vector2(x + 29, 669), "B", "BACK", D.IVORY, device)
+		else:
+			D.prompt(ci, Vector2(x + 29, 669), "D-PAD", "PICK", D.IVORY, device)
 	if not split:
 		D.prompt(ci, Vector2(186, 669), "R-STICK" if pad else "DRAG", "ROTATE", D.SOFT, device)
 	var id: String = bay.variant(seat)

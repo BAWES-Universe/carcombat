@@ -22,9 +22,9 @@ Choose **Play → Dust Crown** and pick **Jal Al-Zor** or **Wafra Frontier**. Tr
 
 ## Steam playtesting
 
-[Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. Steam editions use the original helmet illustrations and radio cues by default. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.
+[Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. The [First Light release checklist](docs/FIRST-LIGHT.md) covers the offline demo, the 32-person illustrated field, authorized online careers and public testing. Steam packages default to original illustrations and radio tones. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.
 
-[![Junkyard Heat Steam key art](docs/evidence/steam/capsules.jpg)](docs/STEAM_ART.md)
+[![Junkyard Heat Steam key art](docs/evidence/first-light/capsules.jpg)](docs/STEAM_ART.md)
 
 ## The Six · 0.12.0
 

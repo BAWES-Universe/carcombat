@@ -4,6 +4,7 @@ extends SceneTree
 
 const DIAG := preload("res://scripts/steam/steam_diagnostics.gd")
 const PRIVATE := "private-test-value"
+const BENCH := preload("res://scripts/steam/benchmark_report.gd")
 var _failures := 0
 var _backup := {}
 
@@ -43,7 +44,9 @@ func _run() -> void:
 	UserSettings.reset_defaults()
 	_test_storage_failure()
 	_diagnostics()
+	_benchmark()
 	await _menu()
+	await _title_alerts()
 	DIAG.finish()
 	_check(not FileAccess.file_exists(DIAG.MARKER) and DIAG.has_previous(), "clean exit removes marker and keeps last incident")
 	DIAG.start()
@@ -58,6 +61,28 @@ func _run() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("STEAM_DIAGNOSTICS_DONE fails=", _failures)
 	quit(_failures)
+
+
+func _title_alerts() -> void:
+	const FIRST := preload("res://scripts/game/first_drive.gd")
+	const DEMO := preload("res://scripts/ui/demo_sampler.gd")
+	# Both title variants see the same interrupted session. Removing either
+	# hub ends it, so keep both alive through the four-second notice.
+	var hubs := Node.new()
+	root.add_child(hubs)
+	for demo in [false, true]:
+		var hub := preload("res://scripts/steam/steam_hub.gd").new()
+		hub._demo = demo
+		hubs.add_child(hub)
+		await process_frame
+		var card := DEMO.BADGE if demo else FIRST.INVITE
+		var target := "demo badge" if demo else "First Drive"
+		_check(is_instance_valid(hub._alert) and hub._alert.visible
+			and not hub._alert.get_rect().intersects(card), "recovery banner clears " + target)
+	await create_timer(4.1).timeout
+	for hub in hubs.get_children():
+		_check(is_instance_valid(hub._alert) and not hub._alert.visible, "recovery banner clears itself")
+	hubs.free()
 
 
 func _test_storage_failure() -> void:
@@ -99,6 +124,25 @@ func _diagnostics() -> void:
 	DIAG.platform(false, false)
 
 
+func _benchmark() -> void:
+	_check(BENCH.adapter_label("NVIDIA GeForce RTX 4090 " + PRIVATE, "NVIDIA") == "NVIDIA RTX 4090",
+		"graphics report keeps the known model and drops arbitrary text")
+	_check(BENCH.software_renderer("llvmpipe (LLVM)") and BENCH.software_renderer("Microsoft Basic Render Driver"),
+		"software rendering is labelled separately")
+	var bench := BENCH.new()
+	var dt := PackedInt64Array()
+	dt.resize(100)
+	dt.fill(16000)
+	dt[2] = 51000
+	dt[3] = 120000
+	bench.add("SAMPLE", dt, 2300)
+	var row: Dictionary = bench.rows[0]
+	_check(row.p50 == 16.0 and row.p95 == 16.0 and row.p99 == 51.0 and row.worst == 120.0,
+		"percentiles include stalls")
+	_check(row.hitches == 2 and is_equal_approx(row.fps, 100.0 / 1.739) and row.ms == 2300,
+		"frame rate uses total wall time and reports startup separately")
+
+
 func _menu() -> void:
 	UITheme.apply(root)
 	var screen := SettingsMenu.new()
@@ -115,6 +159,7 @@ func _menu() -> void:
 		return
 	await process_frame
 	_check(panel.visible and not screen._panel.visible and panel._previous, "support starts with interrupted run")
+	_check(panel._run.disabled, "benchmark locked outside the title")
 	await _capture()
 	_tap(JOY_BUTTON_A)
 	_check(not panel._previous and panel._preview.text == DIAG.report(), "controller swaps back to live report")

@@ -29,7 +29,7 @@ All imported scans and terrain photographs below are from [Poly Haven](https://p
 | [Asphalt 04](https://polyhaven.com/a/asphalt_04) | Sergej Majboroda, Jenelle van Heerden | Diffuse |
 
 - The [Blender preparation script](../tools/blender/frontier_rocks.py) normalizes and simplifies the scans and derives the low-poly collision hulls. Source downloads are the 1K versions. Assets in `frontier/` are local, with no services or plug-ins required at runtime.
-- Original art created for the project under CC0 1.0 includes the [botanical atlas](../tools/branding/frontier_flora.py), trees and ground cover, [light and mineral maps](../tools/branding/frontier_light.py), [fissured stone relief](../tools/branding/frontier_shale.py), offshore and desert profiles, woven camp motifs inspired by Al Sadu, falcons, dhow frames, farm machinery and oil installations. The project’s existing sky panoramas and surface textures retain their credits below.
+- Original art created for the project under CC0 1.0 includes the [botanical atlas](../tools/branding/frontier_flora.py), trees and ground cover, [Wafra irrigation and hay cutting survey](../tools/branding/frontier_pivot.py), [light and mineral maps](../tools/branding/frontier_light.py), [fissured stone relief](../tools/branding/frontier_shale.py), offshore and desert profiles, woven camp motifs inspired by Al Sadu, falcons, dhow frames, farm machinery and oil installations. The project’s existing sky panoramas and surface textures retain their credits below.
 - Free creation and capture tools include Godot 4.6.3 (MIT), Blender (GPL), Python, NumPy and SciPy (BSD), Pillow (HPND), Mesa llvmpipe, Xvfb, ImageMagick, FFmpeg and x264. The map previews and [field guide](../docs/LIVING-FRONTIERS.md) show the game’s own scenes. Existing game assets retain their respective licenses.
 
 ## Play menu
@@ -117,7 +117,7 @@ Every file below is produced by a script in this repo — rerun the script to re
 | `assets/audio/*.wav`, `assets/audio/music_{loop,pursuit}.ogg` | [Audio notes](../tools/audio/README.md), `tools/audio/{gen_audio,dust_crown_score}.py` | Original CC0 synthesis including engine, tyres, combat, rain, thunder and the two layers of *After the Ferry*. No recordings. |
 | `assets/models/car_hero/car_{raider,scrap,desert,police,toxic}_body.glb` | `tools/blender/{build_hero_car,crown_bodykits}.py` with Blender 4.3 | Five original CC0 body kits on the same chassis. |
 | `assets/fonts/Safat{Text,Display}.ttf` | `python3 tools/branding/safat_type.py` with Shapely 2 and fontTools | Original CC0 typefaces drawn from scratch on a 12-unit grid. No source fonts. |
-| Helmet portraits through 0.11.0 and Steam field cast (`tools/release/content_audit_helmets/`, commit `8f00854`) | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
+| Legacy helmet portraits through 0.11.0 and previous Steam prototype (`tools/release/content_audit_helmets/`, commit `8f00854`) | `tools/branding/drivers.py` and Inkscape | Original CC0 vector illustrations of the six drivers. |
 | Safat Airfield and its thumbnail | `scripts/world/safat_{airfield,freighter}.gd`, `scripts/shaders/safat_runway.gdshader`, `tools/map_shots.gd` | Fictional airport, marks and freighter built in Godot using original geometry and project materials. |
 | Weather, sand wall, puddles and shield | `scripts/shaders/` | Original procedural effects using generated noise and existing concrete. |
 | `assets/audio/heatball_{tick,kickoff,goal}.wav` | `python3 tools/audio/gen_heatball.py` | Original CC0 synthesis from oscillators and seeded noise. No recorded samples. |
@@ -229,3 +229,15 @@ Original menu graphics drawn in Godot with the existing in-game cars, portraits,
 - The four original 605 ms warnings in `audio/tell_*.wav` are CC0 1.0. Rebuild them with [gen_pickup_audio.py](../tools/audio/gen_pickup_audio.py) and NumPy. The mixes use the game's existing radio performances and captions, with attribution in [The Six](../docs/THE-SIX.md). The [Steam rights policy](../docs/STEAM_RIGHTS.md) still applies to voices and portraits.
 - Original CC0 1.0 artwork includes the pulse fields, cast graphics, woven charge seal, new date-palm bark and lucerne in [frontier_flora.py](../tools/branding/frontier_flora.py) and sedimentary relief in [frontier_shale.py](../tools/branding/frontier_shale.py). The generators use Python, Pillow and NumPy. These contributions are covered by the [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/).
 - The demonstrations use the existing game, fonts and audio. Capture and encoding use Godot 4.6.3, Mesa, Xvfb, FFmpeg and x264. No material from the reference games is included.
+
+
+## First Light
+
+- The 32 original vector portraits in `field_cast/` and `challengers/` use the [project generator](../tools/branding/challengers.py) and original driver data. CC0 1.0. Production tools include Python (PSF), SVG and Inkscape (GPL). The Steam field build uses the six named portraits in place of the studio set.
+- The three store-only backgrounds in [steam/art](../steam/art/) were made with OpenAI image generation from Junkyard Heat's own Godot capsule illustration and subsequent original output. The wordmark is drawn separately with Black Ops One (OFL). The project dedicates its interest in these compositions to CC0 1.0 to the extent it can do so. AI output may be non-exclusive. They stay out of the player depot and are disclosed in [the store notes](../docs/STEAM_STORE.md).
+- Capture and encoding use Godot 4.6.3, Mesa, Xvfb and FFmpeg with x264 (GPL). The trailer uses the project's synthesized sounds and music. No extra music or voice license is needed for that cut.
+
+### First Light environments
+
+- The original Wafra pivot texture, `assets/frontier/wafra_pivot.png`, is generated under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) with Python, NumPy, SciPy and Pillow. Its [generator](../tools/branding/frontier_pivot.py) uses no source images.
+- The four `assets/frontier/roadside_*.res` meshes are geometry baked from this project's CC0 trail designs for the farm, pump, dhow and camp. Rebuild with Godot 4.6.3 using `--headless -s tools/frontier_stops_test.gd -- --bake`. The existing texture and sky credits still apply.

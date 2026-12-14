@@ -2,10 +2,12 @@
 
 **Start with a private two-account build.** The Steam client discovers and invites friends. SpacetimeDB runs the match. A driver can also use the existing room code path. A Steam party lasts through arena changes and rematches until you leave, lose Steam connectivity or close the game.
 
-[![Steam store and library key art](evidence/steam/capsules.jpg)](STEAM_ART.md)
+[![Steam store and library key art](evidence/first-light/capsules.jpg)](STEAM_ART.md)
 
 | Goal | Open |
 |---|---|
+| Prepare the new release | [First Light](FIRST-LIGHT.md) |
+| Lock an online app to licensed players, host the verifier and test XP recovery | [Steam accounts](STEAM_ACCOUNT.md) |
 | Test on Windows, build a Playtest or demo, stage a SteamPipe upload, set up Steam Input | [Build and depot instructions](STEAM_BUILD.md) |
 | Publish the presence token and try the social flow | [Friends and parties](#friends-and-parties) |
 | Configure Cloud, nine achievements, five stats and three friends leaderboards | [Steamworks configuration](STEAM_PROGRESS.md) |

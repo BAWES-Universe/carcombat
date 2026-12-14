@@ -17,6 +17,19 @@ The [original Control Room guide](evidence/controls/after-guide.jpg) and older c
 
 Try **Controls → Safat Flight School**. In the last drill, Homing takes **2** and Freeze takes **3**. Select Freeze with **3**, a wheel turn or the indicated D-pad direction. Hold the gun and launch the ice shot. Keep the gun down as you select another weapon. Both sides of the HUD show their own live button.
 
+## First Drive
+
+On a new profile, press **F**, **RB** or **R1** on the title screen, or click **First Drive**. **Play** stays focused for anyone who wants to go straight to a match. You can replay from **Controls → First Drive** at any rank.
+
+1. Pick any driver in the Garage. Drive straight through the Heat pickup on the Safat runway and hold boost.
+2. At the firing line, hold the machine gun to earn your signature. Training parks the car so you can try the controls at your own pace.
+3. Select the signature with **R** or D-pad left, then fire with right click, **RB** or **R1**. The prompts follow your actual bindings. Try another driver to learn a different effect.
+4. Start a real free-for-all against four opponents in your chosen car, or take on the five Flight School drills in the full game. Training grants no career rewards.
+
+On a fresh Deck profile the game starts on Performance with full-resolution menus. A saved graphics preset wins. To try split screen, use two controllers or a keyboard and one controller. If you try it with just the built-in Deck pad, press **B** in the local Garage to unready and back out.
+
+The Steam demo has four offline choices. **First Drive**, **Dust Crown** with 15 AI rivals on Wafra Frontier, **Free For All** at Safat and **Heatball** at the Furnace each open the same Garage. **Add Player 2** switches the lower row to co-op against two bots or opposing teams in Heatball. **Remove Player 2** restores solo play. Use **View Full Game** for the Steam store page once the real app has a public page.
+
 ## What changes in a fight
 
 | Run | Long Road [#69](https://github.com/BAWES-Universe/carcombat/pull/69) | Control Room |

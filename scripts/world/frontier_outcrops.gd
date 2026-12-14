@@ -141,7 +141,7 @@ func _scatter(parent: Node3D) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://scripts/shaders/frontier_rock.gdshader")
 	material.set_shader_parameter("cliff", load("res://assets/frontier/cliff_side_diff_1k.jpg"))
-	material.set_shader_parameter("fissure", load("res://assets/frontier/rock_face_03_diff_1k.jpg"))
+	material.set_shader_parameter("fissure", load("res://assets/frontier/shale.png" if _jal else "res://assets/frontier/rock_face_03_diff_1k.jpg"))
 	material.set_shader_parameter("jal", _jal)
 	var region := "jal" if _jal else "wafra"
 	material.set_shader_parameter("survey", load("res://assets/frontier/" + region + "_light.png"))

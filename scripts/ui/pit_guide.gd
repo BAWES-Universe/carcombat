@@ -57,22 +57,29 @@ var _pad_id := -1
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var close := _action("BACK", Vector2(60, 626), 179)
+	var close := _action("BACK", Vector2(60, 626), 132)
 	close.pressed.connect(go_back)
-	var updates := _action("RELEASES", Vector2(1014, 626), 205)
-	updates.pressed.connect(func(): OS.shell_open(RELEASE.DOWNLOADS))
+	# Steam handles its own updates. No external browser needed on Deck.
+	var demo := preload("res://scripts/ui/demo_sampler.gd").enabled
+	if not OS.has_feature("steam") and not demo:
+		var updates := _action("RELEASES", Vector2(1033, 626), 185)
+		updates.pressed.connect(func(): OS.shell_open(RELEASE.DOWNLOADS))
 	_preview = _action("", Vector2(695, 23), 222)
 	_preview.pressed.connect(_switch_preview)
 	_update_preview()
-	_toggle = _action("PICKUP GUIDE", Vector2(257, 626), 285)
+	_toggle = _action("PICKUP GUIDE", Vector2(204, 626), 237)
 	_toggle.pressed.connect(_toggle_guide)
-	var school := _action("SAFAT FLIGHT SCHOOL", Vector2(560, 626), 436)
-	school.pressed.connect(func(): garage_requested.emit(preload("res://scripts/game/runway_drills.gd").options()))
+	var training := _action("FIRST DRIVE", Vector2(453, 626), 386 if demo else 222)
+	training.pressed.connect(func(): garage_requested.emit(preload("res://scripts/game/first_drive.gd").options()))
+	var primary := training
+	if not demo:
+		primary = _action("SAFAT FLIGHT SCHOOL", Vector2(687, 626), 334)
+		primary.pressed.connect(func(): garage_requested.emit(preload("res://scripts/game/runway_drills.gd").options()))
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
-			school.grab_focus()
+			primary.grab_focus()
 	)
-	school.grab_focus()
+	primary.grab_focus()
 
 
 func _action(text: String, at: Vector2, w: float) -> Button:
@@ -140,7 +147,10 @@ func _draw() -> void:
 		_draw_guide()
 		return
 	D.heading(self, "CONTROLS", "CHANGE BINDINGS IN SETTINGS     /     " + RELEASE.version())
-	D.type(self, Vector2(349, 58), "FIRE BOTH AT ONCE    /    PICKUPS FILL THE FIRST OPEN SLOT", 19, D.GOLD, true)
+	var hint := "FIRE BOTH AT ONCE"
+	if not _preview.visible:
+		hint += "    /    PICKUPS FILL THE FIRST OPEN SLOT"
+	D.type(self, Vector2(349, 58), hint, 19, D.GOLD, true)
 	_draw_slots()
 	_draw_bank(60, "WEAPONS  /  VIEW", COMBAT)
 	_draw_bank(649, "DRIVE  /  GEAR", DRIVE)

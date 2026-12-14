@@ -231,7 +231,9 @@ func confirm(seat := 0) -> void:
 func _back(seat: int) -> void:
 	if locked[seat]:
 		locked[seat] = false
-	elif not seat:
+	elif not seat or (not online and _pad(0) < 0):
+		# With just the Deck controller, split assigns it to P2 so P1
+		# can use a keyboard. Never require a keyboard to back out.
 		cancelled.emit()
 
 
@@ -361,7 +363,7 @@ func ratings(seat: int) -> Dictionary:
 
 
 func signatures() -> bool:
-	return options.get("mode") not in ["rush", "heatball"] and not options.get("drills", false)
+	return options.get("first_drive", false) or (options.get("mode") not in ["rush", "heatball"] and not options.get("drills", false))
 
 
 func _draw_overlay() -> void:

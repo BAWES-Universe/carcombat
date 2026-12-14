@@ -2,7 +2,7 @@
 # FILE WILL NOT BE SAVED. MODIFY TABLES IN YOUR MODULE SOURCE CODE INSTEAD.
 class_name CarcombatModuleDb extends RefCounted
 
-const table_names : Array[StringName] = [&"car_state", &"car_upgrade", &"damage_event", &"duos_rescue", &"fire_event", &"game_match", &"heatball_state", &"heatball_stats", &"kill_event", &"map_object", &"match_player", &"pickup_pad", &"player", &"rival_room", &"salvage_drop", &"signature_state", &"unlock"]
+const table_names : Array[StringName] = [&"car_state", &"car_upgrade", &"damage_event", &"duos_rescue", &"fire_event", &"game_match", &"heatball_state", &"heatball_stats", &"kill_event", &"map_object", &"match_player", &"open_room", &"pickup_pad", &"player", &"rival_room", &"salvage_drop", &"signature_state", &"unlock"]
 
 var car_state: CarcombatCarStateTable
 var car_upgrade: CarcombatCarUpgradeTable
@@ -15,6 +15,7 @@ var heatball_stats: CarcombatHeatballStatsTable
 var kill_event: CarcombatKillEventTable
 var map_object: CarcombatMapObjectTable
 var match_player: CarcombatMatchPlayerTable
+var open_room: CarcombatOpenRoomTable
 var pickup_pad: CarcombatPickupPadTable
 var player: CarcombatPlayerTable
 var rival_room: CarcombatRivalRoomTable
@@ -34,6 +35,7 @@ func _init(p_local_db: LocalDatabase) -> void:
 	kill_event = preload('res://spacetime_bindings/schema/tables/carcombat_kill_event_table.gd').new(p_local_db)
 	map_object = preload('res://spacetime_bindings/schema/tables/carcombat_map_object_table.gd').new(p_local_db)
 	match_player = preload('res://spacetime_bindings/schema/tables/carcombat_match_player_table.gd').new(p_local_db)
+	open_room = preload('res://spacetime_bindings/schema/tables/carcombat_open_room_table.gd').new(p_local_db)
 	pickup_pad = preload('res://spacetime_bindings/schema/tables/carcombat_pickup_pad_table.gd').new(p_local_db)
 	player = preload('res://spacetime_bindings/schema/tables/carcombat_player_table.gd').new(p_local_db)
 	rival_room = preload('res://spacetime_bindings/schema/tables/carcombat_rival_room_table.gd').new(p_local_db)

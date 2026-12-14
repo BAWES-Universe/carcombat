@@ -5,7 +5,7 @@ const RULES := preload("res://scripts/game/storm_rules.gd")
 const FIELD_SIZE := 12
 
 const FRONTIER_SIZE := 16
-const EXTRA_DRIVERS := ["FAHAD", "MONA", "SALEH", "WAFA"]
+const INVITED := preload("res://scripts/game/challengers.gd")
 var _frontier := false
 var _placements := {}
 var _last_tick := 0
@@ -44,27 +44,42 @@ func _build_spawn_points() -> void:
 
 
 func _spawn_bot(def: Dictionary, i: int) -> void:
-	# Extra local seats reuse the chassis, with distinct callsigns in the feed.
-	if i >= BOT_DEFS.size():
-		def = def.duplicate()
+	# Maintain the original vehicles, stats and bot skills. Leave the five
+	# story rivals intact. Fill team duplicates with invited drivers.
+	var guest := ""
+	var kit: int = CarRoster.ORDER.find(def.variant)
+	var tour := options.get("tour") is int
+	var player_kit: String = options.get("variant", "hero")
+	if i < BOT_DEFS.size():
+		if not tour:
+			if def.variant == player_kit:
+				guest = INVITED.invitation(kit, match_seed, 0)
+			else:
+				var regular := CarRoster.info(def.variant)
+				def = def.duplicate()
+				def.merge({"name": regular.driver, "color": regular.accent,
+					"paint": regular.accent.darkened(0.3)}, true)
+	else:
 		var slot := i - BOT_DEFS.size()
-		var variant: String = CarRoster.ORDER[slot % CarRoster.ORDER.size()]
+		kit = slot % CarRoster.ORDER.size()
+		var variant: String = CarRoster.ORDER[kit]
 		var info := CarRoster.info(variant)
-		var driver: String = info.get("driver", info.name)
-		if options.get("tour") is int:
-			driver = BOT_DEFS[slot].name if slot < BOT_DEFS.size() else "FALCON"
-		elif slot >= CarRoster.ORDER.size():
-			driver = EXTRA_DRIVERS[slot - CarRoster.ORDER.size()]
-		def.merge(
-			{
-				"name": driver,
-				"variant": variant,
-				"color": info.accent,
-				"paint": info.accent.darkened(0.3)
-			},
-			true
-		)
+		def = def.duplicate()
+		def.merge({"name": info.driver, "variant": variant}, true)
+		if not tour and slot == 0 and variant != player_kit:
+			# The first five stock bots drive the other five cars.
+			def.merge({"color": info.accent, "paint": info.accent.darkened(0.3)}, true)
+		else:
+			guest = INVITED.invitation(kit, match_seed, 1 + slot / CarRoster.ORDER.size())
+	if guest:
+		var pilot := INVITED.info(guest)
+		def = def.duplicate()
+		def.merge({"name": pilot.driver.capitalize(), "color": pilot.accent, "paint": pilot.paint}, true)
 	super._spawn_bot(def, i)
+	if guest:
+		var driver: Combatant = bots.back()
+		INVITED.enroll(driver, guest)
+		INVITED.livery(driver.car.get_node_or_null("Visual"), guest)
 
 
 func start_round() -> void:

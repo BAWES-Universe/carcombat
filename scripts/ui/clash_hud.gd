@@ -362,4 +362,5 @@ func _results(mid: Vector2) -> void:
 	var keys := ["ENTER", "TAB", "ESC"]
 	if UITheme.using_pad():
 		keys = [UITheme.pad_label("A"), UITheme.pad_label("Y"), UITheme.pad_label("START")]
-	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["REMATCH", "NEXT ARENA", "MENU"], D.GOLD, 17)
+	var alternate := "DEMO HOME" if game.options.get("demo", false) else "NEXT ARENA"
+	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["REMATCH", alternate, "MENU"], D.GOLD, 17)

@@ -4,6 +4,7 @@ const CAR_SCENE := preload("res://scenes/car/car.tscn")
 const HUD_SCRIPT := preload("res://scripts/ui/hud.gd")
 const CAM_SCRIPT := preload("res://scripts/camera/chase_camera.gd")
 const DEV_OVERLAY := preload("res://scripts/dev/dev_overlay.gd")
+const DEMO := preload("res://scripts/ui/demo_sampler.gd")
 const TITLE_SCREEN := preload("res://scripts/ui/front_end.gd")   # FrontEnd extends Muse's TitleScreen (#32)
 const FPS_OVERLAY := preload("res://scripts/ui/fps_overlay.gd") # #28: F3 / settings, default off
 
@@ -27,6 +28,10 @@ func _ready() -> void:
 	# Map (#33): game_options.map > `-- --map=<id>` > MapRegistry.select() > default (junkyard).
 	if game_options is Dictionary and game_options.get("mode") == "heatball":
 		game_options["map"] = "furnace"
+	if DEMO.enabled and get_tree().current_scene == self:
+		if game_options == null or not DEMO.allowed(game_options):
+			game_options = {"map": "junkyard", "title_screen": true}
+		game_options.demo = true
 	map_def = MapRegistry.get_def(MapRegistry.requested_id(game_options))
 	MapRegistry.build_environment(map_def, self)
 	var world := MapRegistry.load_map(map_def.id, self)
@@ -94,7 +99,10 @@ func _ready() -> void:
 		add_child(menu)
 		add_child(preload("res://scripts/input/match_mouse.gd").new(game, menu))
 		if opts.get("drills", false) and game.mode_id() == "deathmatch" and not opts.has("online"):
-			add_child(preload("res://scripts/game/runway_drills.gd").new(game))
+			if opts.get("first_drive", false):
+				add_child(preload("res://scripts/game/first_drive.gd").new(game))
+			else:
+				add_child(preload("res://scripts/game/runway_drills.gd").new(game))
 		# Front door (Muse lane): the title screen owns the menu state. Shown when
 		# running as the real game, or when a tool asks for it explicitly.
 		if game_options == null or opts.get("title_screen", false):

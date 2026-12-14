@@ -7,7 +7,8 @@ const FACE := preload("res://scripts/ui/driver_faces.gd")
 const D := preload("res://scripts/ui/race_instruments.gd")
 const GROUP := &"signature_stages"
 const DRAW_RANGE := 150.0
-const LIFE := 2.1
+const INVITED := preload("res://scripts/game/challengers.gd")
+const LIFE := 3.25
 
 var _game
 var _screen := Control.new()
@@ -17,6 +18,9 @@ var _events: Array[Cast] = []
 class Cast:
 	var actor: int
 	var variant: String
+	var face: String
+	var contacts := {}
+	var loss := 0.0
 	var callsign: String
 	var team: int
 	var center: Vector3
@@ -29,6 +33,7 @@ class Cast:
 	func _init(driver, id: String, origin: Vector3, reach: float, delay: float) -> void:
 		actor = driver.get_instance_id()
 		variant = id
+		face = driver.get_meta("challenger", id)
 		callsign = driver.display_name.strip_escapes().left(16)
 		team = driver.team
 		center = origin
@@ -97,6 +102,30 @@ static func resolve(driver, variant: String, origin: Vector3, radius: float) -> 
 	show._payoff(driver, variant, origin, radius)
 
 
+## These come only from accepted hit events. In networked play they may
+## arrive in the same transaction as the release, in either order.
+static func contact(driver, victim, amount: float) -> void:
+	if amount <= 0:
+		return
+	var show = _stage(driver)
+	if show:
+		show._register(driver, victim, amount)
+
+
+func _register(driver, victim, amount: float) -> void:
+	var id: int = victim.get_instance_id()
+	for pulse in _events:
+		if pulse.actor != driver.get_instance_id() or pulse.radius <= 0 or pulse.contacts.has(id):
+			continue
+		pulse.contacts[id] = amount
+		pulse.loss += amount
+		for i in (2 if _split() else 1):
+			var cam = _camera(i)
+			if not UserSettings.reduced_motion and _viewer(i) == victim and is_instance_valid(cam) and cam.has_method("add_shake"):
+				cam.add_shake(0.23)
+		break
+
+
 func _split() -> bool:
 	return _game.get("cameras") != null and _game.cameras.size() == 2
 
@@ -139,7 +168,7 @@ func _announce(driver, variant: String, origin: Vector3, radius: float, delay: f
 	for i in (2 if _split() else 1):
 		var cam = _camera(i)
 		if _viewer(i) == driver and is_instance_valid(cam) and cam.has_method("signature_focus"):
-			cam.signature_focus(delay)
+			cam.signature_focus(delay, variant)
 
 
 func _payoff(driver, variant: String, origin: Vector3, radius: float) -> void:
@@ -153,7 +182,7 @@ func _payoff(driver, variant: String, origin: Vector3, radius: float) -> void:
 	for i in (2 if _split() else 1):
 		var cam = _camera(i)
 		if _viewer(i) == driver and is_instance_valid(cam) and cam.has_method("signature_focus"):
-			cam.signature_focus(0.0)
+			cam.signature_focus(0.0, variant)
 
 
 func _process(dt: float) -> void:
@@ -163,6 +192,11 @@ func _process(dt: float) -> void:
 		var source := instance_from_id(cast.actor)
 		var canceled: bool = cast.resolved < 0 and (not source or not source.alive)
 		if cast.age >= LIFE or _game.state != _game.PLAYING or canceled:
+			if canceled or _game.state != _game.PLAYING:
+				for seat in (2 if _split() else 1):
+					var cam = _camera(seat)
+					if is_instance_valid(cam) and cam.has_method("clear_signature_focus") and _viewer(seat) == source:
+						cam.clear_signature_focus()
 			cast.clear_warning()
 			_events.remove_at(i)
 	_screen.queue_redraw()
@@ -192,15 +226,21 @@ func _paint() -> void:
 		for cast in _events:
 			var offset: Vector3 = cast.center - viewer.car.global_position
 			var owned: bool = cast.actor == viewer.get_instance_id()
-			if not owned and offset.length_squared() > RADIO.RANGE * RADIO.RANGE:
+			var struck := cast.contacts.has(viewer.get_instance_id())
+			if not owned and not struck and (cast.age >= 2.25 or offset.length_squared() > RADIO.RANGE * RADIO.RANGE):
 				continue
 			var threat := cast.danger(viewer, offset)
 			# Imminent threats outrank my own cast. Only one caption per
 			# viewport, but expose bearings for simultaneous hostile waves.
 			if threat:
 				_bearing(camera, offset, span, split)
-			var score := 400.0 - (cast.windup - cast.age) if threat else (
-				200.0 - cast.age if owned else 100.0 - cast.age * 30.0 - offset.length())
+			var score := 100.0 - cast.age * 30.0 - offset.length()
+			if threat:
+				score = 400.0 - (cast.windup - cast.age)
+			elif owned:
+				score = 200.0 - cast.age
+			elif struck:
+				score = 150.0 - cast.age
 			if score > priority:
 				best = cast
 				priority = score
@@ -212,6 +252,8 @@ func _paint() -> void:
 		var tone: Color = CarRoster.info(best.variant).accent
 		if hazard or mine:
 			_edges(best, span, D.ALERT if hazard else tone, hazard)
+		if mine:
+			_glints(best, span, tone)
 		if best.windup > best.age and best.resolved < 0 and (mine or hazard):
 			_fuse(best, span, split, tone, hazard)
 		var k := scale_ui * (0.84 if split else 1.0)
@@ -222,18 +264,68 @@ func _paint() -> void:
 			base.x -= 125 * pow(1.0 - minf(1.0, best.age / 0.18), 3.0)
 			base.x -= 470 * pow(maxf(0, 1.0 - (LIFE - best.age) / 0.21), 2.0)
 		_screen.draw_set_transform(top + base * scale_ui, 0, Vector2.ONE * k)
-		_card(best, tone, mine, friendly, hazard)
+		if best.age >= 1.75 and best.resolved >= 0 and (mine or best.contacts.has(viewer.get_instance_id())):
+			_result(best, tone, viewer, mine)
+		elif best.age < 2.25:
+			_card(best, tone, mine, friendly, hazard)
+
+
+## Once the driver has spoken, leave room for the fight. The camera and
+## near-field lens glints are optional. The scored result is always readable.
+func _result(cast: Cast, tone: Color, viewer, mine: bool) -> void:
+	var kit := CarRoster.info(cast.variant)
+	var own_loss := float(cast.contacts.get(viewer.get_instance_id(), 0))
+	var ink := D.ALERT if own_loss > 0 else tone
+	var label: String = kit.signature
+	if mine and cast.loss > 0:
+		var hits := cast.contacts.size()
+		label = "%d HIT%s     %d DMG" % [hits, "S" if hits > 1 else "", roundi(cast.loss)]
+	elif own_loss > 0:
+		label = "%s    -%d" % [kit.signature, roundi(own_loss)]
+	elif mine and cast.radius <= 0:
+		label = "HEAT REFILL" if cast.variant == "raider" else "REPAIR PULSE"
+	var width := 263.0
+	D.plate(_screen, Rect2(-38, 0, width + 34, 68), Color(D.INK, 0.92), D.INK, 17)
+	FACE.badge(_screen, cast.face, Rect2(1, 2, 64, 64))
+	var bio := INVITED.info(cast.face)
+	_screen.draw_string(D.SMALL, Vector2(78, 24), bio.driver, HORIZONTAL_ALIGNMENT_LEFT, 150, 19, ink)
+	_screen.draw_string(D.SMALL, Vector2(76, 53), label, HORIZONTAL_ALIGNMENT_LEFT, 181, 25, D.IVORY)
+	var life := (LIFE - cast.age) / (LIFE - 1.75)
+	_screen.draw_rect(Rect2(65, 64, 180 * life, 3), ink)
+
+
+func _glints(cast: Cast, span: Vector2, ink: Color) -> void:
+	if cast.resolved < 0 or UserSettings.reduced_motion:
+		return
+	var t := (cast.age - cast.resolved) / .67
+	if t >= 1:
+		return
+	# Bars of reflected light run outwards along the screen edge after a
+	# strike. Keep the central 64% clear for bodies, aiming and split HUDs.
+	for side: int in [-1, 1]:
+		var edge := span.x * (1 if side == 1 else 0)
+		for j in 9:
+			var line := clampf((t - (j % 4) * .04) / .84, 0., 1.)
+			var front := 1.0 - pow(1.0 - line, 2.)
+			var trail := sin(line*PI)
+			var x := -side * (1.0 - front) * span.x * (.11 + (j % 3) * .025)
+			var y := span.y * (.16 + .085 * j)
+			var tip := Vector2(edge + x, y)
+			var tail := tip - Vector2(side * 80.0, (j - 4) * 8.0) * trail
+			_screen.draw_line(tip, tail, Color(ink, .55 * trail), 3.5, true)
+			_screen.draw_line(tip, tip.lerp(tail, .45), Color(D.IVORY, .84 * trail), 1.5, true)
 
 
 func _card(cast: Cast, tone: Color, mine: bool, friendly: bool, hazard: bool) -> void:
-	var face := CarRoster.info(cast.variant)
+	var kit := CarRoster.info(cast.variant)
+	var face := INVITED.info(cast.face)
 	var label: String = face.driver
 	if not mine and cast.callsign and cast.callsign.to_upper() != face.driver:
 		label += "    /    " + cast.callsign.to_upper()
 	else:
 		label += "    /    " + face.district
 	var ink := D.ALERT if hazard else (D.CYAN if friendly else tone)
-	var quote := RADIO.line(cast.variant) if UserSettings.driver_captions else ""
+	var quote: String = face.get("line", RADIO.line(cast.variant)) if UserSettings.driver_captions else ""
 	var h := 108 if quote else 86
 	# A sun disk behind the printed driver, framed by a woven end stop.
 	D.plate(_screen, Rect2(-64, 4, 464, h), Color(D.INK, 0.95), D.INK, 26)
@@ -244,12 +336,12 @@ func _card(cast: Cast, tone: Color, mine: bool, friendly: bool, hazard: bool) ->
 		_screen.draw_polyline(PackedVector2Array([p + Vector2.UP * 10, p + Vector2.RIGHT * 8,
 			p + Vector2.DOWN * 10, p + Vector2.LEFT * 8, p + Vector2.UP * 10]), Color(D.INK, 0.75), 2.0, true)
 	var portrait := 145 if quote else 123
-	FACE.figure(_screen, cast.variant, Rect2(59 - portrait * 0.5, -32, portrait, portrait), cast.age)
+	FACE.figure(_screen, cast.face, Rect2(59 - portrait * 0.5, -32, portrait, portrait), cast.age)
 	D.plate(_screen, Rect2(-55, h, 425, 5), tone, tone, 2)
-	var name_size := mini(19, floori(19 * 232.0 / maxf(1, D.SMALL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)))
-	_screen.draw_string(D.SMALL, Vector2(148, 26), label, HORIZONTAL_ALIGNMENT_LEFT, 232, maxi(15, name_size), ink.lightened(0.12))
-	_screen.draw_string(D.SMALL, Vector2(142, 66), face.signature, HORIZONTAL_ALIGNMENT_LEFT, 228, 39, D.IVORY)
-	HudIcons.draw_emblem(_screen, face.emblem, Vector2(353, 47), 18, tone)
+	var name_size := mini(19, floori(19 * 221.0 / maxf(1, D.SMALL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)))
+	_screen.draw_string(D.SMALL, Vector2(159, 26), label, HORIZONTAL_ALIGNMENT_LEFT, 221, maxi(15, name_size), ink.lightened(0.12))
+	_screen.draw_string(D.SMALL, Vector2(142, 66), kit.signature, HORIZONTAL_ALIGNMENT_LEFT, 228, 39, D.IVORY)
+	HudIcons.draw_emblem(_screen, kit.emblem, Vector2(353, 47), 18, tone)
 	if quote:
 		var font := ThemeDB.fallback_font
 		var px := 21
@@ -260,7 +352,14 @@ func _card(cast: Cast, tone: Color, mine: bool, friendly: bool, hazard: bool) ->
 
 
 func _fuse(cast: Cast, span: Vector2, split: bool, tone: Color, hazard: bool) -> void:
-	var c := Vector2(span.x * 0.5, 74 if split else 176)
+	# Leave the centre clear for the opening signal, storm and duos strip.
+	var y := 104.0
+	match _game.mode_id():
+		"bounty":
+			y = 120.0
+		"royale", "duos":
+			y = 205.0
+	var c := Vector2(span.x * 0.5, 74.0 if split else y)
 	var color := D.ALERT if hazard else tone
 	var left := cast.windup - cast.age
 	D.field(_screen, Rect2(c.x - 109, c.y - 19, 218, 44), Color(D.INK, 0.92))

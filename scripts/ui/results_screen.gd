@@ -7,6 +7,7 @@ const D := preload("res://scripts/ui/race_instruments.gd")
 const PASS := preload("res://scripts/game/driver_pass.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
+const INVITED := preload("res://scripts/game/challengers.gd")
 const FACES := preload("res://scripts/ui/driver_faces.gd")
 var _art: Texture2D
 var _receipt: Dictionary = {}
@@ -80,6 +81,8 @@ func _driver_id(c, vis) -> String:
 	if not vis is CarVisual or vis.variant not in CarRoster.ORDER:
 		return ""
 	var id: String = vis.variant
+	if c.has_meta("challenger"):
+		return c.get_meta("challenger")
 	if game is OnlineMode:
 		var net: String = c.get_meta("net_car", "")
 		if c.has_meta("bot_driver"):
@@ -196,6 +199,10 @@ func _build_podium() -> void:
 			car.set_pearl(true)
 		if vis is CarVisual and vis.night and car is CarVisual:
 			car.set_night(true)
+		if car is CarVisual and INVITED.guest(id):
+			INVITED.livery(car, id)
+			if c.team:
+				car.set_team_accent(c.color)
 		_podium.append({"pos": Vector3(x, h, 2.1), "top": Vector3(x, h + 2.1, 0), "car": car})
 
 
@@ -243,7 +250,7 @@ func _draw_champion() -> void:
 	var scale_ui := clampf(_backdrop.size.y / 720.0, 0.5, 3.0)
 	var vp := _backdrop.size / scale_ui
 	var center := _proj(_podium[0].top, vp).x
-	var accent: Color = CarRoster.info(_champion).accent
+	var accent: Color = INVITED.info(_champion).accent
 	_backdrop.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * scale_ui)
 	D.plate(_backdrop, Rect2(center - 184, 0, 368, 330), Color(accent, 0.32), Color(accent, 0), 62)
 	FACES.figure(_backdrop, _champion, Rect2(center - 142, 9, 284, 284), _clock)
@@ -322,11 +329,12 @@ func _draw_overlay() -> void:
 	var title := Vector2(mid, 80 - entrance * 60)
 	var px := mini(68, int(970 / maxf(1, _headline.length())))
 	if not _champion.is_empty():
-		var bio := CarRoster.info(_champion)
+		var bio := INVITED.info(_champion)
 		var center := _proj(_podium[0].top, vp).x
 		var at := Vector2((center - 144) * 0.5, 153)
 		# Story plates already name the driver. A network plate uses a handle.
-		var subject: String = bio.name if _rows[0].driver == bio.driver else bio.driver
+		var subject: String = bio.role.to_upper() if INVITED.guest(_champion) else (
+			bio.name if _rows[0].driver == bio.driver else bio.driver)
 		HudIcons.draw(ci, "crown", at - Vector2(0, 36), 18, D.GOLD)
 		D.label(ci, at, subject, 38, D.IVORY, null, 4)
 		D.label(ci, at + Vector2(0, 33), "%02d    /    %s" % [bio.number, bio.district], 18, bio.accent, D.SMALL, 4)

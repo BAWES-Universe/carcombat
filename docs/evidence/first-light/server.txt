@@ -1,0 +1,92 @@
+Junkyard Heat • First Light • reproducible server checks
+Isolated Linux loopback • CPU quota 4 • Godot 4.6.3 • SpacetimeDB 2.18.0 • rustc 1.100.1
+
+Both migration suites used the same modules and --delete-data=never.
+e2475a5ffbe91cd4ae3f2102c46140d04f53bbae52b75163cad813350d7b4ce6  340bfe2.wasm
+be1d8fd6dda3744ed7a5c26051f83e627908c8eeb385fdf3232b3e32bb1dc989  final.wasm
+
+test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.29s
+  ok   player profile survives upgrade = BeforeUpdate
+  ok   migrated lobby = deathmatch
+LAUNCH_SMOKE_DONE fails=0
+  ok   player profile survives upgrade = BeforeUpdate
+SMOKE_DONE fails=0
+PASS search subscription released after arrival
+PASS split-screen party seated through cross-arena load
+FIND_GAME_DONE fails=0
+PUBLIC_SMOKE_DONE fails=0
+RIVALS_SMOKE_DONE fails=0
+ROYALE_SMOKE_DONE fails=0
+RIVALS_DONE coop fails=0
+RIVALS_DONE coop fails=0
+
+Local rehearsal with concurrent rendering paused
+GODOT=godot bash server/tools/rehearsal.sh final.wasm --rooms=4 --seats=2 --seconds=45
+FLEET_ROOM map=wafra id=1 bot_shots=76 stream_rows=110 retained_shots=34
+FLEET_ROOM map=jal id=2 bot_shots=78 stream_rows=112 retained_shots=53
+FLEET_ROOM map=wafra id=3 bot_shots=88 stream_rows=122 retained_shots=67
+FLEET_ROOM map=jal id=4 bot_shots=65 stream_rows=99 retained_shots=32
+FLEET rooms=4 seats=8 bots=120 seconds=45 poses=6891 accepted=6700 remote_rows=56968 triggers=136 replicated=136 join_p95_ms=717 echo_p50_ms=29 echo_p95_ms=47 echo_p99_ms=109
+FLEET_DONE fails=0
+FLEET_CLEAN open_room 0
+FLEET_CLEAN rival_room 0
+FLEET_CLEAN car_state 0
+FLEET_CLEAN fire_event 0
+FLEET_CLEAN motion_debt 0
+FLEET_CLEAN pilot 0
+The eight headless Godot SDK sessions shared one process. Sessions attempted 20 Hz synthetic poses.
+Triggers began after the truce. The 120 bots were simulated by the server.
+Echo measurements include polling and only the observed events. No internet, GPU, Maincloud or billing measurement.
+A prior loaded single-room run missed the generator target. The first four-room attempt had stale
+class registration before import. Both were excluded. The final run rejects script and engine errors.
+
+Two real headless Godot processes per match
+ONLINE_FIRE role=host scripted_presses=0 launched=5 local_rows=2 peer_rows=1
+ONLINE_DONE role=host fails=0
+ONLINE_RECONNECT drops=1 reconnects=1 sent_after=283
+ONLINE_FIRE role=join scripted_presses=0 launched=1 local_rows=1 peer_rows=2
+ONLINE_DONE role=join fails=0
+PASS coop host reached podium-a445ca229155dd74d920310d328c0a95acd20d69f19f0922abd20631297e929b
+RIVALS_STATS match=1 mp=1 sent=1399 moving=6 locks=4 bot_shots=104 ai_targets=57 damage=130 ai_pads=9 kills=15 offline_motion=0 substitute=0 early=0 friendly=0 duplicates=0
+PASS coop host both friends and AI in a new room
+PASS coop host Diwaniya carried results and settings, both local seats unready
+PASS coop guest reached podium-a445ca229155dd74d920310d328c0a95acd20d69f19f0922abd20631297e929b
+RIVALS_STATS match=1 mp=9 sent=1293 moving=6 locks=4 bot_shots=104 ai_targets=57 damage=129 ai_pads=9 kills=15 offline_motion=504 substitute=38 early=0 friendly=0 duplicates=0
+PASS coop guest both friends and AI in a new room
+PASS coop guest Diwaniya carried results and settings, both local seats unready
+
+jal • 32 seats • host P1/P2 and guest • 29 bots
+host
+SIGNATURES grid bot_casts=0 digest=562371ea6b8129a1f67634d633724cc661f70a6e96c7f444ce3cc35cd786469a
+INVITATIONS 29 digest=c1c0d16a74014a712704ecede8b44d51af9d04cd4e19849846695227acae3b47
+FRONTIER_TRACE map=jal samples=7015 center_misses=2 unsupported=0 longest_gap_s=0.0 moved=29 path_m=31486 altitude_m=(-11.28, 104.72) districts=7/9 stops=["FALCON HILL", "OIL SANDS", "WELL NINE", "HIGH CAMP"] supply=["relay_119", "heat_038", "relay_118", "heat_074"] digest=cd2ce58deffd82bd3bbc8146518b030c53d6d8c922df2177be8ae681e2ffcbd2
+JAL_STATS match=1 seed=3439419513002828372 seats=3 bots=29 moving=29 bot_shots=112 bot_damage_events=100 ai_pads=66 ai_relays=["relay_119", "relay_121"] kills=12 radius=1363.9773112 center=(-21.40777, -15.84999) first_minute_shots=213 digest=b2864a159da06bf6bc0ef588cf7fdff9a136e0bab06914eeaf1cc16ac846b1e7
+PASS jal host reached podium-e08035e3f4406b0b28d1238391de12d94bdbb88b3cc49dbcd6d807f6c9db0e29
+SIGNATURES podium bot_casts=27 digest=f5a53430cc2588fa9a7b9ec70e96bed6bac7c322fb56243e9b3e15327c620928
+RIVALS_DONE jal fails=0
+guest
+SIGNATURES grid bot_casts=0 digest=562371ea6b8129a1f67634d633724cc661f70a6e96c7f444ce3cc35cd786469a
+INVITATIONS 29 digest=c1c0d16a74014a712704ecede8b44d51af9d04cd4e19849846695227acae3b47
+FRONTIER_TRACE map=jal samples=7015 center_misses=2 unsupported=0 longest_gap_s=0.0 moved=29 path_m=31486 altitude_m=(-11.28, 104.72) districts=7/9 stops=["FALCON HILL", "OIL SANDS", "WELL NINE", "HIGH CAMP"] supply=["relay_119", "heat_038", "relay_118", "heat_074"] digest=cd2ce58deffd82bd3bbc8146518b030c53d6d8c922df2177be8ae681e2ffcbd2
+JAL_STATS match=1 seed=3439419513002828372 seats=3 bots=29 moving=29 bot_shots=116 bot_damage_events=105 ai_pads=66 ai_relays=["relay_119", "relay_121"] kills=12 radius=1365.9379384 center=(-20.24259, -14.98731) first_minute_shots=213 digest=b2864a159da06bf6bc0ef588cf7fdff9a136e0bab06914eeaf1cc16ac846b1e7
+PASS jal guest reached podium-e08035e3f4406b0b28d1238391de12d94bdbb88b3cc49dbcd6d807f6c9db0e29
+SIGNATURES podium bot_casts=27 digest=f5a53430cc2588fa9a7b9ec70e96bed6bac7c322fb56243e9b3e15327c620928
+RIVALS_DONE jal fails=0
+
+wafra • 32 seats • host P1/P2 and guest • 29 bots
+host
+SIGNATURES grid bot_casts=0 digest=562371ea6b8129a1f67634d633724cc661f70a6e96c7f444ce3cc35cd786469a
+INVITATIONS 29 digest=c1c0d16a74014a712704ecede8b44d51af9d04cd4e19849846695227acae3b47
+FRONTIER_TRACE map=wafra samples=7468 center_misses=4 unsupported=0 longest_gap_s=0.0 moved=29 path_m=29013 altitude_m=(-12.78, 38.94685) districts=8/9 stops=["HAY SILOS", "CRUDE LINE", "WELL SIX", "FARM SHOP", "DAIRY"] supply=["relay_120", "heat_112", "heat_100", "heat_032"] digest=9f7a26d1a49c6e7584c4db0f94efa3eb96f045e7cfb7321ae495a3146f7d4f97
+WAFRA_STATS match=1 seed=-2193113463826780338 seats=3 bots=29 moving=29 bot_shots=149 bot_damage_events=150 ai_pads=58 ai_relays=["relay_122", "relay_120", "relay_124"] kills=15 radius=1024.2263388 center=(2.351528, 12.3645) first_minute_shots=244 digest=fb593316d082bce45e20ce78d6411826a0c0c76d143d4aaa7f7f9ae08f57f537
+PASS wafra host reached podium-c1ec9bd80ec683ef4fb66711f4388756568e36b495b8fa5f48f1a251c1a22b83
+SIGNATURES podium bot_casts=20 digest=cabe37b56ceb5b3c783c47a59ba12ff3c31a71059b3447cadc399bf9e8aa869c
+RIVALS_DONE wafra fails=0
+guest
+SIGNATURES grid bot_casts=0 digest=562371ea6b8129a1f67634d633724cc661f70a6e96c7f444ce3cc35cd786469a
+INVITATIONS 29 digest=c1c0d16a74014a712704ecede8b44d51af9d04cd4e19849846695227acae3b47
+FRONTIER_TRACE map=wafra samples=7468 center_misses=4 unsupported=0 longest_gap_s=0.0 moved=29 path_m=29013 altitude_m=(-12.78, 38.94685) districts=8/9 stops=["HAY SILOS", "CRUDE LINE", "WELL SIX", "FARM SHOP", "DAIRY"] supply=["relay_120", "heat_112", "heat_100", "heat_032"] digest=9f7a26d1a49c6e7584c4db0f94efa3eb96f045e7cfb7321ae495a3146f7d4f97
+WAFRA_STATS match=1 seed=-2193113463826780338 seats=3 bots=29 moving=29 bot_shots=149 bot_damage_events=150 ai_pads=58 ai_relays=["relay_122", "relay_120", "relay_124"] kills=14 radius=1024.7127324 center=(2.30715, 12.13116) first_minute_shots=244 digest=fb593316d082bce45e20ce78d6411826a0c0c76d143d4aaa7f7f9ae08f57f537
+PASS wafra guest reached podium-c1ec9bd80ec683ef4fb66711f4388756568e36b495b8fa5f48f1a251c1a22b83
+SIGNATURES podium bot_casts=20 digest=cabe37b56ceb5b3c783c47a59ba12ff3c31a71059b3447cadc399bf9e8aa869c
+RIVALS_DONE wafra fails=0

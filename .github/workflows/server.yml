@@ -27,6 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Steam account verification contract (simulated Valve)
+        run: node --test ../steam/issuer.test.mjs
+
       - name: Rust toolchain + wasm target
         run: |
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
@@ -77,3 +83,10 @@ jobs:
           set -eo pipefail
           ../smoke_test.sh --public 2>&1 | tee /tmp/public.log
           grep -q "PUBLIC_SMOKE_DONE fails=0" /tmp/public.log
+
+      - name: Fleet ceilings, discovery, shot budgets and retention
+        shell: bash
+        run: |
+          set -eo pipefail
+          ../smoke_test.sh --launch 2>&1 | tee /tmp/launch.log
+          grep -q "LAUNCH_SMOKE_DONE fails=0" /tmp/launch.log

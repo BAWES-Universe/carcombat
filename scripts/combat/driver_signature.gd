@@ -125,7 +125,7 @@ func advance(driver, delta: float) -> void:
 		drained += loss
 		if variant == "police" and victim.alive and loss > 0.0:
 			SpecialWeapons.of(victim).apply_freeze(1.15)
-		contact(driver, at)
+		contact(driver, victim, loss)
 	if variant == "toxic":
 		driver.heal(minf(drained, 25))
 
@@ -147,7 +147,9 @@ func payoff(driver) -> void:
 		_guard(driver.car, CarRoster.info(variant).accent, 2.0 if variant == "raider" else 1.0)
 
 
-func contact(driver, at: Vector3) -> void:
+func contact(driver, victim: Combatant, amount: float) -> void:
+	SHOW.contact(driver, victim, amount)
+	var at := victim.car.global_position
 	if _arcs < 4 and SHOW.nearby(driver, origin):
 		_arcs += 1
 		_impact(driver.car.get_parent(), origin, at, CarRoster.info(variant).accent)

@@ -1,6 +1,7 @@
 extends "res://tools/online_rivals_client.gd"
 ## Production SDK, two processes. Keep both clients live past the first
 ## contraction so this also tests both maps' storm, terrain and event delivery.
+const INVITED := preload("res://scripts/game/challengers.gd")
 var _split := false
 var _first_minute := []
 var _probe := preload("res://tools/frontier_probe.gd").new()
@@ -109,6 +110,7 @@ func _play() -> void:
 	_live_start = _s.game_match().state_changed_at
 	_roster()
 	_signatures("grid")
+	var lineup := _guest_list()
 	_probe.begin(_s, _live_start)
 	var radius := 1400.0 if _arena == "jal" else 1050.0
 	_monitor = true
@@ -147,6 +149,7 @@ func _play() -> void:
 		" kills=", _kills.size(), " radius=", _game.storm.radius,
 		" center=", _game.storm.center, " first_minute_shots=", _first_minute.size(), " digest=", digest)
 	await _barrier("events-" + digest + "-" + trace)
+	await _barrier("invitations-" + lineup)
 	if OS.get_environment("RIVALS_FINISH") == "1":
 		await _finish_round()
 		await _barrier("casts-" + _signatures("podium"))
@@ -176,4 +179,32 @@ func _signatures(phase: String) -> String:
 	roster.sort_custom(func(a, b): return a[0] < b[0])
 	var digest := JSON.stringify(roster).sha256_text()
 	print("SIGNATURES ", phase, " bot_casts=", casts, " digest=", digest)
+	return digest
+
+
+## Fingerprint what each peer actually shows. Keep this separate from the
+## server kit digest, which includes the humans and changing cast counters.
+func _guest_list() -> String:
+	var roster := []
+	var names := {}
+	var correct := true
+	for row in _rows():
+		if not NetSession.is_bot(row):
+			continue
+		var c = NetIds.lookup(row.id)
+		if not is_instance_valid(c):
+			correct = false
+			continue
+		var slot := NetSession.bot_number(row)
+		var face: String = c.get_meta("challenger", "")
+		correct = correct and face == INVITED.id(slot) and c.display_name == INVITED.name_for(row)
+		if not face:
+			face = NetSession.bot_driver(row)
+		var pilot := INVITED.info(face)
+		names[c.display_name] = true
+		roster.append([slot, face, c.display_name, pilot.number, NetSession.bot_driver(row)])
+	_check(correct and names.size() == _size - _humans, "unique portraits and names for every AI slot")
+	roster.sort_custom(func(a, b): return a[0] < b[0])
+	var digest := JSON.stringify(roster).sha256_text()
+	print("INVITATIONS ", names.size(), " digest=", digest)
 	return digest

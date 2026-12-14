@@ -399,6 +399,20 @@
 							"elements": [
 								{
 									"name": {
+										"some": "slot"
+									},
+									"algebraic_type": {
+										"U8": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
 										"some": "mp_id"
 									},
 									"algebraic_type": {
@@ -689,6 +703,36 @@
 							"elements": [
 								{
 									"name": {
+										"some": "slot"
+									},
+									"algebraic_type": {
+										"U8": []
+									}
+								},
+								{
+									"name": {
+										"some": "max_rooms"
+									},
+									"algebraic_type": {
+										"U32": []
+									}
+								},
+								{
+									"name": {
+										"some": "max_ai_rooms"
+									},
+									"algebraic_type": {
+										"U32": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
 										"some": "id"
 									},
 									"algebraic_type": {
@@ -716,7 +760,7 @@
 										"some": "state"
 									},
 									"algebraic_type": {
-										"Ref": 9.0
+										"Ref": 11.0
 									}
 								},
 								{
@@ -1289,6 +1333,50 @@
 									},
 									"algebraic_type": {
 										"F32": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "host"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__identity__"
+													},
+													"algebraic_type": {
+														"U256": []
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "clear_at"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__timestamp_micros_since_unix_epoch__"
+													},
+													"algebraic_type": {
+														"I64": []
+													}
+												}
+											]
+										}
 									}
 								}
 							]
@@ -2029,7 +2117,7 @@
 										"some": "kind"
 									},
 									"algebraic_type": {
-										"Ref": 18.0
+										"Ref": 21.0
 									}
 								}
 							]
@@ -2216,6 +2304,36 @@
 							"elements": [
 								{
 									"name": {
+										"some": "mp_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "spawn_seq"
+									},
+									"algebraic_type": {
+										"U32": []
+									}
+								},
+								{
+									"name": {
+										"some": "metres"
+									},
+									"algebraic_type": {
+										"F32": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
 										"some": "scheduled_id"
 									},
 									"algebraic_type": {
@@ -2285,6 +2403,85 @@
 									},
 									"algebraic_type": {
 										"U32": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "fire_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "victim_mp"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "first_at"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__timestamp_micros_since_unix_epoch__"
+													},
+													"algebraic_type": {
+														"I64": []
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "paid"
+									},
+									"algebraic_type": {
+										"U8": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "match_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "playlist"
+									},
+									"algebraic_type": {
+										"String": []
 									}
 								}
 							]
@@ -2575,7 +2772,7 @@
 										"some": "goal"
 									},
 									"algebraic_type": {
-										"Ref": 24.0
+										"Ref": 30.0
 									}
 								},
 								{
@@ -2583,7 +2780,7 @@
 										"some": "waypoint"
 									},
 									"algebraic_type": {
-										"Ref": 24.0
+										"Ref": 30.0
 									}
 								},
 								{
@@ -2634,7 +2831,7 @@
 										"some": "evade"
 									},
 									"algebraic_type": {
-										"Ref": 24.0
+										"Ref": 30.0
 									}
 								},
 								{
@@ -2816,6 +3013,85 @@
 												}
 											]
 										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "scheduled_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "scheduled_at"
+									},
+									"algebraic_type": {
+										"Sum": {
+											"variants": [
+												{
+													"name": {
+														"some": "Interval"
+													},
+													"algebraic_type": {
+														"Product": {
+															"elements": [
+																{
+																	"name": {
+																		"some": "__time_duration_micros__"
+																	},
+																	"algebraic_type": {
+																		"I64": []
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": {
+														"some": "Time"
+													},
+													"algebraic_type": {
+														"Product": {
+															"elements": [
+																{
+																	"name": {
+																		"some": "__timestamp_micros_since_unix_epoch__"
+																	},
+																	"algebraic_type": {
+																		"I64": []
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "mp_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "cast_seq"
+									},
+									"algebraic_type": {
+										"U32": []
 									}
 								}
 							]
@@ -3094,7 +3370,7 @@
 										"some": "origin"
 									},
 									"algebraic_type": {
-										"Ref": 30.0
+										"Ref": 37.0
 									}
 								},
 								{
@@ -3102,7 +3378,7 @@
 										"some": "direction"
 									},
 									"algebraic_type": {
-										"Ref": 30.0
+										"Ref": 37.0
 									}
 								},
 								{
@@ -3110,7 +3386,7 @@
 										"some": "pos"
 									},
 									"algebraic_type": {
-										"Ref": 30.0
+										"Ref": 37.0
 									}
 								},
 								{
@@ -3118,7 +3394,7 @@
 										"some": "vel"
 									},
 									"algebraic_type": {
-										"Ref": 30.0
+										"Ref": 37.0
 									}
 								},
 								{
@@ -3250,7 +3526,7 @@
 									},
 									"algebraic_type": {
 										"Array": {
-											"Ref": 30.0
+											"Ref": 37.0
 										}
 									}
 								},
@@ -3427,6 +3703,256 @@
 								},
 								{
 									"name": {
+										"some": "charge"
+									},
+									"algebraic_type": {
+										"F32": []
+									}
+								},
+								{
+									"name": {
+										"some": "variant"
+									},
+									"algebraic_type": {
+										"String": []
+									}
+								},
+								{
+									"name": {
+										"some": "cast_seq"
+									},
+									"algebraic_type": {
+										"U32": []
+									}
+								},
+								{
+									"name": {
+										"some": "x"
+									},
+									"algebraic_type": {
+										"F32": []
+									}
+								},
+								{
+									"name": {
+										"some": "y"
+									},
+									"algebraic_type": {
+										"F32": []
+									}
+								},
+								{
+									"name": {
+										"some": "z"
+									},
+									"algebraic_type": {
+										"F32": []
+									}
+								},
+								{
+									"name": {
+										"some": "cast_at"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__timestamp_micros_since_unix_epoch__"
+													},
+													"algebraic_type": {
+														"I64": []
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "resolves_at"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__timestamp_micros_since_unix_epoch__"
+													},
+													"algebraic_type": {
+														"I64": []
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "pending"
+									},
+									"algebraic_type": {
+										"Bool": []
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "id"
+									},
+									"algebraic_type": {
+										"U8": []
+									}
+								},
+								{
+									"name": {
+										"some": "issuer"
+									},
+									"algebraic_type": {
+										"String": []
+									}
+								},
+								{
+									"name": {
+										"some": "audience"
+									},
+									"algebraic_type": {
+										"String": []
+									}
+								},
+								{
+									"name": {
+										"some": "locked"
+									},
+									"algebraic_type": {
+										"Bool": []
+									}
+								},
+								{
+									"name": {
+										"some": "operator"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__identity__"
+													},
+													"algebraic_type": {
+														"U256": []
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "owner"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__identity__"
+													},
+													"algebraic_type": {
+														"U256": []
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": {
+										"some": "room"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "joined"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__timestamp_micros_since_unix_epoch__"
+													},
+													"algebraic_type": {
+														"I64": []
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "owner"
+									},
+									"algebraic_type": {
+										"Product": {
+											"elements": [
+												{
+													"name": {
+														"some": "__identity__"
+													},
+													"algebraic_type": {
+														"U256": []
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
+					},
+					{
+						"Product": {
+							"elements": [
+								{
+									"name": {
+										"some": "mp_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
+										"some": "match_id"
+									},
+									"algebraic_type": {
+										"U64": []
+									}
+								},
+								{
+									"name": {
 										"some": "kills"
 									},
 									"algebraic_type": {
@@ -3504,95 +4030,7 @@
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "Player"
-					},
-					"ty": 25.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "PickupPad"
-					},
-					"ty": 22.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "MapObject"
-					},
-					"ty": 15.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "RivalPoint"
-					},
-					"ty": 30.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "DamageEvent"
-					},
-					"ty": 3.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "DuosRescue"
-					},
-					"ty": 6.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "Point"
-					},
-					"ty": 24.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "Pilot"
-					},
-					"ty": 23.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "SalvageDrop"
-					},
-					"ty": 32.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "RespawnTimer"
-					},
-					"ty": 26.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "MatchTimer"
-					},
-					"ty": 17.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "MgPose"
+						"source_name": "MatchPlayer"
 					},
 					"ty": 19.0,
 					"custom_ordering": true
@@ -3600,17 +4038,9 @@
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "SubstituteScore"
+						"source_name": "PadTimer"
 					},
-					"ty": 33.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "HousekeepingTimer"
-					},
-					"ty": 13.0,
+					"ty": 27.0,
 					"custom_ordering": true
 				},
 				{
@@ -3618,37 +4048,13 @@
 						"scope": [],
 						"source_name": "GameMatch"
 					},
-					"ty": 8.0,
+					"ty": 10.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "HitLedger"
-					},
-					"ty": 12.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "MatchPlayer"
-					},
-					"ty": 16.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "HeatballStats"
-					},
-					"ty": 11.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "DuosRequest"
+						"source_name": "DirectoryReady"
 					},
 					"ty": 5.0,
 					"custom_ordering": true
@@ -3656,17 +4062,121 @@
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "ObjectTimer"
+						"source_name": "TimerKind"
 					},
-					"ty": 20.0,
+					"ty": 21.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "RivalRoom"
+						"source_name": "MgPose"
+					},
+					"ty": 22.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "ObjectTimer"
+					},
+					"ty": 24.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "RivalExposure"
+					},
+					"ty": 35.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "Player"
 					},
 					"ty": 31.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "HeatballState"
+					},
+					"ty": 12.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "HeatballStats"
+					},
+					"ty": 13.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "MapObject"
+					},
+					"ty": 18.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "Point"
+					},
+					"ty": 30.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "RivalPoint"
+					},
+					"ty": 37.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "Unlock"
+					},
+					"ty": 45.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "DuosRescue"
+					},
+					"ty": 7.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "MotionDebt"
+					},
+					"ty": 23.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "HostMeter"
+					},
+					"ty": 15.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "RivalClock"
+					},
+					"ty": 34.0,
 					"custom_ordering": true
 				},
 				{
@@ -3680,9 +4190,17 @@
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "Unlock"
+						"source_name": "FireEvent"
 					},
-					"ty": 34.0,
+					"ty": 8.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "FleetLimits"
+					},
+					"ty": 9.0,
 					"custom_ordering": true
 				},
 				{
@@ -3690,39 +4208,39 @@
 						"scope": [],
 						"source_name": "RivalFlight"
 					},
-					"ty": 29.0,
+					"ty": 36.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "RivalClock"
+						"source_name": "SalvageDrop"
 					},
-					"ty": 27.0,
+					"ty": 39.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "PadTimer"
+						"source_name": "MatchTimer"
 					},
-					"ty": 21.0,
+					"ty": 20.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "TimerKind"
+						"source_name": "SteamGate"
 					},
-					"ty": 18.0,
+					"ty": 41.0,
 					"custom_ordering": true
 				},
 				{
 					"source_name": {
 						"scope": [],
-						"source_name": "KillEvent"
+						"source_name": "OpenRoom"
 					},
-					"ty": 14.0,
+					"ty": 26.0,
 					"custom_ordering": true
 				},
 				{
@@ -3736,9 +4254,137 @@
 				{
 					"source_name": {
 						"scope": [],
+						"source_name": "RespawnTimer"
+					},
+					"ty": 33.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "DuosRequest"
+					},
+					"ty": 6.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
 						"source_name": "CarUpgrade"
 					},
 					"ty": 2.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "DamageEvent"
+					},
+					"ty": 3.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "MatchState"
+					},
+					"ty": 11.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "HitLedger"
+					},
+					"ty": 14.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "HousekeepingTimer"
+					},
+					"ty": 16.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "KillEvent"
+					},
+					"ty": 17.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "Pilot"
+					},
+					"ty": 29.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "SignatureTimer"
+					},
+					"ty": 32.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "RivalRoom"
+					},
+					"ty": 38.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "SignatureState"
+					},
+					"ty": 40.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "SteamParticipation"
+					},
+					"ty": 42.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "SubstituteScore"
+					},
+					"ty": 44.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "OilExposure"
+					},
+					"ty": 25.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "PickupPad"
+					},
+					"ty": 28.0,
+					"custom_ordering": true
+				},
+				{
+					"source_name": {
+						"scope": [],
+						"source_name": "SteamSocket"
+					},
+					"ty": 43.0,
 					"custom_ordering": true
 				},
 				{
@@ -3748,56 +4394,24 @@
 					},
 					"ty": 1.0,
 					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "FireEvent"
-					},
-					"ty": 7.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "HeatballState"
-					},
-					"ty": 10.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "RivalExposure"
-					},
-					"ty": 28.0,
-					"custom_ordering": true
-				},
-				{
-					"source_name": {
-						"scope": [],
-						"source_name": "MatchState"
-					},
-					"ty": 9.0,
-					"custom_ordering": true
 				}
 			]
 		},
 		{
 			"Tables": [
 				{
-					"source_name": "substitute_score",
-					"product_type_ref": 33.0,
+					"source_name": "mg_pose",
+					"product_type_ref": 22.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "substitute_score_mp_id_idx_btree"
+								"some": "mg_pose_id_idx_btree"
 							},
 							"accessor_name": {
-								"some": "mp_id"
+								"some": "id"
 							},
 							"algorithm": {
 								"BTree": [
@@ -3807,223 +4421,23 @@
 						},
 						{
 							"source_name": {
-								"some": "substitute_score_match_id_idx_btree"
+								"some": "mg_pose_shooter_mp_at_idx_btree"
 							},
 							"accessor_name": {
-								"some": "match_id"
+								"some": "by_shooter_time"
 							},
 							"algorithm": {
 								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "substitute_score_mp_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "absent",
-					"product_type_ref": 0.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "absent_deadline_idx_btree"
-							},
-							"accessor_name": {
-								"some": "deadline"
-							},
-							"algorithm": {
-								"BTree": [
+									1.0,
 									2.0
 								]
 							}
-						},
-						{
-							"source_name": {
-								"some": "absent_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "absent_mp_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "mp_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
 						}
 					],
 					"constraints": [
 						{
 							"source_name": {
-								"some": "absent_mp_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "rival_flight",
-					"product_type_ref": 29.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "rival_flight_fire_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "fire_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "rival_flight_shooter_weapon_idx_btree"
-							},
-							"accessor_name": {
-								"some": "by_rival_weapon"
-							},
-							"algorithm": {
-								"BTree": [
-									2.0,
-									5.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "rival_flight_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "rival_flight_fire_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "salvage_drop",
-					"product_type_ref": 32.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "salvage_drop_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "salvage_drop_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "salvage_drop_id_key"
+								"some": "mg_pose_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -4037,7 +4451,7 @@
 					"sequences": [
 						{
 							"source_name": {
-								"some": "salvage_drop_id_seq"
+								"some": "mg_pose_id_seq"
 							},
 							"column": 0.0,
 							"start": {
@@ -4056,66 +4470,21 @@
 						"User": []
 					},
 					"table_access": {
-						"Public": []
+						"Private": []
 					},
 					"default_values": [],
 					"is_event": false
 				},
 				{
-					"source_name": "rival_room",
-					"product_type_ref": 31.0,
+					"source_name": "heatball_stats",
+					"product_type_ref": 13.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "rival_room_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "rival_room_match_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "duos_rescue",
-					"product_type_ref": 6.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "duos_rescue_mp_id_idx_btree"
+								"some": "heatball_stats_mp_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "mp_id"
@@ -4128,7 +4497,7 @@
 						},
 						{
 							"source_name": {
-								"some": "duos_rescue_match_id_idx_btree"
+								"some": "heatball_stats_match_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "match_id"
@@ -4143,7 +4512,7 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "duos_rescue_mp_id_key"
+								"some": "heatball_stats_mp_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -4165,62 +4534,22 @@
 					"is_event": false
 				},
 				{
-					"source_name": "fire_event",
-					"product_type_ref": 7.0,
+					"source_name": "motion_debt",
+					"product_type_ref": 23.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "fire_event_shooter_mp_shot_id_idx_btree"
+								"some": "motion_debt_mp_id_idx_btree"
 							},
 							"accessor_name": {
-								"some": "by_shooter_shot"
-							},
-							"algorithm": {
-								"BTree": [
-									2.0,
-									3.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "fire_event_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
+								"some": "mp_id"
 							},
 							"algorithm": {
 								"BTree": [
 									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "fire_event_fired_at_idx_btree"
-							},
-							"accessor_name": {
-								"some": "fired_at"
-							},
-							"algorithm": {
-								"BTree": [
-									12.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "fire_event_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
 								]
 							}
 						}
@@ -4228,7 +4557,7 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "fire_event_id_key"
+								"some": "motion_debt_mp_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -4239,36 +4568,19 @@
 							}
 						}
 					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "fire_event_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
+					"sequences": [],
 					"table_type": {
 						"User": []
 					},
 					"table_access": {
-						"Public": []
+						"Private": []
 					},
 					"default_values": [],
 					"is_event": false
 				},
 				{
 					"source_name": "pilot",
-					"product_type_ref": 23.0,
+					"product_type_ref": 29.0,
 					"primary_key": [
 						0.0
 					],
@@ -4325,15 +4637,15 @@
 					"is_event": false
 				},
 				{
-					"source_name": "match_player",
-					"product_type_ref": 16.0,
+					"source_name": "absent",
+					"product_type_ref": 0.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "match_player_match_id_idx_btree"
+								"some": "absent_match_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "match_id"
@@ -4346,6 +4658,126 @@
 						},
 						{
 							"source_name": {
+								"some": "absent_deadline_idx_btree"
+							},
+							"accessor_name": {
+								"some": "deadline"
+							},
+							"algorithm": {
+								"BTree": [
+									2.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "absent_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "absent_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "housekeeping_timer",
+					"product_type_ref": 16.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "housekeeping_timer_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "housekeeping_timer_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "housekeeping_timer_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "match_player",
+					"product_type_ref": 19.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
 								"some": "match_player_id_idx_btree"
 							},
 							"accessor_name": {
@@ -4354,6 +4786,19 @@
 							"algorithm": {
 								"BTree": [
 									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "match_player_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
 								]
 							}
 						},
@@ -4414,7 +4859,7 @@
 					"is_event": false
 				},
 				{
-					"source_name": "respawn_timer",
+					"source_name": "open_room",
 					"product_type_ref": 26.0,
 					"primary_key": [
 						0.0
@@ -4422,7 +4867,65 @@
 					"indexes": [
 						{
 							"source_name": {
-								"some": "respawn_timer_scheduled_id_idx_btree"
+								"some": "open_room_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "open_room_playlist_idx_btree"
+							},
+							"accessor_name": {
+								"some": "playlist"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "open_room_match_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "pad_timer",
+					"product_type_ref": 27.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "pad_timer_scheduled_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "scheduled_id"
@@ -4437,7 +4940,7 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "respawn_timer_scheduled_id_key"
+								"some": "pad_timer_scheduled_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -4451,7 +4954,7 @@
 					"sequences": [
 						{
 							"source_name": {
-								"some": "respawn_timer_scheduled_id_seq"
+								"some": "pad_timer_scheduled_id_seq"
 							},
 							"column": 0.0,
 							"start": {
@@ -4476,28 +4979,29 @@
 					"is_event": false
 				},
 				{
-					"source_name": "duos_request",
-					"product_type_ref": 5.0,
+					"source_name": "departed",
+					"product_type_ref": 4.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "duos_request_match_id_idx_btree"
+								"some": "departed_match_id_identity_idx_btree"
 							},
 							"accessor_name": {
-								"some": "match_id"
+								"some": "by_room_user"
 							},
 							"algorithm": {
 								"BTree": [
-									1.0
+									1.0,
+									2.0
 								]
 							}
 						},
 						{
 							"source_name": {
-								"some": "duos_request_mp_id_idx_btree"
+								"some": "departed_mp_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "mp_id"
@@ -4512,7 +5016,228 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "duos_request_mp_id_key"
+								"some": "departed_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "map_object",
+					"product_type_ref": 18.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "map_object_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "map_object_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "map_object_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "map_object_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "damage_event",
+					"product_type_ref": 3.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "damage_event_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "damage_event_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "damage_event_at_idx_btree"
+							},
+							"accessor_name": {
+								"some": "at"
+							},
+							"algorithm": {
+								"BTree": [
+									6.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "damage_event_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "damage_event_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "rival_exposure",
+					"product_type_ref": 35.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "rival_exposure_object_idx_btree"
+							},
+							"accessor_name": {
+								"some": "object"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "rival_exposure_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "rival_exposure_object_key"
 							},
 							"data": {
 								"Unique": {
@@ -4535,24 +5260,11 @@
 				},
 				{
 					"source_name": "game_match",
-					"product_type_ref": 8.0,
+					"product_type_ref": 10.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
-						{
-							"source_name": {
-								"some": "game_match_state_idx_btree"
-							},
-							"accessor_name": {
-								"some": "state"
-							},
-							"algorithm": {
-								"BTree": [
-									3.0
-								]
-							}
-						},
 						{
 							"source_name": {
 								"some": "game_match_id_idx_btree"
@@ -4563,6 +5275,19 @@
 							"algorithm": {
 								"BTree": [
 									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "game_match_state_idx_btree"
+							},
+							"accessor_name": {
+								"some": "state"
+							},
+							"algorithm": {
+								"BTree": [
+									3.0
 								]
 							}
 						}
@@ -4609,287 +5334,15 @@
 					"is_event": false
 				},
 				{
-					"source_name": "departed",
-					"product_type_ref": 4.0,
+					"source_name": "duos_rescue",
+					"product_type_ref": 7.0,
 					"primary_key": [
 						0.0
 					],
 					"indexes": [
 						{
 							"source_name": {
-								"some": "departed_mp_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "mp_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "departed_match_id_identity_idx_btree"
-							},
-							"accessor_name": {
-								"some": "by_room_user"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0,
-									2.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "departed_mp_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "object_timer",
-					"product_type_ref": 20.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "object_timer_scheduled_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "scheduled_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "object_timer_scheduled_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "object_timer_scheduled_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "hit_ledger",
-					"product_type_ref": 12.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "hit_ledger_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "hit_ledger_fire_id_victim_mp_idx_btree"
-							},
-							"accessor_name": {
-								"some": "by_fire_victim"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0,
-									2.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "hit_ledger_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "hit_ledger_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "rival_clock",
-					"product_type_ref": 27.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "rival_clock_scheduled_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "scheduled_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "rival_clock_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									2.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "rival_clock_scheduled_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "rival_clock_scheduled_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "car_state",
-					"product_type_ref": 1.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "car_state_match_id_idx_btree"
+								"some": "duos_rescue_match_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "match_id"
@@ -4902,7 +5355,7 @@
 						},
 						{
 							"source_name": {
-								"some": "car_state_mp_id_idx_btree"
+								"some": "duos_rescue_mp_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "mp_id"
@@ -4917,7 +5370,7 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "car_state_mp_id_key"
+								"some": "duos_rescue_mp_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -4939,8 +5392,159 @@
 					"is_event": false
 				},
 				{
+					"source_name": "kill_event",
+					"product_type_ref": 17.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "kill_event_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "kill_event_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "kill_event_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "kill_event_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "oil_exposure",
+					"product_type_ref": 25.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "oil_exposure_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "oil_exposure_fire_id_victim_mp_idx_btree"
+							},
+							"accessor_name": {
+								"some": "by_pool_driver"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0,
+									2.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "oil_exposure_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "oil_exposure_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
 					"source_name": "unlock",
-					"product_type_ref": 34.0,
+					"product_type_ref": 45.0,
 					"primary_key": [
 						0.0
 					],
@@ -5028,8 +5632,1231 @@
 					"is_event": false
 				},
 				{
+					"source_name": "fire_event",
+					"product_type_ref": 8.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "fire_event_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "fire_event_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "fire_event_shooter_mp_shot_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "by_shooter_shot"
+							},
+							"algorithm": {
+								"BTree": [
+									2.0,
+									3.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "fire_event_fired_at_idx_btree"
+							},
+							"accessor_name": {
+								"some": "fired_at"
+							},
+							"algorithm": {
+								"BTree": [
+									12.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "fire_event_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "fire_event_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "rival_clock",
+					"product_type_ref": 34.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "rival_clock_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "rival_clock_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									2.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "rival_clock_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "rival_clock_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "rival_flight",
+					"product_type_ref": 36.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "rival_flight_fire_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "fire_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "rival_flight_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "rival_flight_shooter_weapon_idx_btree"
+							},
+							"accessor_name": {
+								"some": "by_rival_weapon"
+							},
+							"algorithm": {
+								"BTree": [
+									2.0,
+									5.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "rival_flight_fire_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "steam_gate",
+					"product_type_ref": 41.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "steam_gate_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "steam_gate_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "signature_timer",
+					"product_type_ref": 32.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "signature_timer_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "signature_timer_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "signature_timer_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "duos_request",
+					"product_type_ref": 6.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "duos_request_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "duos_request_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "duos_request_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "fleet_limits",
+					"product_type_ref": 9.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "fleet_limits_slot_idx_btree"
+							},
+							"accessor_name": {
+								"some": "slot"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "fleet_limits_slot_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "steam_participation",
+					"product_type_ref": 42.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "steam_participation_owner_idx_btree"
+							},
+							"accessor_name": {
+								"some": "owner"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "steam_participation_owner_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "car_upgrade",
+					"product_type_ref": 2.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "car_upgrade_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "car_upgrade_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "car_upgrade_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "hit_ledger",
+					"product_type_ref": 14.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "hit_ledger_fire_id_victim_mp_idx_btree"
+							},
+							"accessor_name": {
+								"some": "by_fire_victim"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0,
+									2.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "hit_ledger_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "hit_ledger_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "hit_ledger_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "heatball_state",
+					"product_type_ref": 12.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "heatball_state_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "heatball_state_match_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "steam_socket",
+					"product_type_ref": 43.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "steam_socket_owner_idx_btree"
+							},
+							"accessor_name": {
+								"some": "owner"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "steam_socket_owner_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "substitute_score",
+					"product_type_ref": 44.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "substitute_score_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "substitute_score_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "substitute_score_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "match_timer",
+					"product_type_ref": 20.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "match_timer_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "match_timer_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "match_timer_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "object_timer",
+					"product_type_ref": 24.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "object_timer_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "object_timer_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "object_timer_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "player",
+					"product_type_ref": 31.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "player_identity_idx_btree"
+							},
+							"accessor_name": {
+								"some": "identity"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "player_identity_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "directory_ready",
+					"product_type_ref": 5.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "directory_ready_slot_idx_btree"
+							},
+							"accessor_name": {
+								"some": "slot"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "directory_ready_slot_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "car_state",
+					"product_type_ref": 1.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "car_state_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "car_state_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "car_state_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "rival_room",
+					"product_type_ref": 38.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "rival_room_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "rival_room_match_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "respawn_timer",
+					"product_type_ref": 33.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "respawn_timer_scheduled_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "scheduled_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "respawn_timer_scheduled_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [
+						{
+							"source_name": {
+								"some": "respawn_timer_scheduled_id_seq"
+							},
+							"column": 0.0,
+							"start": {
+								"none": []
+							},
+							"min_value": {
+								"none": []
+							},
+							"max_value": {
+								"none": []
+							},
+							"increment": 1.0
+						}
+					],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "signature_state",
+					"product_type_ref": 40.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "signature_state_mp_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "mp_id"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "signature_state_match_id_idx_btree"
+							},
+							"accessor_name": {
+								"some": "match_id"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "signature_state_mp_id_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Public": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
 					"source_name": "pickup_pad",
-					"product_type_ref": 22.0,
+					"product_type_ref": 28.0,
 					"primary_key": [
 						0.0
 					],
@@ -5103,83 +6930,7 @@
 					"is_event": false
 				},
 				{
-					"source_name": "mg_pose",
-					"product_type_ref": 19.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "mg_pose_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "mg_pose_shooter_mp_at_idx_btree"
-							},
-							"accessor_name": {
-								"some": "by_shooter_time"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0,
-									2.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "mg_pose_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "mg_pose_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "map_object",
+					"source_name": "host_meter",
 					"product_type_ref": 15.0,
 					"primary_key": [
 						0.0
@@ -5187,7 +6938,65 @@
 					"indexes": [
 						{
 							"source_name": {
-								"some": "map_object_id_idx_btree"
+								"some": "host_meter_host_idx_btree"
+							},
+							"accessor_name": {
+								"some": "host"
+							},
+							"algorithm": {
+								"BTree": [
+									0.0
+								]
+							}
+						},
+						{
+							"source_name": {
+								"some": "host_meter_clear_at_idx_btree"
+							},
+							"accessor_name": {
+								"some": "clear_at"
+							},
+							"algorithm": {
+								"BTree": [
+									1.0
+								]
+							}
+						}
+					],
+					"constraints": [
+						{
+							"source_name": {
+								"some": "host_meter_host_key"
+							},
+							"data": {
+								"Unique": {
+									"columns": [
+										0.0
+									]
+								}
+							}
+						}
+					],
+					"sequences": [],
+					"table_type": {
+						"User": []
+					},
+					"table_access": {
+						"Private": []
+					},
+					"default_values": [],
+					"is_event": false
+				},
+				{
+					"source_name": "salvage_drop",
+					"product_type_ref": 39.0,
+					"primary_key": [
+						0.0
+					],
+					"indexes": [
+						{
+							"source_name": {
+								"some": "salvage_drop_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "id"
@@ -5200,7 +7009,7 @@
 						},
 						{
 							"source_name": {
-								"some": "map_object_match_id_idx_btree"
+								"some": "salvage_drop_match_id_idx_btree"
 							},
 							"accessor_name": {
 								"some": "match_id"
@@ -5215,7 +7024,7 @@
 					"constraints": [
 						{
 							"source_name": {
-								"some": "map_object_id_key"
+								"some": "salvage_drop_id_key"
 							},
 							"data": {
 								"Unique": {
@@ -5229,7 +7038,7 @@
 					"sequences": [
 						{
 							"source_name": {
-								"some": "map_object_id_seq"
+								"some": "salvage_drop_id_seq"
 							},
 							"column": 0.0,
 							"start": {
@@ -5244,619 +7053,6 @@
 							"increment": 1.0
 						}
 					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "pad_timer",
-					"product_type_ref": 21.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "pad_timer_scheduled_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "scheduled_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "pad_timer_scheduled_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "pad_timer_scheduled_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "heatball_state",
-					"product_type_ref": 10.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "heatball_state_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "heatball_state_match_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "match_timer",
-					"product_type_ref": 17.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "match_timer_scheduled_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "scheduled_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "match_timer_scheduled_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "match_timer_scheduled_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "kill_event",
-					"product_type_ref": 14.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "kill_event_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "kill_event_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "kill_event_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "kill_event_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "rival_exposure",
-					"product_type_ref": 28.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "rival_exposure_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "rival_exposure_object_idx_btree"
-							},
-							"accessor_name": {
-								"some": "object"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "rival_exposure_object_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "housekeeping_timer",
-					"product_type_ref": 13.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "housekeeping_timer_scheduled_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "scheduled_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "housekeeping_timer_scheduled_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "housekeeping_timer_scheduled_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Private": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "player",
-					"product_type_ref": 25.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "player_identity_idx_btree"
-							},
-							"accessor_name": {
-								"some": "identity"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "player_identity_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "damage_event",
-					"product_type_ref": 3.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "damage_event_at_idx_btree"
-							},
-							"accessor_name": {
-								"some": "at"
-							},
-							"algorithm": {
-								"BTree": [
-									6.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "damage_event_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "damage_event_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "damage_event_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [
-						{
-							"source_name": {
-								"some": "damage_event_id_seq"
-							},
-							"column": 0.0,
-							"start": {
-								"none": []
-							},
-							"min_value": {
-								"none": []
-							},
-							"max_value": {
-								"none": []
-							},
-							"increment": 1.0
-						}
-					],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "heatball_stats",
-					"product_type_ref": 11.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "heatball_stats_mp_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "mp_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "heatball_stats_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "heatball_stats_mp_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
-					"table_type": {
-						"User": []
-					},
-					"table_access": {
-						"Public": []
-					},
-					"default_values": [],
-					"is_event": false
-				},
-				{
-					"source_name": "car_upgrade",
-					"product_type_ref": 2.0,
-					"primary_key": [
-						0.0
-					],
-					"indexes": [
-						{
-							"source_name": {
-								"some": "car_upgrade_mp_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "mp_id"
-							},
-							"algorithm": {
-								"BTree": [
-									0.0
-								]
-							}
-						},
-						{
-							"source_name": {
-								"some": "car_upgrade_match_id_idx_btree"
-							},
-							"accessor_name": {
-								"some": "match_id"
-							},
-							"algorithm": {
-								"BTree": [
-									1.0
-								]
-							}
-						}
-					],
-					"constraints": [
-						{
-							"source_name": {
-								"some": "car_upgrade_mp_id_key"
-							},
-							"data": {
-								"Unique": {
-									"columns": [
-										0.0
-									]
-								}
-							}
-						}
-					],
-					"sequences": [],
 					"table_type": {
 						"User": []
 					},
@@ -5870,6 +7066,40 @@
 		},
 		{
 			"Reducers": [
+				{
+					"source_name": "activate_signature",
+					"params": {
+						"elements": [
+							{
+								"name": {
+									"some": "match_id"
+								},
+								"algebraic_type": {
+									"U64": []
+								}
+							},
+							{
+								"name": {
+									"some": "cast_seq"
+								},
+								"algebraic_type": {
+									"U32": []
+								}
+							}
+						]
+					},
+					"visibility": {
+						"ClientCallable": []
+					},
+					"ok_return_type": {
+						"Product": {
+							"elements": []
+						}
+					},
+					"err_return_type": {
+						"String": []
+					}
+				},
 				{
 					"source_name": "buy_upgrade",
 					"params": {
@@ -5993,6 +7223,23 @@
 								}
 							}
 						]
+					},
+					"visibility": {
+						"ClientCallable": []
+					},
+					"ok_return_type": {
+						"Product": {
+							"elements": []
+						}
+					},
+					"err_return_type": {
+						"String": []
+					}
+				},
+				{
+					"source_name": "confirm_steam",
+					"params": {
+						"elements": []
 					},
 					"visibility": {
 						"ClientCallable": []
@@ -6344,7 +7591,7 @@
 									"some": "t"
 								},
 								"algebraic_type": {
-									"Ref": 13.0
+									"Ref": 16.0
 								}
 							}
 						]
@@ -6430,7 +7677,7 @@
 									"some": "t"
 								},
 								"algebraic_type": {
-									"Ref": 17.0
+									"Ref": 20.0
 								}
 							}
 						]
@@ -6456,7 +7703,7 @@
 									"some": "t"
 								},
 								"algebraic_type": {
-									"Ref": 20.0
+									"Ref": 24.0
 								}
 							}
 						]
@@ -6516,7 +7763,7 @@
 									"some": "t"
 								},
 								"algebraic_type": {
-									"Ref": 21.0
+									"Ref": 27.0
 								}
 							}
 						]
@@ -6694,6 +7941,32 @@
 					}
 				},
 				{
+					"source_name": "resolve_signature",
+					"params": {
+						"elements": [
+							{
+								"name": {
+									"some": "timer"
+								},
+								"algebraic_type": {
+									"Ref": 32.0
+								}
+							}
+						]
+					},
+					"visibility": {
+						"Private": []
+					},
+					"ok_return_type": {
+						"Product": {
+							"elements": []
+						}
+					},
+					"err_return_type": {
+						"String": []
+					}
+				},
+				{
 					"source_name": "respawn_car",
 					"params": {
 						"elements": [
@@ -6702,7 +7975,7 @@
 									"some": "t"
 								},
 								"algebraic_type": {
-									"Ref": 26.0
+									"Ref": 33.0
 								}
 							}
 						]
@@ -6728,7 +8001,7 @@
 									"some": "timer"
 								},
 								"algebraic_type": {
-									"Ref": 27.0
+									"Ref": 34.0
 								}
 							}
 						]
@@ -6967,27 +8240,11 @@
 			"Schedules": [
 				{
 					"source_name": {
-						"some": "respawn_timer_sched"
+						"some": "housekeeping_timer_sched"
 					},
-					"table_name": "respawn_timer",
+					"table_name": "housekeeping_timer",
 					"schedule_at_col": 1.0,
-					"function_name": "respawn_car"
-				},
-				{
-					"source_name": {
-						"some": "object_timer_sched"
-					},
-					"table_name": "object_timer",
-					"schedule_at_col": 1.0,
-					"function_name": "object_timer_fire"
-				},
-				{
-					"source_name": {
-						"some": "rival_clock_sched"
-					},
-					"table_name": "rival_clock",
-					"schedule_at_col": 1.0,
-					"function_name": "rival_tick"
+					"function_name": "housekeeping"
 				},
 				{
 					"source_name": {
@@ -6999,6 +8256,22 @@
 				},
 				{
 					"source_name": {
+						"some": "rival_clock_sched"
+					},
+					"table_name": "rival_clock",
+					"schedule_at_col": 1.0,
+					"function_name": "rival_tick"
+				},
+				{
+					"source_name": {
+						"some": "signature_timer_sched"
+					},
+					"table_name": "signature_timer",
+					"schedule_at_col": 1.0,
+					"function_name": "resolve_signature"
+				},
+				{
+					"source_name": {
 						"some": "match_timer_sched"
 					},
 					"table_name": "match_timer",
@@ -7007,11 +8280,19 @@
 				},
 				{
 					"source_name": {
-						"some": "housekeeping_timer_sched"
+						"some": "object_timer_sched"
 					},
-					"table_name": "housekeeping_timer",
+					"table_name": "object_timer",
 					"schedule_at_col": 1.0,
-					"function_name": "housekeeping"
+					"function_name": "object_timer_fire"
+				},
+				{
+					"source_name": {
+						"some": "respawn_timer_sched"
+					},
+					"table_name": "respawn_timer",
+					"schedule_at_col": 1.0,
+					"function_name": "respawn_car"
 				}
 			]
 		},
@@ -7042,176 +8323,8 @@
 				"entries": [
 					{
 						"Table": {
-							"source_name": "substitute_score",
-							"canonical_name": "substitute_score"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "absent",
-							"canonical_name": "absent"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "rival_flight",
-							"canonical_name": "rival_flight"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "salvage_drop",
-							"canonical_name": "salvage_drop"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "rival_room",
-							"canonical_name": "rival_room"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "duos_rescue",
-							"canonical_name": "duos_rescue"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "fire_event",
-							"canonical_name": "fire_event"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "pilot",
-							"canonical_name": "pilot"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "match_player",
-							"canonical_name": "match_player"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "respawn_timer",
-							"canonical_name": "respawn_timer"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "duos_request",
-							"canonical_name": "duos_request"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "game_match",
-							"canonical_name": "game_match"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "departed",
-							"canonical_name": "departed"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "object_timer",
-							"canonical_name": "object_timer"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "hit_ledger",
-							"canonical_name": "hit_ledger"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "rival_clock",
-							"canonical_name": "rival_clock"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "car_state",
-							"canonical_name": "car_state"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "unlock",
-							"canonical_name": "unlock"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "pickup_pad",
-							"canonical_name": "pickup_pad"
-						}
-					},
-					{
-						"Table": {
 							"source_name": "mg_pose",
 							"canonical_name": "mg_pose"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "map_object",
-							"canonical_name": "map_object"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "pad_timer",
-							"canonical_name": "pad_timer"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "heatball_state",
-							"canonical_name": "heatball_state"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "match_timer",
-							"canonical_name": "match_timer"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "kill_event",
-							"canonical_name": "kill_event"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "rival_exposure",
-							"canonical_name": "rival_exposure"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "housekeeping_timer",
-							"canonical_name": "housekeeping_timer"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "player",
-							"canonical_name": "player"
-						}
-					},
-					{
-						"Table": {
-							"source_name": "damage_event",
-							"canonical_name": "damage_event"
 						}
 					},
 					{
@@ -7222,8 +8335,248 @@
 					},
 					{
 						"Table": {
+							"source_name": "motion_debt",
+							"canonical_name": "motion_debt"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "pilot",
+							"canonical_name": "pilot"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "absent",
+							"canonical_name": "absent"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "housekeeping_timer",
+							"canonical_name": "housekeeping_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "match_player",
+							"canonical_name": "match_player"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "open_room",
+							"canonical_name": "open_room"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "pad_timer",
+							"canonical_name": "pad_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "departed",
+							"canonical_name": "departed"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "map_object",
+							"canonical_name": "map_object"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "damage_event",
+							"canonical_name": "damage_event"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "rival_exposure",
+							"canonical_name": "rival_exposure"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "game_match",
+							"canonical_name": "game_match"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "duos_rescue",
+							"canonical_name": "duos_rescue"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "kill_event",
+							"canonical_name": "kill_event"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "oil_exposure",
+							"canonical_name": "oil_exposure"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "unlock",
+							"canonical_name": "unlock"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "fire_event",
+							"canonical_name": "fire_event"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "rival_clock",
+							"canonical_name": "rival_clock"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "rival_flight",
+							"canonical_name": "rival_flight"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "steam_gate",
+							"canonical_name": "steam_gate"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "signature_timer",
+							"canonical_name": "signature_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "duos_request",
+							"canonical_name": "duos_request"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "fleet_limits",
+							"canonical_name": "fleet_limits"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "steam_participation",
+							"canonical_name": "steam_participation"
+						}
+					},
+					{
+						"Table": {
 							"source_name": "car_upgrade",
 							"canonical_name": "car_upgrade"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "hit_ledger",
+							"canonical_name": "hit_ledger"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "heatball_state",
+							"canonical_name": "heatball_state"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "steam_socket",
+							"canonical_name": "steam_socket"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "substitute_score",
+							"canonical_name": "substitute_score"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "match_timer",
+							"canonical_name": "match_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "object_timer",
+							"canonical_name": "object_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "player",
+							"canonical_name": "player"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "directory_ready",
+							"canonical_name": "directory_ready"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "car_state",
+							"canonical_name": "car_state"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "rival_room",
+							"canonical_name": "rival_room"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "respawn_timer",
+							"canonical_name": "respawn_timer"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "signature_state",
+							"canonical_name": "signature_state"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "pickup_pad",
+							"canonical_name": "pickup_pad"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "host_meter",
+							"canonical_name": "host_meter"
+						}
+					},
+					{
+						"Table": {
+							"source_name": "salvage_drop",
+							"canonical_name": "salvage_drop"
+						}
+					},
+					{
+						"Function": {
+							"source_name": "activate_signature",
+							"canonical_name": "activate_signature"
 						}
 					},
 					{
@@ -7248,6 +8601,12 @@
 						"Function": {
 							"source_name": "collect_salvage",
 							"canonical_name": "collect_salvage"
+						}
+					},
+					{
+						"Function": {
+							"source_name": "confirm_steam",
+							"canonical_name": "confirm_steam"
 						}
 					},
 					{
@@ -7362,6 +8721,12 @@
 						"Function": {
 							"source_name": "report_self_destruct",
 							"canonical_name": "report_self_destruct"
+						}
+					},
+					{
+						"Function": {
+							"source_name": "resolve_signature",
+							"canonical_name": "resolve_signature"
 						}
 					},
 					{

@@ -98,15 +98,15 @@ pub fn create_rival_match(ctx: &ReducerContext, map_id: String, mode_id: String,
                           bot_count: u32, bot_skill: u8, bot_coop: bool) -> Result<(), String> {
     traffic::check_key(&map_id)?;
     traffic::check_key(&mode_id)?;
-    if !maps::find(&map_id).is_some_and(|map| map.supports(&mode_id)) {
-        return Err("unsupported map or mode".into());
+    let map = maps::find(&map_id).filter(|map| map.supports(&mode_id)).ok_or("unsupported map or mode")?;
+    // Reject invalid rooms before paying for a whole Wafra pickup grid.
+    if !valid(bot_count, room_defaults(map, &mode_id).1, bot_skill, bot_coop, &mode_id) {
+        return Err("invalid rival settings".into());
     }
+    launch::admit_ai(ctx)?;
     create_match(ctx, map_id, mode_id, 0, 0)?;
     let id = ensure_player(ctx).current_match.ok_or("no seat")?;
     let m = get_match(ctx, id)?;
-    if !valid(bot_count, m.max_players, bot_skill, bot_coop, &m.mode_id) {
-        return Err("invalid rival settings".into());
-    }
     let room = ctx.db.rival_room().insert(RivalRoom { match_id: id, bot_count, bot_skill, bot_coop });
     fill(ctx, &m, &room, None);
     Ok(())

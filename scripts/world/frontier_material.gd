@@ -12,6 +12,8 @@ static func create(jal: bool) -> ShaderMaterial:
 	var region := "jal" if jal else "wafra"
 	mat.set_shader_parameter("survey", load("res://assets/frontier/" + region + "_light.png"))
 	mat.set_shader_parameter("grit", load("res://assets/frontier/dry_ground_rocks_diff_1k.jpg"))
+	if not jal:
+		mat.set_shader_parameter("pivot", load("res://assets/frontier/wafra_pivot.png"))
 	if jal or not lean:
 		mat.set_shader_parameter("shale", load("res://assets/frontier/shale.png"))
 	if lean:

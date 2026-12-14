@@ -1,0 +1,63 @@
+Junkyard Heat / Steam identity gate
+Local SpacetimeDB CLI and Godot SDK. Temporary pre-trusted signing key. Simulated Steamworks entitlement. No production credentials or service.
+WASM sha256 be1d8fd6dda3744ed7a5c26051f83e627908c8eeb385fdf3232b3e32bb1dc989
+
+Steam ticket callback and release
+PASS official owned app
+PASS Spacewar excluded
+PASS portable excluded
+PASS custom host excluded
+PASS custom database excluded
+PASS foreign callback ignored
+PASS only valid bytes sent
+PASS accept only the requested seat
+PASS bind ticket to audience and seat
+PASS release on success and failure
+PASS foreign callback ignored
+PASS only valid bytes sent
+PASS accept only the requested seat
+PASS bind ticket to audience and seat
+PASS release on success and failure
+PASS signed-in user changed
+PASS Steam failure cancels before HTTP
+STEAM_ACCOUNT_DONE fails=0
+
+Node issuer, simulated Valve responses
+✔ never issue for Spacewar or an ambiguous origin (2.517462ms)
+✔ one stable pseudonym across logins, isolated P2 and another Steam account (208.552063ms)
+✔ bad input, replay, ban, wrong license and verification outage all fail closed (78.551681ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+
+Rust module
+test accounts::tests::reject_wrong_database_app_or_issuer ... ok
+test accounts::tests::quick_lobbies_and_implausible_xp_have_a_ceiling ... ok
+test accounts::tests::driver_and_guest_are_distinct_but_paired ... ok
+
+Local locked gate / two seats / deathmatch / XP carry-over
+HTTP 530 expected before policy. The script checks the body for the reducer error "Steam account required".
+Before policy
+Account p1 HTTP 530
+After policy
+Account guest HTTP 403
+Account p1 HTTP 200
+Account p2 HTTP 200
+Account other HTTP 403
+Account other_app HTTP 403
+Account expired HTTP 401
+Godot Engine v4.6.3.stable.official.7d41c59c4 - https://godotengine.org
+PASS p1 account verified
+PASS p1 profile received
+PASS p2 account verified
+PASS p2 profile received
+PASS P2 has its own career
+PASS P2 cannot host without P1
+PASS P1 opened a room
+PASS P2 paired with P1
+PASS server settled match XP
+PASS return account verified
+PASS return profile received
+PASS fresh login recovered identity and XP
+STEAM_GATE_DONE fails=0

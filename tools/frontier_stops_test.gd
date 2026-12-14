@@ -24,12 +24,42 @@ func _check_batches() -> void:
 		var shell := int(craft.shell.indices.size() / 3)
 		var trim := int(craft.fine.indices.size() / 3)
 		_check(shell > 0 and shell <= 7200 and trim > 0 and trim <= 15500, "triangles " + kind)
-		for layer in [craft.shell, craft.fine]:
-			var mesh: ArrayMesh = layer.bake()
+		var path := workshop.CACHE % kind
+		var layers := {&"shell": craft.shell.bake(), &"trim": craft.fine.bake()}
+		if "--bake" in OS.get_cmdline_user_args():
+			var pack := Resource.new()
+			for key in layers:
+				pack.set_meta(key, layers[key])
+			if ResourceLoader.exists(path):
+				pack.take_over_path(path)
+			_check(ResourceSaver.save(pack, path, ResourceSaver.FLAG_COMPRESS) == OK, "save " + kind)
+		var cached := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		for key in layers:
+			var mesh: ArrayMesh = layers[key]
+			var saved := cached.get_meta(key) as ArrayMesh if cached else null
+			_check(_matches(saved, mesh), "roadside cache " + kind + "/" + str(key))
 			var bounds := mesh.get_aabb()
 			_check(mesh.get_surface_count() == 1 and bounds.is_finite(), "batch " + kind)
 			_check(bounds.size.x < 45 and bounds.size.z < 45, "footprint " + kind)
 		print("ROADSIDE ", kind, " shell=", shell, " near=", trim)
+
+
+# Allow tiny platform differences in the procedural trigonometry.
+func _matches(stored: ArrayMesh, built: ArrayMesh) -> bool:
+	if not stored or stored.get_surface_count() != 1:
+		return false
+	var a := stored.surface_get_arrays(0)
+	var b := built.surface_get_arrays(0)
+	for attr in [Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX, Mesh.ARRAY_TEX_UV]:
+		if a[attr] != b[attr]:
+			return false
+	for attr in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+		if a[attr].size() != b[attr].size():
+			return false
+		for i in a[attr].size():
+			if a[attr][i].distance_squared_to(b[attr][i]) > .00001:
+				return false
+	return true
 
 
 func _run() -> void:

@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, world_vertex_coords, alpha_to_coverage;
 
 uniform sampler2D foliage : source_color, filter_linear_mipmap, repeat_disable;
-uniform bool wind = true;
 uniform bool cards = false;
+uniform float dust = 0.;
 uniform float reach = 500.;
 varying float metres;
 
@@ -14,7 +14,7 @@ void vertex() {
 	}
 	// Offsets in metres, after the instance transform. The root stays still.
 	// One long wave crosses the farm under a slower swell in wind strength.
-	if (wind && UV2.x > .001 && metres < 130.) {
+	if (UV2.x > .001 && metres < 130.) {
 		float phase = dot(VERTEX.xz, vec2(.091, .048));
 		float gust = sin(phase - TIME * 1.18) * (.74 + .26 * sin(.44 * TIME));
 		float free_end = UV2.x * (1. - smoothstep(48., 130., metres));
@@ -43,6 +43,8 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = texel.rgb * COLOR.rgb;
+	vec3 leaf = texel.rgb * COLOR.rgb;
+	float green = smoothstep(.0, .05, leaf.g - leaf.r);
+	ALBEDO = mix(leaf, vec3(1.06,.96,.74) * leaf.g, dust * green);
 	ROUGHNESS = .93;
 }

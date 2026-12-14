@@ -68,14 +68,14 @@ func _ravine() -> void:
 		Vector2(733, -87), Vector2(745, -96), Vector2(751, -106),
 	]:
 		var tall := int(root.x) in [707, 716, 732, 745]
-		var size := _rng.randf_range(.79, 1.22)
-		_plant("palm" if tall else "acacia", root, size, .96)
+		var size := _rng.randf_range(.64, 1.04)
+		_plant("palm" if tall else "acacia", root, size, .69 if tall else .61)
 		var scrub := root + _offset(2) + Vector2(3, -1.3)
-		_plant("tamarisk", scrub, _rng.randf_range(.61, 1.16), .87)
+		_plant("tamarisk", scrub, _rng.randf_range(.36, .67), .46)
 		if _detail != "low":
 			var saved := _rng.state
-			_drift(root + _offset(1.5), true)
-			_drift(scrub + _offset(2.2), true)
+			_drift(root + _offset(1.5), false)
+			_drift(scrub + _offset(2.2), false)
 			_drift(scrub + _offset(4.2), false)
 			_rng.state = saved
 

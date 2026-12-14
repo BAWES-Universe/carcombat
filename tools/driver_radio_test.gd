@@ -184,13 +184,7 @@ func _run() -> void:
 	radio.free()
 	game.free()
 	await _network()
-	mixer.queue_free()
-	await process_frame
-	# The Dummy mixer drains released OGG buffers on its own wall clock,
-	# even under --fixed-fps. Give it a turn before shutdown.
-	if asset and AudioDirector.playback_enabled():
-		OS.delay_msec(100)
-		await process_frame
+	await preload("res://scripts/audio/audio_shutdown.gd").release(self, mixer)
 	print("DRIVER_RADIO_DONE fails=", failed)
 	quit(failed)
 

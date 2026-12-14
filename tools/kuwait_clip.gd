@@ -9,6 +9,11 @@ var shot: Camera3D
 
 
 func _initialize() -> void:
+	if "--field" in OS.get_cmdline_user_args():
+		if not preload("res://tools/steam_scene.gd").install():
+			quit(1)
+			return
+		process_frame.connect(preload("res://tools/steam_scene.gd").mute_score)
 	take = OS.get_cmdline_user_args()[0]
 	scene = load("res://main.tscn").instantiate()
 	var arena: String = {
@@ -37,6 +42,8 @@ func _initialize() -> void:
 
 
 func _process(dt: float) -> bool:
+	if has_meta(&"exiting"):
+		return false
 	var g = scene.game
 	var car = scene.car
 	if time == 0.0:
@@ -96,5 +103,5 @@ func _process(dt: float) -> bool:
 		print("Take ", take, " complete at ", car.global_position)
 		if take == "bounty":
 			print("Score ", g.score_for(g.player))
-		quit()
+		preload("res://scripts/audio/audio_shutdown.gd").request(self, scene)
 	return false

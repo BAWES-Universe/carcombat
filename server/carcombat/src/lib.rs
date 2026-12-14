@@ -11,6 +11,7 @@ pub mod objects;
 pub mod rules;
 mod roster;
 mod signatures;
+mod accounts;
 mod royale;
 mod duos;
 mod grid;
@@ -22,6 +23,7 @@ mod napalm;
 mod rival_nav;
 mod rival_hazards;
 mod traffic;
+mod launch;
 mod heatball;
 mod heatball_physics;
 
@@ -447,6 +449,11 @@ fn schedule_match_timer(ctx: &ReducerContext, match_id: u64, kind: TimerKind, at
 }
 
 fn set_state(ctx: &ReducerContext, m: GameMatch, state: MatchState, phase_ends_at: Option<Timestamp>) -> GameMatch {
+    if m.state == MatchState::Lobby && state != MatchState::Lobby {
+        launch::unlist(ctx, m.id);
+    } else if state == MatchState::Lobby && m.state != MatchState::Lobby {
+        launch::list(ctx, &m);
+    }
     ctx.db.game_match().id().update(GameMatch { state, state_changed_at: ctx.timestamp, phase_ends_at, ..m })
 }
 
@@ -491,7 +498,8 @@ pub fn init(ctx: &ReducerContext) {
 }
 
 #[spacetimedb::reducer(client_connected)]
-pub fn on_connect(ctx: &ReducerContext) {
+pub fn on_connect(ctx: &ReducerContext) -> Result<(), String> {
+    accounts::connect(ctx)?;
     let p = ensure_player(ctx);
     if let Some(mid) = p.current_match {
         if let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, &ctx.sender())).next() {
@@ -504,12 +512,14 @@ pub fn on_connect(ctx: &ReducerContext) {
     if !p.online {
         ctx.db.player().identity().update(Player { online: true, ..p });
     }
+    Ok(())
 }
 
 /// Keep the car and seat on disconnect. Only pre-game lobbies have a reconnect
 /// deadline. Once countdown starts, the normal match timers own the lifecycle.
 #[spacetimedb::reducer(client_disconnected)]
 pub fn on_disconnect(ctx: &ReducerContext) {
+    accounts::disconnect(ctx);
     if let Some(p) = ctx.db.player().identity().find(ctx.sender()) {
         if let Some(mid) = p.current_match {
             if let Some(mp) = ctx.db.match_player().by_match_identity().filter((mid, &ctx.sender())).next() {
@@ -562,10 +572,22 @@ pub fn equip_cosmetic(ctx: &ReducerContext, item_id: String) -> Result<(), Strin
 // Lobby
 // =============================================================================================
 
+fn room_defaults(map: &maps::MapInfo, mode: &str) -> (u32, u32) {
+    if mode == heatball::ID {
+        (180, 4)
+    } else if royale::survival(mode) {
+        let profile = royale::profile(map.id);
+        (profile.duration, profile.seats.min(royale::starts(map).len() as u32))
+    } else {
+        (rules::DEFAULT_TIME_LIMIT_S, rules::MAX_PLAYERS)
+    }
+}
+
 /// Create a match and join it as host. kill_target / time_limit_s of 0 use the defaults.
 #[spacetimedb::reducer]
 pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_target: u32,
                     time_limit_s: u32) -> Result<(), String> {
+    accounts::admit(ctx, None)?;
     traffic::check_key(&map_id)?;
     traffic::check_key(&mode_id)?;
     let map = maps::find(&map_id).ok_or_else(|| format!("unknown map {map_id}"))?;
@@ -577,16 +599,10 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
     if p.current_match.is_some() {
         return Err("leave your current match first".into());
     }
+    launch::admit_host(ctx)?;
     let survival = royale::survival(mode.id());
     let sport = mode.id() == heatball::ID;
-    let (default_duration, max_players) = if sport {
-        (180, 4)
-    } else if survival {
-        let profile = royale::profile(&map_id);
-        (profile.duration, profile.seats.min(royale::starts(map).len() as u32))
-    } else {
-        (rules::DEFAULT_TIME_LIMIT_S, rules::MAX_PLAYERS)
-    };
+    let (default_duration, max_players) = room_defaults(map, mode.id());
     let m = ctx.db.game_match().insert(GameMatch {
         id: 0,
         map_id,
@@ -619,11 +635,13 @@ pub fn create_match(ctx: &ReducerContext, map_id: String, mode_id: String, kill_
             changed_at: ctx.timestamp, until: None, by_mp: None, seq: 0,
         });
     }
+    launch::list(ctx, &m);
     seat(ctx, &m, p, None)
 }
 
 #[spacetimedb::reducer]
 pub fn join_match(ctx: &ReducerContext, match_id: u64) -> Result<(), String> {
+    accounts::admit(ctx, Some(match_id))?;
     let m = get_match(ctx, match_id)?;
     if matches!(m.state, MatchState::Results | MatchState::Finished) {
         return Err("match is over".into());
@@ -662,6 +680,7 @@ fn seat(ctx: &ReducerContext, m: &GameMatch, p: Player, replaced: Option<(u8, i3
     }
     let counts: Vec<u32> = (1..=mode.teams()).map(|t| others.iter().filter(|o| o.team == t).count() as u32).collect();
     let (team, score) = replaced.unwrap_or_else(|| (rules::pick_team(mode.teams(), &counts), 0));
+    accounts::seated(ctx, m.id);
     let mp = insert_seat(ctx, m, ctx.sender(), p.name.clone(), team, "balanced", score);
     ctx.db.player().identity().update(Player { current_match: Some(m.id), ..p });
     duos::pair(ctx, m);
@@ -741,6 +760,7 @@ fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
     rivals::unseat(ctx, mp_id);
     duos::unseat(ctx, mp_id);
     mg_history::clear(ctx, mp_id);
+    launch::clear_motion(ctx, mp_id);
     ctx.db.match_player().id().delete(mp_id);
     ctx.db.car_state().mp_id().delete(mp_id);
     ctx.db.car_upgrade().mp_id().delete(mp_id);
@@ -880,6 +900,7 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
         Outcome::Team(t) => (None, Some(t)),
         Outcome::Draw => (None, None),
     };
+    let live_at = m.state_changed_at;
     let close = at_plus(ctx.timestamp, rules::RESULTS_S);
     let m = ctx.db.game_match().id().update(GameMatch {
         state: MatchState::Results, state_changed_at: ctx.timestamp, phase_ends_at: Some(close),
@@ -903,13 +924,16 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
         if let Some(p) = ctx.db.player().identity().find(mp.identity)
             .filter(|p| (!assisted && m.mode_id != duos::ID) || (mp.connected && p.current_match == Some(m.id))) {
             let credited = if assisted { rivals::personal_kills(ctx, &mp) } else { mp.kills };
-            let xp = p.xp + rules::match_xp(credited, won);
+            let active = mp.connected && p.current_match == Some(m.id);
+            let xp = p.xp + accounts::earned(ctx, p.identity, m.id, live_at,
+                active, rules::match_xp(credited, won));
             let level = rules::level_for_xp(xp);
             if level > p.level {
                 grant_unlocks(ctx, p.identity, level);
             }
             ctx.db.player().identity().update(Player { xp, level, ..p });
         }
+        accounts::left(ctx, mp.identity, m.id);
         ctx.db.match_player().id().update(MatchPlayer { respawn_at: None, ..mp });
     }
     rivals::clear_credit(ctx, m.id);
@@ -927,6 +951,7 @@ fn finish_match(ctx: &ReducerContext, m: GameMatch) {
     let unplayed = matches!(m.state, MatchState::Lobby | MatchState::Countdown);
     if unplayed {
         // Every seat left before play. There is no round or score to retain.
+        launch::unlist(ctx, mid);
         ctx.db.game_match().id().delete(mid);
     } else {
         set_state(ctx, m, MatchState::Finished, None);
@@ -937,6 +962,7 @@ fn finish_match(ctx: &ReducerContext, m: GameMatch) {
             ctx.db.player().identity().update(Player { current_match: None, ..p });
         }
         mg_history::clear(ctx, mp.id);
+        launch::clear_motion(ctx, mp.id);
     }
     if unplayed { ctx.db.match_player().match_id().delete(mid); }
     ctx.db.car_state().match_id().delete(mid);
@@ -1002,12 +1028,19 @@ fn expire_lobby_seats(ctx: &ReducerContext) {
 #[spacetimedb::reducer]
 pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), String> {
     require_scheduler(ctx)?;
+    launch::sweep(ctx);
     rivals::expire(ctx);
-    let cutoff = Timestamp::from_micros_since_unix_epoch(us(ctx.timestamp) - 60_000_000);
-    for f in ctx.db.fire_event().fired_at().filter(..cutoff).collect::<Vec<_>>() {
-        delete_fire(ctx, f);
+    // Late joiners need only shots that can still land. All current shots
+    // except mines expire in < 10 s. Preserve slow flights and their ledgers
+    // through the actual age limit + jitter, even after future tuning.
+    let cutoff = at_plus(ctx.timestamp, -10.0);
+    let expired = ctx.db.fire_event().fired_at().filter(..cutoff).filter(|f| {
+        rules::weapon(&f.weapon).is_none_or(|w|
+            secs_between(f.fired_at, ctx.timestamp) > w.max_age_s + rules::AGE_SLACK_S)
+    }).take(8192).collect::<Vec<_>>();
+    for fire in expired {
+        delete_fire(ctx, fire);
     }
-    let cutoff = Timestamp::from_micros_since_unix_epoch(us(ctx.timestamp) - 10_000_000);
     ctx.db.damage_event().at().delete(..cutoff);
     expire_lobby_seats(ctx);
     Ok(())
@@ -1133,6 +1166,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
     let speed_mult = if frozen { speed_mult * 0.3 } else { speed_mult };
     let verdict = rules::validate_move(car_pos(&c), [x, y, z], [vx, vy, vz], dt, speed_mult,
                                        map.bounds_radius, map.kill_floor_y);
+    let verdict = launch::meter_motion(ctx, &c, dt, speed_mult, verdict);
     let verdict = if m.mode_id == heatball::ID {
         heatball_physics::contact_motion(verdict, car_pos(&c), dt)
     } else { verdict };
@@ -1155,7 +1189,7 @@ pub fn update_car_state(ctx: &ReducerContext, match_id: u64, x: f32, y: f32, z: 
             });
         }
         MoveVerdict::Reject => {
-            log::warn!("match {match_id}: rejected teleport from mp {}", mp.id);
+            // The replicated correction is sufficient. Avoid one log entry per malformed pose.
             ctx.db.car_state().mp_id().update(CarState {
                 client_tick, updated_at: ctx.timestamp, correction_seq: c.correction_seq + 1, ..c
             });
@@ -1297,8 +1331,8 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
         return Err("freeze bolt already spent".into());
     }
     let ledger = ctx.db.hit_ledger().by_fire_victim().filter((fire.id, victim.id)).next();
-    let already = ledger.as_ref().map(|l| l.dealt).unwrap_or(0.0);
     let fp = rules::firepower_mult(upgrades(ctx, shooter.id).firepower);
+    let already = launch::spent(ctx, &fire, ledger.as_ref(), fp, damage)?;
     let age = secs_between(fire.fired_at, ctx.timestamp);
     let mut res = rules::validate_hit(spec, [fire.ox, fire.oy, fire.oz], [fire.dx, fire.dy, fire.dz],
                                       car_pos(&vc), age, damage, already, fp);

@@ -163,7 +163,7 @@ func signature_call(driver: Combatant, variant: String, distance: float, priorit
 		return false
 	_silence()
 	_last.gap = _game.flow.time_in_state + 2.1
-	if not UserSettings.driver_voices or FACE.field_cast \
+	if driver.has_meta("challenger") or not UserSettings.driver_voices or FACE.field_cast \
 			or UserSettings.volumes.sfx <= 0 or UserSettings.volumes.master <= 0:
 		return false
 	_pending = {"id": variant, "cue": "skill", "seat": _seat(driver), "rank": priority,
@@ -188,7 +188,7 @@ func _story() -> bool:
 
 
 func _driver(c: Combatant) -> String:
-	if not is_instance_valid(c) or not is_instance_valid(c.car):
+	if not is_instance_valid(c) or not is_instance_valid(c.car) or c.has_meta("challenger"):
 		return ""
 	if _game is OnlineMode:
 		if _seat(c) < 0:

@@ -43,11 +43,8 @@ void fragment() {
 	float aa = min(1.0, max(fwidth(road),0.015));
 	float angle = 0.5 + 0.5 * sin(p.x * 0.047 - p.y * 0.157 + 12.0 * dust);
 	dirt *= 0.77 + 0.16 * angle + .16*dust;
-	vec2 plot_m = metres - vec2(640.,356.);
-	float plot = 1. - smoothstep(60.,65.,length(plot_m) + 2. * dust);
-	if (plot > 0.) {
-		dirt = mix(dirt, planted_field(plot_m, fine, dust, aa), plot);
-	}
+	float plot;
+	dirt = planted_field(dirt,p,fine,dust,plot);
 	float yard = 1.0 - smoothstep(103.0,109.0,max(crossroad.x,crossroad.y));
 	vec2 patch_uv = p*.037 + mask.b*.54;
 	vec2 patch_x = dFdx(patch_uv);

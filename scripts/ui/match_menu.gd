@@ -95,6 +95,8 @@ func _draw_venue(ci: Control) -> void:
 		"clash": ["SPLIT SCREEN", "Race your rival to %d knockouts." % game.kill_target],
 		"rush": ["965 RUSH", "Hit every gate in order to set your time."],
 	}.get(mode, ["DEATHMATCH", "Hunt down your rivals and lead the field."])
+	if game.options.get("first_drive", false):
+		brief = ["FIRST DRIVE", "Boost, build charge and fire your signature."]
 	if mode == "clash" and game.coop:
 		brief = ["CO-OP VS AI", "First team to %d KOs wins. Friendly fire is off." % game.kill_target]
 	var art := Rect2(0, 0, 540, 300)
@@ -267,4 +269,4 @@ func leave() -> void:
 
 func _on_quit_game() -> void:
 	get_tree().paused = false
-	get_tree().quit()
+	preload("res://scripts/audio/audio_shutdown.gd").request(get_tree())

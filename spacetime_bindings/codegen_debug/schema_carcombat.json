@@ -226,6 +226,26 @@
 			]
 		},
 		{
+			"name": "DirectoryReady",
+			"namespace": [],
+			"source_name": "DirectoryReady",
+			"struct": [
+				{
+					"name": "slot",
+					"type": "U8"
+				}
+			],
+			"table_names": [
+				"directory_ready"
+			],
+			"table_name": "directory_ready",
+			"primary_key": 0,
+			"primary_key_name": "slot",
+			"is_public": [
+				false
+			]
+		},
+		{
 			"name": "DuosRequest",
 			"namespace": [],
 			"source_name": "DuosRequest",
@@ -374,6 +394,34 @@
 			]
 		},
 		{
+			"name": "FleetLimits",
+			"namespace": [],
+			"source_name": "FleetLimits",
+			"struct": [
+				{
+					"name": "slot",
+					"type": "U8"
+				},
+				{
+					"name": "max_rooms",
+					"type": "U32"
+				},
+				{
+					"name": "max_ai_rooms",
+					"type": "U32"
+				}
+			],
+			"table_names": [
+				"fleet_limits"
+			],
+			"table_name": "fleet_limits",
+			"primary_key": 0,
+			"primary_key_name": "slot",
+			"is_public": [
+				false
+			]
+		},
+		{
 			"name": "GameMatch",
 			"namespace": [],
 			"source_name": "GameMatch",
@@ -393,7 +441,7 @@
 				{
 					"name": "state",
 					"type": "MatchState",
-					"type_idx": 9
+					"type_idx": 11
 				},
 				{
 					"name": "host",
@@ -653,6 +701,30 @@
 			"table_name": "hit_ledger",
 			"primary_key": 0,
 			"primary_key_name": "id",
+			"is_public": [
+				false
+			]
+		},
+		{
+			"name": "HostMeter",
+			"namespace": [],
+			"source_name": "HostMeter",
+			"struct": [
+				{
+					"name": "host",
+					"type": "__identity__"
+				},
+				{
+					"name": "clear_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"host_meter"
+			],
+			"table_name": "host_meter",
+			"primary_key": 0,
+			"primary_key_name": "host",
 			"is_public": [
 				false
 			]
@@ -957,7 +1029,7 @@
 				{
 					"name": "kind",
 					"type": "TimerKind",
-					"type_idx": 18
+					"type_idx": 21
 				}
 			],
 			"table_names": [
@@ -1064,6 +1136,34 @@
 			]
 		},
 		{
+			"name": "MotionDebt",
+			"namespace": [],
+			"source_name": "MotionDebt",
+			"struct": [
+				{
+					"name": "mp_id",
+					"type": "U64"
+				},
+				{
+					"name": "spawn_seq",
+					"type": "U32"
+				},
+				{
+					"name": "metres",
+					"type": "F32"
+				}
+			],
+			"table_names": [
+				"motion_debt"
+			],
+			"table_name": "motion_debt",
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"is_public": [
+				false
+			]
+		},
+		{
 			"name": "ObjectTimer",
 			"namespace": [],
 			"source_name": "ObjectTimer",
@@ -1098,6 +1198,66 @@
 				"reducer_name": "object_timer_fire",
 				"schedule_at_col": 1.0
 			}
+		},
+		{
+			"name": "OilExposure",
+			"namespace": [],
+			"source_name": "OilExposure",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U64"
+				},
+				{
+					"name": "fire_id",
+					"type": "U64"
+				},
+				{
+					"name": "victim_mp",
+					"type": "U64"
+				},
+				{
+					"name": "first_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "paid",
+					"type": "U8"
+				}
+			],
+			"table_names": [
+				"oil_exposure"
+			],
+			"table_name": "oil_exposure",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				false
+			]
+		},
+		{
+			"name": "OpenRoom",
+			"namespace": [],
+			"source_name": "OpenRoom",
+			"struct": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "playlist",
+					"type": "String"
+				}
+			],
+			"table_names": [
+				"open_room"
+			],
+			"table_name": "open_room",
+			"primary_key": 0,
+			"primary_key_name": "match_id",
+			"is_public": [
+				true
+			]
 		},
 		{
 			"name": "PadTimer",
@@ -1231,12 +1391,12 @@
 				{
 					"name": "goal",
 					"type": "Point",
-					"type_idx": 24
+					"type_idx": 30
 				},
 				{
 					"name": "waypoint",
 					"type": "Point",
-					"type_idx": 24
+					"type_idx": 30
 				},
 				{
 					"name": "rethink",
@@ -1257,7 +1417,7 @@
 				{
 					"name": "evade",
 					"type": "Point",
-					"type_idx": 24
+					"type_idx": 30
 				},
 				{
 					"name": "evade_until",
@@ -1348,6 +1508,42 @@
 			"is_public": [
 				true
 			]
+		},
+		{
+			"name": "SignatureTimer",
+			"namespace": [],
+			"source_name": "SignatureTimer",
+			"struct": [
+				{
+					"name": "scheduled_id",
+					"type": "U64"
+				},
+				{
+					"name": "scheduled_at",
+					"type": "__schedule_at__"
+				},
+				{
+					"name": "mp_id",
+					"type": "U64"
+				},
+				{
+					"name": "cast_seq",
+					"type": "U32"
+				}
+			],
+			"table_names": [
+				"signature_timer"
+			],
+			"table_name": "signature_timer",
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"is_public": [
+				false
+			],
+			"schedule": {
+				"reducer_name": "resolve_signature",
+				"schedule_at_col": 1.0
+			}
 		},
 		{
 			"name": "RespawnTimer",
@@ -1493,22 +1689,22 @@
 				{
 					"name": "origin",
 					"type": "RivalPoint",
-					"type_idx": 30
+					"type_idx": 37
 				},
 				{
 					"name": "direction",
 					"type": "RivalPoint",
-					"type_idx": 30
+					"type_idx": 37
 				},
 				{
 					"name": "pos",
 					"type": "RivalPoint",
-					"type_idx": 30
+					"type_idx": 37
 				},
 				{
 					"name": "vel",
 					"type": "RivalPoint",
-					"type_idx": 30
+					"type_idx": 37
 				},
 				{
 					"name": "lock",
@@ -1549,7 +1745,7 @@
 					],
 					"is_array": true,
 					"type": "RivalPoint",
-					"type_idx": 30
+					"type_idx": 37
 				},
 				{
 					"name": "spent",
@@ -1662,6 +1858,150 @@
 			]
 		},
 		{
+			"name": "SignatureState",
+			"namespace": [],
+			"source_name": "SignatureState",
+			"struct": [
+				{
+					"name": "mp_id",
+					"type": "U64"
+				},
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "charge",
+					"type": "F32"
+				},
+				{
+					"name": "variant",
+					"type": "String"
+				},
+				{
+					"name": "cast_seq",
+					"type": "U32"
+				},
+				{
+					"name": "x",
+					"type": "F32"
+				},
+				{
+					"name": "y",
+					"type": "F32"
+				},
+				{
+					"name": "z",
+					"type": "F32"
+				},
+				{
+					"name": "cast_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "resolves_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				},
+				{
+					"name": "pending",
+					"type": "Bool"
+				}
+			],
+			"table_names": [
+				"signature_state"
+			],
+			"table_name": "signature_state",
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"is_public": [
+				true
+			]
+		},
+		{
+			"name": "SteamGate",
+			"namespace": [],
+			"source_name": "SteamGate",
+			"struct": [
+				{
+					"name": "id",
+					"type": "U8"
+				},
+				{
+					"name": "issuer",
+					"type": "String"
+				},
+				{
+					"name": "audience",
+					"type": "String"
+				},
+				{
+					"name": "locked",
+					"type": "Bool"
+				},
+				{
+					"name": "operator",
+					"type": "__identity__"
+				}
+			],
+			"table_names": [
+				"steam_gate"
+			],
+			"table_name": "steam_gate",
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"is_public": [
+				false
+			]
+		},
+		{
+			"name": "SteamParticipation",
+			"namespace": [],
+			"source_name": "SteamParticipation",
+			"struct": [
+				{
+					"name": "owner",
+					"type": "__identity__"
+				},
+				{
+					"name": "room",
+					"type": "U64"
+				},
+				{
+					"name": "joined",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"table_names": [
+				"steam_participation"
+			],
+			"table_name": "steam_participation",
+			"primary_key": 0,
+			"primary_key_name": "owner",
+			"is_public": [
+				false
+			]
+		},
+		{
+			"name": "SteamSocket",
+			"namespace": [],
+			"source_name": "SteamSocket",
+			"struct": [
+				{
+					"name": "owner",
+					"type": "__identity__"
+				}
+			],
+			"table_names": [
+				"steam_socket"
+			],
+			"table_name": "steam_socket",
+			"primary_key": 0,
+			"primary_key_name": "owner",
+			"is_public": [
+				false
+			]
+		},
+		{
 			"name": "SubstituteScore",
 			"namespace": [],
 			"source_name": "SubstituteScore",
@@ -1723,6 +2063,26 @@
 		}
 	],
 	"reducers": [
+		{
+			"name": "activate_signature",
+			"wire_name": "activate_signature",
+			"namespace": [],
+			"local_name": "activate_signature",
+			"params": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				},
+				{
+					"name": "cast_seq",
+					"type": "U32"
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
 		{
 			"name": "buy_upgrade",
 			"wire_name": "buy_upgrade",
@@ -1798,6 +2158,17 @@
 					"type": "U64"
 				}
 			],
+			"return_type": "",
+			"return_data": {
+
+			}
+		},
+		{
+			"name": "confirm_steam",
+			"wire_name": "confirm_steam",
+			"namespace": [],
+			"local_name": "confirm_steam",
+			"params": [],
 			"return_type": "",
 			"return_data": {
 
@@ -1988,7 +2359,7 @@
 				{
 					"name": "t",
 					"type": "HousekeepingTimer",
-					"type_idx": 13
+					"type_idx": 16
 				}
 			],
 			"return_type": "",
@@ -2033,7 +2404,7 @@
 				{
 					"name": "t",
 					"type": "MatchTimer",
-					"type_idx": 17
+					"type_idx": 20
 				}
 			],
 			"return_type": "",
@@ -2051,7 +2422,7 @@
 				{
 					"name": "t",
 					"type": "ObjectTimer",
-					"type_idx": 20
+					"type_idx": 24
 				}
 			],
 			"return_type": "",
@@ -2069,7 +2440,7 @@
 				{
 					"name": "t",
 					"type": "PadTimer",
-					"type_idx": 21
+					"type_idx": 27
 				}
 			],
 			"return_type": "",
@@ -2171,6 +2542,24 @@
 			}
 		},
 		{
+			"name": "resolve_signature",
+			"wire_name": "resolve_signature",
+			"namespace": [],
+			"local_name": "resolve_signature",
+			"params": [
+				{
+					"name": "timer",
+					"type": "SignatureTimer",
+					"type_idx": 32
+				}
+			],
+			"return_type": "",
+			"return_data": {
+
+			},
+			"is_scheduled": true
+		},
+		{
 			"name": "respawn_car",
 			"wire_name": "respawn_car",
 			"namespace": [],
@@ -2179,7 +2568,7 @@
 				{
 					"name": "t",
 					"type": "RespawnTimer",
-					"type_idx": 26
+					"type_idx": 33
 				}
 			],
 			"return_type": "",
@@ -2197,7 +2586,7 @@
 				{
 					"name": "timer",
 					"type": "RivalClock",
-					"type_idx": 27
+					"type_idx": 34
 				}
 			],
 			"return_type": "",
@@ -2453,11 +2842,30 @@
 			"is_public": false
 		},
 		{
+			"name": "directory_ready",
+			"wire_name": "directory_ready",
+			"namespace": [],
+			"local_name": "directory_ready",
+			"type_idx": 5,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "slot",
+			"unique_indexes": [
+				{
+					"name": "slot",
+					"type": "U8",
+					"constraint_name": "directory_ready_slot_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
 			"name": "duos_request",
 			"wire_name": "duos_request",
 			"namespace": [],
 			"local_name": "duos_request",
-			"type_idx": 5,
+			"type_idx": 6,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "mp_id",
@@ -2481,7 +2889,7 @@
 			"wire_name": "duos_rescue",
 			"namespace": [],
 			"local_name": "duos_rescue",
-			"type_idx": 6,
+			"type_idx": 7,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "mp_id",
@@ -2505,7 +2913,7 @@
 			"wire_name": "fire_event",
 			"namespace": [],
 			"local_name": "fire_event",
-			"type_idx": 7,
+			"type_idx": 8,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2529,11 +2937,30 @@
 			"is_public": true
 		},
 		{
+			"name": "fleet_limits",
+			"wire_name": "fleet_limits",
+			"namespace": [],
+			"local_name": "fleet_limits",
+			"type_idx": 9,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "slot",
+			"unique_indexes": [
+				{
+					"name": "slot",
+					"type": "U8",
+					"constraint_name": "fleet_limits_slot_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
 			"name": "game_match",
 			"wire_name": "game_match",
 			"namespace": [],
 			"local_name": "game_match",
-			"type_idx": 8,
+			"type_idx": 10,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2548,7 +2975,7 @@
 				{
 					"name": "state",
 					"type": "MatchState",
-					"type_idx": 9
+					"type_idx": 11
 				}
 			],
 			"is_public": true
@@ -2558,7 +2985,7 @@
 			"wire_name": "heatball_state",
 			"namespace": [],
 			"local_name": "heatball_state",
-			"type_idx": 10,
+			"type_idx": 12,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "match_id",
@@ -2577,7 +3004,7 @@
 			"wire_name": "heatball_stats",
 			"namespace": [],
 			"local_name": "heatball_stats",
-			"type_idx": 11,
+			"type_idx": 13,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "mp_id",
@@ -2601,7 +3028,7 @@
 			"wire_name": "hit_ledger",
 			"namespace": [],
 			"local_name": "hit_ledger",
-			"type_idx": 12,
+			"type_idx": 14,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2616,11 +3043,35 @@
 			"is_public": false
 		},
 		{
+			"name": "host_meter",
+			"wire_name": "host_meter",
+			"namespace": [],
+			"local_name": "host_meter",
+			"type_idx": 15,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "host",
+			"unique_indexes": [
+				{
+					"name": "host",
+					"type": "__identity__",
+					"constraint_name": "host_meter_host_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "clear_at",
+					"type": "__timestamp_micros_since_unix_epoch__"
+				}
+			],
+			"is_public": false
+		},
+		{
 			"name": "housekeeping_timer",
 			"wire_name": "housekeeping_timer",
 			"namespace": [],
 			"local_name": "housekeeping_timer",
-			"type_idx": 13,
+			"type_idx": 16,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2643,7 +3094,7 @@
 			"wire_name": "kill_event",
 			"namespace": [],
 			"local_name": "kill_event",
-			"type_idx": 14,
+			"type_idx": 17,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2667,7 +3118,7 @@
 			"wire_name": "map_object",
 			"namespace": [],
 			"local_name": "map_object",
-			"type_idx": 15,
+			"type_idx": 18,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2691,7 +3142,7 @@
 			"wire_name": "match_player",
 			"namespace": [],
 			"local_name": "match_player",
-			"type_idx": 16,
+			"type_idx": 19,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2715,7 +3166,7 @@
 			"wire_name": "match_timer",
 			"namespace": [],
 			"local_name": "match_timer",
-			"type_idx": 17,
+			"type_idx": 20,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2738,7 +3189,7 @@
 			"wire_name": "mg_pose",
 			"namespace": [],
 			"local_name": "mg_pose",
-			"type_idx": 19,
+			"type_idx": 22,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2753,11 +3204,30 @@
 			"is_public": false
 		},
 		{
+			"name": "motion_debt",
+			"wire_name": "motion_debt",
+			"namespace": [],
+			"local_name": "motion_debt",
+			"type_idx": 23,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"unique_indexes": [
+				{
+					"name": "mp_id",
+					"type": "U64",
+					"constraint_name": "motion_debt_mp_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
 			"name": "object_timer",
 			"wire_name": "object_timer",
 			"namespace": [],
 			"local_name": "object_timer",
-			"type_idx": 20,
+			"type_idx": 24,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2776,11 +3246,54 @@
 			}
 		},
 		{
+			"name": "oil_exposure",
+			"wire_name": "oil_exposure",
+			"namespace": [],
+			"local_name": "oil_exposure",
+			"type_idx": 25,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U64",
+					"constraint_name": "oil_exposure_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
+			"name": "open_room",
+			"wire_name": "open_room",
+			"namespace": [],
+			"local_name": "open_room",
+			"type_idx": 26,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "match_id",
+			"unique_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64",
+					"constraint_name": "open_room_match_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "playlist",
+					"type": "String"
+				}
+			],
+			"is_public": true
+		},
+		{
 			"name": "pad_timer",
 			"wire_name": "pad_timer",
 			"namespace": [],
 			"local_name": "pad_timer",
-			"type_idx": 21,
+			"type_idx": 27,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2803,7 +3316,7 @@
 			"wire_name": "pickup_pad",
 			"namespace": [],
 			"local_name": "pickup_pad",
-			"type_idx": 22,
+			"type_idx": 28,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -2827,7 +3340,7 @@
 			"wire_name": "pilot",
 			"namespace": [],
 			"local_name": "pilot",
-			"type_idx": 23,
+			"type_idx": 29,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "mp_id",
@@ -2851,7 +3364,7 @@
 			"wire_name": "player",
 			"namespace": [],
 			"local_name": "player",
-			"type_idx": 25,
+			"type_idx": 31,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "identity",
@@ -2870,7 +3383,7 @@
 			"wire_name": "respawn_timer",
 			"namespace": [],
 			"local_name": "respawn_timer",
-			"type_idx": 26,
+			"type_idx": 33,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2893,7 +3406,7 @@
 			"wire_name": "rival_clock",
 			"namespace": [],
 			"local_name": "rival_clock",
-			"type_idx": 27,
+			"type_idx": 34,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "scheduled_id",
@@ -2921,7 +3434,7 @@
 			"wire_name": "rival_exposure",
 			"namespace": [],
 			"local_name": "rival_exposure",
-			"type_idx": 28,
+			"type_idx": 35,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "object",
@@ -2945,7 +3458,7 @@
 			"wire_name": "rival_flight",
 			"namespace": [],
 			"local_name": "rival_flight",
-			"type_idx": 29,
+			"type_idx": 36,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "fire_id",
@@ -2969,7 +3482,7 @@
 			"wire_name": "rival_room",
 			"namespace": [],
 			"local_name": "rival_room",
-			"type_idx": 31,
+			"type_idx": 38,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "match_id",
@@ -2988,7 +3501,7 @@
 			"wire_name": "salvage_drop",
 			"namespace": [],
 			"local_name": "salvage_drop",
-			"type_idx": 32,
+			"type_idx": 39,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -3008,11 +3521,115 @@
 			"is_public": true
 		},
 		{
+			"name": "signature_state",
+			"wire_name": "signature_state",
+			"namespace": [],
+			"local_name": "signature_state",
+			"type_idx": 40,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "mp_id",
+			"unique_indexes": [
+				{
+					"name": "mp_id",
+					"type": "U64",
+					"constraint_name": "signature_state_mp_id_key"
+				}
+			],
+			"btree_indexes": [
+				{
+					"name": "match_id",
+					"type": "U64"
+				}
+			],
+			"is_public": true
+		},
+		{
+			"name": "signature_timer",
+			"wire_name": "signature_timer",
+			"namespace": [],
+			"local_name": "signature_timer",
+			"type_idx": 32,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "scheduled_id",
+			"unique_indexes": [
+				{
+					"name": "scheduled_id",
+					"type": "U64",
+					"constraint_name": "signature_timer_scheduled_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false,
+			"schedule": {
+				"reducer_name": "resolve_signature",
+				"schedule_at_col": 1.0
+			}
+		},
+		{
+			"name": "steam_gate",
+			"wire_name": "steam_gate",
+			"namespace": [],
+			"local_name": "steam_gate",
+			"type_idx": 41,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "id",
+			"unique_indexes": [
+				{
+					"name": "id",
+					"type": "U8",
+					"constraint_name": "steam_gate_id_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
+			"name": "steam_participation",
+			"wire_name": "steam_participation",
+			"namespace": [],
+			"local_name": "steam_participation",
+			"type_idx": 42,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "owner",
+			"unique_indexes": [
+				{
+					"name": "owner",
+					"type": "__identity__",
+					"constraint_name": "steam_participation_owner_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
+			"name": "steam_socket",
+			"wire_name": "steam_socket",
+			"namespace": [],
+			"local_name": "steam_socket",
+			"type_idx": 43,
+			"is_event": false,
+			"primary_key": 0,
+			"primary_key_name": "owner",
+			"unique_indexes": [
+				{
+					"name": "owner",
+					"type": "__identity__",
+					"constraint_name": "steam_socket_owner_key"
+				}
+			],
+			"btree_indexes": [],
+			"is_public": false
+		},
+		{
 			"name": "substitute_score",
 			"wire_name": "substitute_score",
 			"namespace": [],
 			"local_name": "substitute_score",
-			"type_idx": 33,
+			"type_idx": 44,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "mp_id",
@@ -3036,7 +3653,7 @@
 			"wire_name": "unlock",
 			"namespace": [],
 			"local_name": "unlock",
-			"type_idx": 34,
+			"type_idx": 45,
 			"is_event": false,
 			"primary_key": 0,
 			"primary_key_name": "id",
@@ -3094,14 +3711,17 @@
 		"CarUpgrade": "CarcombatCarUpgrade",
 		"DamageEvent": "CarcombatDamageEvent",
 		"Departed": "CarcombatDeparted",
+		"DirectoryReady": "CarcombatDirectoryReady",
 		"DuosRequest": "CarcombatDuosRequest",
 		"DuosRescue": "CarcombatDuosRescue",
 		"FireEvent": "CarcombatFireEvent",
+		"FleetLimits": "CarcombatFleetLimits",
 		"GameMatch": "CarcombatGameMatch",
 		"MatchState": "CarcombatTypes.MatchState",
 		"HeatballState": "CarcombatHeatballState",
 		"HeatballStats": "CarcombatHeatballStats",
 		"HitLedger": "CarcombatHitLedger",
+		"HostMeter": "CarcombatHostMeter",
 		"HousekeepingTimer": "CarcombatHousekeepingTimer",
 		"KillEvent": "CarcombatKillEvent",
 		"MapObject": "CarcombatMapObject",
@@ -3109,12 +3729,16 @@
 		"MatchTimer": "CarcombatMatchTimer",
 		"TimerKind": "CarcombatTypes.TimerKind",
 		"MgPose": "CarcombatMgPose",
+		"MotionDebt": "CarcombatMotionDebt",
 		"ObjectTimer": "CarcombatObjectTimer",
+		"OilExposure": "CarcombatOilExposure",
+		"OpenRoom": "CarcombatOpenRoom",
 		"PadTimer": "CarcombatPadTimer",
 		"PickupPad": "CarcombatPickupPad",
 		"Pilot": "CarcombatPilot",
 		"Point": "CarcombatPoint",
 		"Player": "CarcombatPlayer",
+		"SignatureTimer": "CarcombatSignatureTimer",
 		"RespawnTimer": "CarcombatRespawnTimer",
 		"RivalClock": "CarcombatRivalClock",
 		"RivalExposure": "CarcombatRivalExposure",
@@ -3122,6 +3746,10 @@
 		"RivalPoint": "CarcombatRivalPoint",
 		"RivalRoom": "CarcombatRivalRoom",
 		"SalvageDrop": "CarcombatSalvageDrop",
+		"SignatureState": "CarcombatSignatureState",
+		"SteamGate": "CarcombatSteamGate",
+		"SteamParticipation": "CarcombatSteamParticipation",
+		"SteamSocket": "CarcombatSteamSocket",
 		"SubstituteScore": "CarcombatSubstituteScore",
 		"Unlock": "CarcombatUnlock"
 	},
@@ -3162,14 +3790,17 @@
 		"CarUpgrade": "CarcombatCarUpgrade",
 		"DamageEvent": "CarcombatDamageEvent",
 		"Departed": "CarcombatDeparted",
+		"DirectoryReady": "CarcombatDirectoryReady",
 		"DuosRequest": "CarcombatDuosRequest",
 		"DuosRescue": "CarcombatDuosRescue",
 		"FireEvent": "CarcombatFireEvent",
+		"FleetLimits": "CarcombatFleetLimits",
 		"GameMatch": "CarcombatGameMatch",
 		"MatchState": "u8",
 		"HeatballState": "CarcombatHeatballState",
 		"HeatballStats": "CarcombatHeatballStats",
 		"HitLedger": "CarcombatHitLedger",
+		"HostMeter": "CarcombatHostMeter",
 		"HousekeepingTimer": "CarcombatHousekeepingTimer",
 		"KillEvent": "CarcombatKillEvent",
 		"MapObject": "CarcombatMapObject",
@@ -3177,12 +3808,16 @@
 		"MatchTimer": "CarcombatMatchTimer",
 		"TimerKind": "u8",
 		"MgPose": "CarcombatMgPose",
+		"MotionDebt": "CarcombatMotionDebt",
 		"ObjectTimer": "CarcombatObjectTimer",
+		"OilExposure": "CarcombatOilExposure",
+		"OpenRoom": "CarcombatOpenRoom",
 		"PadTimer": "CarcombatPadTimer",
 		"PickupPad": "CarcombatPickupPad",
 		"Pilot": "CarcombatPilot",
 		"Point": "CarcombatPoint",
 		"Player": "CarcombatPlayer",
+		"SignatureTimer": "CarcombatSignatureTimer",
 		"RespawnTimer": "CarcombatRespawnTimer",
 		"RivalClock": "CarcombatRivalClock",
 		"RivalExposure": "CarcombatRivalExposure",
@@ -3190,6 +3825,10 @@
 		"RivalPoint": "CarcombatRivalPoint",
 		"RivalRoom": "CarcombatRivalRoom",
 		"SalvageDrop": "CarcombatSalvageDrop",
+		"SignatureState": "CarcombatSignatureState",
+		"SteamGate": "CarcombatSteamGate",
+		"SteamParticipation": "CarcombatSteamParticipation",
+		"SteamSocket": "CarcombatSteamSocket",
 		"SubstituteScore": "CarcombatSubstituteScore",
 		"Unlock": "CarcombatUnlock"
 	},
@@ -3585,6 +4224,20 @@
 				"elements": [
 					{
 						"name": {
+							"some": "slot"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
 							"some": "mp_id"
 						},
 						"algebraic_type": {
@@ -3875,6 +4528,36 @@
 				"elements": [
 					{
 						"name": {
+							"some": "slot"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "max_rooms"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "max_ai_rooms"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
 							"some": "id"
 						},
 						"algebraic_type": {
@@ -3902,7 +4585,7 @@
 							"some": "state"
 						},
 						"algebraic_type": {
-							"Ref": 9.0
+							"Ref": 11.0
 						}
 					},
 					{
@@ -4475,6 +5158,50 @@
 						},
 						"algebraic_type": {
 							"F32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "host"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "clear_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
 						}
 					}
 				]
@@ -5215,7 +5942,7 @@
 							"some": "kind"
 						},
 						"algebraic_type": {
-							"Ref": 18.0
+							"Ref": 21.0
 						}
 					}
 				]
@@ -5402,6 +6129,36 @@
 				"elements": [
 					{
 						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "spawn_seq"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "metres"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
 							"some": "scheduled_id"
 						},
 						"algebraic_type": {
@@ -5471,6 +6228,85 @@
 						},
 						"algebraic_type": {
 							"U32": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "fire_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "victim_mp"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "first_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "paid"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "playlist"
+						},
+						"algebraic_type": {
+							"String": []
 						}
 					}
 				]
@@ -5761,7 +6597,7 @@
 							"some": "goal"
 						},
 						"algebraic_type": {
-							"Ref": 24.0
+							"Ref": 30.0
 						}
 					},
 					{
@@ -5769,7 +6605,7 @@
 							"some": "waypoint"
 						},
 						"algebraic_type": {
-							"Ref": 24.0
+							"Ref": 30.0
 						}
 					},
 					{
@@ -5820,7 +6656,7 @@
 							"some": "evade"
 						},
 						"algebraic_type": {
-							"Ref": 24.0
+							"Ref": 30.0
 						}
 					},
 					{
@@ -6002,6 +6838,85 @@
 									}
 								]
 							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "scheduled_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "scheduled_at"
+						},
+						"algebraic_type": {
+							"Sum": {
+								"variants": [
+									{
+										"name": {
+											"some": "Interval"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__time_duration_micros__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									},
+									{
+										"name": {
+											"some": "Time"
+										},
+										"algebraic_type": {
+											"Product": {
+												"elements": [
+													{
+														"name": {
+															"some": "__timestamp_micros_since_unix_epoch__"
+														},
+														"algebraic_type": {
+															"I64": []
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "cast_seq"
+						},
+						"algebraic_type": {
+							"U32": []
 						}
 					}
 				]
@@ -6280,7 +7195,7 @@
 							"some": "origin"
 						},
 						"algebraic_type": {
-							"Ref": 30.0
+							"Ref": 37.0
 						}
 					},
 					{
@@ -6288,7 +7203,7 @@
 							"some": "direction"
 						},
 						"algebraic_type": {
-							"Ref": 30.0
+							"Ref": 37.0
 						}
 					},
 					{
@@ -6296,7 +7211,7 @@
 							"some": "pos"
 						},
 						"algebraic_type": {
-							"Ref": 30.0
+							"Ref": 37.0
 						}
 					},
 					{
@@ -6304,7 +7219,7 @@
 							"some": "vel"
 						},
 						"algebraic_type": {
-							"Ref": 30.0
+							"Ref": 37.0
 						}
 					},
 					{
@@ -6436,7 +7351,7 @@
 						},
 						"algebraic_type": {
 							"Array": {
-								"Ref": 30.0
+								"Ref": 37.0
 							}
 						}
 					},
@@ -6583,6 +7498,256 @@
 										},
 										"algebraic_type": {
 											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "mp_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "match_id"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "charge"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "variant"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "cast_seq"
+						},
+						"algebraic_type": {
+							"U32": []
+						}
+					},
+					{
+						"name": {
+							"some": "x"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "y"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "z"
+						},
+						"algebraic_type": {
+							"F32": []
+						}
+					},
+					{
+						"name": {
+							"some": "cast_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "resolves_at"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "pending"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "id"
+						},
+						"algebraic_type": {
+							"U8": []
+						}
+					},
+					{
+						"name": {
+							"some": "issuer"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "audience"
+						},
+						"algebraic_type": {
+							"String": []
+						}
+					},
+					{
+						"name": {
+							"some": "locked"
+						},
+						"algebraic_type": {
+							"Bool": []
+						}
+					},
+					{
+						"name": {
+							"some": "operator"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "owner"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
+										}
+									}
+								]
+							}
+						}
+					},
+					{
+						"name": {
+							"some": "room"
+						},
+						"algebraic_type": {
+							"U64": []
+						}
+					},
+					{
+						"name": {
+							"some": "joined"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__timestamp_micros_since_unix_epoch__"
+										},
+										"algebraic_type": {
+											"I64": []
+										}
+									}
+								]
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"Product": {
+				"elements": [
+					{
+						"name": {
+							"some": "owner"
+						},
+						"algebraic_type": {
+							"Product": {
+								"elements": [
+									{
+										"name": {
+											"some": "__identity__"
+										},
+										"algebraic_type": {
+											"U256": []
 										}
 									}
 								]

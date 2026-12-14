@@ -33,8 +33,9 @@ func _process(delta: float) -> void:
 		return
 	var count := ceili(game.ceasefire_left())
 	if count != _tick and count <= 3 and _tick > 0:
-		_voice.stream = AudioDirector.load_stream("heatball_kickoff" if count == 0 else "heatball_tick")
-		_voice.play()
+		if AudioDirector.playback_enabled():
+			_voice.stream = AudioDirector.load_stream("heatball_kickoff" if count == 0 else "heatball_tick")
+			_voice.play()
 		if count == 0:
 			_go = 1.1
 	_tick = count

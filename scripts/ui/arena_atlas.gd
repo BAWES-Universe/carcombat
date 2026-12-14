@@ -82,6 +82,10 @@ func render(def: MapDef, world: Node) -> Image:
 		if hill:
 			_ridges(hill, def.id)
 		_survey(def)
+		for site in def.zones_of_type("poi"):
+			var c := Vector2(site.pos.x, site.pos.z)
+			_names.append({"name": site.name, "pos": c, "radius": site.radius})
+			_circle(c, site.radius * 0.64, "none", "#80bfae", 3)
 		if world:
 			_structures(world, def.id == "jal")
 		_tunnels(def.id)
@@ -180,8 +184,9 @@ func _relief(node: CollisionShape3D, pixels: int, jal: bool) -> Image:
 	var middle := (n - 1) / 2
 	var low := Color("3e636f") if jal else Color("132531")
 	var sand := Color("273e49") if jal else Color("1f3a44")
-	var crest := Color("5f5145") if jal else Color("465b57")
-	var summit := 30.0 if jal else 19.0
+	var terrace := Color("685747") if jal else Color("37534d")
+	var crest := Color("b78b5f") if jal else Color("847550")
+	var summit := 98.0 if jal else 40.0
 	for z in range(1, n - 1):
 		var dy := (z - middle) * step
 		if absf(dy) > _radius:
@@ -191,8 +196,11 @@ func _relief(node: CollisionShape3D, pixels: int, jal: bool) -> Image:
 			var i := z * n + x
 			var h := heights[i] * step
 			var slope := (heights[i + 1] - heights[i - 1] + heights[i + n] - heights[i - n]) * 0.5
-			var ink := sand.lerp(crest, smoothstep(0, summit, h)) if h >= 0 else sand.lerp(low, smoothstep(0, 9, -h))
-			ink *= 1.0 + clampf(slope * 0.7, -0.35, 0.48)
+			var ink := sand.lerp(low, smoothstep(0, 12, -h))
+			if h > 0:
+				ink = sand.lerp(terrace, smoothstep(0, summit * 0.25, h))
+				ink = ink.lerp(crest, smoothstep(summit * 0.32, summit, h))
+			ink *= 1.0 + clampf(slope * 0.70, -0.48, 0.53)
 			ink.a = 1.0
 			grid.set_pixel(x, z, ink)
 	# Keep the sample at the centre of the odd grid on the world origin.
@@ -211,7 +219,7 @@ func _ridges(node: CollisionShape3D, id: String) -> void:
 	var side := ceili(float(map.map_width) / stride)
 	var offset := Vector2.ONE * (float(map.map_width - 1) / stride + 1) * 0.5
 	var band := BitMap.new()
-	var levels := [2, 4] if id == "mutla" else ([8, 18, 27] if id == "jal" else [5, 12])
+	var levels := [2, 4] if id == "mutla" else ([10, 25, 45, 65, 85] if id == "jal" else [6, 16, 28, 39])
 	for level: int in levels:
 		band.create(Vector2i(side, side))
 		var threshold := level / node.scale.y
@@ -237,7 +245,8 @@ func _ridges(node: CollisionShape3D, id: String) -> void:
 		if areas and id == "mutla":
 			_path("".join(areas), "#314753" if level == 2 else "#3a505b", "#465b64", pitch * 0.16)
 		elif areas:
-			_path("".join(areas), "none", "#826b52" if id == "jal" else "#4b6863", 2.0)
+			var pen := "#a18263" if id == "jal" else "#56746d"
+			_path("".join(areas), "none", "#d8b17e" if level >= 45 else pen, 2.0)
 
 
 func _survey(def: MapDef) -> void:
@@ -443,6 +452,7 @@ func _frontier(def: MapDef) -> void:
 
 
 func _structures(world: Node, jal: bool) -> void:
+	var stone := PackedStringArray()
 	var palms := PackedStringArray()
 	var decks := PackedStringArray()
 	var walls := PackedStringArray()
@@ -463,9 +473,11 @@ func _structures(world: Node, jal: bool) -> void:
 			continue
 		if shape is BoxShape3D:
 			var size: Vector3 = shape.size
-			# Jal's shelf is 26 m above the interchange. Classify a town
-			# wall or canopy by its height above the local ground.
-			var y := tf.origin.y - JAL.height(c.x, c.y) if jal else tf.origin.y
+			# Classify a town wall or canopy above the local ground so
+			# high farmyards don't turn into overpasses on the chart.
+			var y := tf.origin.y
+			if frontier:
+				y -= JAL.height(c.x, c.y) if jal else LAND.height(c.x, c.y)
 			# Slanted slabs have a matching wedge, handled below.
 			if absf(tf.basis.y.y) < 0.99 or y + size.y * 0.5 <= 0.01:
 				continue
@@ -494,12 +506,16 @@ func _structures(world: Node, jal: bool) -> void:
 				# At this scale the crown is a better locator than a subpixel trunk.
 				palms.append("M%s l5 5 -5 5 -5 -5 Z" % _point(c - Vector2(0, 5)))
 		elif shape is ConvexPolygonShape3D:
-			if shape.points.size() == 6:
+			if body.name == &"Outcrops":
+				stone.append(_footprint(tf, shape.points))
+			elif shape.points.size() == 6:
 				ramps.append(node)
 			else:
 				# Freighter 965 has detailed convex hulls for the wings,
 				# engine nacelles, nose and tail. Preserve its silhouette.
 				walls.append(_footprint(tf, shape.points))
+	if stone:
+		_path("".join(stone), "#45382d", "#c39b73", 1.9)
 	if palms:
 		_path("".join(palms), "#458774")
 	var pen := clampf(_radius * 0.0075, 0.7, 3.0)

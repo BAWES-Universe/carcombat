@@ -5,6 +5,8 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never;
 // once. Warp and backlight its octaves here rather than spawning particles all
 // around an arena. At close range let the chase camera look through the wall.
 uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
+uniform sampler2D relief : repeat_disable, filter_linear;
+uniform vec2 grid = vec2(0.);
 uniform float elapsed;
 uniform float pressure;
 uniform float edge_size;
@@ -12,6 +14,10 @@ varying float height;
 
 void vertex() {
 	height = VERTEX.y + 21.0;
+	if (grid.x > 0.0) {
+		vec2 pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+		VERTEX.y += textureLod(relief, 0.5 + pos / grid.x, 0.0).r * grid.y;
+	}
 }
 
 void fragment() {

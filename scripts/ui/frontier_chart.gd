@@ -1,6 +1,7 @@
 extends Control
 ## Seat-local navigation. A single metre projection drives the HUD, the shader,
 ## cursor hit tests and pin distances. No gameplay action is read through Input.
+const ROUTES := preload("res://scripts/ai/frontier_routes.gd")
 const ATLAS := preload("res://scripts/ui/arena_atlas.gd")
 const D := preload("res://scripts/ui/race_instruments.gd")
 const SIGNS := preload("res://scripts/ui/supply_labels.gd")
@@ -37,6 +38,10 @@ var _radius := 75.0
 var _span := 220.0
 var _cursor := Vector2.ZERO
 var _pin := {}
+var _roads: ROUTES
+var _trail := PackedVector2Array()
+var _trail_start := Vector2.INF
+var _trail_end := Vector2.INF
 var _hold := -1.0
 var _nearest := {}
 var _pads := []
@@ -87,6 +92,10 @@ func _ready() -> void:
 	# Build at scene setup, before countdown. The second seat reuses the
 	# first seat's texture and dynamic route references.
 	_sheet = ATLAS.for_game(game)
+	if RULES.is_frontier(game.map.id):
+		var world := game.main.get_node_or_null(game.map.world_node_name) as Node3D
+		if world:
+			_roads = ROUTES.for_world(world, _sheet.bounds)
 	_ink.set_shader_parameter("atlas", _sheet.texture)
 	_ink.set_shader_parameter("bounds", _sheet.bounds)
 
@@ -283,6 +292,8 @@ func _scan() -> void:
 	_pads.clear()
 	_nearest.clear()
 	_place = _location()
+	if _roads:
+		_route_pin()
 	if not game.pickups:
 		return
 	for slot in game.pickups.slots:
@@ -298,6 +309,26 @@ func _scan() -> void:
 			_pads.append(slot)
 
 
+## Shared terrain search, per-seat trip. Recalculate only when a driver
+## pins a new destination or moves another 32 m. No live opponent input.
+func _route_pin() -> void:
+	if _pin.is_empty():
+		_trail.clear()
+		return
+	if _trail_end == _pin.pos and _here.distance_squared_to(_trail_start) < 32 * 32 and not _trail.is_empty():
+		# Drop a passed bend before the next search, especially on boost.
+		while _trail.size() > 2 and (_trail[1] - _here).dot(_trail[1] - _trail[0]) < 0:
+			_trail.remove_at(0)
+		return
+	_trail_start = _here
+	_trail_end = _pin.pos
+	var path := _roads.path(_here, _pin.pos)
+	if path.size() >= 2:
+		path[0] = _here
+		path[-1] = _pin.pos
+	_trail = NavigationServer2D.simplify_path(path, 6.0)
+
+
 func _location() -> String:
 	var name_here: String = game.map.display_name.to_upper()
 	var nearest := INF
@@ -308,7 +339,7 @@ func _location() -> String:
 		name_here = _jal_land() if game.map.id == "jal" else _wafra_land()
 	for site in _sheet.landmarks:
 		var metres := _here.distance_to(site.pos)
-		if metres < nearest:
+		if metres < nearest and metres <= site.get("radius", INF):
 			nearest = metres
 			name_here = site.name
 	return name_here
@@ -390,6 +421,12 @@ func _symbols() -> void:
 		var eye := _project(storm.next_center)
 		if eye.distance_to(_at) <= _radius:
 			MARK.eye(ci, eye)
+	if _has_trail():
+		var last := driver
+		for i in range(1, _trail.size()):
+			var next := _project(_trail[i])
+			MARK.segment(ci, last, next, _at, _radius - 3, MARK.PIN)
+			last = next
 	if _mode == "rush":
 		_course(ci)
 	if _mode == "heatball":
@@ -411,7 +448,10 @@ func _symbols() -> void:
 			MARK.route(ci, pos, gate.is_broken)
 			occupied.append(Rect2(pos - Vector2.ONE * 10, Vector2.ONE * 20))
 	if expanded:
-		MARK.labels(ci, _sheet.landmarks, _at, _radius, _span, driver, _split, occupied, supply_box)
+		var pin_box := Rect2()
+		if not _pin.is_empty():
+			pin_box = Rect2(_project(_pin.pos) - Vector2.ONE * 18, Vector2.ONE * 36)
+		MARK.labels(ci, _sheet.landmarks, _at, _radius, _span, driver, _split, occupied, supply_box, pin_box)
 		_legend(ci, key)
 	else:
 		MARK.caption(ci, _at, _radius, key, _place, _goal, _here)
@@ -538,6 +578,10 @@ func _contact(ci: Control, rival: Node3D, friendly: bool, locked: bool, crown: b
 	MARK.contact(ci, point, nose, friendly, locked, crown, rival.global_position.y - _car.global_position.y)
 
 
+func _has_trail() -> bool:
+	return _goal.get("color") == MARK.PIN and _trail.size() >= 2 and _goal.pos == _trail_end
+
+
 func _waypoint(ci: Control, driver: Vector2) -> void:
 	if expanded and not _pin.is_empty():
 		MARK.pin(ci, _project(_pin.pos))
@@ -552,7 +596,7 @@ func _waypoint(ci: Control, driver: Vector2) -> void:
 	if not expanded and _at.distance_to(point) > _radius - 10:
 		MARK.chevron(ci, _at, direction, _radius - 9, tint, 9)
 		point = _at + direction * (_radius - 21)
-	if tint in [MARK.PIN, MARK.SAFE]:
+	if tint in [MARK.PIN, MARK.SAFE] and not _has_trail():
 		MARK.segment(ci, driver, point, _at, _radius - 3, tint)
 	if _goal.name == "BALL":
 		MARK.ball(ci, point, _pitch.ball.global_position.y - _car.global_position.y)
@@ -573,6 +617,12 @@ func _legend(ci: Control, key: String) -> void:
 		"selected": selected, "routes": not _sheet.routes.is_empty(), "storm": storm, "split": _split,
 		"span": _span, "wheel": _wheel(), "team": _mode == "heatball" or (_subject and _subject.team != 0)
 	}
+	if _roads:
+		var p: Vector2 = selected.pos
+		var y := preload("res://scripts/world/jal_land.gd").height(p.x, p.y) if game.map.id == "jal" else LAND.height(p.x, p.y)
+		if selected.has("pad"):
+			y = selected.pad.position.y
+		metrics.elevation = roundi(y)
 	if _mode == "rush":
 		metrics.cleared = game.index
 		metrics.total = game.gates.size()

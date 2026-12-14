@@ -128,11 +128,16 @@ static func segment(ci: Control, a: Vector2, b: Vector2, center: Vector2, r: flo
 
 
 static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float,
-		car: Vector2, small: bool, pads: Array, supply_box := Rect2()) -> void:
+		car: Vector2, small: bool, pads: Array, supply_box := Rect2(), pin_box := Rect2()) -> void:
 	var px := 12 if small else 15
 	var occupied: Array[Rect2] = [Rect2(car - Vector2.ONE * 15, Vector2.ONE * 30)]
 	var names := PackedStringArray()
+	var tints := PackedColorArray()
 	for site in sites:
+		var stop: bool = site.has("radius")
+		# Never let a secondary site displace a town, pickup or active run.
+		if stop and small:
+			continue
 		var loc: Vector2 = at + site.pos * r / span
 		var width := D.SMALL.get_string_size(site.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 12
 		var box := Rect2(0, 0, width, px + 6)
@@ -144,9 +149,11 @@ static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float
 			# Even the most distant fallback label must clear the active run.
 			if edge.length() > r + 5 or (supply_box.has_area() and box.intersects(supply_box)):
 				continue
+			if pin_box.has_area() and box.intersects(pin_box):
+				continue
 			var ok := true
 			# Prefer a clear label, even if a longer leader line is needed.
-			if abs(n) < 2:
+			if abs(n) < 2 or stop:
 				for reserved in pads:
 					if box.intersects(reserved):
 						ok = false
@@ -161,12 +168,13 @@ static func labels(ci: Control, sites: Array, at: Vector2, r: float, span: float
 			ci.draw_line(loc, center, Color(D.IVORY, 0.65), 1.0)
 			ci.draw_rect(Rect2(loc - Vector2(1.5, 1.5), Vector2(3, 3)), D.IVORY)
 			names.append(site.name)
+			tints.append(SAFE if stop else D.IVORY)
 			break
 	# Separate the passes so the text can share a single font batch.
 	for i in names.size():
 		D.plate(ci, occupied[i + 1], Color("122438dc"), Color("07121edc"), 3)
 	for i in names.size():
-		D.label(ci, occupied[i + 1].get_center(), names[i], px, D.IVORY, D.SMALL)
+		D.label(ci, occupied[i + 1].get_center(), names[i], px, tints[i], D.SMALL)
 
 
 static func caption(ci: Control, at: Vector2, r: float, key: String, place: String, goal: Dictionary, origin: Vector2) -> void:
@@ -230,7 +238,11 @@ static func legend(ci: Control, p: Vector2, info: Dictionary) -> void:
 	var distance := roundi(Vector2(info.here).distance_to(selection.pos))
 	pin(ci, base - Vector2(90, -3))
 	UITheme.type(ci, base + Vector2(-72, 6), what, 17, PIN, true)
-	ci.draw_string(D.SMALL, base + Vector2(21, 6), "%d M" % distance, HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, D.IVORY)
+	if info.has("elevation"):
+		ci.draw_string(D.SMALL, base + Vector2(21, -2), "%d M" % distance, HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, D.IVORY)
+		ci.draw_string(D.SMALL, base + Vector2(21, 15), "ALT %d M" % info.elevation, HORIZONTAL_ALIGNMENT_RIGHT, 77, 14, D.GOLD)
+	else:
+		ci.draw_string(D.SMALL, base + Vector2(21, 6), "%d M" % distance, HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, D.IVORY)
 	D.label(ci, base + Vector2(0, 42), "%s   /   MOVE CURSOR" % info.input, 14, D.STEEL, D.SMALL)
 	var action := "TAP CLOSE    HOLD PIN"
 	if info.clearing:

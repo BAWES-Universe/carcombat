@@ -1,8 +1,9 @@
 extends "res://tools/online_rivals_client.gd"
 ## Production SDK, two processes. Keep both clients live past the first
-## contraction so this also tests Jal's off-axis storm and event delivery.
+## contraction so this also tests both maps' storm, terrain and event delivery.
 var _split := false
 var _first_minute := []
+var _probe := preload("res://tools/frontier_probe.gd").new()
 
 
 func _initialize() -> void:
@@ -13,6 +14,9 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			_port = int(arg.trim_prefix("--port="))
+		elif arg in ["--map=jal", "--map=wafra"]:
+			_arena = arg.trim_prefix("--map=")
+			_case = _arena
 		elif arg.begins_with("--code="):
 			_code = arg.trim_prefix("--code=")
 		elif arg.begins_with("--sync="):
@@ -94,17 +98,24 @@ func _play() -> void:
 			return
 		_p2.set_ready(true)
 	_game.lobby.set_ready(true)
+	if not await _until(func(): return _game.state == GameMode.COUNTDOWN, "on the grid", 60):
+		return
+	_probe.on_grid(_game, _rows(), _check)
 	if not await _until(func(): return _game.state == GameMode.PLAYING, "entered live round", 60):
 		return
 	_live_start = _s.game_match().state_changed_at
 	_roster()
+	_probe.begin(_s, _live_start)
+	var radius := 1400.0 if _arena == "jal" else 1050.0
 	_monitor = true
 	_check(_game.mode_id() == _mode and _game.map.id == _arena and _game.storm != null
-		and _game.round_time == 420.0 and _game.map.bounds_radius == 1400.0
-		and _game.match_seed == _s.game_match().seed, "Jal Al-Zor, 2.8 km, synced storm seed and 7-minute clock")
+		and _game.round_time == 420.0 and _game.map.bounds_radius == radius
+		and _game.match_seed == _s.game_match().seed, "%s, %.1f km, synced storm seed and 7-minute clock"
+		% [_game.map.display_name, radius * 0.002])
 	_check(_game.ceasefire_left() > 0 and _game.deployment_time() == 20.0, "20-second deployment")
 	if not await _until(func(): return not _game.player.ceasefire, "combat unlocked", 40):
 		return
+	_check(_rows().all(func(p): return p.alive), "all 32 drivers survived deployment")
 	# Holding forward for 20 seconds on the rim can drive a human out of
 	# bounds before the truce ends. Exercise both controls on weapons live.
 	await _drive()
@@ -113,21 +124,28 @@ func _play() -> void:
 	if not await _until(func(): return _game.storm.age >= 66.0, "storm reached first contraction", 75):
 		return
 	_check(_game.storm.closing and _game.storm.center.length() > 1.0
-		and _game.storm.radius < 1400.0, "storm moved and contracted")
+		and _game.storm.radius < radius, "storm moved and contracted")
 	_check(_moving.size() >= (_size - _humans) * 0.8, "at least 80% of AI moved over five metres")
-	_check(_bot_fire > 0 and _damage > 0, "AI fired and dealt damage")
+	_check(_bot_fire > 0 and _damage > 0 and not _pads.is_empty(), "AI fired, dealt damage and claimed loot")
 	for driver in _rows():
 		if not NetSession.is_bot(driver):
 			var tick: int = _s.car_state(driver.id).client_tick
 			var shots := _shots.values().count(driver.id)
 			_check(tick > 10 and shots > 0, "%s movement tick %d, confirmed fire rows %d" % [driver.name, tick, shots])
 	_check(_early == 0 and _friendly == 0 and _duplicate == 0, "no truce fire or repeated fire/kill events")
+	await physics_frame
+	var trace := _probe.verify(root.world_3d.direct_space_state, _game.storm)
 	_first_minute.sort_custom(func(a, b): return a[0] < b[0])
 	var digest := JSON.stringify(_first_minute).sha256_text()
-	print("JAL_STATS match=", _s.match_id, " seats=", _humans, " bots=", _size - _humans,
+	print(_arena.to_upper(), "_STATS match=", _s.match_id, " seed=", _game.match_seed, " seats=", _humans, " bots=", _size - _humans,
 		" moving=", _moving.size(), " bot_shots=", _bot_fire, " bot_damage_events=", _damage,
-		" ai_pads=", _pads.size(), " kills=", _kills.size(), " radius=", _game.storm.radius,
+		" ai_pads=", _pads.size(), " ai_relays=", _pads.keys().filter(func(id): return id.begins_with("relay_")),
+		" kills=", _kills.size(), " radius=", _game.storm.radius,
 		" center=", _game.storm.center, " first_minute_shots=", _first_minute.size(), " digest=", digest)
-	await _barrier("events-" + digest)
+	await _barrier("events-" + digest + "-" + trace)
 	if OS.get_environment("RIVALS_FINISH") == "1":
 		await _finish_round()
+	_monitor = false
+	await _game._leave_both()
+	unload_current_scene()
+	await process_frame

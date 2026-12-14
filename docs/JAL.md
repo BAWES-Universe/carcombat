@@ -29,16 +29,16 @@ of road. The storm measures horizontal distance on both levels.
 | Inside the circular boundary | 3.46 km² | 6.16 km² |
 | Royale starts | 32 | 32 |
 | Closest pair of starts, horizontal | 192.0 m | 226.4 m |
-| Farthest start from its nearest pickup, straight line | 74.3 m | 68.1 m |
-| Pickup pads | 119 | 118 |
-| Named districts | 9 | 9 |
+| Farthest start from its nearest pickup, straight line | 75.6 m | 68.1 m |
+| Pickup pads | 141 | 144 |
+| Main districts | 9 | 9 |
+| New stops (charted) | 16 (6) | 20 (6) |
 
-Wafra already has separated starts, nearby loot, six wadi crossings and nine
-two-way loading decks. Its four possible finales cluster around the central
-farm lanes. The change keeps those routes and adds four timed supply runs on
-both maps. Jal spreads the finales around the loop and has 78% more area with
-roughly the same amount of loot. The outlying districts and exposed high ground
-are the places to resupply. Travel time and survival depend on the route.
+Wafra now splits its storm paths between the four original approaches and
+four that hook into yards around the market. Jal spreads the finales around the
+loop. Both maps alternate supply fights between the main lanes and roadside
+stops when the storm allows. See [Living Frontiers](LIVING-FRONTIERS.md) for
+the new routes, photography and 32-seat verification.
 
 ## Verification
 

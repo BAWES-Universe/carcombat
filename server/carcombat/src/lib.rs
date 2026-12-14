@@ -952,7 +952,7 @@ fn delete_fire(ctx: &ReducerContext, fire_id: u64) {
 
 const LOBBY_GRACE_S: f32 = 180.0;
 // After an outage, spread the writes for abandoned lobbies over multiple ticks.
-// Each Wafra lobby alone carries 119 loot pads and up to 32 seats.
+// Each Wafra lobby alone carries 141 loot pads and up to 32 seats.
 const LOBBY_CLEANUPS_PER_TICK: usize = 16;
 
 /// Prune disconnected pre-game seats. The state index excludes live and historic

@@ -112,7 +112,7 @@ as w1 create_match '"wafra"' '"royale"' 0 0 >/dev/null
 MID=$(val "SELECT id FROM game_match WHERE map_id = 'wafra'")
 check "Wafra capacity" "$(val "SELECT max_players FROM game_match WHERE id = $MID")" 32
 check "seven-minute storm" "$(val "SELECT time_limit_s FROM game_match WHERE id = $MID")" 420
-check "roaming loot" "$(count_rows "SELECT id FROM pickup_pad WHERE match_id = $MID AND ready = true")" 119
+check "roaming loot" "$(count_rows "SELECT id FROM pickup_pad WHERE match_id = $MID AND ready = true")" 141
 for i in $(seq 2 32); do as "w$i" join_match "$MID" >/dev/null; done
 expect_err "33rd blocked" "match is full" w33 join_match "$MID"
 for i in $(seq 1 32); do as "w$i" set_ready "$MID" true >/dev/null; done

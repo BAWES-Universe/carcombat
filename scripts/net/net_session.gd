@@ -470,6 +470,14 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 	if me == null or seated != _current_match():
 		_fail("Your seat is no longer available.")
 		return
+	# Only P1 subscribes to pads. Validate its complete initial snapshot before
+	# exposing a seat, starting P2 or emitting joined. A rematch repeats this
+	# check. A reconnect keeps the same room and its immutable pad layout.
+	if not couch_guest and arena_id in ["jal", "wafra"]:
+		if not frontier_matches(MapRegistry.get_def(arena_id), client.db.pickup_pad.find_by_match_id(seated)):
+			await client.reducers.leave_match().wait_for_response(2.0)
+			_fail("Arena version mismatch. Update the game and server, then open a new room.")
+			return
 	match_id = seated
 	mp_id = me.id
 	var gm = game_match()
@@ -501,6 +509,24 @@ func _on_connected(id: PackedByteArray, _token: String) -> void:
 		object_row.emit(row)
 	if match_state != CarcombatTypes.MatchState.Lobby:
 		match_state_changed.emit(match_state)
+
+
+## The old and new frontiers have the same arena ids but different terrain.
+## Pad layout is a cheap compatibility check already replicated for every
+## room. Ignore order, readiness, cooldowns and ownership. Export rounds to mm.
+static func frontier_matches(arena: MapDef, rows: Array) -> bool:
+	if not arena or rows.size() != arena.pads.size():
+		return false
+	var expected := {}
+	for pad in arena.pads:
+		expected[pad.id] = pad
+	for row in rows:
+		var pad: Dictionary = expected.get(row.pad_id, {})
+		var pos := Vector3(row.x, row.y, row.z)
+		if pad.is_empty() or row.kind != pad.kind or not pos.is_finite() or pos.distance_to(pad.pos) > 0.05:
+			return false
+		expected.erase(row.pad_id)
+	return expected.is_empty()
 
 
 static func lobby_error(room: CarcombatGameMatch, explicit_friend := false) -> String:

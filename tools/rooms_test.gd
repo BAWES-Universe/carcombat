@@ -39,5 +39,31 @@ func _initialize() -> void:
 	room.mode_id = "deathmatch"
 	room.map_id = "future"
 	_check(NetSession.lobby_error(room) != "", "newer arena rejected")
+	for id in ["jal", "wafra"]:
+		_frontier(MapRegistry.get_def(id))
 	print("ROOMS_DONE fails=", _fails)
 	quit(_fails)
+
+
+func _frontier(arena: MapDef) -> void:
+	var rows := []
+	for pad in arena.pads:
+		var row := CarcombatPickupPad.new()
+		row.pad_id = pad.id
+		row.kind = pad.kind
+		row.x = snappedf(pad.pos.x, 0.001)
+		row.y = snappedf(pad.pos.y, 0.001)
+		row.z = snappedf(pad.pos.z, 0.001)
+		row.ready = rows.size() % 2 == 0
+		rows.push_front(row)
+	_check(NetSession.frontier_matches(arena, rows), arena.id + " rounded, shuffled snapshot during cooldown")
+	var removed = rows.pop_back()
+	_check(not NetSession.frontier_matches(arena, rows), arena.id + " missing pad rejected")
+	rows.append(rows[0])
+	_check(not NetSession.frontier_matches(arena, rows), arena.id + " duplicate pad rejected")
+	rows[-1] = removed
+	removed.y += 1.0
+	_check(not NetSession.frontier_matches(arena, rows), arena.id + " stale elevation rejected")
+	removed.y -= 1.0
+	removed.kind = "unknown"
+	_check(not NetSession.frontier_matches(arena, rows), arena.id + " mismatched loot rejected")

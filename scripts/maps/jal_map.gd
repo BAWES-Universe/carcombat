@@ -2,6 +2,7 @@ extends MapDef
 ## A fictional compression of the Jal Al-Zor escarpment above Kuwait Bay.
 ## Four through routes and a highway loop around a pair of elevated crossings.
 const LAND := preload("res://scripts/world/jal_land.gd")
+const STOPS := preload("res://scripts/world/frontier_stops.gd")
 const DISTRICTS := [
 	["GATE 80", 0, 0],
 	["SKY ARRAY", 0, -832],
@@ -68,6 +69,7 @@ func _init() -> void:
 		_pad("power" if i % 2 else "homing", high)
 		perches.append({"id": "bluff_%d" % i, "pos": LAND.at(high)})
 		_pad("mines" if i % 2 else "napalm", _polar(832, i * 2 + 1))
+	STOPS.register(self, LAND.height)
 
 
 func _polar(r: float, sector: int) -> Vector2:
@@ -84,8 +86,9 @@ func _pad(kind: String, p: Vector2, lift := 0.0) -> void:
 
 func build(parent: Node3D) -> void:
 	LAND.build(parent)
+	STOPS.build(parent, id, LAND.height)
 	preload("res://scripts/world/jal_districts.gd").new().build(parent, DISTRICTS)
-	preload("res://scripts/world/jal_bluffs.gd").new().build(parent)
+	preload("res://scripts/world/frontier_outcrops.gd").new().build(parent, self, LAND.height)
 	if DisplayServer.get_name() != "headless":
 		preload("res://scripts/world/jal_road.gd").new().build(parent, DISTRICTS)
 		preload("res://scripts/world/jal_scrub.gd").new().plant(parent, DISTRICTS)

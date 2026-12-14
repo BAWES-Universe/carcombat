@@ -1,7 +1,7 @@
 extends SceneTree
 ## Reproduce the location photography with a real renderer. Append shot IDs
-## after the output folder, e.g. "span basin". For the menu thumb, resize
-## jal_span.jpg to 640x360 (ImageMagick, -resize 640x360 -quality 95).
+## after the output folder, e.g. "span basin". The newer menu previews use
+## tools/frontier_photos.gd (flint and orchard, 640x360).
 ## xvfb-run -a godot --path . --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/jal_shots.gd -- /tmp
 const SHOTS := {
 	"span": [Vector3(108, 42, 716), Vector3(-1, 19, 842), 42.0],

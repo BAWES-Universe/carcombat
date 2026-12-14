@@ -49,3 +49,13 @@ static func build(parent: Node3D, half: float, cell: float, tile: int,
 			render.material_override = paving
 			render.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			body.add_child(render)
+			# Cast on cars and outcrops under the ridge. A shallow inset keeps
+			# the low sun from drawing cascade texels across the driving line.
+			# Reuse vertex buffers. Flat sectors and long shadows use the survey.
+			if render.mesh.get_aabb().size.y > 10:
+				var shade := MeshInstance3D.new()
+				shade.mesh = render.mesh
+				shade.material_override = paving
+				shade.position.y = -0.65
+				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				body.add_child(shade)

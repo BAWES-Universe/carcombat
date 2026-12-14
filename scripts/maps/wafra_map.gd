@@ -3,6 +3,7 @@ extends MapDef
 ## belt. Six through roads, two dry riverbeds and a perimeter haul road.
 ## Ground landmarks and the server export share these metre coordinates.
 const LAND := preload("res://scripts/world/wafra_land.gd")
+const STOPS := preload("res://scripts/world/frontier_stops.gd")
 const DISTRICTS := [
 	["WAFRA MARKET", 0, 0],
 	["DATE GROVES", -480, 0],
@@ -14,12 +15,7 @@ const DISTRICTS := [
 	["FARMHOUSES", -480, 480],
 	["COLD STORE", 480, 480]
 ]
-# Reflect each point into four quadrants, starting in diagonally opposite
-# pairs. Even short grids span the frontier. These points sit on terrain vertices.
-const GRID := [
-	Vector2(96, 928), Vector2(928, 96), Vector2(344, 344), Vector2(640, 680),
-	Vector2(144, 696), Vector2(696, 152), Vector2(368, 840), Vector2(872, 384)
-]
+const GRID := LAND.GRID
 const STARTER := ["homing", "mines", "heat", "freeze", "heat", "napalm", "heat", "homing"]
 const ROAD_LOOT := ["homing", "freeze", "napalm", "mines"]
 
@@ -39,8 +35,7 @@ func _init() -> void:
 		for sign_pair in [Vector2.ONE, -Vector2.ONE, Vector2(1, -1), Vector2(-1, 1)]:
 			var p: Vector2 = GRID[i] * sign_pair
 			_start(p, GROUP_FFA)
-			var approach := Vector2(72 * sign_pair.x, 0) if absf(p.x) > absf(p.y) else Vector2(0, 72 * sign_pair.y)
-			var drop := p - approach
+			var drop := LAND.drop(p)
 			_pad(STARTER[i], drop.x, drop.y)
 	# Team seats occupy separate clearings on opposite halves of the map.
 	for i in 32:
@@ -77,6 +72,7 @@ func _init() -> void:
 		_pad("heat", 0, side * 792)
 		_pad("shield", 0, side * 656)
 		_pad("mines", side * 656, 0)
+	STOPS.register(self, LAND.height)
 
 
 func _start(p: Vector2, team: String) -> void:
@@ -91,6 +87,8 @@ func _pad(kind: String, x: float, z: float, level := INF) -> void:
 
 func build(parent: Node3D) -> void:
 	LAND.build(parent)
+	STOPS.build(parent, id, LAND.height)
+	preload("res://scripts/world/frontier_outcrops.gd").new().build(parent, self, LAND.height)
 	preload("res://scripts/world/wafra_frontier.gd").new().build(parent, DISTRICTS, spawns_in(GROUP_FFA))
 	preload("res://scripts/world/wafra_green.gd").new().build(parent, DISTRICTS, spawns_in(GROUP_FFA))
 	preload("res://scripts/world/wafra_road.gd").new().build(parent, DISTRICTS)

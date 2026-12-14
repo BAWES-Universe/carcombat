@@ -107,8 +107,8 @@ of 1.5 seconds.
 ## Dust Crown online
 
 Choose **Online**, select Dust Crown and an arena, then share the lobby code before everyone
-readies up. Wafra Frontier and Jal Al-Zor both support 32 seats. Wafra has 119 pickups
-across a 1,050 m radius. [Jal](../docs/JAL.md) has 118 across a 1,400 m radius.
+readies up. Wafra Frontier and Jal Al-Zor both support 32 seats. Wafra has 141 pickups
+across a 1,050 m radius. [Jal](../docs/JAL.md) has 144 across a 1,400 m radius.
 Smaller sprint arenas use up to 16 seats across all spawn groups.
 The roster locks at countdown. If a player explicitly leaves during countdown and only one
 driver remains, the server returns to the lobby and clears Ready. A dropped connection
@@ -116,13 +116,17 @@ keeps the seat for reconnect. During play the parked car can still take hits and
 Leaving a live match deliberately counts as a forfeit. A wreck cannot rejoin for a second life.
 
 The server checks accepted car positions once per second. The seed picks a turn toward
-one of eight districts on Jal, or a cardinal direction elsewhere. The eye and radius follow
+one of eight districts on Jal. Wafra mixes four straight routes with arcs to four yards
+around the market. The smaller arenas use four cardinal directions. The eye and radius follow
 [`royale.rs`](carcombat/src/royale.rs) and [the Godot storm curve](../scripts/game/storm_rules.gd).
 The seven-minute storm on both large maps holds until second 60, pauses at 72%, 42% and
 19% radius, then contracts through 4.5% at second 400 to zero at 420. Damage starts at
 2 HP/s, rising to 5 at second 165, 10 at 275 and 20 at 355. Smaller sprint arenas retain
 a 150-second timer, with 20 seconds before the first contraction and two pauses. Sprint
 damage rises from 5 HP/s to 10 at 65 seconds and 20 at 105 seconds.
+Both large maps run four supply contests in Dust Crown and Dust Duos, at seconds
+28–78, 100–160, 180–240 and 270–320. The seed selects different Heat pads inside the
+safe zone at each window's end. The existing pickup transaction arbitrates claims.
 Armor upgrades, shield pads and jumping do not prevent exposure. A custom time limit scales
 the closure and phase changes. Damage ticks still occur every second.
 
@@ -140,6 +144,29 @@ After any change to a map's spawns, pads, bounds or modes:
 ```bash
 godot --headless --path <game checkout> -s "$PWD/server/tools/export_maps.gd" -- --out="$PWD/server/carcombat/src/map_data.rs"
 ```
+
+After terrain, obstruction or static collision edits, rebuild and verify navigation
+from the repository root. Use the same Godot release as the client and CI.
+
+```bash
+godot --headless --path . -s server/tools/bake_rival_nav.gd
+godot --headless --path . -s server/tools/bake_rival_hazards.gd
+godot --headless --path . -s server/tools/bake_rival_nav.gd -- --check
+godot --headless --path . -s server/tools/bake_rival_hazards.gd -- --check
+(cd server/carcombat && cargo test --release --locked rival_nav -- --nocapture)
+```
+
+Commit the generated `src/nav` surveys with the map data. Cargo generates the large-map
+routing index in its build directory and embeds it into the module. A rival can query a
+next crossing across the entire map, but only searches individual cells in its current
+96 m sector. Roads and decks are separate layers. The release test drives a planner
+probe from each start to each pad in 1 m steps. It reports extra climbing distance
+separately. The debug test samples one pad per start. These checks cover static
+routes. Actual steering, driver decisions and moving obstacles need live tests.
+
+Drain existing matches before publishing changed map data. Publish the server with
+`--delete-data=never` and distribute the matching client build together. Existing
+match rows retain the previous pad layout until those matches close.
 
 ## Schema
 

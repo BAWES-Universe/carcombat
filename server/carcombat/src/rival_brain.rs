@@ -447,19 +447,14 @@ fn settle_handoff(map: &str, car: &mut CarState, dt: f32) -> bool {
         car.qz = 0.;
         (car.qy, car.qw) = (0.5 * (-f[0]).atan2(-f[2])).sin_cos();
     }
-    let mut probe = car_pos(car);
+    let probe = car_pos(car);
     if nav::surface(map, probe).is_some() { return false; }
-    for _ in 0..16 {
-        probe[1] -= 2.;
-        if let Some(ground) = nav::surface(map, probe) {
-            car.vx = 0.;
-            car.vz = 0.;
-            car.vy = (car.vy.min(0.) - 15.7 * dt).max(-34.);
-            car.y = (car.y + car.vy * dt).max(ground + HEIGHT);
-            return true;
-        }
-    }
-    false
+    let Some(ground) = nav::landing(map, probe) else { return false };
+    car.vx = 0.;
+    car.vz = 0.;
+    car.vy = (car.vy.min(0.) - 15.7 * dt).max(-34.);
+    car.y = (car.y + car.vy * dt).max(ground + HEIGHT);
+    true
 }
 
 /// Motion runs at 10 Hz near humans, 5 Hz elsewhere. A goal can also be a

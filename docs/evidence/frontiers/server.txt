@@ -1,0 +1,27 @@
+SpacetimeDB module SHA-256
+998ca1f385934dc73bb7e08c226cb1e7f3c5ee1fa9fa171a2ae7a957fe316838
+
+Rust debug and release
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.03s
+wafra 9024/9024 routes (9024 flat budget, 0 extended climbs)
+jal 9216/9216 routes (9210 flat budget, 6 extended climbs)
+RIVAL_NAV 22473/22622
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.15s
+
+CLI suites on isolated, in-memory local servers
+  ok   player profile survives upgrade = BeforeUpdate
+SMOKE_DONE fails=0
+RIVALS_SMOKE_DONE fails=0
+PUBLIC_SMOKE_DONE fails=0
+  ok   roaming loot = 141
+  ok   33rd blocked (match is full)
+  ok   32 unique FFA starts = 32
+  ok   all 32 left to hunt = 32
+ROYALE_SMOKE_DONE fails=0
+
+Godot 4.6.3 map and hazard parity
+EXPORT_DONE maps=12
+HAZARDS_DONE rows=19 bytes=9507
+NAV wafra width=528 reachable=201273 bytes=221070
+NAV jal width=704 reachable=322465 bytes=358726
+NAV_DONE maps=12 bytes=651662

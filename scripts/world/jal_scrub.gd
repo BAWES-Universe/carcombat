@@ -1,16 +1,10 @@
 extends "res://scripts/world/wafra_green.gd"
-## Reuse the Wafra meshes. No per-plant nodes and no decorative bodies in
-## navigation. Trees flank the covered market walls and the water's edge.
-const RIDGE := preload("res://scripts/world/jal_land.gd")
+## The bay-facing hollows collect runoff. Most of the northern escarpment
+## is wind-stripped steppe with small sheltered stands beside the gravel roads.
 
 
 func plant(parent: Node3D, districts: Array) -> void:
-	var lean := PostFX.quality() == "performance"
-	_rng.seed = 254
-	_height_at = RIDGE.height
-	_tree = _palm_mesh()
-	_grass = _scrub_mesh()
-	_material.shader = preload("res://scripts/shaders/wafra_green.gdshader")
+	_begin_garden(parent, true)
 	for i in [0, 2, 4, 5, 7]:
 		var d: Array = districts[i]
 		for side: int in [-1, 1]:
@@ -19,22 +13,80 @@ func plant(parent: Node3D, districts: Array) -> void:
 				var z := 56 if i in [0, 5, 7] else 83
 				var edge := 6 if i == 5 else 14
 				for j in [-1, 0, 1]:
-					_palm(Vector3(d[1] + (x - edge) * side, 0, d[2] + z * end + j * 9))
-	for i in 70:
-		var v := Vector3.BACK.rotated(Vector3.UP, _rng.randf_range(-0.95, 0.95))
-		_palm(v * _rng.randf_range(1404, 1416))
-	for tile in _tree_cells:
-		_batch(parent, _tree_cells[tile], _tree, 470 if lean else 730, true)
-	# Break up the road shoulders and fill sheltered desert hollows.
-	for i in 1150 if lean else 2190:
-		var q := Vector2.RIGHT.rotated(_rng.randf() * TAU) * (sqrt(_rng.randf()) * 1390)
-		if i % 3 == 0:
-			q = Vector2(_rng.randf_range(22, 31), _rng.randf_range(-1360, 1360)).rotated(i * PI / 2)
-		var crag := absf(q.length() - 832.0)
-		if minf(minf(absf(q.x), absf(q.y)), crag) < 20 or absf(absf(q.x) - absf(q.y)) < 24:
+					var q := Vector2(d[1] + (x - edge) * side, d[2] + z * end + j * 9)
+					_plant("palm", q, _rng.randf_range(0.84, 1.45), 1.04)
+					_undergrowth(q, 8, true)
+	for side: int in [-1, 1]:
+		for bay in [Vector2(52, 338), Vector2(67, 1032), Vector2(268, 422),
+				Vector2(709, 681), Vector2(364, 1124), Vector2(946, 277)]:
+			_oasis(bay * Vector2(side, 1), 56, 56)
+		# A string of windbreaks along the coast, with sightlines to the sea.
+		for i in 11:
+			var origin := Vector2.DOWN.rotated((0.11 + i * 0.074) * side) * _rng.randf_range(1302, 1341)
+			_oasis(origin, 33, 15)
+		for i in 7:
+			var q := Vector2(164 + i * 130, -_rng.randf_range(40, 76))
+			_oasis(q * Vector2(side, 1), 31, 12)
+	_steppe(6330, 1388)
+	_margins()
+	# Bands of flowering saltbush mark the strandline. Between and behind
+	# the palms the shore is low enough for a clear view of Kuwait Bay.
+	for i in 346:
+		var coast := Vector2.DOWN.rotated(-1.1 + i * 0.00632)
+		var at := coast * (1345 + sin(i * 0.14) * 31 + _rng.randf_range(-26, 12))
+		if _clear(at, 23):
+			_drift(at, true)
+	_works(districts)
+	# Eddies of straw and short-lived yellow bloom collect to one side
+	# of dune shoulders. Leave the fast crest lines open between them.
+	_rng.seed = 596
+	for i in 960:
+		var q := _offset(1375)
+		var cross := q.abs()
+		if not _clear(q, 27) or absf(minf(cross.x,cross.y)*0.924 - maxf(cross.x,cross.y)*0.383) < 28:
 			continue
-		for j in _rng.randi_range(3, 7):
-			var p := Vector3(q.x + _rng.randf_range(-7, 7), 0, q.y + _rng.randf_range(-7, 7))
-			_place(_scrub_cells, p, Vector3.ONE * _rng.randf_range(0.41, 1.72))
-	for tile in _scrub_cells:
-		_batch(parent, _scrub_cells[tile], _grass, 136 if lean else 205, false)
+		if sin(q.x*0.026 - q.y*0.008) + cos(q.y*0.039) < 0.25:
+			continue
+		_drift(q, false)
+		_drift(q + Vector2(8, -1), false)
+	_finish(parent)
+
+
+func _works(districts: Array) -> void:
+	# Wind-blown grasses lodge against the service yards. Keep the white
+	# salt apron itself clear, with saltcedar on the unpaved side only.
+	_rng.seed = 82
+	for i in [1, 3, 6, 8]:
+		var d: Array = districts[i]
+		var center := Vector2(d[1], d[2])
+		var radial := center.normalized()
+		for side: int in [-1, 1]:
+			for along: int in [-1, 1]:
+				# Two bands along the approach to the service apron. Dirt
+				# and low bushes here, heavy machinery beyond.
+				for edge: int in [109, 119, 132, 141, 155]:
+					var bank := center + radial * (along * edge)
+					var verge := bank + radial.orthogonal() * (side * _rng.randf_range(27, 39))
+					var seed_state := _rng.state
+					_drift(verge, i == 6)
+					_drift(verge + radial * 4, i == 6)
+					_rng.state = seed_state
+				for x: int in [32, 48, 63, 80, 96]:
+					var depth := _rng.randf_range(99, 107)
+					var here := center + radial * (along * x) + radial.orthogonal() * (side * depth)
+					if absf(here.length() - 832) < 23:
+						continue
+					if i == 6 and x in [32, 80]:
+						_plant("tamarisk", here, 0.78, 0.92)
+					var saved := _rng.state
+					_drift(here, i == 6)
+					_drift(here + radial.orthogonal() * (side * 6), i == 6)
+					_rng.state = saved
+		if i == 8:
+			for x: int in [-39, 39]:
+				for z: int in [-83, 83]:
+					var foot := center + Vector2(x, z)
+					for offset in [Vector2(-13, 0), Vector2(0, 14), Vector2(11, -7)]:
+						var q: Vector2 = foot + offset
+						if absf(q.length() - 832) > 23 and absf(q.x-q.y) > 32:
+							_drift(q, false)

@@ -2,6 +2,9 @@ extends SceneTree
 ## Reproducible location scout. Cameras are relative to the same survey points
 ## in both builds so a taller ridge never buries the photographer.
 ## godot --path . -s tools/frontier_photos.gd -- jal /tmp/output [names ...]
+## Add --frames=9 to log build, first readback and median static draw +
+## synchronous readback after two additional warmups. Use --disable-render-loop
+## and identical renderer, resolution and cameras for all revisions.
 const VIEWS := {
 	"jal": {
 		"fall": [1110, -17, 8, 1104, -128, -13, 62],
@@ -67,6 +70,13 @@ func _run() -> void:
 		return
 	var id := args[0]
 	DirAccess.make_dir_recursive_absolute(args[1])
+	var frames := 0
+	for arg in args:
+		if arg.begins_with("--frames="):
+			frames = clampi(int(arg.get_slice("=", 1)), 0, 300)
+	var first := true
+	var started := Time.get_ticks_usec()
+	var mem := OS.get_static_memory_usage()
 	var world := Node3D.new()
 	root.add_child(world)
 	var light := MapRegistry.build_environment(MapRegistry.get_def(id), world)
@@ -89,6 +99,20 @@ func _run() -> void:
 		await process_frame
 		RenderingServer.force_draw(false)
 		var photo := root.get_texture().get_image()
+		if first:
+			print("FIRST_MS ", (Time.get_ticks_usec()-started)/1000, " static_MiB ", OS.get_static_memory_usage()/1048576, " delta_MiB ", (OS.get_static_memory_usage()-mem)/1048576)
+			first = false
+		if frames > 0:
+			var times := []
+			for i in frames + 2:
+				await process_frame
+				var start := Time.get_ticks_usec()
+				RenderingServer.force_draw(false)
+				photo = root.get_texture().get_image()
+				if i >= 2:
+					times.append(snappedf((Time.get_ticks_usec() - start) / 1000.0, 0.1))
+			times.sort()
+			print("MS ", name, " ", times[frames / 2], " sorted=", times)
 		if photo.save_jpg(args[1].path_join(id + "_" + name + ".jpg"), 0.96) != OK:
 			quit(1)
 			return

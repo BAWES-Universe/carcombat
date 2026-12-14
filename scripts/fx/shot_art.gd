@@ -89,6 +89,13 @@ static func _dart(family: String, accent: Color) -> ArrayMesh:
 		Vector2(0.23, 0.38), Vector2(0.11, 0.57), Vector2(0.0, 0.57)]
 	var metal := Color("202539")
 	var paint := [accent, Color("231e29"), accent, metal, accent, Color("191620"), Color.WHITE]
+	if family == "ROCKET":
+		# The long rearward X read like a cursor in the chase view.
+		# Round out the silhouette with a dark collar and a bright band.
+		bands = [Vector2(0.0, -1.12), Vector2(0.21, -0.77), Vector2(0.28, -0.58),
+			Vector2(0.28, -0.46), Vector2(0.28, 0.12), Vector2(0.35, 0.25),
+			Vector2(0.35, 0.51), Vector2(0.26, 0.57), Vector2(0.0, 0.57)]
+		paint = [accent, Color("333546"), Color("eadab8"), metal, accent, Color("342935"), accent, Color.WHITE]
 	for i in 12:
 		var axis := Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / 12.0)
 		var next := Vector3.RIGHT.rotated(Vector3.BACK, TAU * (i + 1) / 12.0)
@@ -108,7 +115,7 @@ static func _dart(family: String, accent: Color) -> ArrayMesh:
 		var angle := TAU * i / vanes + (PI * 0.25 if family == "ROCKET" else 0.0)
 		var radial := Vector3.UP.rotated(Vector3.BACK, angle)
 		var side := radial.cross(Vector3.BACK)
-		var tip := radial * (0.66 if power else 0.86) + Vector3.BACK * 0.72
+		var tip := radial * (0.86 if family == "HOMING" else 0.66) + Vector3.BACK * 0.72
 		var base := radial * 0.19 + Vector3.BACK * 0.45
 		var root := base + Vector3.FORWARD * 0.72
 		for sign_x in [-1.0, 1.0]:

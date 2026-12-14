@@ -994,7 +994,7 @@ func _on_fire_row(row) -> void:
 			if (row.shot_id & 0x80000000) != 0:
 				_bot_burst(c, dir)
 		"napalm":
-			main.add_child(ORD.spawn(ORD.NAPALM, c, origin, dir * 30.0))
+			main.add_child(ORD.spawn(ORD.NAPALM, c, origin, dir * ORD.NAPALM_SPEED))
 		"mines":
 			main.add_child(ORD.spawn(ORD.MINE, c, origin, Vector3.ZERO))
 		"freeze":
@@ -1047,7 +1047,7 @@ func _on_damage_row(row) -> void:
 	var attacker = combatant_by_net_id(attacker_id)
 	if victim == null or attacker == null:
 		return
-	if _link_for(attacker):
+	if _link_for(attacker) and row.weapon != "napalm":
 		AudioDirector.play_confirm(attacker.car, row.amount)
 	_on_hit({"victim": victim, "attacker": attacker, "amount": row.amount,
 		"weapon": str(row.weapon).to_upper(), "point": victim.car.global_position}, victim)
@@ -1109,6 +1109,8 @@ func _on_hit(info: Dictionary, victim) -> void:
 	super._on_hit(info, victim)
 	if not couch_session:
 		return
+	if info.get("weapon") == "NAPALM":
+		_split_hud.on_burn(info)
 	var hurt := seats.find(victim)
 	if hurt >= 0:
 		_split_hud.damage[hurt] = 0.3

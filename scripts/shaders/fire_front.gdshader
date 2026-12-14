@@ -36,6 +36,7 @@ void vertex() {
 	} else {
 		offset *= radius * mix(0.17, 1.0, progress);
 		offset.y = 0.052;
+		offset = mat3(MODEL_MATRIX) * offset;
 		// Keep the backlit skyline high and the near side low so cars
 		// remain visible even from the shallow split-screen camera.
 		vec3 view = CAMERA_POSITION_WORLD - center;

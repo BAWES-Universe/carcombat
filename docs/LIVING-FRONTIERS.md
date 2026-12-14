@@ -1,5 +1,7 @@
 # Living Frontiers
 
+> This is the historical #81 report. [Gulf Shift](GULF-SHIFT.md) supersedes the vegetation, material and performance budgets below.
+
 Two fictional landscapes inspired by Kuwait. Open **Play**, select **Dust Crown**, then choose the world. Both maps support **Dust Duos** and the existing Garage. On each map, the routes from the outside start grid to the first pickup stay clear. Once you leave them, take the fast road or climb out of sight.
 
 ![The northwest pass leading to the Wind Farm](evidence/frontiers/jal_flint.jpg)

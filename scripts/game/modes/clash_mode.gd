@@ -237,6 +237,8 @@ func _on_respawned(who) -> void:
 func _on_hit(info: Dictionary, victim) -> void:
 	if state != PLAYING or info.get("amount", 0) <= 0:
 		return
+	if info.get("weapon") == "NAPALM":
+		hud.on_burn(info)
 	var i := seats.find(victim)
 	if i >= 0:
 		cameras[i].add_shake(0.08 if info.get("weapon") == "MG" else 0.24)

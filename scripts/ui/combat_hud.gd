@@ -186,6 +186,8 @@ func on_hit(info: Dictionary) -> void:
 	var victim = info.get("victim")
 	var attacker = info.get("attacker")
 	var p = game.player if game else null
+	if _reticle != null and visible:
+		_reticle.on_burn(info)
 	if victim == p and p != null:
 		var src: Vector3 = info.get("point", p.car.global_position) - info.get("dir", Vector3.FORWARD) * 10.0
 		if attacker != null and is_instance_valid(attacker):
@@ -347,10 +349,7 @@ func _draw_radio(vp: Vector2) -> void:
 		# The gift is in the rack, but the first pull still belongs to rockets.
 		var gift: String = game.job.gift
 		var label: String = SpecialWeapons.WEAPONS[gift].name
-		var input = game.player_car.input_source
-		var slot: String = _rack.slot_label(gift)
-		if not input is LocalCarInput or input.prompt_device() >= 0 or slot in ["", "—"]:
-			slot = _rack.label("weapon_next")
+		var slot: String = _rack.pickup_prompt(gift)[0]
 		var key := _rack.label("weapon_fire")
 		D.field(_overlay, Rect2(32, 163, 380, 82), Color(D.INK, 0.93))
 		if _rack.selected == gift:

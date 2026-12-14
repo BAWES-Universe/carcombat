@@ -40,6 +40,10 @@ var _readout: AudioStreamPlayer
 var _strike: AudioStreamPlayer
 var _hit: AudioStreamPlayer
 var _hit_delay := 0.0
+var _reward: AudioStreamPlayer
+var _burn: AudioStreamPlayer
+var _next_reward := 0.0
+var _next_burn := 0.0
 var _last_heat := 0.0
 var _bank := 0
 var _surface := 0.0
@@ -98,6 +102,12 @@ func set_listener(director, seat: int) -> void:
 		_hit.stop()
 	if _strike:
 		_strike.stop()
+	if _reward:
+		_reward.stop()
+	if _burn:
+		_burn.stop()
+	_next_reward = 0.0
+	_next_burn = 0.0
 	if _pass_by:
 		_pass_by.stop()
 	for p in _layers:
@@ -152,6 +162,41 @@ func play_readout(id: String, volume_db: float, pitch := 1.0) -> void:
 	_director.sound_played.emit(id, car.global_position)
 
 
+## Lazy, non-spatial voices. The unlock flourish can finish even if the
+## driver instantly cycles, drifts or uses their signature. A fresh burn
+## cue has room for one victim, even when overlapping pools tick together.
+func signature_ready() -> void:
+	if _director._clock < _next_reward:
+		return
+	_next_reward = _director._clock + 1.0
+	if not _reward:
+		_reward = AudioStreamPlayer.new()
+		add_child(_reward)
+	_reward.bus = _readout.bus
+	_reward.stream = _director._streams.signature_ready
+	_reward.volume_db = -6.0
+	_reward.play()
+	_director._duck = maxf(_director._duck, 3.2)
+	_director.sound_played.emit("signature_ready", car.global_position)
+
+
+func burn_tick(victim: bool) -> void:
+	# If two drivers ignite one another, let the urgent warning replace
+	# the outgoing tick. An outgoing tick can never replace that warning.
+	if _director._clock < _next_burn and (not victim or _burn.stream == _director._streams.burn_taken):
+		return
+	_next_burn = _director._clock + .45
+	if not _burn:
+		_burn = AudioStreamPlayer.new()
+		add_child(_burn)
+	var id := "burn_taken" if victim else "burn_dealt"
+	_burn.bus = _readout.bus
+	_burn.stream = _director._streams[id]
+	_burn.volume_db = -8.0 if victim else -11.0
+	_burn.play()
+	_director.sound_played.emit(id, car.global_position)
+
+
 ## The spatial signature stays audible to rivals. Give the firing driver
 ## a matching pair of low knocks through the cabin, even at high speed.
 ## One lazily allocated voice per seat, independent of confirmation tones.
@@ -174,7 +219,9 @@ func play_signature(variant: String) -> void:
 
 
 func _on_hit_dealt(info: Dictionary) -> void:
-	confirm(float(info.get("amount", 0.0)))
+	# Both HUDs already play burn_dealt for positive Napalm damage.
+	if info.get("weapon") != "NAPALM":
+		confirm(float(info.get("amount", 0.0)))
 
 
 ## A blocked hit, an online prediction, or several victims in one blast
@@ -186,7 +233,7 @@ func confirm(damage: float) -> void:
 	var strength := clampf(damage / 38.0, .0, 1.0)
 	_hit.stream = _director._streams.confirm
 	_hit.pitch_scale = 1.07 - .24 * strength
-	_hit.volume_db = -13.0 + 5.0 * strength
+	_hit.volume_db = -14.0 + 6.0 * strength
 	_hit.play()
 	_director.sound_played.emit("confirm", car.global_position)
 
@@ -283,7 +330,8 @@ func _physics_process(delta: float) -> void:
 		_release_cd = .34
 	_spool = move_toward(_spool, float(boost), delta * (2.6 if boost else 4.7))
 	_boosting = boost
-	# Three firing rates reduce pitch stretching. Blend weights sum to one.
+	# Three firing rates reduce pitch stretching. Equal-power crossfades
+	# keep the exhaust audible as one independent recording gives way to another.
 	var idle := 1.0 - smoothstep(990.0, 1880.0, rpm)
 	var high := smoothstep(2760.0, 4610.0, rpm)
 	# At the limiter, a short fuel cut puts a pulse in the exhaust note.
@@ -292,9 +340,9 @@ func _physics_process(delta: float) -> void:
 	var cut := smoothstep(.961, .995, rpm / RPM_HIGH) * (1.0 - smoothstep(.0, .32, _pulse))
 	var motor := gain * (.53 + _load * .45) * (1.0 - .3 * cut) * db_to_linear(-.38 * _director._duck)
 	var rev := rpm * pitch * (1.0 - .017 * cut)
-	_mix(0, idle * gain * .49, rev / RPM_IDLE, delta)
-	_mix(1, (1.0 - idle - high) * motor, rev / 2400.0, delta)
-	_mix(2, high * motor * tone[1], rev / 4800.0, delta)
+	_mix(0, sqrt(idle) * gain * .56, rev / RPM_IDLE, delta)
+	_mix(1, sqrt(1.0 - idle - high) * motor, rev / 2400.0, delta)
+	_mix(2, sqrt(high) * motor * tone[1], rev / 4800.0, delta)
 	var boost_pitch := .61 + .22 * _spool + speed / 431.0
 	_mix(3, gain * (.68 + .37 * _spool) if boost else 0.0, boost_pitch, delta)
 	_contact(delta, gain)
@@ -352,18 +400,20 @@ func _contact(delta: float, gain: float) -> void:
 	# suspension does not count as chassis contact in this raycast model.
 	var rubbing := false
 	if car.contact_monitor and grounded and speed > .12 and car.get_contact_count() > 0:
-		for body in car.get_colliding_bodies():
-			if body is StaticBody3D:
-				rubbing = true
-				break
+		var state := PhysicsServer3D.body_get_direct_state(car.get_rid())
+		if state:
+			for i in state.get_contact_count():
+				if state.get_contact_local_normal(i).y < .65 and state.get_contact_collider_object(i) is StaticBody3D:
+					rubbing = true
+					break
 	_scraping = move_toward(_scraping, 1.0 if rubbing else 0.0, delta * 6.7)
 	var wet: float = _director._rain_amount * (1.0 - cover)
 	gain *= 1.45
 	var roll := minf(1.0, speed * 1.4) * gain if grounded else 0.0
-	_mix(4, roll * (.28 + .23 * wet), .49 + speed * .84, delta)
-	_mix(5, gain * slide * (.66 - .44 * _surface), .78 + slide * .21 + speed * .11, delta)
-	_mix(6, _surface * (slide * gain * .64 + roll * .14), .67 + speed * .55, delta)
-	_mix(7, gain * _scraping * speed * .68, .74 + speed * .55, delta)
+	_mix(4, roll * (.23 + .2 * wet), .49 + speed * .84, delta)
+	_mix(5, gain * slide * (.57 - .38 * _surface), .78 + slide * .21 + speed * .11, delta)
+	_mix(6, _surface * (slide * gain * .48 + roll * .22), .67 + speed * .55, delta)
+	_mix(7, gain * _scraping * speed * .48, .74 + speed * .55, delta)
 
 
 func _on_sand() -> bool:
@@ -372,7 +422,21 @@ func _on_sand() -> bool:
 	var body = car._wheels[2].get_collider()
 	if not body or body.name != "Ground":
 		return false
-	return MapRegistry.active().id in ["junkyard", "canyon", "mutla", "flare_field"]
+	var id: String = MapRegistry.active().id
+	if id in ["wafra", "jal"]:
+		var p: Vector3 = car._wheels[2].get_collision_point()
+		return loose_surface(id, Vector2(p.x, p.z))
+	return id in ["junkyard", "canyon", "mutla", "flare_field"]
+
+
+## Match the painted tarmac in wafra_land and jal_land. Use the existing
+## suspension probe so the terrain beneath a flyover never bleeds through.
+static func loose_surface(id: String, p: Vector2) -> bool:
+	var q := p.abs()
+	if id == "wafra":
+		q = q.min((q - Vector2(480, 480)).abs())
+		return minf(q.x, q.y) > 10.0 and absf(p.length() - 792.0) > 10.0
+	return minf(q.x, q.y) > 10.0 and absf(p.length() - 832.0) > 10.0
 
 
 func _mix(index: int, level: float, pitch: float, delta: float) -> void:

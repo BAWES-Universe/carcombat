@@ -24,9 +24,16 @@ var target = null
 var life := 4.0
 
 ## Napalm
-const NAPALM_GRAVITY := 18.0
+## The public fire event carries a unit direction. One fixed speed for
+## players, AI and replicas keeps the entire arc reproducible from it.
+const NAPALM_SPEED := 54.0
+const NAPALM_GRAVITY := 32.0
+const NAPALM_LIFE := 1.45
+const NAPALM_RANGE := 68.0
+const POOL_INTERVAL := 0.25
 const POOL_RADIUS := 6.0
 const POOL_TIME := 4.5
+const MAX_SPILL := 12.0  # Same deck check as the server. No fire far below an airburst.
 const POOL_DPS := 10.0
 const NAPALM_SPLASH := 12.0
 ## Mine
@@ -46,7 +53,7 @@ const FREEZE_FUSE := 2.6
 var _exclude: Array[RID] = []
 var _done := false
 var _age := 0.0
-var _tick := 0.0
+var _next_burn := {}       ## driver instance id -> earliest next paid tick
 var _wake: WAKE
 var _blink: MeshInstance3D
 var _light: OmniLight3D
@@ -73,7 +80,7 @@ func _ready() -> void:
 	add_to_group("round_ordnance")
 	match kind:
 		NAPALM:
-			life = 4.0
+			life = NAPALM_LIFE
 			add_to_group("napalm_flight")
 			SKIN.canister(self)
 			AudioDirector.follow_fire(self)
@@ -112,9 +119,11 @@ func _physics_process(delta: float) -> void:
 	life -= delta
 	match kind:
 		NAPALM:
-			velocity += Vector3.DOWN * NAPALM_GRAVITY * delta
+			# Integrate through the midpoint, like the module's continuous arc.
+			velocity.y -= NAPALM_GRAVITY * delta * 0.5
 			if _sweep(delta):
 				return
+			velocity.y -= NAPALM_GRAVITY * delta * 0.5
 		FREEZE:
 			_home(delta)
 			if _sweep(delta):
@@ -132,20 +141,9 @@ func _physics_process(delta: float) -> void:
 						_detonate(c)
 						return
 		FIRE_POOL:
-			_tick -= delta
-			if _tick <= 0.0:
-				_tick = 0.25
-				for c in get_tree().get_nodes_in_group("combatant"):
-					if not c.alive or c == shooter or Combatant.allied(c, shooter):
-						continue
-					var d := Vector2(c.car.global_position.x - global_position.x,
-						c.car.global_position.z - global_position.z).length()
-					if d < POOL_RADIUS and absf(c.car.global_position.y - global_position.y) < 3.0 \
-							and c.exposed_to(global_position + Vector3.UP * 0.15):
-						c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": POOL_DPS * 0.25, "point": c.car.global_position,
-							"normal": Vector3.UP, "dir": Vector3.UP, "impulse": Vector3.ZERO, "weapon": "NAPALM"})
-						if c.alive and c.shield <= 0.0 and not MatchAuthority.current().is_networked():
-							SKIN.burn_wake(c.car)
+			# Remote pools are cosmetic. Only the local shooter proposes hits.
+			if not MatchAuthority.current().is_networked() or (is_instance_valid(shooter) and shooter.is_player):
+				_burn_contact()
 			_surface.set_shader_parameter("burn", clampf(life * 2.3, 0.0, 1.0))
 			if _light:
 				_light.light_energy = 3.0 * clampf(life / 1.0, 0.0, 1.0) * randf_range(0.8, 1.2)
@@ -180,6 +178,33 @@ func _home(delta: float) -> void:
 		var axis := cur.cross(want)
 		if axis.length() > 0.001:
 			velocity = cur.rotated(axis.normalized(), minf(ang, FREEZE_TURN * delta)) * velocity.length()
+
+
+## One hit on entry, then at most one per driver per quarter second. Check
+## occupancy at physics rate: a boosting car clears the pool in <0.2 s.
+## Leaving and re-entering the edge cannot reset a driver's cooldown.
+func _burn_contact() -> void:
+	if _age > POOL_TIME + 0.00001:
+		return
+	for c in get_tree().get_nodes_in_group("combatant"):
+		if not c.alive or c == shooter or c.shield > 0.0 or c.ceasefire:
+			continue
+		var pos: Vector3 = c.car.global_position
+		var offset := pos - global_position
+		var height := offset.dot(global_basis.y)
+		if absf(height) >= 3.0 or offset.length_squared() - height * height >= POOL_RADIUS * POOL_RADIUS:
+			continue
+		if Combatant.allied(c, shooter):
+			continue
+		var id: int = c.get_instance_id()
+		if _age + 0.00001 < _next_burn.get(id, 0.0) or not c.exposed_to(global_position + Vector3.UP * 0.15):
+			continue
+		_next_burn[id] = _age + POOL_INTERVAL
+		var before: float = c.health
+		c.take_hit({"attacker": shooter, "shot_id": shot_id, "amount": POOL_DPS * POOL_INTERVAL,
+			"point": pos, "normal": Vector3.UP, "dir": Vector3.UP, "impulse": Vector3.ZERO, "weapon": "NAPALM"})
+		if c.alive and c.health < before and not MatchAuthority.current().is_networked():
+			SKIN.burn_wake(c.car)
 
 
 ## Swept ray for this tick. Returns true when it hit something (and handled it).
@@ -233,16 +258,24 @@ func _ignite(point: Vector3, normal := Vector3.ZERO) -> void:
 		return
 	var parent := get_parent()
 	# Floor under the impact (the Crown deck counts).
-	var q := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.5, point + Vector3.DOWN * 40.0, 1)
-	q.exclude = _exclude
+	var q := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.5, point + Vector3.DOWN * (MAX_SPILL + 0.01), 1)
+	# A vehicle roof is never the floor. Preserve the actual deck height
+	# even under a moving or airborne target, including below sea level.
+	var cars: Array[RID] = []
+	for c in get_tree().get_nodes_in_group("combatant"):
+		cars.append(c.car.get_rid())
+	q.exclude = cars
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	var floor_p: Vector3 = (h.position as Vector3) if not h.is_empty() else Vector3(point.x, 0.0, point.z)
-	if not h.is_empty() and h.get("collider") is Node and (h.collider as Node).is_in_group("car"):
-		floor_p.y = maxf(floor_p.y - 1.0, 0.0)
 	SKIN.fire_burst(parent, point)
 	AudioDirector.play_sfx("napalm", point, 3.0)
 	_splash(point, POOL_RADIUS, NAPALM_SPLASH, 3500.0, "NAPALM", null, normal)
-	var pool := SpecialOrdnance.spawn(FIRE_POOL, shooter, floor_p, Vector3.ZERO)
+	if h.is_empty() or point.y - h.position.y > MAX_SPILL + 0.001:
+		_finish()
+		return
+	var pool := SpecialOrdnance.spawn(FIRE_POOL, shooter, h.position, Vector3.ZERO)
+	var up: Vector3 = h.get("normal", Vector3.UP)
+	if up.y > 0.5:
+		pool.basis = Basis(Quaternion(Vector3.UP, up))
 	# The burn belongs to this napalm shot (server: one napalm fire event covers splash + burn).
 	pool.shot_id = shot_id
 	pool.net_id = net_id

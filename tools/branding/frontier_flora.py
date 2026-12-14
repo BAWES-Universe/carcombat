@@ -157,32 +157,67 @@ def scrub(x0, reed):
     save(x0, 384)
 
 
-def grass(x0, y0, variety):
-    narrow = x0 == 384
-    w, h = (128, 256) if narrow else (256, 192)
-    start(w, h)
-    for j in range(105 if variety == 1 else 62):
+def boot_scars():
+    """Cut leaf bases, frayed fibers and sun-bleached scars on the older bole."""
+    start(512, 192)
+    shape([(0, 0), (512, 0), (512, 192), (0, 192)], (73, 51, 39))
+    # Six staggered courses. Draw the upper boots over their older neighbours.
+    for row in range(7, -2, -1):
+        for i in range(-1, 12):
+            x = 51.2 * (i + .5 * (row % 2)) + rand(-4, 4)
+            y = row*32 + rand(-6, 6)
+            w = rand(23, 32)
+            tip = x + rand(-9, 8)
+            base = y + rand(15, 24)
+            left, right = (x-w, y-7), (x+w, y-7)
+            col = shade((156, 123, 89), rand(.75, 1.18))
+            # Dark undercut, then a bevel around the blade that was trimmed.
+            shape([left, right, (tip, base+5)], shade(col, .39))
+            shape([left, (x, y-22), right, (tip, base)], col)
+            shape([left, (x, y-15), (tip, base)], shade(col, .78))
+            center = (x + rand(-3, 3), y + rand(-5, 1))
+            shape([left, (x, y-22), right, center], shade(col, 1.25))
+            line([left, center, right], shade(col, 1.5), 2)
+            for k in range(84):
+                t = rand(-.91, .91)
+                a = x + w*t
+                b = y + rand(-5, 7) - abs(t)*9
+                end = b + rand(3, 20) * (1-abs(t))
+                line([(a, b), (a + rand(-3, 3) - t*3, end)],
+                     shade(col, rand(.41, 1.36)), rand(.4, 1.6))
+    save(512, 832)
+
+
+def berm():
+    """Pale alluvial fines, grains and gravel on an orchard basin berm."""
+    start(128, 256)
+    shape([(0, 0), (128, 0), (128, 256), (0, 256)], (179, 137, 99))
+    for i in range(13000):
+        x, y = rand(-2, 130), rand(-2, 258)
+        r = rand(.35, 1.43) * (2.41 if i % 49 == 0 else 1)
+        tint = shade((199, 153, 107), rand(.65, 1.25))
+        dot(x, y, r, r*.77, shade(tint, .74))
+        dot(x+.07*r, y-.21*r, .86*r, .46*r, tint)
+    save(384, 768)
+
+
+def stubble(x0, crop):
+    start(256, 192)
+    for j in range(79 if crop else 62):
         u = rand(-1, 1)
-        x = w*.5 + u*w*.14
-        y = h - rand(4, 18)
-        dx = u*w*rand(.07, .33)
-        dy = -h*rand(.22, .87)*(1-.51*abs(u))
-        tint = [(102, 149, 56), (94, 153, 40), (198, 163, 78), (103, 135, 40), (119, 141, 66)][variety]
-        blade(x, y, dx, dy, rand(2, 5.4), shade(tint, rand(.59, 1.48)), u*rand(2, 16))
+        x = 128 + u*36
+        y = 192 - rand(4, 18)
+        dx = u*256*rand(.07, .33)
+        dy = -192*rand(.22, .87)*(1-.51*abs(u))
+        tint = (123, 147, 78) if crop else (189, 159, 104)
+        blade(x, y, dx, dy, rand(2, 5.4), shade(tint, rand(.69, 1.24)), u*rand(2, 16))
     for i in range(29):
-        x = w*.5 + rand(-w*.39, w*.39)
-        y = rand(17, h*.55)
-        col = (203, 179, 101) if variety == 2 else (118, 143, 61)
-        line([(w*.5, h-12), ((x+w*.5)*.5, .43*(h+y)), (x, y)], shade(col, rand(.69, 1.3)), 1.4)
-        if variety >= 3:
-            color = (255, 181, 12) if variety == 3 else (222, 123, 214)
-            for k in range(6):
-                angle = math.pi/3*k
-                dot(x + math.sin(angle)*5, y + math.cos(angle)*4, 3.5, 3, shade(color, rand(.84, 1.25)))
-            dot(x, y, 3, 2, (153, 63, 24) if variety == 3 else (255, 229, 123))
-        else:
-            blade(x, y+8, rand(-8, 8), -20, 3, shade((245, 193, 97), rand(.74, 1.12)))
-    save(x0, y0)
+        x = 128 + rand(-100, 100)
+        y = rand(17, 106)
+        col = (111, 143, 81) if crop else (203, 179, 121)
+        line([(128, 180), ((x+128)*.5, .43*(192+y)), (x, y)], shade(col, rand(.69, 1.3)), 1.4)
+        blade(x, y+8, rand(-8, 8), -20, 3, shade((218, 194, 127), rand(.74, 1.12)))
+    save(x0, 640)
 
 
 if __name__ == "__main__":
@@ -192,9 +227,8 @@ if __name__ == "__main__":
     tree()
     scrub(512, True)
     scrub(768, False)
-    grass(384, 768, 0)
-    grass(512, 640, 1)
-    grass(768, 640, 2)
-    grass(512, 832, 3)
-    grass(768, 832, 4)
+    boot_scars()
+    berm()
+    stubble(512, True)
+    stubble(768, False)
     atlas.save(Path(__file__).resolve().parents[2] / "assets/textures/frontier_flora.png")

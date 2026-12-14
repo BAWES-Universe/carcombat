@@ -21,6 +21,7 @@ var _locked_at := -10.0
 var _was_ready := false
 var _kick_at := -10.0
 var _shown_hp := {}              ## target id -> lagging health fraction (chip damage)
+var _burns := {}                ## one running total per side, no entity references
 var _numbers: Array = []         ## [{victim, wp, amount, t, big}]
 var _kills: Array = []           ## [{wp, t, color}]
 
@@ -60,6 +61,44 @@ func update(delta: float) -> String:
 	_numbers = _numbers.filter(func(n): return _clock - n.t < 0.9)
 	_kills = _kills.filter(func(k): return _clock - k.t < 0.75)
 	return event
+
+
+## Both HUDs feed this the same confirmed event, after armour and shield.
+## A ground hit is worth calling out even if the viewer has turned away.
+func on_burn(info: Dictionary) -> void:
+	if info.get("weapon") != "NAPALM" or info.get("amount", 0.0) <= 0.0 or not is_instance_valid(viewer):
+		return
+	var hurt: bool = info.get("victim") == viewer
+	if not hurt and info.get("attacker") != viewer:
+		return
+	var amount := float(info.amount)
+	AudioDirector.play_burn_tick(viewer.car, hurt)
+	if _burns.has(hurt) and _clock - _burns[hurt].at < 0.55:
+		amount += _burns[hurt].amount
+	_burns[hurt] = {"amount": amount, "at": _clock}
+
+
+func _draw_burns(ci: CanvasItem, bounds: Rect2, scale: float) -> void:
+	if not is_instance_valid(viewer) or not viewer.alive:
+		return
+	for hurt in _burns:
+		var report: Dictionary = _burns[hurt]
+		var elapsed: float = _clock - report.at
+		if elapsed >= 0.94:
+			continue
+		# Each side has its own fixed lane clear of the target and road.
+		var at := bounds.get_center() + Vector2(-146 if hurt else 146, 54) * scale
+		var a := clampf((0.94 - elapsed) / 0.32, 0.0, 1.0)
+		var hot := D.ALERT if hurt else D.GOLD
+		var r := Rect2(at - Vector2(58, 14) * scale, Vector2(116, 28) * scale)
+		D.plate(ci, r, Color(D.PANEL, a), Color(D.INK, 0.84 * a))
+		D.plate(ci, Rect2(r.position, Vector2(r.size.x, 2 * scale)), Color(hot, a), Color(hot, a), 1)
+		HudIcons.draw(ci, "napalm", at - Vector2(40, 0) * scale, 9 * scale, Color(hot, a))
+		D.label(ci, at - Vector2(9, 0) * scale, "ON FIRE" if hurt else "BURN", int(12 * scale), Color(hot, a), D.SMALL)
+		var flash := clampf(1.0 - elapsed * 6.0, 0.0, 1.0)
+		var value := maxi(1, roundi(report.amount))
+		D.label(ci, at + Vector2(30, 0) * scale, ("-" if hurt else "") + str(value), int(18 * scale),
+			Color(D.IVORY.lerp(hot, flash), a))
 
 
 ## The viewer dealt damage to a victim (any weapon). Kicks the brackets if it is the lock.
@@ -133,6 +172,7 @@ func draw_sight_meter(ci: CanvasItem, c: Vector2) -> void:
 func draw(ci: CanvasItem, cam: Camera3D, xf: Transform2D, bounds: Rect2, marked = null, scale := 1.0) -> void:
 	if cam == null:
 		return
+	_draw_burns(ci, bounds, scale)
 	_draw_ice_warning(ci, cam, bounds, scale)
 	_draw_numbers(ci, cam, xf, bounds, scale)
 	_draw_kills(ci, cam, xf, bounds, scale)

@@ -2,7 +2,8 @@ extends RefCounted
 
 ## Human intent only. The combat simulation and the server still own rounds,
 ## Heat, cooldowns and the actual shot. Never change the trigger on a pickup.
-const ORDER := ["rocket", "power", "homing", "freeze", "napalm", "mines", "special"]
+## slot_7 retains its save ID. It is the dedicated driver action, outside
+## the six number keys. It also stays reachable on a pad by cycling.
 const SLOTS := [&"slot_1", &"slot_2", &"slot_3", &"slot_4", &"slot_5", &"slot_6", &"slot_7"]
 var selected := "rocket"
 var last := ""
@@ -12,10 +13,20 @@ var _mg_pull := false
 var _mg_blocked := false
 var _empty := ""
 var _empty_until := 0
+var _empty_pocket := -1
 
 
-func empty_slot() -> String:
-	return _empty if not _empty.is_empty() and Time.get_ticks_msec() < _empty_until else ""
+func empty_slot(sp: SpecialWeapons = null) -> String:
+	if _empty.is_empty() or Time.get_ticks_msec() >= _empty_until:
+		return ""
+	# A pickup can fill the exact cell we just tapped before the notice
+	# expires. Retire the notice permanently so it cannot mask the receipt.
+	if sp and _empty_pocket >= 0:
+		if not sp.pockets[_empty_pocket].is_empty():
+			_empty = ""
+	elif sp and sp.count(_empty) > 0:
+		_empty = ""
+	return _empty
 
 
 func clear_edges() -> void:
@@ -34,10 +45,26 @@ func reset() -> void:
 
 func available(car) -> Array:
 	var sp := car.get_node_or_null("Specials") as SpecialWeapons if car else null
-	return ["rocket"] + (sp.held_list() if sp else [])
+	var belt := ["rocket"]
+	if sp:
+		for kind in sp.pockets:
+			if not kind.is_empty():
+				belt.append(kind)
+		if sp.count("special") > 0:
+			belt.append("special")
+	return belt
 
 
-func _select(kind: String, seat, car) -> void:
+static func slot_for(kind: String, sp: SpecialWeapons) -> StringName:
+	if kind == "rocket":
+		return SLOTS[0]
+	if kind == "special":
+		return SLOTS[-1]
+	var index := sp.pockets.find(kind) if sp and not kind.is_empty() else -1
+	return SLOTS[index + 1] if index >= 0 else &""
+
+
+func _select(kind: String, seat, car, pocket := -1) -> void:
 	_empty = ""
 	if kind == selected:
 		return
@@ -45,7 +72,8 @@ func _select(kind: String, seat, car) -> void:
 		var sp := car.get_node_or_null("Specials") as SpecialWeapons if car else null
 		if not sp or not sp.select(kind):
 			# Empty number slots don't move another weapon under the trigger.
-			_empty = kind
+			_empty = kind if not kind.is_empty() else "pickup"
+			_empty_pocket = pocket
 			_empty_until = Time.get_ticks_msec() + 1050
 			if car:
 				AudioDirector.play_selector(car, "cycle", 0.56)
@@ -93,7 +121,13 @@ func observe(seat, event: InputEvent, car) -> void:
 		return
 	for i in SLOTS.size():
 		if event.is_action_pressed(UserSettings.action_for(SLOTS[i], seat.seat)):
-			_select(ORDER[i], seat, car)
+			if i == 0:
+				_select("rocket", seat, car)
+			elif i == SLOTS.size() - 1:
+				_select("special", seat, car)
+			else:
+				var sp := car.get_node_or_null("Specials") as SpecialWeapons if car else null
+				_select(sp.pockets[i - 1] if sp else "", seat, car, i - 1)
 			return
 
 

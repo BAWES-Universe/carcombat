@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from gen_audio import band, echo, env, put, sweep, time, wave, write
+from gen_audio import band, echo, env, outside, put, sweep, texture, time, wave, write
+from dust_crown_score import clap, drum, lute
 
 rng = np.random.default_rng(196510)
 D = 293.665
@@ -67,9 +68,11 @@ def dashboard(out):
         put(detent, .031, catch)
         body = phrase(t, [(.024, note, .77), (.041, note + 12, .34)], .053)
         write(out, "rack_" + name, np.tanh(detent + body), .86)
-    hit = .83 * thump(t, 551, .014) + grit(t, 870, 5150) * env(t, .008)
-    put(hit, .013, wave(1459, t) * env(t, .022) * .41)
-    write(out, "confirm", hit, .77)
+    # One damped, two-part tick. A sustained burst must never play a
+    # resonant chime on top of every distant bullet hit.
+    hit = .51 * thump(t, 374, .009) + grit(t, 1240, 6310) * env(t, .006, .00023)
+    put(hit, .014, texture(t, 650, 2210) * env(t, .006, .0003) * .49)
+    write(out, "confirm", np.tanh(hit), .71)
     write(out, "heat_tick", phrase(t, [(0, 12, 1), (.027, 19, .47)], .045) + .29 * click)
     t = time(.89)
     ramp = sweep(t, 211, 925, .091) * env(t, .094, .007)
@@ -86,56 +89,80 @@ def dashboard(out):
         write(out, name, echo(np.tanh(y)), .81)
 
 
+def rewards(out):
+    # A Hijaz-coloured response using the double courses, palm claps and
+    # drum from After the Ferry. Cadence on D after the rising pickup.
+    t = time(1.28)
+    seal = thump(t, 69, .095) + .23 * texture(t, 360, 3090) * env(t, .019)
+    put(seal, .015, .5 * drum(False))
+    put(seal, .215, .75 * drum(True))
+    put(seal, .2, .53 * clap())
+    for at, degree, strength in [(.012, 7, .73), (.079, 8, .62), (.143, 9, .89),
+                                 (.223, 11, .97), (.244, 14, .86), (.275, 7, .71)]:
+        put(seal, at, strength * lute(degree, .98))
+    write(out, "signature_ready", echo(np.tanh(seal * 1.08)), .83)
+    t = time(.31)
+    hiss = texture(t, 820, 5070) * env(t, .066, .002)
+    ember = texture(t, 128, 612) * env(t, .078, .012)
+    write(out, "burn_taken", np.tanh(thump(t, 71, .065) + .55 * hiss + .63 * ember))
+    write(out, "burn_dealt", np.tanh(.35 * hiss + .84 * string(t, D * 2, .042)), .73)
+
+
 def frost(out):
     t = time(.71)
     shiver = sweep(t, 173, 1810, .21) * env(t, .103)
-    jet = grit(t, 2450, 9890) * env(t, .122, .012)
-    filament = sum(wave(f, t, .42 * wave(25, t)) for f in (697, 1119, 1834))
-    write(out, "freeze_fire", echo(np.tanh(thump(t, 112) + .66 * shiver + .62 * jet
-          + .17 * filament * env(t, .175, .038))))
+    jet = texture(t, 1900, 9400) * env(t, .129, .016)
+    ice = texture(t, 223, 1430) * env(t, .087)
+    write(out, "freeze_fire", outside(np.tanh(thump(t, 112) + .43 * shiver + .37 * jet + .63 * ice)))
     t = time(1.46)
-    fissure = grit(t, 1210, 7400) * env(t, .034, .0002)
-    glass = sum(wave(f, t) * env(t, tau, .012) for f, tau in (
-        (483, .21), (1209, .28), (1938, .19), (2975, .15), (3889, .16)))
-    ice = .53 * chips(t, 55, 1.2, 890, 4610, True)
-    write(out, "freeze_hit", echo(np.tanh(1.43 * fissure + thump(t, 79, .09)
-          + .18 * glass + ice + .26 * sweep(t, 1881, 210, .085) * env(t, .099))), .89)
+    fissure = texture(t, 1210, 7400) * env(t, .037, .0002)
+    glass = sum(wave(f, t, .27 * wave(17, t)) * env(t, tau, .012) for f, tau in (
+        (483, .117), (1209, .153), (1938, .132), (2975, .092), (3889, .126)))
+    chips_out = .31 * chips(t, 75, 1.2, 930, 4720)
+    write(out, "freeze_hit", outside(np.tanh(.83 * fissure + thump(t, 79, .103)
+          + .091 * glass + chips_out + .27 * sweep(t, 1881, 210, .085) * env(t, .099))), .89)
     t = time(.72)
-    breath = grit(t, 1180, 5590) * env(t, .14, .025)
-    write(out, "thaw", np.tanh(.62 * chips(t, 30, .6, 680, 3310, True)
-          + thump(t, 198, .034) + breath + .24 * sweep(t, 1231, 81, .124) * env(t, .121)))
+    breath = texture(t, 870, 4250) * env(t, .14, .025)
+    write(out, "thaw", np.tanh(.49 * chips(t, 30, .6, 680, 3310)
+          + thump(t, 198, .034) + .48 * breath + .16 * sweep(t, 1231, 81, .124) * env(t, .121)))
 
 
 def specials(out):
     t = time(1.55)
-    rumble = 3.7 * grit(t, 52, 458) * env(t, .33, .026)
-    rail = sweep(t, 122, 611, .095) * env(t, .32, .067)
-    write(out, "power_launch", echo(np.tanh(1.12 * thump(t, 43, .219) + rumble
-          + .19 * rail + .88 * grit(t, 1110, 8760) * env(t, .031))))
+    rumble = texture(t, 52, 458) * env(t, .29, .026)
+    ramjet = texture(t, 660, 5770) * env(t, .149, .038)
+    release = texture(t, 1110, 7720) * env(t, .021, .0004)
+    power = 1.23 * thump(t, 53, .191) + .79 * rumble + .33 * ramjet + .73 * release
+    put(power, .052, .64 * sweep(t, 321, 74, .027) * env(t, .118))
+    write(out, "power_launch", outside(np.tanh(power)), .89)
     t = time(.84)
-    hunt = sum(sweep(t, 301, hz, .091) for hz in (1157, 1201)) * env(t, .18, .02)
-    write(out, "homing_launch", echo(np.tanh(thump(t, 86, .114) + .18 * hunt
-          + 1.98 * grit(t, 188, 2130) * env(t, .194) + grit(t, 1940, 8920) * env(t, .033))))
-    write(out, "flyby", (grit(t, 490, 6130) + .31 * sweep(t, 1209, 155, .063))
-          * env(t, .094, .014) + 1.17 * grit(t, 130, 680) * env(t, .132, .021))
+    hunt = sweep(t, 301, 1157, .091) * env(t, .127, .02)
+    blast = texture(t, 179, 1970) * env(t, .151) + .61 * texture(t, 1290, 6730) * env(t, .035)
+    launch = thump(t, 86, .115) + .23 * hunt + .76 * blast
+    put(launch, .095, .47 * blast)
+    write(out, "homing_launch", outside(np.tanh(launch)), .89)
+    wind = texture(t, 390, 5800) * env(t, .087, .028)
+    pass_by = sweep(t, 1211, 150, .067) * env(t, .109, .026)
+    write(out, "flyby", np.tanh(.64 * wind + .28 * pass_by + .64 * texture(t, 130, 680) * env(t, .143, .02)))
     t = time(.68)
-    clank = thump(t, 121, .06) + grit(t, 233, 3680) * env(t, .029)
-    for at in [.149, .245]:
-        put(clank, at, wave(1367, t) * env(t, .027, .002) * .51)
-    write(out, "mine_drop", np.tanh(clank + .43 * chips(t, 7, .18, 233, 1180, True)))
-    ignition = grit(t, 780, 4690) * env(t, .108, .0002)
-    billow = sweep(t, 276, 84, .059) * env(t, .117, .019)
-    launch = thump(t, 61, .092) + 1.54 * ignition + .62 * billow
-    put(launch, .041, .55 * thump(t, 119, .111) + .45 * ignition)
-    write(out, "napalm_launch", echo(np.tanh(1.27 * launch)), .9)
+    drop = thump(t, 99, .06) + texture(t, 233, 3680) * env(t, .019, .0003)
+    # The mine settles on its base, then arms with a quiet double pip.
+    put(drop, .087, .49 * thump(t, 152, .033))
+    for at in [.147, .227]:
+        put(drop, at, wave(987, t) * env(t, .024, .002) * .26)
+    write(out, "mine_drop", np.tanh(drop + .29 * chips(t, 7, .18, 233, 1180)))
+    ignition = texture(t, 770, 4190) * env(t, .118, .0002)
+    billow = texture(t, 187, 671) * env(t, .119, .021)
+    launch = thump(t, 61, .092) + .54 * ignition + .74 * billow
+    put(launch, .047, .61 * thump(t, 119, .111) + .19 * ignition)
+    write(out, "napalm_launch", outside(np.tanh(1.21 * launch)), .9)
     t = time(2.42)
-    flame = 4.1 * grit(t, 46, 690) * env(t, .31, .015)
-    hiss = 1.28 * grit(t, 472, 4820) * env(t, .34) * (.79 + .21 * wave(12, t))
-    eruption = 1.36 * thump(t, 49, .137) + flame + hiss
-    # A delayed roll under the initial impact, followed by spitting drops.
-    put(eruption, .138, .58 * flame + .73 * thump(t, 64, .215))
+    flame = texture(t, 46, 690) * env(t, .34, .012)
+    hiss = .43 * texture(t, 470, 4680) * env(t, .34) * (.79 + .21 * wave(12, t))
+    eruption = 1.26 * thump(t, 49, .137) + .84 * flame + hiss
+    put(eruption, .138, .46 * flame + .73 * thump(t, 64, .215))
     put(eruption, .284, .49 * np.flip(flame[:6600]) * np.minimum(1, t[:6600] / .028))
-    write(out, "napalm", echo(np.tanh(eruption + .61 * chips(t, 131, 2.28, 550, 3340))), .93)
+    write(out, "napalm", outside(np.tanh(eruption + .51 * chips(t, 131, 2.28, 550, 3340))), .93)
     fire_loops(out)
 
 
@@ -170,10 +197,10 @@ def signatures(out):
     spark = sweep(t, 2301, 289, .096) * env(t, .124) + .48 * grit(t, 693, 8330) * env(t, .151)
     sand = 3.18 * grit(t, 91, 771) * env(t, .34, .042)
     for name, body in [
-        ("hero", spark + .65 * thump(t, 92, .281) + .53 * chips(t, 29, .75, 327, 1584, True)),
+        ("hero", spark + .65 * thump(t, 92, .281) + .42 * chips(t, 29, .75, 327, 1584)),
         ("desert", 1.49 * sand + .82 * thump(t, 40, .244) + .42 * chips(t, 101, 1.25, 471, 3125)),
-        ("police", .66 * spark + .42 * chips(t, 42, .89, 1370, 4620, True)
-         + .27 * wave(702, t, 8.2 * wave(6.4, t)) * env(t, .272)),
+        ("police", .54 * spark + .37 * chips(t, 42, .89, 1370, 4620)
+         + .21 * wave(702, t, 8.2 * wave(6.4, t)) * env(t, .272)),
         ("toxic", .75 * sand + phrase(t, [(.04, 13, .71), (.16, 7, .61), (.3, 0, .82)], .124)
          + .35 * sweep(t, 1280, 92, .228) * env(t, .272)),
         ("raider", sand + .31 * sweep(t, 106, 1211, .24) * env(t, .251)
@@ -181,7 +208,7 @@ def signatures(out):
         ("scrap", .43 * chips(t, 25, .44, 193, 944, True)
          + phrase(t, [(.055, 0, .92), (.102, 4, .82), (.156, 7, .91), (.216, 12, 1)], .16)),
     ]:
-        write(out, "sig_" + name, echo(np.tanh(knock + body)), .86)
+        write(out, "sig_" + name, outside(np.tanh(1.12 * knock + .83 * body)), .86)
 
 
 if __name__ == "__main__":
@@ -193,3 +220,4 @@ if __name__ == "__main__":
     frost(args.out)
     specials(args.out)
     signatures(args.out)
+    rewards(args.out)

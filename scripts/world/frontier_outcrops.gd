@@ -9,19 +9,49 @@ var _jal: bool
 var _rng := RandomNumberGenerator.new()
 var _clear := PackedVector2Array()
 var _sites := PackedVector2Array()
-var _body: StaticBody3D
+var _layout := []
 var _batches := {}
 
 
 func build(parent: Node3D, map: MapDef, terrain: Callable) -> void:
+	_jal = map.id == "jal"
+	var body := StaticBody3D.new()
+	body.name = "Outcrops"
+	parent.add_child(body)
+	# Preserve collider order. Computing thousands of clearance checks
+	# and exact slope probes per match cost more than drawing the map.
+	var ground := parent.get_node("Ground").get_child(0) as CollisionShape3D
+	var layout: Array = ground.shape.get_meta(&"outcrops", [])
+	if layout.is_empty():
+		layout = survey(map, terrain)
+	var visible := DisplayServer.get_name() != "headless"
+	for item: Array in layout:
+		var kind: int = item[0]
+		var transform: Transform3D = item[1]
+		var foot := transform.origin
+		var shape := ConvexPolygonShape3D.new()
+		var points: PackedVector3Array = STONE.hulls[kind]
+		shape.points = Transform3D(transform.basis, Vector3.ZERO) * points
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = foot
+		body.add_child(col)
+		if visible:
+			var tile := Vector3i(floori(foot.x / BATCH), kind, floori(foot.z / BATCH))
+			_batches.get_or_add(tile, []).append(transform)
+	if visible:
+		_scatter(parent)
+
+
+func survey(map: MapDef, terrain: Callable) -> Array:
+	_layout.clear()
+	_sites.clear()
+	_clear.clear()
 	_height = terrain
 	_jal = map.id == "jal"
 	_rng.seed = 1881 if _jal else 306
 	for row in map.spawns + map.pads + map.perches + map.waypoints:
 		_clear.append(Vector2(row.pos.x, row.pos.z))
-	_body = StaticBody3D.new()
-	_body.name = "Outcrops"
-	parent.add_child(_body)
 	if _jal:
 		# Drive the canyon floor or take the long grade between two passes.
 		# Build broken runs along the cut rather than a regular avenue.
@@ -44,8 +74,7 @@ func build(parent: Node3D, map: MapDef, terrain: Callable) -> void:
 		var gradient := Vector2(_y(p + Vector2(6, 0)) - _y(p - Vector2(6, 0)),
 			_y(p + Vector2(0, 6)) - _y(p - Vector2(0, 6)))
 		_group(p, edge, gradient.angle() + PI / 2, gradient.length() > 6.8)
-	if DisplayServer.get_name() != "headless":
-		_scatter(parent)
+	return _layout
 
 
 func _y(p: Vector2) -> float:
@@ -105,27 +134,16 @@ func _group(p: Vector2, span: float, angle: float, cliff: bool) -> void:
 		var spin := -angle + _rng.randf_range(-0.24, 0.24) + PI * (j % 2)
 		var basis := Basis(Vector3.UP, spin).scaled_local(Vector3(s, h, depth))
 		var transform := Transform3D(basis, foot)
-		var shape := ConvexPolygonShape3D.new()
-		var points: PackedVector3Array = STONE.hulls[kind]
-		shape.points = Transform3D(basis, Vector3.ZERO) * points
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		col.position = foot
-		_body.add_child(col)
-		if DisplayServer.get_name() == "headless":
-			continue
-		var tile := Vector3i(floori(offset.x / BATCH), kind, floori(offset.y / BATCH))
-		if not _batches.has(tile):
-			_batches[tile] = []
-		_batches[tile].append(transform)
+		_layout.append([kind, transform])
 
 
 func _scatter(parent: Node3D) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://scripts/shaders/frontier_rock.gdshader")
-	material.set_shader_parameter("cliff", preload("res://assets/frontier/cliff_side_diff_1k.jpg"))
-	material.set_shader_parameter("fissure", preload("res://assets/frontier/rock_face_03_diff_1k.jpg"))
+	material.set_shader_parameter("cliff", load("res://assets/frontier/cliff_side_diff_1k.jpg"))
+	material.set_shader_parameter("fissure", load("res://assets/frontier/rock_face_03_diff_1k.jpg"))
 	material.set_shader_parameter("jal", _jal)
+	var lean := PostFX.light_terrain()
 	var scans: Array[Mesh] = []
 	for model in STONE.NAMES:
 		scans.append(load("res://assets/frontier/" + model + ".obj"))
@@ -140,74 +158,8 @@ func _scatter(parent: Node3D) -> void:
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = group
 		instance.material_override = material
+		if lean:
+			# Earlier use of the imported scan LODs, same convex hull and
+			# full visible range for cover and long-range targeting.
+			instance.lod_bias = 0.5
 		parent.add_child(instance)
-	_scree(parent, material)
-
-
-# Thin scales of weathered cap rock, embedded in the actual triangles.
-# Limit their relief on traversable ground. The separate outcrops above
-# provide all the substantial cover, with hulls on the client and server.
-func _scree(parent: Node3D, material: ShaderMaterial) -> void:
-	var shape: HeightMapShape3D = parent.get_node("Ground").get_child(0).shape
-	var n := shape.map_width
-	var h := shape.map_data
-	var half := (n - 1) * 4
-	var lean := PostFX.quality() == "performance"
-	var tiles := {}
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 1438
-	for z in n - 1:
-		for x in n - 1:
-			var i := x + z * n
-			var dx := h[i] - h[i + 1]
-			var dz := h[i] - h[i + n]
-			var grade := dx*dx + dz*dz
-			if grade < 0.16 or dice.randf() * 0.78 > grade:
-				continue
-			var px := x * 8 - half
-			var pz := z * 8 - half
-			if px*px + pz*pz > (1946000 if _jal else 1150000):
-				continue
-			# Concentrate the exposed rock in seams, broken into runs by
-			# side washes. Keep quiet stretches of sand between them.
-			var joint := sin(px*.094 + pz*.036) + cos(pz*.124 - px*.05)
-			if joint + .58*sin(h[i]*3.2) < .48:
-				continue
-			var tile := Vector2i(x / 22, z / 22)
-			if not tiles.has(tile):
-				tiles[tile] = []
-			# The upper triangle meets its neighbour on x + z = 8 m.
-			var u := dice.randf_range(1.1, 5.4)
-			var v := dice.randf_range(0.9, 7.3 - u)
-			var centre := Vector3(px + u, h[i]*8.0 - dx*u - dz*v, pz + v)
-			var normal := Vector3(dx, 1, dz).normalized()
-			var ledge := normal.cross(Vector3.UP).normalized()
-			var slope := ledge.cross(normal)
-			var plane := Basis(ledge, normal, slope)
-			var exposure := smoothstep(.18, 1.25, grade)
-			for j in (2 if lean else 3):
-				var spin := dice.randf_range(-.08, .08) + PI * dice.randi_range(0,1)
-				var scale := (1.0 if j == 0 else 0.6) * dice.randf_range(.68, 1.0)
-				var length := (1.7 + 7.4 * exposure) * scale
-				var thickness := (.2 + .74 * exposure) * scale
-				var size := Vector3(length, thickness, length * dice.randf_range(.12, .37))
-				var foot := centre - normal * thickness * .57
-				var basis := plane.rotated(normal, spin).scaled_local(size)
-				tiles[tile].append(Transform3D(basis, foot))
-				centre += ledge * dice.randf_range(-.3, .3) * length + slope * scale * dice.randf_range(.8, 2.2)
-	var detail: ShaderMaterial = material.duplicate()
-	detail.set_shader_parameter("chips", true)
-	var piece: Mesh = load("res://assets/frontier/talus.obj")
-	for tile in tiles:
-		var group := MultiMesh.new()
-		group.mesh = piece
-		group.transform_format = MultiMesh.TRANSFORM_3D
-		group.instance_count = tiles[tile].size()
-		for i in group.instance_count:
-			group.set_instance_transform(i, tiles[tile][i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = group
-		node.material_override = detail
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 273 if lean else 339
-		parent.add_child(node)

@@ -81,6 +81,16 @@ func _run() -> void:
 	second.hit_dealt.emit({"weapon": "MG", "amount": 75})
 	rack.select("special")
 	var motor = second.car.get_node("CarAudio")
+	# Earning the charge has its own two taps. Finish them before
+	# testing the separate, out-of-range activation below.
+	var ready_at: int = channel._reply_at
+	_check(ready_at > 0 and not motor._strike
+		and Input.get_joy_vibration_strength(B).is_equal_approx(Vector2(.19, .045))
+		and Input.get_joy_vibration_strength(A) == Vector2.ZERO, "ready tap only on earning pad")
+	channel._reply_if_due(ready_at)
+	_check(not channel._reply_at and not motor._strike
+		and Input.get_joy_vibration_strength(B).is_equal_approx(Vector2(.27, .065)), "ready reply rises")
+	channel.stop()
 	_check(not rack.fire() and not motor._strike and not channel._reply_at, "failed pulse stays silent")
 	rack.equip_signature("raider")
 	second.hit_dealt.emit({"weapon": "MG", "amount": 75})

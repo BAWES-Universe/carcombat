@@ -36,6 +36,12 @@ func cue(id: String) -> void:
 	_voice.play()
 
 
+func on_burn(info: Dictionary) -> void:
+	for reticle in _reticles:
+		if reticle:
+			reticle.on_burn(info)
+
+
 ## Seat damage dealt (from ClashMode._on_hit): feeds the seat's reticle numbers and kicks.
 func on_hit_dealt(seat: int, victim, info: Dictionary) -> void:
 	if seat >= 0 and _reticles[seat] != null:

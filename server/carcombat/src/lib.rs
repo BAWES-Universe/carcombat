@@ -1489,18 +1489,21 @@ pub fn claim_pickup(ctx: &ReducerContext, match_id: u64, pad_id: String) -> Resu
     }
     let pad = ctx.db.pickup_pad().match_id().filter(match_id).find(|p| p.pad_id == pad_id)
         .ok_or_else(|| format!("no pad {pad_id}"))?;
-    take_pad(ctx, mp, pad)
-}
-
-fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(), String> {
     if !pad.ready {
         return Err("pad not ready".into());
     }
     let c = ctx.db.car_state().mp_id().find(mp.id).ok_or("no car")?;
-    let p = car_pos(&c);
-    let pp = [pad.x, pad.y, pad.z];
-    if rules::dist_xz(p, pp) > maps::PICKUP_RADIUS + 1.6 || p[1] < pp[1] - 1.0 || p[1] > pp[1] + 4.0 {
+    if !rules::pad_in_reach(car_pos(&c), [pad.x, pad.y, pad.z], &pad.kind) {
         return Err("too far from the pad".into());
+    }
+    take_pad(ctx, mp, pad)
+}
+
+// Both callers already verified contact. Recheck availability since several
+// pilots can reach the same pad within a single rival tick.
+fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(), String> {
+    if !pad.ready {
+        return Err("pad not ready".into());
     }
     let mut mp = match pad.kind.as_str() {
         "heat" => MatchPlayer { heat: (mp.heat + 45.0).min(rules::MAX_HEAT), ..mp },

@@ -43,7 +43,7 @@ You start with Heat rockets selected. Pickups add to your rack and keep your sel
 
 **Tap the map control** in any live match to open the [field map](CONTROLS.md#finding-your-way). Move the cursor with the mouse or right stick and hold the map control to set a personal pin. Tap to close without marking. Each couch player can use the map independently. The match keeps running.
 
-**Weapon shortcuts** stay in the same order all match. 1 selects Heat rockets, 2 power missiles, 3 homing, 4 freeze, 5 napalm, 6 mines and 7 the driver's signature. The signature charges with damage dealt offline. Free look moves the camera. Turn the car to aim. Press **V** to center the view. Hold **Alt** for the cursor to click upgrades.
+**Weapon shortcuts** follow the rack. **1** selects Heat rockets. New pickups take the first open slot in **2–6**. Extra ammo stays in the same slot. A spent slot can take a new weapon without moving the others. In offline modes with signatures, deal 65 damage and press **R** or cycle to the gold star, then fire. Check **Settings → Slots** for custom controls. Free look moves the camera. Turn the car to aim. Press **V** to center the view. Hold **Alt** for the cursor to click upgrades.
 
 **Settings** has four controls tabs. Select **Arsenal**, **Slots**, **Drive** or **View**, then select an action and press the new key, mouse button, wheel direction or pad control. Move a stick in the direction you want to bind or squeeze a trigger. If two actions have bindings, they swap. When prompted, repeat the input to confirm clearing or taking a binding. **Esc**, **Options** or **Xbox Menu** cancels capture. Keyboard and pad assignments save separately.
 

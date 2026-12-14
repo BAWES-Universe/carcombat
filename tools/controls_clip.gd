@@ -57,7 +57,7 @@ func _stage() -> void:
 		c.car.linear_velocity = Vector3.ZERO
 		c.car.angular_velocity = Vector3.ZERO
 	var rack := SpecialWeapons.of(g.player)
-	for kind in ["freeze", "homing", "power", "napalm", "mines"]:
+	for kind in ["power", "homing", "freeze", "napalm", "mines"]:
 		rack.give(kind)
 	rack.select("homing")
 	rack.fired.connect(func(k): print("SHOT ", frame, " ", k))

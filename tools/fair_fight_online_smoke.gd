@@ -38,7 +38,8 @@ func _pose(link: NetSession) -> Vector3:
 
 
 func _stage(link: NetSession, goal: Vector3) -> bool:
-	var end := Time.get_ticks_msec() + 7000
+	# A far-side Safat spawn can start nearly 300 m from the wing.
+	var end := Time.get_ticks_msec() + 7000 + int(30.0 * _pose(link).distance_to(goal))
 	while _pose(link).distance_to(goal) > 0.1 and Time.get_ticks_msec() < end:
 		var p := _pose(link).move_toward(goal, 2.0)
 		tick += 1
@@ -67,11 +68,15 @@ func _hit(link: NetSession, victim: NetSession, shot: int) -> bool:
 
 
 func _run() -> void:
+	await _playtest("corniche", "FAIR_FIGHT_ONLINE")
+
+
+func _playtest(arena: String, suite: String) -> void:
 	for id in 3:
 		var link := NetSession.new()
 		link.host = "http://127.0.0.1:%d" % port
 		link.one_time_token = true
-		link.arena_id = "corniche"
+		link.arena_id = arena
 		link.create = id == 0
 		link.player_name = ["NORTH", "SOUTH", "MARK"][id]
 		if not link.create:
@@ -87,7 +92,7 @@ func _run() -> void:
 		await _exercise(drivers[0], drivers[1], drivers[2])
 	for link in drivers:
 		await link.leave(true)
-	print("FAIR_FIGHT_ONLINE_DONE failures=", failures)
+	print(suite, "_DONE failures=", failures)
 	quit(failures)
 
 

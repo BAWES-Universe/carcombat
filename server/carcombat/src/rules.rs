@@ -11,6 +11,42 @@ pub fn dist(a: Vec3, b: Vec3) -> f32 { len(sub(a, b)) }
 pub fn dist_xz(a: Vec3, b: Vec3) -> f32 { ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() }
 fn finite(v: Vec3) -> bool { v.iter().all(|x| x.is_finite()) }
 
+// scripts/game/pickups.gd: badge's top edge at full bob plus car clearance.
+fn pad_height(kind: &str) -> f32 { if kind == "power" { 4.75 } else { 3.8 } }
+
+/// Only the server's last accepted pose counts for a proposal. Allow the
+/// 20 Hz update interval but no additional reach below a platform. Stay
+/// below even the souq roof at 4.32 m for the standard pad underneath it.
+pub fn pad_in_reach(pos: Vec3, pad: Vec3, kind: &str) -> bool {
+    let grace = if kind == "power" { 0.8 } else { 0.4 };
+    (-1.0..=pad_height(kind) + grace).contains(&(pos[1] - pad[1]))
+        && dist_xz(pos, pad) <= crate::maps::PICKUP_RADIUS + 1.6
+}
+
+/// At 10 Hz, a rival can cross a pad between two poses. Clip the segment
+/// to the height band and find the closest horizontal point in that band.
+/// No network allowance for server-controlled cars.
+pub fn crosses_pad(start: Vec3, end: Vec3, pad: Vec3, kind: &str) -> bool {
+    use crate::maps::PICKUP_RADIUS as R;
+    if start[0].min(end[0]) > pad[0] + R || start[0].max(end[0]) < pad[0] - R
+        || start[2].min(end[2]) > pad[2] + R || start[2].max(end[2]) < pad[2] - R {
+        return false;
+    }
+    let max_y = pad_height(kind);
+    let local = sub(start, pad);
+    let y = end[1] - pad[1];
+    if y.min(local[1]) > max_y || y.max(local[1]) < -1.0 { return false; }
+    let [dx, dy, dz] = sub(end, start);
+    let (lo, hi) = if dy == 0.0 { (0., 1.) } else {
+        let a = (-1.0 - local[1]) / dy;
+        let b = (max_y - local[1]) / dy;
+        (a.min(b).clamp(0., 1.), a.max(b).clamp(0., 1.))
+    };
+    let d2 = dx * dx + dz * dz;
+    let t = if d2 > 0. { (-(local[0] * dx + local[2] * dz) / d2).clamp(lo, hi) } else { hi };
+    (local[0] + dx * t).powi(2) + (local[2] + dz * t).powi(2) <= R * R
+}
+
 // ---------------------------------------------------------------- match timing / combat constants
 pub const COUNTDOWN_S: f32 = 3.0;
 pub const RESULTS_S: f32 = 8.0;
@@ -97,6 +133,8 @@ pub fn validate_move(last: Vec3, new_pos: Vec3, new_vel: Vec3, dt_s: f32, speed_
 pub enum Aim {
     /// Must be close to the fired ray: lateral miss <= max(min_m, distance * tan(cone)).
     Ray { cone_deg: f32, min_m: f32 },
+    /// A simulated arc and the pool beneath an impact.
+    Napalm,
     /// Guided: victim must be inside a wide cone at fire time-ish.
     Guided { cone_deg: f32 },
     /// Dropped (mines): victim must be within `radius` of the fire origin.
@@ -134,7 +172,7 @@ pub const WEAPONS: &[WeaponSpec] = &[
         uses_ammo: true, heat_cost: 0.0, aim: Aim::Guided { cone_deg: 75.0 } },
     // napalm: 12 splash + a 4.5 s fire pool at 10 dps
     WeaponSpec { id: "napalm", cap_per_victim: 12.0 + 45.0, range_m: 90.0, max_age_s: 8.0, cooldown_s: 0.9,
-        uses_ammo: true, heat_cost: 0.0, aim: Aim::Ray { cone_deg: 25.0, min_m: 10.0 } },
+        uses_ammo: true, heat_cost: 0.0, aim: Aim::Napalm },
     WeaponSpec { id: "mines", cap_per_victim: 32.0, range_m: 6.5 + 4.0, max_age_s: 41.0, cooldown_s: 0.55,
         uses_ammo: true, heat_cost: 0.0, aim: Aim::Dropped { radius: 6.5 + 4.0 } },
     WeaponSpec { id: "freeze", cap_per_victim: 6.0, range_m: 150.0, max_age_s: 3.0, cooldown_s: 1.0,
@@ -175,6 +213,30 @@ pub fn norm_dir(d: Vec3) -> Option<Vec3> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HitError { TooOld, OutOfRange, OffLine, NothingLeft, BadAmount }
 
+// Match SpecialOrdnance and the private bot simulation. Checking a straight
+// cone rejected burns just downhill of a long throw, yet let distant cars
+// far to the side report damage. Sample the vertical spill along the arc.
+// With 16 steps even the fastest point is within 4.6 m of a sample. The
+// short 11 m tolerance covers the 6 m pool and pose sampling. All distances
+// are relative to the recorded origin. No new table or per-frame simulation.
+pub const NAPALM_SPEED: f32 = 54.;
+pub const NAPALM_LIFE: f32 = 1.45;
+pub const NAPALM_GRAVITY: f32 = 32.;
+pub const NAPALM_SPILL: f32 = 12.;
+
+fn near_napalm(to: Vec3, dir: Vec3, age_s: f32) -> bool {
+    let last = (age_s + AGE_SLACK_S).clamp(0., NAPALM_LIFE);
+    (0..=16).any(|step| {
+        let t = last * step as f32 / 16.;
+        let travel = NAPALM_SPEED * t;
+        let dx = to[0] - dir[0] * travel;
+        let dz = to[2] - dir[2] * travel;
+        let y = to[1] - (dir[1] * travel - 0.5 * NAPALM_GRAVITY * t * t);
+        let dy = y - y.clamp(-NAPALM_SPILL, 0.);
+        dx * dx + dy * dy + dz * dz <= 11. * 11.
+    })
+}
+
 /// Validate a reported hit and return the damage to apply (before armour / firepower).
 /// `already` is what this fire event has already dealt to this victim.
 pub fn validate_hit(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3, age_s: f32,
@@ -191,6 +253,11 @@ pub fn validate_hit(spec: &WeaponSpec, origin: Vec3, dir: Vec3, victim_pos: Vec3
         return Err(HitError::OutOfRange);
     }
     match spec.aim {
+        Aim::Napalm => {
+            if !near_napalm(to, dir, age_s) {
+                return Err(HitError::OffLine);
+            }
+        }
         Aim::Ray { cone_deg, min_m } => {
             let along = dot(to, dir);
             let lateral = (d * d - along * along).max(0.0).sqrt();
@@ -510,6 +577,34 @@ mod tests {
     use super::*;
 
     const R: f32 = 98.0;
+
+    #[test]
+    fn napalm_validates_a_downhill_pool_and_rejects_sideways_or_early_claims() {
+        let spec = weapon("napalm").unwrap();
+        let dir = norm_dir([0., 0.45, -1.]).unwrap();
+        let check = |v, age, prior| validate_hit(spec, [0.; 3], dir, v, age, 2.5, prior, 1.);
+        assert_eq!(check([0., -3., -68.], 3., 12.), Ok(2.5));
+        assert_eq!(check([0., -12., -68.], 5., 54.5), Ok(2.5));
+        assert_eq!(check([0., -12., -68.], 5., 57.), Err(HitError::NothingLeft));
+        assert_eq!(check([22., 1., -68.], 3., 0.), Err(HitError::OffLine));
+        assert_eq!(check([0., -38., -68.], 3., 0.), Err(HitError::OffLine));
+        assert_eq!(check([0., -3., -68.], 0.1, 0.), Err(HitError::OffLine));
+    }
+
+    #[test]
+    fn wing_requires_a_real_jump_but_grants_an_airborne_crossing() {
+        let wing = [108., 11.57, 67.];
+        for y in [0.9, 10., 18., 32.] {
+            assert!(!pad_in_reach([108., y, 67.], wing, "power"));
+        }
+        assert!(pad_in_reach([108., 16.07, 67.], wing, "power"));
+        assert!(!pad_in_reach([114., 13., 67.], wing, "power"));
+        assert!(!pad_in_reach([0., 4.32, 0.], [0.; 3], "freeze"));
+        assert!(crosses_pad([108., 15.1, 63.], [108., 16.4, 71.], wing, "power"));
+        assert!(!crosses_pad([108., 0.9, 63.], [108., 0.9, 71.], wing, "power"));
+        assert!(!crosses_pad([108., 16.2, 60.], [108., 17., 67.], wing, "power"));
+        assert!(!crosses_pad([111.5, 13., 63.], [111.5, 13., 71.], wing, "power"));
+    }
 
     #[test]
     fn move_normal_is_accepted() {

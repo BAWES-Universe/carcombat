@@ -7,6 +7,8 @@ varying vec3 p;
 varying float slope;
 
 void vertex() {
+	TANGENT = normalize(vec3(NORMAL.y, -NORMAL.x, 0.));
+	BINORMAL = cross(NORMAL,TANGENT);
 	terrain_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	slope = 1.0 - NORMAL.y;
@@ -32,10 +34,10 @@ void fragment() {
 	float ripples = texture(sand,dunes(p.xz,mask.b)*.057).r;
 	float dust = mask.b;
 	float gravel_mix = smoothstep(.36,.75,grain*.37 + ripples*.24 + dust*.62 + slope);
-	vec3 dirt = mix(vec3(.74,.55,.379)*(.59 + .56*ripples),aggregate*vec3(.99,1.08,1.22),gravel_mix);
+	vec3 dirt = mix(vec3(.635,.497,.351)*(.59 + .56*ripples),aggregate*vec3(.88,1.,1.16),gravel_mix);
 	vec3 rock_bump;
 	float strata = smoothstep(.032,.134,slope + (grain-.59)*.123 + (dust-.5)*.082);
-	dirt *= .81 + .25*dust + .11*smoothstep(.11,.63,grain-.24*ripples);
+	dirt *= .73 + .30*dust + .13*smoothstep(.11,.63,grain-.24*ripples);
 	dirt = badlands(p,n,dirt,strata,grain,dust,rock_bump);
 	float tidal = smoothstep(5.,12.,-p.y);
 	vec3 salt = texture(hardpan,p.xz*.121).rgb;
@@ -72,7 +74,7 @@ void fragment() {
 	if (viaduct && slope > .55) {
 		shade = vec3(.64,.58,.54) * (.61 + .71*grain);
 	}
-	ALBEDO = desert_light(shade, p.xz, viaduct ? vec3(.0,.0,.56) : mask);
+	ALBEDO = desert_light(shade, viaduct ? vec3(.0,.0,.56) : mask);
 	ROUGHNESS = .91 - .22*paving - .28*tidal;
 	SPECULAR = .14;
 	NORMAL_MAP = mix(texture(bumps,p.xz*.21+mask.b*1.2,1.3).rgb,rock_bump,strata);

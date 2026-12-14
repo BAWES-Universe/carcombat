@@ -7,6 +7,7 @@ class_name SpecialWeapons
 
 signal changed
 signal fired(kind: String)
+signal signature_ready
 
 const PROJECTILE := preload("res://scripts/combat/projectile.gd")
 const ORD := preload("res://scripts/combat/special_ordnance.gd")
@@ -31,6 +32,8 @@ const THAW_GUARD := 4.5
 var combat
 var car: RigidBody3D
 var ammo := {}                 ## kind -> rounds left
+## Local layout only. Neither AI priority nor the wire format depends on it.
+var pockets := ["", "", "", "", ""]
 var current := ""
 var want_fire := false
 var frozen := 0.0
@@ -77,6 +80,8 @@ static func ensure_actions() -> void:
 
 func _ready() -> void:
 	name = "Specials"
+	changed.connect(_arrange)
+	_arrange()
 	FROST.prewarm()
 	add_to_group("specials")
 	car = get_parent() as RigidBody3D
@@ -85,6 +90,20 @@ func _ready() -> void:
 	ensure_actions()
 	if combat and not combat.died.is_connected(_on_died):
 		combat.died.connect(_on_died)
+
+
+## The same notification covers a pickup, a last shot and an authoritative
+## inventory snapshot. Empty spent pockets first, then fill in arrival order.
+## A reconnect has quantities only, so ties follow snapshot insertion order.
+func _arrange() -> void:
+	for i in pockets.size():
+		if not pockets[i].is_empty() and count(pockets[i]) == 0:
+			pockets[i] = ""
+	for kind in ammo:
+		if is_weapon(kind) and count(kind) > 0 and not pockets.has(kind):
+			var index := pockets.find("")
+			if index >= 0:
+				pockets[index] = kind
 
 
 func equip_signature(variant: String) -> void:
@@ -105,7 +124,8 @@ func _on_damage(info: Dictionary) -> void:
 			current = "special"
 		changed.emit()
 		if combat.is_player:
-			AudioDirector.play_selector(car, "armed")
+			signature_ready.emit()
+			AudioDirector.play_signature_ready(car)
 
 
 func get_cooldown() -> float:
@@ -336,18 +356,34 @@ func _fire_missile(kind: String, dmg: float, splash: float, radius: float, impul
 	return true
 
 
+## Predict a short crossing without homing. Lead is bounded: a hard turn,
+## boost or jump after release still works, and manual fire seals a lane.
+static func napalm_velocity(to: Vector3, motion: Vector3) -> Vector3:
+	var lead := 0.0
+	var v2 := ORD.NAPALM_SPEED * ORD.NAPALM_SPEED
+	var g := ORD.NAPALM_GRAVITY
+	var dir := Vector3.FORWARD
+	for i in 4:
+		var aim := (to + motion * lead).limit_length(ORD.NAPALM_RANGE)
+		var flat := Vector2(aim.x, aim.z).length()
+		if flat < 0.01:
+			break
+		var disc := v2 * v2 - g * (g * flat * flat + 2.0 * aim.y * v2)
+		aim.y = (v2 - sqrt(maxf(0.0, disc))) / g
+		dir = aim.normalized()
+		lead = minf(1.15, aim.length() / ORD.NAPALM_SPEED)
+	return dir * ORD.NAPALM_SPEED
+
+
 func _fire_napalm() -> bool:
 	var origin := car.global_transform * Vector3(0.0, 1.4, -1.6)
-	var tgt = pick_target(40.0, 60.0)
+	var tgt = pick_target(40.0, ORD.NAPALM_RANGE)
 	var fwd := -car.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var land: Vector3 = tgt.car.global_position + tgt.car.linear_velocity * 0.6 if tgt != null \
-		else car.global_position + fwd * 28.0
-	var flat := Vector3(land.x - origin.x, 0.0, land.z - origin.z)
-	var t := clampf(flat.length() / 30.0, 0.45, 1.6)
-	var vel := flat / t
-	vel.y = (land.y - origin.y + 0.5 * ORD.NAPALM_GRAVITY * t * t) / t
+	var vel := napalm_velocity(fwd * 41.0 - Vector3.UP * 2.0, Vector3.ZERO)
+	if tgt != null:
+		vel = napalm_velocity(tgt.car.global_position - origin, tgt.car.linear_velocity)
 	var o := ORD.spawn(ORD.NAPALM, combat, origin, vel)
 	car.get_parent().add_child(o)
 	AudioDirector.play_sfx("napalm_launch", origin, 0.0)

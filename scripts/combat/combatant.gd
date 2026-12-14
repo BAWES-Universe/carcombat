@@ -500,9 +500,10 @@ func _on_body_entered(body: Node) -> void:
 	if not alive:
 		return
 	if not body.is_in_group("car"):
-		# Hitting the world: a metal crunch scaled by how hard we hit it.
-		var hit_speed := _prev_vel.length()
-		if hit_speed > 7.0 and _impact_cd <= 0.0 and body is StaticBody3D:
+		if _impact_cd > 0.0 or not body is StaticBody3D:
+			return
+		var hit_speed := AudioDirector.wall_approach(car, body, _prev_vel)
+		if hit_speed > 7.0:
 			_impact_cd = 0.4
 			AudioDirector.play_impact(car.global_position, clampf((hit_speed - 7.0) / 25.0, 0.15, 1.0))
 		return

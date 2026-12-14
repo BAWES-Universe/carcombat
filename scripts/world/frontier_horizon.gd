@@ -20,7 +20,9 @@ const DUNES := [
 
 static func build(parent: Node3D, material: Material, half: float, coast: bool) -> void:
 	var section := ESCARPMENT if coast else DUNES
-	var steps := 216 if coast else 112
+	var steps := 156 if coast else 96
+	if PostFX.light_terrain():
+		steps /= 2
 	var columns := steps * 4
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

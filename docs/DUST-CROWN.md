@@ -19,7 +19,7 @@ The local Sprint field has up to twelve drivers. Ten compact arenas support this
 
 ## Match night
 
-Deploy the matching [SpacetimeDB module](../server/README.md) once, following the [Windows host guide](WINDOWS.md#host-and-join). Give friends the same client version. A host chooses **Online → Dust Crown → Host Room** and sends the invitation. Each guest pastes it and selects **Join Room**. Wait for everyone before readying up. Public rooms take 2–32 people on Wafra and 2–16 elsewhere, one per device. There are no online bots. A reconnect restores the original seat. During play a disconnected car stays vulnerable and leaving deliberately forfeits the round.
+Deploy the matching [SpacetimeDB module](../server/README.md) once, following the [Windows host guide](WINDOWS.md#host-and-join). Give friends the same client version. A host chooses **Online → Dust Crown → Host Room** and sends the invitation. Each guest pastes it and selects **Join Room**. Wait for everyone before readying up. Wafra and Jal Al-Zor support 32 drivers and Sprints support 16. [Online Rivals](ONLINE-RIVALS.md) explains bot fill, split-screen seats and the lobby lock at deployment. A reconnect restores the original seat. During play a disconnected car stays vulnerable and leaving deliberately forfeits the round.
 
 Choose **Rematch** at the podium. Have the host go first. Guests look for a fresh room by that host for 45 seconds. A player who disconnects while unready can hold up the lobby. Reconnect or open another room. Pick **Free For All** for classic online deathmatch with respawns.
 
@@ -35,7 +35,7 @@ A finish adds 75 XP to the local profile. Wins add 75, each of the first five KO
 
 ## Six hometown drivers
 
-In local garage matches, deal 65 damage to fill the gold slot. Select **7** or cycle to the star, then fire with **right click / R1 / RB**. An attack with no exposed target keeps the charge. Signatures cannot recharge themselves. Online retains the server's balanced, speed and armor classes.
+In local garage matches, deal 65 damage to fill the gold slot. Select **R** or cycle to the star, then fire with **right click / R1 / RB**. An attack with no exposed target keeps the charge. Signatures cannot recharge themselves. Online retains the server's balanced, speed and armor classes.
 
 | Driver | Home | Car | Signature |
 |---|---|---|---|

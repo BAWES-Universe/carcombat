@@ -45,12 +45,12 @@ const ACTIONS := {
 	"upgrade_3": ["Upgrade damage", KEY_H, JOY_BUTTON_LEFT_STICK, 0],
 
 	"slot_1": ["Heat rocket", KEY_1, -1, 1],
-	"slot_2": ["Power missile", KEY_2, -1, 1],
-	"slot_3": ["Homing", KEY_3, -1, 1],
-	"slot_4": ["Freeze", KEY_4, -1, 1],
-	"slot_5": ["Napalm", KEY_5, -1, 1],
-	"slot_6": ["Mines", KEY_6, -1, 1],
-	"slot_7": ["Signature", KEY_7, -1, 1],
+	"slot_2": ["Pickup slot 2", KEY_2, -1, 1],
+	"slot_3": ["Pickup slot 3", KEY_3, -1, 1],
+	"slot_4": ["Pickup slot 4", KEY_4, -1, 1],
+	"slot_5": ["Pickup slot 5", KEY_5, -1, 1],
+	"slot_6": ["Pickup slot 6", KEY_6, -1, 1],
+	"slot_7": ["Select signature", KEY_R, -1, 1],
 
 	"drive_forward": ["Drive forward", KEY_W, AXIS + 2 * JOY_AXIS_TRIGGER_RIGHT + 1, 2],
 	"drive_back": ["Reverse / brake", KEY_S, AXIS + 2 * JOY_AXIS_TRIGGER_LEFT + 1, 2],
@@ -85,6 +85,10 @@ const MOUSE_NAMES := {
 	MOUSE_BUTTON_XBUTTON1: "M4", MOUSE_BUTTON_XBUTTON2: "M5",
 }
 
+const FOLIAGE := ["auto", "low", "medium", "high"]
+const TERRAIN := ["auto", "light", "full"]
+static var foliage := "auto"
+static var terrain := "auto"
 static var quality := DEFAULT_QUALITY
 static var volumes := {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 static var driver_voices := true
@@ -123,6 +127,10 @@ static func load_settings() -> void:
 		if q == "" and cfg.has_section_key("graphics", "quality"):
 			q = str(_OLD_QUALITY.get(str(cfg.get_value("graphics", "quality")), DEFAULT_QUALITY))
 		quality = q if q in QUALITIES else DEFAULT_QUALITY
+		var f := str(cfg.get_value("video", "foliage", "auto"))
+		var t := str(cfg.get_value("video", "terrain", "auto"))
+		foliage = f if f in FOLIAGE else "auto"
+		terrain = t if t in TERRAIN else "auto"
 		for bus in BUSES:
 			var key: String = BUSES[bus][0]
 			if cfg.has_section_key("audio", key):
@@ -162,6 +170,8 @@ static func save_settings() -> void:
 	if save_error != OK and save_error != ERR_FILE_NOT_FOUND:
 		return
 	cfg.set_value("video", "quality", quality)
+	cfg.set_value("video", "foliage", foliage)
+	cfg.set_value("video", "terrain", terrain)
 	cfg.set_value("audio", "driver_voices", driver_voices)
 	cfg.set_value("audio", "driver_captions", driver_captions)
 	if cfg.has_section_key("graphics", "quality"):
@@ -212,6 +222,8 @@ static func save_settings() -> void:
 
 static func reset_defaults() -> void:
 	quality = DEFAULT_QUALITY
+	foliage = "auto"
+	terrain = "auto"
 	volumes = {"master": 1.0, "music": 1.0, "sfx": 1.0, "engine": 1.0}
 	driver_voices = true
 	driver_captions = true
@@ -318,6 +330,10 @@ static func _load_bindings(cfg: ConfigFile) -> void:
 					rebind(action, pad, code)
 			else:
 				overrides[action] = code
+	# Older layouts could use R for another action while keeping the old
+	# default 7. Preserve both keys. Explicit swaps and clears win as usual.
+	if not key_overrides.has("slot_7") and conflict("slot_7", false, KEY_R) != "":
+		key_overrides["slot_7"] = KEY_7
 	if cfg.has_section("controls_pad_2"):
 		for action in ACTIONS:
 			var code := int(cfg.get_value("controls_pad_2", action, pad_code(action)))

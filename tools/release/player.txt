@@ -41,8 +41,10 @@ Hold left click or L1 / LB for the machine gun, even with zero Heat.
 Keep firing as you scroll or tap D-pad right / left to cycle weapons.
 Right click or R1 / RB fires the selection. Hold for repeated Heat rockets
 or tap once per shot with limited ammo. Q recalls the last selection.
-1 Heat rocket    2 Power missile    3 Homing    4 Freeze
-5 Napalm         6 Mines            7 Signature (offline)
+1 selects Heat rockets. New pickups take the first open slot in 2-6.
+Extra ammo stays in the same slot. Other weapons never shift.
+In offline modes with signatures, deal 65 damage and press R or cycle
+to the gold star, then fire. From rockets, tap D-pad left to select it.
 Freeze holds two shots. After a 1.3 second stun, you have 4.5 seconds
 of protection against repeat stuns. Hits can still damage you.
 

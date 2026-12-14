@@ -21,6 +21,19 @@ class RecordingAuthority extends MatchAuthority:
 	func submit_pickup(field, slot: Dictionary, car) -> void:
 		pickups += 1
 
+
+## A completed SDK request can be read synchronously without a connection.
+class CrossingSession extends NetSession:
+	var poses := []
+	var reply := "too far from the pad"
+	func claim_pickup(_id: String) -> SpacetimeDBReducerCall:
+		poses.append(_last_move_tick)
+		var receipt := SpacetimeDBReducerCall.new()
+		receipt.outcome = SpacetimeDBReducerCall.Outcome.ERROR
+		receipt.error_message = reply
+		return receipt
+
+
 var _fails := 0
 var _scene
 var _game
@@ -38,6 +51,17 @@ func _check(label: String, ok: bool) -> void:
 
 func _initialize() -> void:
 	print("NET_TEST_START")
+	var crossing := CrossingSession.new()
+	crossing.claim_on_next_pose("power_4")
+	for tick in [4, 7, 10]:
+		crossing._after_pose(tick)
+	_check("a stale drive-through pose retries exactly once after a newer move", crossing.poses == [4, 7])
+	crossing.reply = "pad not ready"
+	crossing.claim_on_next_pose("power_4")
+	crossing._after_pose(13)
+	crossing._after_pose(16)
+	_check("a rival winning the pickup causes no retries", crossing.poses == [4, 7, 13])
+	crossing.free()
 	# MatchState
 	var m := MatchState.new()
 	_check("match starts in Lobby", m.state == MatchState.LOBBY)

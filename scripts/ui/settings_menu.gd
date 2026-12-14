@@ -62,7 +62,9 @@ var _capturing := ""   ## action waiting for a keypress, "" = none
 
 
 func _ready() -> void:
-	layer = 30
+	# Godot does not guarantee drawing order between equal CanvasLayers.
+	var host := get_parent() as CanvasLayer
+	layer = maxi(30, host.layer + 1) if host else 30
 	_big = HudIcons.display_font()
 	_font = ThemeDB.fallback_font
 	if not UserSettings._loaded:
@@ -86,6 +88,9 @@ func _ready() -> void:
 	_build_controller_strip()
 
 	var margin := MarginContainer.new()
+	# The empty top margin overlaps Display, Prompts, Rumble and Lights.
+	# Only its children should receive pointer input.
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 66)
 	margin.add_theme_constant_override("margin_right", 66)
@@ -621,6 +626,7 @@ func _on_reset() -> void:
 
 func close() -> void:
 	_save()
+	hide()
 	closed.emit()
 	queue_free()
 

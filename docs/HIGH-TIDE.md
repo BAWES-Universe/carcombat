@@ -79,3 +79,9 @@ godot --headless --path . --max-fps 70 -s tools/gulf_online_smoke.gd -- --port=3
 RIVALS_FINISH=1 PORT=3000 bash tools/jal_online_smoke.sh --map=jal --split
 RIVALS_FINISH=1 PORT=3000 bash tools/jal_online_smoke.sh --map=wafra --split
 ```
+
+## In-match settings
+
+[Wafra before](evidence/high-tide/before-settings.jpg) · [After](evidence/high-tide/settings.jpg)
+
+Pause and Settings used to share a canvas layer. Pause now yields the screen and input to Settings while keeping the offline pause or online input lock. Back from Display + Support returns to Settings, then Back returns focus to the Settings button on Pause. The empty margin below the header also stops intercepting clicks on the top row. The pause regression test uses viewport clicks to toggle captions and open Support, then backs out and resumes.

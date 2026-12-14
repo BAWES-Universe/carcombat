@@ -10,6 +10,7 @@ var game: GameMode
 var _venue_art: Texture2D
 var _first: Button
 var _buttons := {}
+var _page := Control.new()
 var _settings: SettingsMenu
 var _networked := false
 var _note: Label
@@ -29,13 +30,16 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 30
 	hide()
+	_page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_page)
 	var bg := ColorRect.new()
 	bg.color = Color("050c17ca")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_page.add_child(bg)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	_page.add_child(center)
 	var layout := HBoxContainer.new()
 	layout.add_theme_constant_override("separation", 48)
 	center.add_child(layout)
@@ -224,6 +228,9 @@ func resume() -> void:
 func _on_settings() -> void:
 	if _settings != null:
 		return
+	# Keep the pause state (and online input lock), but take the controls
+	# and venue card out of rendering, mouse picking and focus navigation.
+	_page.hide()
 	_settings = SettingsMenu.new()
 	_settings.name = "SettingsMenu"
 	_settings.process_mode = Node.PROCESS_MODE_ALWAYS   # usable while the tree is paused
@@ -234,6 +241,7 @@ func _on_settings() -> void:
 
 func _close_settings() -> void:
 	_settings = null
+	_page.show()
 	if visible:
 		_resume_hint()
 		(_buttons["settings"] as Button).grab_focus()

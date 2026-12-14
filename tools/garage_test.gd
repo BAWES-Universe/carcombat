@@ -204,3 +204,17 @@ func _prefetch() -> void:
 	await process_frame
 	await process_frame
 	check(not is_instance_valid(batch), "immediate room exit cancels a deferred batch")
+
+	# Simulate quitting immediately after the first two reads started.
+	bay = CanvasLayer.new()
+	root.add_child(bay)
+	batch = loader.new()
+	batch.begin_grid(bay)
+	await process_frame
+	batch._process(0.0)
+	check(batch.is_inside_tree() and batch._pending.size() == loader.LIMIT, "mid-read shutdown fixture")
+	var jobs := batch._pending.duplicate()
+	batch.free()
+	bay.free()
+	for job in jobs:
+		check(job.result != null, "shutdown joins a pending read")

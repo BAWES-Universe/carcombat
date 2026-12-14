@@ -40,13 +40,15 @@ Wafra, Godot 4.6.3, 640 × 360 Compatibility on shared Linux llvmpipe. These are
 
 | Warm median | First Light | Majlis |
 |---|---:|---:|
-| Garage confirm to destination frame submission, Performance | No destination frame | 51 ms |
-| Garage confirm to match scene ready, Performance | 675 ms | 585 ms |
-| Garage confirm to first match readback, Performance | 1,328 ms | 1,103 ms |
+| Garage confirm to destination frame submission, Performance | No destination frame | 64 ms |
+| Garage confirm to match scene ready, Performance | 647 ms | 615 ms |
+| Garage confirm to first match readback, Performance | 1,430 ms | 1,250 ms |
 | Direct orchard survey to first readback, Performance | 1,001 ms | 1,168 ms |
 | Direct orchard survey to first readback, Balanced | 1,204 ms | 1,217 ms |
 
-The Garage sample runs the real menu, 24 Garage frames and 16 local drivers. Five trials per version used the same warmed cache, with order reversed on alternating pairs. The new destination swap returned in 46–115 ms. Match readback ranged from 1,259–1,521 ms before and 1,072–1,853 ms after. Two of the five pairs were slower. These are observations on a shared host, not a guaranteed speedup.
+The final Garage sample (Garage-Pool in the CSV) runs the real menu, 24 Garage frames and 16 local drivers. Five trials per version used the same warmed cache, with order reversed on alternating pairs. The destination swap returned in 44–67 ms. First match readback ranged from 1,361–1,870 ms before and 1,077–1,331 ms after. All five pairs improved on this shared host. A swap return measures submission, not panel latency.
+
+The initial loader (Garage in the CSV) measured 1,328 → 1,103 ms at median, with two slower pairs. Repeated Godot threaded load polling left zero-reference objects at shutdown. The final loader uses two independent worker jobs and joins both even if the process quits mid-read. The same 36 cycles between Safat and Wafra went from six leaked entries to zero. The Garage test exercises quitting with both reads outstanding.
 
 Direct surveys bypass all menu prefetch. Across three warm pairs per preset this path showed a slower Performance median and little change on Balanced. Empty shader caches still cost seconds. Single orchard runs took 15.09 to 17.36 seconds on Performance and 19.67 to 12.63 seconds on Balanced. Driver compilation and software rasterization dominate the long tail. **Instant first play on modest PCs is still unproven.** Repeat on target Windows hardware after a driver install and on a second run.
 

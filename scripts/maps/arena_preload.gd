@@ -13,8 +13,24 @@ var _wait := 0.0
 var _wanted: Array[String] = []
 var _handoff := false
 var _waiting: Array[String] = []
-var _pending: Array[String] = []
+var _pending: Array[ReadJob] = []
 var _keep: Array[Resource] = []
+
+
+# Godot 4.6.3 can leave zero-reference ObjectDB entries behind after
+# repeated load_threaded_get_status / load_threaded_get cycles. Give each
+# read its own result slot. Only the main thread touches the scene or
+# queues, and it reads the result only after joining the completed job.
+class ReadJob extends RefCounted:
+	var path: String
+	var task: int
+	var result: Resource
+
+	func _init(file: String) -> void:
+		path = file
+
+	func read() -> void:
+		result = ResourceLoader.load(path)
 
 
 # Instances retain their meshes but not their PackedScenes. Keep the
@@ -84,8 +100,8 @@ func select(id: String, delay := 0.0) -> void:
 	_wait = delay
 	_wanted = paths(id, PostFX.light_terrain())
 	_waiting = _wanted.duplicate()
-	for path in _pending:
-		_waiting.erase(path)
+	for job in _pending:
+		_waiting.erase(job.path)
 	_keep.clear()
 
 
@@ -100,15 +116,13 @@ func _visible() -> bool:
 func _process(delta: float) -> void:
 	var active := _visible()
 	for i in range(_pending.size() - 1, -1, -1):
-		var path := _pending[i]
-		var status := ResourceLoader.load_threaded_get_status(path)
-		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var job := _pending[i]
+		if not WorkerThreadPool.is_task_completed(job.task):
 			continue
+		WorkerThreadPool.wait_for_task_completion(job.task)
 		_pending.remove_at(i)
-		if status != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			var resource := ResourceLoader.load_threaded_get(path)
-			if active and resource and path in _wanted:
-				_keep.append(resource)
+		if active and job.result and job.path in _wanted:
+			_keep.append(job.result)
 	# Drain in-flight requests even on Back. Never wait on a loading resource.
 	if not active:
 		# There can be one idle frame with no current_scene between exit
@@ -125,5 +139,15 @@ func _process(delta: float) -> void:
 		return
 	while _pending.size() < LIMIT and not _waiting.is_empty():
 		var path: String = _waiting.pop_front()
-		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
-			_pending.append(path)
+		if ResourceLoader.exists(path):
+			var job := ReadJob.new(path)
+			job.task = WorkerThreadPool.add_task(job.read)
+			_pending.append(job)
+
+
+func _exit_tree() -> void:
+	# Back and scene changes drain asynchronously above. Only shutting
+	# down the whole tree mid-read can reach here with work outstanding.
+	for job in _pending:
+		WorkerThreadPool.wait_for_task_completion(job.task)
+	_pending.clear()

@@ -36,3 +36,46 @@ Lay Napalm across a bottleneck, top of a ramp or exit from a turn. One pool can 
 Publish the matching module to **junkyard-heat** once, before distributing the new game. Use the release bundle's **Publish Maincloud.cmd** or the [server instructions](../server/README.md) with `--delete-data=never`. Drain old rooms first to avoid mixing gameplay rules. Distribute the matching client including the generated bindings to every player. No data deletion, database rename, new API key, profile reset or new daemon is needed.
 
 The public `signature_state` is one row per combatant. The request supplies a room and a sequence only. The server derives the driver, charge, origin, eligible targets and effect. It schedules one private timer per offensive cast, rechecks eligibility and computes damage at resolution. Bots use the same path. Old or duplicate requests cannot spend the next charge. Incoming snapshots rebuild the rack without replaying completed hits. The server checks sight against its navigation representation, while offline checks actual physics. Very fine cover can differ. Napalm tracks exposure in a private table. Human contact reports still originate from the firing client and go through server validation. This is not a complete server physics simulation.
+
+## Replay the comparison
+
+- [Combat with game audio](evidence/high-tide/combat.mp4) runs 42 seconds. At 0:00 compare Ghalia casting. At 0:07 compare the victim of Bader’s Whiteout. At 0:14 watch Mishal, Rashed, Hessa and Noor, including both local viewpoints. At 0:28 compare identical routes over Napalm. Loss labels give the total for the pass.
+- [Stereo engine comparison](evidence/high-tide/engine.m4a) runs the same 12 seconds of telemetry twice, separated by a pause. The second run starts at 0:13. At 1.8–3.9 seconds of each take, RMS changed from −26.36 to −41.04 dBFS. At 6–7.4 seconds under throttle it changed from −21.16 to −21.22 dBFS. [Method](../tools/audio/README.md)
+- [Both sides of Black Rain](evidence/high-tide/split.jpg) show different instructions for the same play. [Ghalia's pulse](evidence/high-tide/tide.jpg) is the release after the fixed-place warning.
+
+| Godot 4.6.3 | Gulf Shift · 026873b | High Tide |
+| --- | --- | --- |
+| The charge | [Before](evidence/high-tide/before-gold.jpg) | [Armed](evidence/high-tide/after-gold.jpg) |
+| Red Tide | [Before](evidence/high-tide/before-hero.jpg) | [Commit](evidence/high-tide/ghalia.jpg) |
+| Whiteout | [Before](evidence/high-tide/before-enemy.jpg) | [Escape window](evidence/high-tide/whiteout.jpg) |
+| Oil | [Before](evidence/high-tide/before-oil.jpg) | [Ignition](evidence/high-tide/after-oil.jpg) |
+| Wafra irrigation | [Before](evidence/high-tide/before-wafra_crop.jpg) | [Lucerne](evidence/high-tide/after-wafra_crop.jpg) |
+| Wafra palms | [Before](evidence/high-tide/before-wafra_bark.jpg) | [Leaf scars](evidence/high-tide/after-wafra_bark.jpg) |
+| Jal fork | [Before](evidence/high-tide/before-jal_fork.jpg) | [Eroded layers](evidence/high-tide/after-jal_fork.jpg) |
+| Jal wash | [Before](evidence/high-tide/before-jal_canyon.jpg) | [Canopy](evidence/high-tide/after-jal_canyon.jpg) |
+
+The movie uses staged Safat encounters with scripted positions and injected charge. Trigger use, hits, sounds and effects run through the game. The original takes and first hero take include the match-start cue. The other new takes silence the opening line to demonstrate the mid-round call clearly. The crossing fixture sets entry speed and input, then uses car physics. These fixed-step captures use Performance on software OpenGL. They cannot measure real-time FPS. The location photos use Balanced and the same cameras. The new Jal fork uses a smaller source frame than the archived comparison.
+
+### Field checks
+
+Run from an imported editor tree. Use the same scripts with an absolute `-s` path and point `--path` at a separate imported checkout for each earlier revision. Substitute your own writable paths.
+
+```sh
+godot --path . --rendering-method gl_compatibility --fixed-fps 24 --write-movie /tmp/cast.avi -s tools/signature_reel.gd -- /tmp/scene police enemy --quality=performance
+godot --path . --rendering-method gl_compatibility --fixed-fps 24 --write-movie /tmp/oil.avi -s tools/tide_crossing.gd -- --quality=performance
+godot --path . --headless --fixed-fps 60 -s tools/tide_crossing.gd -- --jump-sweep
+godot --path . --rendering-method gl_compatibility --windowed --resolution 640x360 --fixed-fps 60 --disable-vsync --disable-render-loop -s tools/frontier_photos.gd -- wafra /tmp/photos orchard crop camp wells --frames=9 --quality=balanced
+```
+
+Repeat the last command on Jal with `fork canyon hill salt` and repeat both on Performance. Prime shader caches first. Keep the nine measured samples for each view separate from the first readback, which includes building the environment and map. The metric includes synchronous GPU readback. Compare mean of per-view medians only on a quiet machine.
+
+For a **disposable local** SpacetimeDB with the new module already installed, use the commands below. Run one at a time. The clients create rooms, stage movement, press triggers, listen on different connections and compare the results. The live wing fixture deliberately repeats a stale movement tick. The fast-claim path can send one extra request behind the next pose if the first response is still in flight. Server reach, readiness and ownership checks still apply.
+
+```sh
+for id in hero raider scrap desert police toxic; do
+  godot --headless --path . --max-fps 70 -s tools/high_tide_online_smoke.gd -- --port=3000 --pilot="$id" || exit 1
+done
+godot --headless --path . --max-fps 70 -s tools/gulf_online_smoke.gd -- --port=3000
+RIVALS_FINISH=1 PORT=3000 bash tools/jal_online_smoke.sh --map=jal --split
+RIVALS_FINISH=1 PORT=3000 bash tools/jal_online_smoke.sh --map=wafra --split
+```

@@ -42,7 +42,8 @@ static func play(world: Node3D, car: Node3D, center: Vector3, shape: int, radius
 		return
 	# Hold down transparent overdraw during mass casts. This layer never
 	# contains the tell, the active guard or the damage confirmation.
-	var budget := 2 if PostFX.quality() == "performance" else 4
+	var lean := UserSettings.quality == "performance" or "--quality=performance" in OS.get_cmdline_user_args()
+	var budget := 2 if lean else 4
 	if world.get_tree().get_node_count_in_group(GROUP) >= budget:
 		return
 	var echo := new()

@@ -5,6 +5,8 @@ extends SceneTree
 ## godot --path . --resolution 1280x720 --rendering-method gl_compatibility \
 ##   --disable-render-loop --fixed-fps 60 --audio-driver Dummy \
 ##   -s tools/garage_entry.gd -- wafra --quality=performance --garage-frames=24
+## The optional --departure=/tmp/entry.png captures the first response.
+## Omit it for timings because PNG encoding blocks scene setup.
 ## Use --garage-frames=0 to confirm immediately, without prefetch time.
 const PASS := preload("res://scripts/game/driver_pass.gd")
 
@@ -70,6 +72,10 @@ func _run() -> void:
 		last = now
 	var confirmed := Time.get_ticks_msec()
 	title._select.confirm()
+	var feedback := Time.get_ticks_msec() - confirmed
+	for arg in args:
+		if arg.begins_with("--departure="):
+			root.get_texture().get_image().save_png(arg.trim_prefix("--departure="))
 	# A standard Junkyard match reuses the existing title-screen arena.
 	var reused: bool = current_scene == menu
 	if not reused:
@@ -85,7 +91,7 @@ func _run() -> void:
 	print("GARAGE_FRAMES count=", frames, " total_ms=", confirmed - opened,
 		" first_ms=", first, " max_following_ms=", longest)
 	print("GARAGE_ENTRY arena=", id, " quality=", PostFX.quality(), " reused=", reused,
-		" drivers=", current_scene.game.combatants.size(), " setup_ms=", entered - confirmed,
+		" feedback_ms=", feedback, " drivers=", current_scene.game.combatants.size(), " setup_ms=", entered - confirmed,
 		" draw_ms=", ready - entered, " confirm_to_readback_ms=", ready - confirmed)
 	await process_frame
 	await process_frame

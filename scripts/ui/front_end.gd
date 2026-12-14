@@ -492,7 +492,7 @@ func _on_car_chosen(v: String) -> void:
 	if not opts.is_empty() and (_sampler or opts.get("mode") != "deathmatch" or opts.get("map") != game.map.id or
 			opts.has("tour") or opts.get("drills", false) or opts.get("weather", "auto") != "auto"):
 		opts.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes, "autostart": true}, true)
-		MatchMenu.launch(get_tree(), opts)
+		_depart(opts)
 		return
 	if game != null:
 		game.options.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes}, true)
@@ -581,12 +581,18 @@ func _online_action(action: String, rule: int, arena: String, split: bool) -> vo
 		desk.quick_launch(action == "find")
 
 
+func _depart(opts: Dictionary) -> void:
+	var tree := get_tree()
+	MatchMenu.launch(tree, opts)
+	preload("res://scripts/ui/grid_departure.gd").show_between(tree, opts)
+
+
 func _launch_online(opts: Dictionary) -> void:
 	if _from_play:
 		# Carry UI intent across an arena reload. Discard search IDs and room
 		# credentials when backing out, so the next action is the player's.
 		opts.return_play = {"mode": _playlist.mode, "arena": _playlist.arena_id(), "split": opts.online.couch}
-	MatchMenu.launch(get_tree(), opts)
+	_depart(opts)
 
 
 func _close_panel() -> void:

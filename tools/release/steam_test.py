@@ -136,6 +136,16 @@ class SteamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             steam.seal(self.content, self.tree, config)
 
+    def test_public_channels_reject_unapproved_cast_before_downloading(self):
+        for channel, app in (("demo", 2101), ("playtest", 2201), ("early-access", 2001)):
+            with self.subTest(channel=channel), patch.object(steam.rights, "check", return_value="fixture"), \
+                    patch.dict(os.environ, JH_RIGHTS_REVIEW=""), patch.object(steam, "extension") as fetch:
+                with self.assertRaisesRegex(ValueError, "rights review"):
+                    steam.compile_game(SimpleNamespace(), plan(channel, app, app + 1))
+                fetch.assert_not_called()
+        with patch.dict(os.environ, JH_STEAM_CAST="field"), self.assertRaisesRegex(ValueError, "JH_STEAM_CAST"):
+            plan()
+
     def test_corrupt_cached_extension_is_never_loaded(self):
         (self.root / steam.EXT_FILE).write_bytes(b"changed")
         with self.assertRaises(ValueError):
@@ -149,17 +159,16 @@ class SteamTests(unittest.TestCase):
                          "linux64/libgodotsteam.linux.template_debug.x86_64.so",
                          *("win64/" + n for n in steam.WIN), *("linux64/" + n for n in steam.LINUX)]:
                 output.writestr(steam.EXT + name, name.encode())
-        for cast in ("studio", "field"):
-            with patch.dict(os.environ, JH_STEAM_CAST=cast):
-                config = plan("playtest", 2201, 2202)
+        for config in (plan("playtest", 2201, 2202), plan("demo", 2101, 2102), plan()):
+            self.assertEqual(config["cast"], "studio")
             preset = self.tree / "export_presets.cfg"
             project = self.tree / "project.godot"
             preset.write_text((steam.build.ROOT / preset.name).read_text())
             project.write_text((steam.build.ROOT / project.name).read_text())
             steam.configure(self.tree, config, z)
-            self.assertIn("initialization/app_data/app_id=2201", project.read_text())
-            self.assertIn('custom_features="steam,steam_playtest', preset.read_text())
-            self.assertEqual("steam_field_cast" in preset.read_text(), cast == "field")
+            self.assertIn(f'initialization/app_data/app_id={config["app_id"]}', project.read_text())
+            self.assertIn(f'custom_features="steam,steam_{config["channel"]}', preset.read_text())
+            self.assertNotIn("steam_field_cast", preset.read_text())
             self.assertFalse((self.tree / steam.EXT / "editor").exists())
 
 

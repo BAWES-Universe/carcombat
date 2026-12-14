@@ -473,8 +473,7 @@ func _on_driver_audio() -> void:
 func _refresh_driver_audio() -> void:
 	_voices.set_pressed_no_signal(UserSettings.driver_voices)
 	_captions.set_pressed_no_signal(UserSettings.driver_captions)
-	var label := "RADIO" if OS.has_feature("steam_field_cast") else "VOICES"
-	_voices.text = label + ("  ON" if UserSettings.driver_voices else "  OFF")
+	_voices.text = "VOICES  ON" if UserSettings.driver_voices else "VOICES  OFF"
 	_captions.text = "CAPTIONS  ON" if UserSettings.driver_captions else "CAPTIONS  OFF"
 
 

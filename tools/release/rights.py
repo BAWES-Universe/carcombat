@@ -23,11 +23,10 @@ def origin(path):
         raise ValueError("Add provenance for " + path)
     _, group, *parts = path.split("/")
     item = parts[0]
-    if group == "drivers" or (group == "audio" and item == "drivers"):
-        owner = "OpenAI" if group == "drivers" else "ElevenLabs"
-        return (owner + " / docs/STEAM_RIGHTS.md", "owner evidence required", "studio only")
-    if group == "field_cast" or group == "challengers":
-        return ("tools/branding/challengers.py", CC0, "field substitution" if group == "field_cast" else "both")
+    if group in ("drivers", "challengers") or path == "assets/branding/grid_faces.png":
+        return ("OpenAI illustrations / docs/STEAM_RIGHTS.md", "OpenAI terms / owner review / AI disclosure", "both")
+    if group == "audio" and item == "drivers":
+        return ("ElevenLabs / docs/STEAM_RIGHTS.md", "commercial plan and voice terms / owner review / AI disclosure", "both")
     if group == "fonts" and item == "black_ops_one.ttf":
         return ("Black Ops One / assets/fonts/BLACK_OPS_ONE_OFL.txt", "OFL-1.1", "both")
     if group == "fonts" and item.startswith("kenney_"):
@@ -63,9 +62,14 @@ def inventory(root):
     result = StringIO()
     writer = csv.writer(result, lineterminator="\n")
     writer.writerow(COLUMNS)
-    for file in sorted(files(root)):
+    # WindowsPath sorting ignores case and autocrlf can change text assets
+    # on checkout. Keep the same ledger on Windows CI and Linux.
+    for file in sorted(files(root), key=lambda p: p.parts):
         name = file.relative_to(root).as_posix()
-        writer.writerow([name, *origin(name), hashlib.sha256(file.read_bytes()).hexdigest()])
+        data = file.read_bytes()
+        if file.suffix.lower() in (".svg", ".obj", ".gltf", ".tres", ".gdshader"):
+            data = data.replace(b"\r\n", b"\n")
+        writer.writerow([name, *origin(name), hashlib.sha256(data).hexdigest()])
     return result.getvalue()
 
 

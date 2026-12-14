@@ -47,6 +47,7 @@ var _call_delay := 0.0
 var _call_out := 0.0
 var _call_target := 0
 var _call_style := ""
+var _call_encore := false
 var _sweep := Vector3.ZERO
 var _bank := 0.0
 var shake := 0.0
@@ -264,7 +265,7 @@ func _physics_process(delta: float) -> void:
 
 ## The car and the camera spring run at the regular rate. Move the lens on a
 ## separate arm, after the spring and before collision. Input can cut the shot.
-const RELEASE := 1.63
+const RELEASE := 2.88
 
 
 func signature_focus(delay: float, style := "hero") -> void:
@@ -274,13 +275,22 @@ func signature_focus(delay: float, style := "hero") -> void:
 	_call_in = delay
 	_call_delay = delay
 	_call_style = style
+	_call_encore = false
 	_call_out = 0.0 if delay > 0 else RELEASE
 	if delay <= 0:
 		add_shake(0.42)
 
 
+## A confirmed finish or a multi-car hit unlocks the crane move. Never
+## restart a shot after an input cut, death, or while the viewer changes.
+func signature_encore() -> void:
+	if _call_target and _call_out > RELEASE - 0.5:
+		_call_encore = true
+
+
 func clear_signature_focus() -> void:
 	_call_target = 0
+	_call_encore = false
 	_sweep = Vector3.ZERO
 	_bank = 0
 
@@ -309,7 +319,7 @@ func _focus_offset(delta: float) -> float:
 		_call_out = maxf(0.0, _call_out - delta)
 		var age := RELEASE - _call_out
 		var boom := smoothstep(0.0, 0.145, age) * (1.0 - smoothstep(0.18, 1.04, age))
-		var hold := smoothstep(0.0, 0.32, age) * (1.0 - smoothstep(0.44, RELEASE, age))
+		var hold := smoothstep(0.0, 0.32, age) * (1.0 - smoothstep(0.53, 2.15, age))
 		var snap := 1.0 - smoothstep(0.0, 0.16, age)
 		var pan := 1.32 * sign_x * hold
 		if _call_style == "raider":  # low behind the running boards
@@ -324,7 +334,15 @@ func _focus_offset(delta: float) -> float:
 		var height_gain := 2.6 if _call_style == "desert" else 1.85
 		_sweep = Vector3(-pan, height_gain * hold, -1.81 * boom + (1.5 * hold if inward else 0.0))
 		_bank = deg_to_rad(1.6) * sign_x * boom
-		return 5.3 * snap + 6.2 * boom - (5.0 * hold if inward else 0.0)
+		var lens := 5.3 * snap + 6.2 * boom - (5.0 * hold if inward else 0.0)
+		if _call_encore:
+			# As the cast opens out and fragments fall, travel over the
+			# opposite shoulder. Keep looking ahead, never at a dead rival.
+			var arc := smoothstep(0.5, 1.52, age) * (1.0 - smoothstep(1.57, RELEASE, age))
+			_sweep += Vector3(2.18 * sign_x, 2.35, -1.08) * arc
+			_bank -= deg_to_rad(1.20) * arc * sign_x
+			lens -= 5.3 * arc
+		return lens
 	clear_signature_focus()
 	return 0.0
 

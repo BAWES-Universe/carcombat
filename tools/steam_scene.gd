@@ -1,17 +1,19 @@
 extends RefCounted
-## Editor-only field capture. Pin the same six textures as the public depot.
-## Cut the music bus so the two synchronized score stems can span edits.
+## Captures share the shipped roster. Never replace the live portrait cache.
+## The old --field take switch still isolates music for trailer editing.
 const FACES := preload("res://scripts/ui/driver_faces.gd")
+const LEADS := preload("res://scripts/audio/driver_lines.gd").LINES
 
 
 static func install() -> bool:
-	FACES.field_cast = true
-	for driver in FACES.CROPS:
-		var path := "res://assets/field_cast/%s.png" % driver
-		var art := load(path) as Texture2D
-		if art == null or art.get_size() != Vector2(400, 400):
+	if not ResourceLoader.exists(FACES.GRID):
+		return false
+	for id in FACES.CROPS:
+		if not ResourceLoader.exists(FACES.path_for(id)):
 			return false
-		FACES._prints[driver] = art
+		for cue in LEADS[id].keys() if LEADS.has(id) else ["skill"]:
+			if not ResourceLoader.exists("res://assets/audio/drivers/%s_%s.ogg" % [id, cue]):
+				return false
 	return true
 
 

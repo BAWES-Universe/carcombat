@@ -243,28 +243,31 @@ func _shelter(detail: String) -> void:
 
 
 func _lucerne(detail: String) -> void:
-	# Short, separate fans over the stubble. The outside leaves bend from
-	# the root towards the alleys. A lighter centre suggests new shoots.
-	var columns := 5 if detail == "high" else 3
+	# Overlapping fans rooted either side of the bed. The outside leaves
+	# bend towards the furrow and the new shoots catch the Gulf breeze.
+	var columns := 5 if detail == "high" else (2 if detail == "low" else 3)
 	var span := 3. / columns
-	var root := Color("a99263")
+	var root := Color("96936a")
 	for s: int in [-1, 1]:
-		var normal := Vector3(0, .94, .23*s).normalized()
+		var normal := Vector3(0, 1, .13*s).normalized()
 		for i in columns:
-			var x := (i+.5)*span - 1.5 + _r.randf_range(-.18, .18)
-			var base := Vector3(x, -.08, _r.randf_range(-.21, .06)*s)
-			var top := Vector3(x + _r.randf_range(-.38,.39),
-					_r.randf_range(.56,.95), _r.randf_range(.63,1.27)*s)
-			var edge := Vector3(span*_r.randf_range(.53,.89), 0, _r.randf_range(-.26,.23))
-			var tip := Color("eaeacd").darkened(_r.randf()*.14)
+			var x := (i+.5)*span - 1.5 + _r.randf_range(-.12, .12)
+			var base := Vector3(x, -.08, _r.randf_range(.09, .36)*s)
+			var top := Vector3(x + _r.randf_range(-.21,.23),
+					_r.randf_range(.48,.86), _r.randf_range(.99,1.34)*s)
+			var width := span*_r.randf_range(.68,.94)
+			var edge := Vector3(width, 0, _r.randf_range(-.27,.24))
+			var tip := Color("cddfd3").darkened(_r.randf()*.13)
 			_strip(CROP, base-edge, base+edge, top+edge, top-edge,
-					normal, root, tip, 0, .29)
+					normal, root, tip, 0, .51)
+	if detail == "low":
+		return
 	for j in columns:
-		var foot := Vector3(1.39 - j*span, -.13, _r.randf_range(-.4,.4))
-		var edge := Vector3(.3, .0, .68)
-		var tip := foot + Vector3(-.7, _r.randf_range(.62, 1.1), .14)
+		var foot := Vector3(1.5 - (j+.5)*span, -.1, _r.randf_range(-.25,.25))
+		var edge := Vector3(.66*span, .0, _r.randf_range(-.32,.32))
+		var tip := Vector3(foot.x+.15, _r.randf_range(.76, .99), -3.2*foot.z)
 		_strip(CROP, foot-edge, foot+edge, tip+edge, tip-edge, Vector3.UP,
-				root, Color("d1e0b4"), .0, .37)
+				root, Color("d7e5cf"), .0, .66)
 
 
 func _basin(detail: String) -> void:

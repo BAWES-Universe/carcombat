@@ -73,6 +73,14 @@ func _ready() -> void:
 	if not online:
 		_ensure_stages()
 		RADIO.preview(self, variant())
+	if DisplayServer.get_name() != "headless":
+		var loading := preload("res://scripts/maps/arena_preload.gd")
+		if online:
+			loading.new().begin_grid(self)
+		else:
+			var arena := "furnace" if options.get("mode") == "heatball" else str(options.get("map", ""))
+			if MapRegistry.has(arena):
+				loading.new().begin(self, arena)
 
 
 func _visibility() -> void:

@@ -64,7 +64,7 @@ run "rush_test"     logs.rush.txt     "$GODOT" --headless --fixed-fps 60 --path 
 run "vertical_test" logs.vertical.txt "$GODOT" --headless --fixed-fps 60 --path . -s tools/vertical_test.gd
 
 # Desktop controls and room selection are testable without SDL hardware or a server.
-for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui garage garage_local find_game play_hub royale safat driver signature_show tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal frontier_routes frontier_terrain frontier_height_cache frontier_stops supply fair_fight supply_run steam_diagnostics steam_progress steam_social steam_account first_drive demo_sampler; do
+for suite in controller_seats gamepad pad_prompts weapon_selector rooms online_series friends_menu rivals_ui garage garage_local find_game play_hub royale safat driver signature_show tour night_shift coachwork atlas navigation livery harbor visual takeoff flight_school weapon_rack afterburn ordnance_fx combat_sync impact deployment mouse wafra jal frontier_routes frontier_terrain frontier_height_cache frontier_stops supply fair_fight supply_run steam_diagnostics steam_progress steam_social steam_account first_drive demo_sampler driver_gallery cast_prints; do
 	run "${suite}_test" "logs.$suite.txt" "$GODOT" --headless --fixed-fps 60 --path . -s "tools/${suite}_test.gd"
 done
 

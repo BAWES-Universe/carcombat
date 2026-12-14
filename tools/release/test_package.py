@@ -78,7 +78,8 @@ class PackagingTest(unittest.TestCase):
                      "assets/livery/hero.png", "assets/livery/old.png.import", "assets/other.png.import"):
             (root / name).touch()
         textures = ("assets/livery/hero.png", "assets/textures/frontier_flora.png",
-                    "assets/frontier/asphalt_04_diff_1k.jpg", "assets/frontier/jal_light.png")
+                    "assets/frontier/asphalt_04_diff_1k.jpg", "assets/frontier/jal_light.png",
+                    "assets/drivers/hero.png", "assets/challengers/amal.png", "assets/branding/grid_faces.png")
         for texture in textures:
             (root / texture).parent.mkdir(parents=True, exist_ok=True)
             (root / texture).touch()

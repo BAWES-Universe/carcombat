@@ -1,0 +1,37 @@
+fixture,quality,revision,sample,build_or_setup_ms,first_readback_ms,departure_swap_return_ms,orchard_ms,crop_ms,initial_cache
+Garage,Performance,4e52375,1,675,1353,,,,Warm
+Garage,Performance,4e52375,2,720,1261,,,,Warm
+Garage,Performance,4e52375,3,687,1521,,,,Warm
+Garage,Performance,4e52375,4,653,1259,,,,Warm
+Garage,Performance,4e52375,5,660,1328,,,,Warm
+Garage,Performance,Majlis,1,1053,1853,66,,,Warm
+Garage,Performance,Majlis,2,585,1072,48,,,Warm
+Garage,Performance,Majlis,3,499,1093,51,,,Warm
+Garage,Performance,Majlis,4,558,1103,46,,,Warm
+Garage,Performance,Majlis,5,860,1794,115,,,Warm
+Survey,Performance,4e52375,0,520,15086,,163.7,107.2,Empty shader cache
+Survey,Performance,4e52375,1,288,2059,,159.8,123.4,Warm
+Survey,Performance,4e52375,2,207,895,,103.1,72.1,Warm
+Survey,Performance,4e52375,3,203,1001,,109.4,61.5,Warm
+Survey,Performance,Majlis,0,157,17359,,178.4,95.1,Empty shader cache
+Survey,Performance,Majlis,1,277,2588,,230.4,138.4,Warm
+Survey,Performance,Majlis,2,220,1165,,121.3,73.0,Warm
+Survey,Performance,Majlis,3,162,1168,,87.9,72.9,Warm
+Survey,Balanced,4e52375,0,408,19669,,432.8,211.2,Empty shader cache
+Survey,Balanced,4e52375,1,280,2308,,401.5,206.6,Warm
+Survey,Balanced,4e52375,2,243,1204,,174.9,127.7,Warm
+Survey,Balanced,4e52375,3,209,1055,,251.3,124.1,Warm
+Survey,Balanced,Majlis,0,228,12625,,219.8,133.7,Empty shader cache
+Survey,Balanced,Majlis,1,468,3913,,338.3,287.0,Warm
+Survey,Balanced,Majlis,2,190,1217,,201.2,141.6,Warm
+Survey,Balanced,Majlis,3,199,978,,214.8,120.5,Warm
+Garage-Pool,Performance,4e52375,1,788,1541,,,,Warm
+Garage-Pool,Performance,4e52375,2,626,1361,,,,Warm
+Garage-Pool,Performance,4e52375,3,634,1424,,,,Warm
+Garage-Pool,Performance,4e52375,4,970,1870,,,,Warm
+Garage-Pool,Performance,4e52375,5,647,1430,,,,Warm
+Garage-Pool,Performance,Majlis,1,622,1250,67,,,Warm
+Garage-Pool,Performance,Majlis,2,601,1210,47,,,Warm
+Garage-Pool,Performance,Majlis,3,631,1331,44,,,Warm
+Garage-Pool,Performance,Majlis,4,615,1331,67,,,Warm
+Garage-Pool,Performance,Majlis,5,490,1077,64,,,Warm

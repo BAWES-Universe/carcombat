@@ -15,6 +15,7 @@ var _beat := "runway"
 var _out := "user://steam-shots"
 var _still := -1.0
 var _clean := false
+var _radio := true
 var _track := false
 var _movie := false
 var _end := 5.0
@@ -49,6 +50,8 @@ func _initialize() -> void:
 			_out = arg.trim_prefix("--out=")
 		elif arg == "--clean":
 			_clean = true
+		elif arg == "--no-radio":
+			_radio = false
 		elif arg == "--track":
 			_track = true
 			_clean = true
@@ -71,12 +74,11 @@ func _initialize() -> void:
 	if not _movie and not (_still >= 0.1 and _still <= 5.0):
 		_fail("Still time must be between 0.1 and 5 seconds.")
 		return
-	# Mirror the public Steam field package, even in editor captures.
 	if not preload("res://tools/steam_scene.gd").install():
-		_fail("Missing field art")
+		_fail("Missing cast art or recordings. Reimport the project.")
 		return
-	UserSettings.driver_voices = false
-	UserSettings.driver_captions = false
+	UserSettings.driver_voices = _radio
+	UserSettings.driver_captions = _radio and not _clean
 	_scene = load("res://main.tscn").instantiate()
 	var opts := {
 		"mode": cue.get("mode", "deathmatch"), "map": cue.map, "autostart": true,
@@ -123,9 +125,8 @@ func _stage() -> void:
 		_fail("Could not start an offline match")
 		return
 	_staged = true
-	# No voice lines, captions, notifications or diagnostic overlays in a reel.
-	UserSettings.driver_voices = false
-	UserSettings.driver_captions = false
+	UserSettings.driver_voices = _radio
+	UserSettings.driver_captions = _radio and not _clean
 	_scene.get_node("FpsOverlay").hide()
 	if _clean:
 		for layer in _scene.find_children("*", "CanvasLayer", true, false):

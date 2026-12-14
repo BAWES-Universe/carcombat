@@ -93,8 +93,8 @@ func build(parent: Node3D, districts: Array, starts: Array) -> void:
 	_wadi()
 	_steppe(1810, 1045)
 	_date_farm()
+	_irrigation()
 	if _detail != "low":
-		_irrigation()
 		_margins()
 	_finish(parent)
 
@@ -332,15 +332,18 @@ func _irrigation() -> void:
 					continue
 				var z := row * 4
 				var extent := int(sqrt(58.0 * 58.0 - z*z))
-				var growth := _rng.randf_range(.21, .42)
-				for x in range(-extent, extent+1, 3):
+				var growth := _rng.randf_range(.33, .50)
+				# Broader interlocking fans instead of skipping plants at
+				# random. A 3.5 m pitch keeps the old triangle budget.
+				for step in range(-extent * 2, extent * 2 + 1, 7):
+					var x := step * .5
 					if row >= 8 and row <= 12 and x < 8:
 						continue
 					var r := Vector2(x, z).length()
 					# Keep the A-frames' wheel tracks open.
-					if absf(r - roundf(r / 20.0) * 20.0) < 1.67 or _rng.randf() < .12:
+					if absf(r - roundf(r / 20.0) * 20.0) < 1.67:
 						continue
-					var q := Vector2(s*(640 + x), t*(356 + z + _rng.randf_range(-.27, .27)))
+					var q := Vector2(s*(640 + x), t*(356 + z + _rng.randf_range(-.24, .24)))
 					if _road_gap(q) < ROOT_MARGIN:
 						continue
 					var y := _at(q)
@@ -348,10 +351,11 @@ func _irrigation() -> void:
 					# patch drying out together reads better than visual noise.
 					var dx := _at(q + Vector2.RIGHT).y - y.y
 					var dz := _at(q + Vector2.DOWN).y - y.y
-					var vigor := .94 + .46 * sin(.31*x + row*.78)
+					var vigor := .96 + .24 * sin(.31*x + row*.78)
+					var turn := _rng.randf_range(-.23, .23) + PI * (_rng.randi() % 2)
 					var basis := Basis(Vector3(1, dx, 0), Vector3.UP * growth * vigor,
-						Vector3(0, dz, 1)) * Basis(Vector3.UP, _rng.randf_range(-.5, .5))
-					basis = basis.scaled_local(Vector3(_rng.randf_range(.88, 1.16), 1, _rng.randf_range(1.09, 1.55)))
+						Vector3(0, dz, 1)) * Basis(Vector3.UP, turn)
+					basis = basis.scaled_local(Vector3(_rng.randf_range(1.17, 1.37), 1, _rng.randf_range(1.22, 1.45)))
 					_add("lucerne", Transform3D(basis, y))
 
 
@@ -378,7 +382,7 @@ func _finish(parent: Node3D) -> void:
 			reach = 346.0 if _detail == "low" else (735.0 if _detail == "high" else 550.0)
 		if _detail != "low":
 			mat.set_shader_parameter("cards", kind == "meadow")
-		mat.set_shader_parameter("dust", .42 if kind == "lucerne" else (.58 if _jal and tree else 0.))
+		mat.set_shader_parameter("dust", .21 if kind == "lucerne" else (.58 if _jal and tree else 0.))
 		mat.set_shader_parameter("reach", reach)
 		# Fade individual plants before the *nearest* corner of their parcel
 		# reaches the limit, even from two cameras. No near/far mesh swap.
@@ -389,12 +393,13 @@ func _finish(parent: Node3D) -> void:
 func _batch(parent: Node3D, kind: String, plants: Array, mesh: Mesh, mat: Material,
 		reach: float, shadows: bool) -> void:
 	var cards := kind == "meadow"
+	var crop := kind == "lucerne"
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
 	batch.use_custom_data = cards
 	# Compatibility reads black for a missing colour with INSTANCE_CUSTOM.
-	batch.use_colors = cards
+	batch.use_colors = cards or crop
 	var stride := 2 if cards else 1
 	batch.instance_count = plants.size() / stride
 	for i in batch.instance_count:
@@ -402,6 +407,15 @@ func _batch(parent: Node3D, kind: String, plants: Array, mesh: Mesh, mat: Materi
 		if cards:
 			batch.set_instance_custom_data(i, plants[stride*i + 1])
 			batch.set_instance_color(i, Color.WHITE)
+		elif crop:
+			# Deep green new growth in the wake of the three-span boom.
+			# Vary over several metres, never one random tint per shoot.
+			var p: Vector3 = plants[i].origin
+			var q := Vector2(p.x, p.z).abs() - Vector2(640, 356)
+			var damp := .45 + .26*sin(q.x*.29 + q.y*.21) + .18*sin(q.y*.49 - q.x*.051)
+			if q.x > 0:
+				damp += .53 * (1. - smoothstep(1., 10., absf(q.y + q.x*6./19. + 2.)))
+			batch.set_instance_color(i, Color.WHITE.lerp(Color("b9c4cf"), minf(1., damp)))
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
 	node.material_override = mat

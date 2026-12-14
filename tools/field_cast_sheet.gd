@@ -1,6 +1,5 @@
 extends SceneTree
-## Reproduce the contact sheet for the staged Steam cast. In an editor
-## checkout this reads the six replacement prints from their source path.
+## Render the same roster used by the game and its Steam builds.
 ## godot --path . --disable-render-loop -s tools/field_cast_sheet.gd -- /tmp/grid.png
 const INVITED := preload("res://scripts/game/challengers.gd")
 const D := preload("res://scripts/ui/race_instruments.gd")
@@ -21,9 +20,9 @@ func _run() -> void:
 	# Hold the texture references through the draw submission.
 	for n in range(32):
 		var who: String = CarRoster.ORDER[n] if n < 6 else INVITED.id(n + 1)
-		var folder := "field_cast" if n < 6 else "challengers"
+		var folder := "drivers" if n < 6 else "challengers"
 		var art: Texture2D = load("res://assets/%s/%s.png" % [folder, who])
-		if not art or art.get_size() != Vector2(400, 400):
+		if not art or art.get_size() != Vector2(768, 768):
 			quit(1)
 			return
 		_prints[who] = art

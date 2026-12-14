@@ -107,6 +107,7 @@ func _check_irrigation(terrain: Node3D) -> void:
 	grower._read_ground(terrain)
 	grower._irrigation()
 	var fields := {}
+	var beds := {}
 	for parcel: Array in grower._parcels.get("lucerne", {}).values():
 		for shoot: Transform3D in parcel:
 			var p := Vector2(shoot.origin.x, shoot.origin.z)
@@ -116,7 +117,20 @@ func _check_irrigation(terrain: Node3D) -> void:
 			_check(not harvested and shoot.is_finite(), "clear harvest lane at %s" % p)
 			_check(grower._road_gap(p) >= 16 and shoot.basis.y.length() < .65, "low shoots clear of shoulder at %s" % p)
 			fields[p.sign()] = true
+			# The two middle uncut beds inside the first wheel track have
+			# no obstacles. Check for a continuous stand across the boom.
+			if absf(absf(q.y) - 12.) < .5 and absf(q.x) < 10.:
+				var key := Vector3(signf(p.x), signf(p.y), signf(q.y))
+				beds.get_or_add(key, []).append(q.x)
 	_check(fields.size() == 4, "lucerne under every irrigation boom")
-	for detail in ["medium", "high"]:
+	_check(beds.size() == 8, "uncut beds either side of each hub")
+	for bed: Array in beds.values():
+		bed.sort()
+		_check(bed.front() <= -6 and bed.back() >= 6, "bed reaches both edges")
+		for i in range(1, bed.size()):
+			_check(bed[i] - bed[i-1] <= 4., "no random gaps in the lucerne")
+	var budget := {"low": 8, "medium": 18, "high": 30}
+	for detail: String in budget:
 		var mesh: Mesh = grower.PLANTS.new().mesh("lucerne", detail)
 		_check(mesh.get_surface_count() == 1 and mesh.get_aabb().is_finite(), "leaf fans " + detail)
+		_check(mesh.get_faces().size() <= 3 * budget[detail], "leaf triangle budget " + detail)

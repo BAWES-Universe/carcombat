@@ -8,6 +8,13 @@ const CHASE := preload("res://scripts/camera/chase_camera.gd")
 var failures := 0
 
 
+class SteamStub extends RefCounted:
+	var markers := []
+
+	func addRangeTimelineEvent(title, description, icon, priority, offset, duration, possible_clip):
+		markers.append([title, description, icon, priority, offset, duration, possible_clip])
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -42,6 +49,9 @@ func _run() -> void:
 	var end := ART.release_phase(ART.RELEASE)
 	_check(thrust >= 0.2 and held > thrust and held - thrust < 0.04 and end == 1.0,
 		"wave kicks, suspends for a third of a second, then clears")
+	var mesh := ART.ECHO._mesh()
+	_check(mesh == ART.ECHO._mesh() and mesh.get_surface_count() == 1,
+		"one shared streaming mesh across six tail effects")
 	var game = GameMode.create("clash")
 	game.main = Node3D.new()
 	root.add_child(game.main)
@@ -81,16 +91,57 @@ func _run() -> void:
 	SHOW.contact(remote, second, 25.0)
 	_check(pulse.contacts.size() == 1 and pulse.loss == 25.0 and pulse.contacts[second.get_instance_id()] == 25.0,
 		"only count positive confirmed losses, once per target")
+	# The event arriving first may be damage or a kill. Old log entries,
+	# stray hits from other drivers and other weapons must not be credited.
+	var event := {"killer": second, "victim": remote, "weapon": "SPECIAL"}
+	game.kill_log.append(event)
 	SHOW.cue(second, "police", second.car.position, 17, 0.65)
+	var local: SHOW.Cast = stage._events.back()
+	SHOW.contact(second, first, 9)
+	SHOW.contact(second, remote, 12)
+	game.kill_log.append({"killer": second, "victim": remote, "weapon": "MG"})
+	game.kill_log.append({"killer": first, "victim": second, "weapon": "SPECIAL"})
+	stage._process(.08)
+	_check(local.headline() == "2 HITS" and not local.lifted and not local.played,
+		"confirmed hits before release wait for the payoff and ignore unrelated kills")
 	var cam: CHASE = game.cameras[1]
 	_check(cam._focus_offset(0.25) < 0 and game.cameras[0]._focus_offset(0.25) == 0,
 		"camera pushes in on the caster's seat only")
 	SHOW.resolve(second, "police", second.car.position, 17)
 	_check(cam._focus_offset(0.05) > 0, "confirmed release widens the view")
 	_check(cam._sweep != Vector3.ZERO and game.cameras[0]._sweep == Vector3.ZERO, "dolly stays in its seat")
+	stage._process(.05)
+	_check(local.lifted and cam._call_encore and not game.cameras[0]._call_encore,
+		"only the driver who hit two targets earns the second camera beat")
+	var recorder := SteamStub.new()
+	SHOW.MARKER.suggest(null, local, local.start_ms + 4400)
+	SHOW.MARKER.suggest(stage, local, local.start_ms + 4400)
+	SHOW.MARKER.suggest(recorder, pulse, pulse.start_ms + 4400)
+	SHOW.MARKER.suggest(recorder, local, local.start_ms + 25000)
+	_check(recorder.markers.is_empty(), "no timeline hint for missing Steam, an unsupported API, AI or an interrupted take")
+	local.callsign = "PRIVATE"
+	SHOW.MARKER.suggest(recorder, local, local.start_ms + 4400)
+	_check(recorder.markers == [["WHITEOUT", "2 HITS", "steam_bolt", 30, -4.4, 4.4, 2]],
+		"a standard Steam range spans the actual take without any player name")
+	game.kill_log.append(event)
+	game.kill_log.append(event)
+	stage._process(.1)
+	_check(local.headline() == "KNOCKOUT" and not local.played and not pulse.lifted,
+		"duplicate kill rows do not inflate the highlight or double the sting")
+	game.kill_log.append({"killer": second, "victim": first, "weapon": "special"})
+	stage._process(SHOW.STING_AT)
+	_check(local.headline() == "DOUBLE KO" and local.played and local.loss == 21.0,
+		"final result counts real special KOs and retains the separate confirmed damage")
+	SHOW.MARKER.suggest(recorder, local, local.start_ms + 3150)
+	_check(recorder.markers.back() == ["WHITEOUT", "DOUBLE KO", "steam_explosion", 80, -3.15, 3.15, 3],
+		"a confirmed multi-KO earns featured clip priority even when the round ends early")
+	_check(cam._focus_offset(2.25) < 0 and cam._sweep.length() > 0.1,
+		"highlight crane carries beyond the ordinary impact")
 	cam._mouse_yaw = 0.5
 	_check(cam._focus_offset(0.16) == 0 and cam._sweep == Vector3.ZERO, "free look takes priority")
 	cam._mouse_yaw = 0
+	cam.signature_encore()
+	_check(cam._focus_offset(.05) == 0, "a late confirmation cannot restart a cut shot")
 	cam.signature_focus(0, "scrap")
 	cam._focus_offset(0.3)
 	_check(cam._sweep.z > 0 and is_equal_approx(Engine.time_scale, start_rate),

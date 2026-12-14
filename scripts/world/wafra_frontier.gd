@@ -6,6 +6,7 @@ const CREAM := Color("f2c282")
 const LIME := Color("93b050")
 var _body: StaticBody3D
 var _road: Material
+var _spray: ArrayMesh
 
 
 func build(parent: Node3D, districts: Array, starts: Array) -> void:
@@ -360,6 +361,7 @@ func _pivot(parent: Node3D, p: Vector3) -> void:
 	# original four posts and all clearances on the drive-through route.
 	_new_body(parent, p, "Pivot")
 	var detail := not PostFX.light_terrain()
+	var emitters := PackedVector3Array()
 	var last := Vector3.ZERO
 	var zinc := Color("b9b6aa")
 	var axle := Vector3(19 * signf(p.x), 0, -6 * signf(p.z)).normalized()
@@ -410,4 +412,41 @@ func _pivot(parent: Node3D, p: Vector3) -> void:
 						strut(top,hose,.074,INK)
 						strut(hose,head,.074,INK)
 						pipe(head,head + Vector3.DOWN*.16,.19,CITRUS)
+						emitters.append(head + Vector3.DOWN*.16)
 		last = v
+	if detail and PostFX.foliage() != "low" and DisplayServer.get_name() != "headless":
+		_sprinklers(parent, emitters)
+
+
+func _sprinklers(parent: Node3D, heads: PackedVector3Array) -> void:
+	# All 15 emitters draw together. Reuse the near-plant shader and
+	# let each camera cull the whole boom independently, with no updates.
+	if not _spray:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 48:
+			var angle := i * 2.399963
+			var radius := 1.85 + .71 * sin(4.15 * i)
+			st.set_normal(Vector3(cos(angle), 0., sin(angle)))
+			st.set_uv2(Vector2(i / 48., radius))
+			st.set_color(Color("c7e3fa"))
+			for corner in [Vector2(-.018, -.041), Vector2(.018, -.041), Vector2(0, .06)]:
+				st.set_uv(corner)
+				st.add_vertex(Vector3.ZERO)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/shaders/wafra_green.gdshader")
+		mat.set_shader_parameter("reach", 76.)
+		st.set_material(mat)
+		_spray = st.commit()
+		_spray.custom_aabb = AABB(Vector3(-3,-5,-3), Vector3(6,6,6))
+	var group := MultiMesh.new()
+	group.transform_format = MultiMesh.TRANSFORM_3D
+	group.mesh = _spray
+	group.instance_count = heads.size()
+	for i in heads.size():
+		group.set_instance_transform(i, Transform3D(Basis.IDENTITY, heads[i]))
+	var drops := MultiMeshInstance3D.new()
+	drops.multimesh = group
+	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drops.visibility_range_end = 112.
+	parent.add_child(drops)

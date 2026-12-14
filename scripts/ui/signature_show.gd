@@ -2,25 +2,35 @@ extends CanvasLayer
 ## Presentation is downstream of local or server confirmation. A cue never
 ## spends ammo, selects targets, applies damage, or predicts a successful hit.
 const RADIO := preload("res://scripts/audio/signature_radio.gd")
+const MARKER := preload("res://scripts/steam/signature_marker.gd")
 const ART := preload("res://scripts/fx/signature_field.gd")
 const FACE := preload("res://scripts/ui/driver_faces.gd")
 const D := preload("res://scripts/ui/race_instruments.gd")
 const GROUP := &"signature_stages"
 const DRAW_RANGE := 150.0
 const INVITED := preload("res://scripts/game/challengers.gd")
-const LIFE := 3.25
+const LIFE := 4.4
+const RESULT := 2.1
+const STING_AT := 0.66
 
 var _game
 var _screen := Control.new()
 var _events: Array[Cast] = []
+var _sting: AudioStreamPlayer
 
 
 class Cast:
 	var actor: int
+	var start_ms := Time.get_ticks_msec()
+	var local_driver: bool
 	var variant: String
 	var face: String
 	var contacts := {}
 	var loss := 0.0
+	var kill_index := 0
+	var kos := {}
+	var lifted := false
+	var played := false
 	var callsign: String
 	var team: int
 	var center: Vector3
@@ -32,6 +42,7 @@ class Cast:
 
 	func _init(driver, id: String, origin: Vector3, reach: float, delay: float) -> void:
 		actor = driver.get_instance_id()
+		local_driver = driver.is_player
 		variant = id
 		face = driver.get_meta("challenger", id)
 		callsign = driver.display_name.strip_escapes().left(16)
@@ -39,6 +50,29 @@ class Cast:
 		center = origin
 		radius = reach
 		windup = delay
+
+	## Use only confirmed kills logged since this driver made the call.
+	## Kill and damage rows can be delivered in either order. Neither an
+	## unrelated wreck nor a downed team member earns a KO.
+	func tally(log: Array, source) -> void:
+		for i in range(kill_index, log.size()):
+			var entry: Dictionary = log[i]
+			if is_instance_valid(entry.killer) and entry.killer == source \
+					and is_instance_valid(entry.victim) and str(entry.weapon).to_lower() == "special":
+				kos[entry.victim.get_instance_id()] = true
+		kill_index = log.size()
+
+	func headline() -> String:
+		match kos.size():
+			0:
+				return "%d HITS" % contacts.size() if contacts.size() >= 2 else ""
+			1:
+				return "KNOCKOUT"
+			2:
+				return "DOUBLE KO"
+			3:
+				return "TRIPLE KO"
+		return "%d KOs" % kos.size()
 
 	func clear_warning() -> void:
 		if is_instance_valid(ring):
@@ -156,10 +190,11 @@ func _distance(origin: Vector3) -> float:
 func _announce(driver, variant: String, origin: Vector3, radius: float, delay: float) -> void:
 	for old in _events:
 		if old.actor == driver.get_instance_id():
-			old.clear_warning()
+			_close(old)
 			_events.erase(old)
 			break
 	var cast := Cast.new(driver, variant, origin, radius, delay)
+	cast.kill_index = _game.kill_log.size()
 	_events.append(cast)
 	set_process(true)
 	if delay <= 0:
@@ -185,6 +220,41 @@ func _payoff(driver, variant: String, origin: Vector3, radius: float) -> void:
 			cam.signature_focus(0.0, variant)
 
 
+## A one-bar answer from the game's lute and hand percussion. One SFX
+## voice shared by both seats, never played for a spectator or remote AI.
+func _celebrate(cast: Cast, source) -> void:
+	cast.tally(_game.kill_log, source)
+	if cast.played or cast.resolved < 0.0 or (cast.kos.is_empty() and cast.contacts.size() < 2):
+		return
+	if not cast.lifted:
+		cast.lifted = true
+		for seat in (2 if _split() else 1):
+			var cam = _camera(seat)
+			if _viewer(seat) == source and is_instance_valid(cam) and cam.has_method("signature_encore"):
+				cam.signature_encore()
+	if cast.age - cast.resolved < STING_AT:
+		return
+	cast.played = true
+	if not AudioDirector.playback_enabled() or (is_instance_valid(_sting) and _sting.playing):
+		return
+	if not is_instance_valid(_sting):
+		_sting = AudioStreamPlayer.new()
+		_sting.bus = "SFX"
+		_sting.stream = AudioDirector.load_stream("encore")
+		add_child(_sting)
+	_sting.volume_db = -8.5 if not cast.kos.is_empty() else -12.0
+	if _sting.stream:
+		_sting.play()
+
+
+func _close(cast: Cast) -> void:
+	cast.clear_warning()
+	if cast.local_driver and cast.radius > 0.0 and cast.resolved >= 0:
+		# The final KO can end the round in the same frame as the hit.
+		cast.tally(_game.kill_log, instance_from_id(cast.actor))
+		MARKER.finish(self, cast)
+
+
 func _process(dt: float) -> void:
 	for i in range(_events.size() - 1, -1, -1):
 		var cast := _events[i]
@@ -197,8 +267,12 @@ func _process(dt: float) -> void:
 					var cam = _camera(seat)
 					if is_instance_valid(cam) and cam.has_method("clear_signature_focus") and _viewer(seat) == source:
 						cam.clear_signature_focus()
-			cast.clear_warning()
+			_close(cast)
 			_events.remove_at(i)
+		elif source and source.is_player and cast.radius > 0.0:
+			_celebrate(cast, source)
+	if _game.state != _game.PLAYING and is_instance_valid(_sting):
+		_sting.stop()
 	_screen.queue_redraw()
 	set_process(not _events.is_empty())
 
@@ -264,7 +338,7 @@ func _paint() -> void:
 			base.x -= 125 * pow(1.0 - minf(1.0, best.age / 0.18), 3.0)
 			base.x -= 470 * pow(maxf(0, 1.0 - (LIFE - best.age) / 0.21), 2.0)
 		_screen.draw_set_transform(top + base * scale_ui, 0, Vector2.ONE * k)
-		if best.age >= 1.75 and best.resolved >= 0 and (mine or best.contacts.has(viewer.get_instance_id())):
+		if best.age >= RESULT and best.resolved >= 0 and (mine or best.contacts.has(viewer.get_instance_id())):
 			_result(best, tone, viewer, mine)
 		elif best.age < 2.25:
 			_card(best, tone, mine, friendly, hazard)
@@ -274,6 +348,9 @@ func _paint() -> void:
 ## near-field lens glints are optional. The scored result is always readable.
 func _result(cast: Cast, tone: Color, viewer, mine: bool) -> void:
 	var kit := CarRoster.info(cast.variant)
+	if mine and (cast.contacts.size() > 1 or not cast.kos.is_empty()):
+		_finish(cast, tone)
+		return
 	var own_loss := float(cast.contacts.get(viewer.get_instance_id(), 0))
 	var ink := D.ALERT if own_loss > 0 else tone
 	var label: String = kit.signature
@@ -290,8 +367,39 @@ func _result(cast: Cast, tone: Color, viewer, mine: bool) -> void:
 	var bio := INVITED.info(cast.face)
 	_screen.draw_string(D.SMALL, Vector2(78, 24), bio.driver, HORIZONTAL_ALIGNMENT_LEFT, 150, 19, ink)
 	_screen.draw_string(D.SMALL, Vector2(76, 53), label, HORIZONTAL_ALIGNMENT_LEFT, 181, 25, D.IVORY)
-	var life := (LIFE - cast.age) / (LIFE - 1.75)
+	var life := (LIFE - cast.age) / (LIFE - RESULT)
 	_screen.draw_rect(Rect2(65, 64, 180 * life, 3), ink)
+
+
+## Fold the transmission into a race-poster strip in the same gutter.
+## The winning kit is still visible, and the last edge is a lifetime bar.
+func _finish(cast: Cast, tone: Color) -> void:
+	var bio := INVITED.info(cast.face)
+	var ink := D.GOLD if not cast.kos.is_empty() else tone
+	var t := cast.age - RESULT
+	var pop := 0.0 if UserSettings.reduced_motion else sin(PI * minf(t / .32, 1.0))
+	var dark := Color(D.INK, 0.94)
+	D.plate(_screen, Rect2(-48, 5, 404, 102), ink.darkened(.74), dark, 27)
+	D.plate(_screen, Rect2(-48, 9, 403, 96), dark, D.INK, 27)
+	D.plate(_screen, Rect2(-45, 3, 176, 102), tone.darkened(.07), tone.darkened(.78), 24)
+	for i in 4:
+		var corner := Vector2(104 + 5 * i, 89 - 22 * i)
+		var points := PackedVector2Array([corner + Vector2.UP * 9, corner + Vector2.RIGHT * 7,
+				corner + Vector2.DOWN * 9, corner + Vector2.LEFT * 7, corner + Vector2.UP * 9])
+		_screen.draw_polyline(points, dark, 2, true)
+	var box := Rect2(-10, -14, 120, 120).grow(pop * 4.0)
+	FACE.figure(_screen, cast.face, box, cast.age)
+	var banner := "%s   /   %s" % [bio.driver, CarRoster.info(cast.variant).signature]
+	_screen.draw_string(D.SMALL, Vector2(145, 29), banner, HORIZONTAL_ALIGNMENT_LEFT, 192, 20, D.IVORY)
+	_screen.draw_string(D.SMALL, Vector2(134, 67), cast.headline(), HORIZONTAL_ALIGNMENT_LEFT, 198, 42 + roundi(2 * pop), ink)
+	var detail := "%d DMG" % roundi(cast.loss)
+	if not cast.kos.is_empty() and cast.contacts.size() > 1:
+		detail = "%d HITS     " % cast.contacts.size() + detail
+	if cast.loss > 0.0:
+		_screen.draw_string(D.SMALL, Vector2(124, 94), detail, HORIZONTAL_ALIGNMENT_LEFT, 194, 23, D.IVORY)
+	var remaining := (LIFE - cast.age) / (LIFE - RESULT)
+	_screen.draw_rect(Rect2(-35, 104, 362 * remaining, 4), ink)
+	UITheme.slashes(_screen, Vector2(346, 10), 24, 3, ink)
 
 
 func _glints(cast: Cast, span: Vector2, ink: Color) -> void:

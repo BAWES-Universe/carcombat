@@ -7,6 +7,7 @@ class_name FrontEnd
 const D := preload("res://scripts/ui/ui_theme.gd")
 const BRIEF := preload("res://scripts/ui/arena_brief.gd")
 const PASS := preload("res://scripts/game/driver_pass.gd")
+const GALLERY := preload("res://scripts/ui/driver_gallery.gd")
 const ALBUM := preload("res://scripts/ui/night_album.gd")
 const PREFS := preload("res://scripts/ui/garage_prefs.gd")
 const NIGHT := preload("res://scripts/game/night_shift.gd")
@@ -219,6 +220,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_panel.go_back()
 			get_viewport().set_input_as_handled()
 		return
+	if GALLERY.requested(event, _sampler != null):
+		get_viewport().set_input_as_handled()
+		var current := get_viewport().gui_get_focus_owner() as Button
+		_open_desk(GALLERY.new(), current if current else _play_button)
+		return
 	if _sampler:
 		if _sampler.shortcut(event):
 			get_viewport().set_input_as_handled()
@@ -301,6 +307,7 @@ func _draw_fx() -> void:
 	D.slashes(ci, Vector2(474, 89), 100, 2, D.GOLD)
 	ci.draw_set_transform(Vector2.ZERO)
 	if _sampler:
+		GALLERY.feature(ci, true)
 		return
 	for e in _buttons:
 		var b: Button = e.btn
@@ -324,8 +331,9 @@ func _draw_fx() -> void:
 	ci.draw_rect(Rect2(0, 645, 1280, 75), Color("090e17dc"))
 	ci.draw_rect(Rect2(0, 645, 1280, 1), Color(D.IVORY, 0.25))
 	var pad := D.using_pad()
-	D.prompt(ci, Vector2(65, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
-	D.prompt(ci, Vector2(265, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
+	D.prompt(ci, Vector2(46, 681), "A" if pad else "ENTER", "SELECT", D.GOLD)
+	D.prompt(ci, Vector2(177, 681), "D-PAD" if pad else "LEFT / RIGHT", "ARENA")
+	GALLERY.feature(ci, false)
 	var pairing := SPLIT_RECT.has_point(_fx.get_local_mouse_position())
 	D.plate(ci, SPLIT_RECT, D.ICE if pairing else Color("172839"), 7)
 	D.prompt(ci, Vector2(566, 681), "START" if pad else "P", "SPLIT SCREEN", D.INK if pairing else D.ICE)
@@ -484,7 +492,7 @@ func _on_car_chosen(v: String) -> void:
 	if not opts.is_empty() and (_sampler or opts.get("mode") != "deathmatch" or opts.get("map") != game.map.id or
 			opts.has("tour") or opts.get("drills", false) or opts.get("weather", "auto") != "auto"):
 		opts.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes, "autostart": true}, true)
-		MatchMenu.launch(get_tree(), opts)
+		_depart(opts)
 		return
 	if game != null:
 		game.options.merge({"variant": v, "garage_ids": ids, "garage_finishes": finishes}, true)
@@ -573,12 +581,18 @@ func _online_action(action: String, rule: int, arena: String, split: bool) -> vo
 		desk.quick_launch(action == "find")
 
 
+func _depart(opts: Dictionary) -> void:
+	var tree := get_tree()
+	MatchMenu.launch(tree, opts)
+	preload("res://scripts/ui/grid_departure.gd").show_between(tree, opts)
+
+
 func _launch_online(opts: Dictionary) -> void:
 	if _from_play:
 		# Carry UI intent across an arena reload. Discard search IDs and room
 		# credentials when backing out, so the next action is the player's.
 		opts.return_play = {"mode": _playlist.mode, "arena": _playlist.arena_id(), "split": opts.online.couch}
-	MatchMenu.launch(get_tree(), opts)
+	_depart(opts)
 
 
 func _close_panel() -> void:

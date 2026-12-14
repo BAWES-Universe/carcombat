@@ -107,5 +107,114 @@ func _run() -> void:
 	bay.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PASS.save_path))
+	await _prefetch()
 	print("GARAGE_DONE fails=", failures)
 	quit(int(failures != 0))
+
+
+# Exercise the real threaded loader on headless CI without driving the
+# graphics-only hook on every other Garage test.
+func _prefetch() -> void:
+	var loader := preload("res://scripts/maps/arena_preload.gd")
+	var valid := loader.paths("../../main", false).is_empty()
+	for id in MapRegistry.MAPS:
+		for lean in [false, true]:
+			var paths := loader.paths(id, lean)
+			for path in paths:
+				if not ResourceLoader.exists(path) or paths.count(path) != 1:
+					printerr("Invalid prefetch ", path)
+					valid = false
+				if lean and path.ends_with("cliff_side_nor_gl_1k.jpg"):
+					valid = false
+	check(valid, "allowlisted maps and preset-specific assets")
+	var current := MapRegistry.current
+	var bay := CanvasLayer.new()
+	root.add_child(bay)
+	var batch := loader.new()
+	batch.begin(bay, "wafra")
+	var expected := batch._waiting.size()
+	var until := Time.get_ticks_msec() + 10000
+	while batch._keep.size() < expected and Time.get_ticks_msec() < until:
+		await process_frame
+		OS.delay_msec(1)
+		if batch._pending.size() > loader.LIMIT:
+			check(false, "prefetch queue bound")
+			break
+	check(expected > 0 and batch._keep.size() == expected and MapRegistry.current == current,
+		"selection caches the chosen terrain without switching worlds")
+	var path := loader.SURFACE.TILES % ["wafra", loader.SURFACE.tile_size("wafra", PostFX.light_terrain())]
+	var staged := ResourceLoader.get_cached_ref(path).get_instance_id() if ResourceLoader.has_cached(path) else 0
+	bay.free()
+	await process_frame
+	check(ResourceLoader.has_cached(path) and load(path).get_instance_id() == staged,
+		"resource cache survives the scene handoff")
+	await process_frame
+	await process_frame
+	check(not is_instance_valid(batch), "release extra references after handoff")
+	bay = CanvasLayer.new()
+	root.add_child(bay)
+	batch = loader.new()
+	batch.begin(bay, "jal")
+	await process_frame
+	await process_frame
+	bay.hide()
+	until = Time.get_ticks_msec() + 10000
+	while is_instance_valid(batch) and Time.get_ticks_msec() < until:
+		await process_frame
+		OS.delay_msec(1)
+	bay.free()
+	check(not is_instance_valid(batch) and MapRegistry.current == current, "Back drains requests without a world change")
+
+	# An online host can change course while an earlier request is still
+	# in flight. Only retain files wanted by the latest venue.
+	var list := Control.new()
+	root.add_child(list)
+	batch = loader.new()
+	batch.begin(list, "jal", 1.0)
+	await process_frame
+	await process_frame
+	check(batch._keep.is_empty() and batch._pending.is_empty(), "skip browsing past an online arena")
+	batch.select("wafra")
+	await process_frame
+	await process_frame
+	batch.select("safat")
+	until = Time.get_ticks_msec() + 10000
+	while (not batch._waiting.is_empty() or not batch._pending.is_empty()) and Time.get_ticks_msec() < until:
+		await process_frame
+		OS.delay_msec(1)
+	var next := loader.paths("safat", false)
+	var exact := batch._keep.size() == next.size()
+	for file in next:
+		if not ResourceLoader.has_cached(file) or ResourceLoader.get_cached_ref(file) not in batch._keep:
+			exact = false
+	check(exact and MapRegistry.current == current, "changing destinations drops the old requests")
+	list.free()
+	await process_frame
+	await process_frame
+	await process_frame
+	check(not is_instance_valid(batch), "online panel exit releases the previous arena")
+	bay = CanvasLayer.new()
+	root.add_child(bay)
+	batch = loader.new()
+	batch.begin_grid(bay)
+	check(batch._waiting == loader.grid() and batch._waiting.size() == CarRoster.ORDER.size() + 1,
+		"network lobby stages only the vehicle kits and wheels")
+	bay.free()
+	await process_frame
+	await process_frame
+	await process_frame
+	check(not is_instance_valid(batch), "immediate room exit cancels a deferred batch")
+
+	# Simulate quitting immediately after the first two reads started.
+	bay = CanvasLayer.new()
+	root.add_child(bay)
+	batch = loader.new()
+	batch.begin_grid(bay)
+	await process_frame
+	batch._process(0.0)
+	check(batch.is_inside_tree() and batch._pending.size() == loader.LIMIT, "mid-read shutdown fixture")
+	var jobs := batch._pending.duplicate()
+	batch.free()
+	bay.free()
+	for job in jobs:
+		check(job.result != null, "shutdown joins a pending read")

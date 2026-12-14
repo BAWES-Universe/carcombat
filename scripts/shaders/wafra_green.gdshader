@@ -12,9 +12,17 @@ void vertex() {
 	if (cards) {
 		UV = INSTANCE_CUSTOM.xy + UV * INSTANCE_CUSTOM.zw;
 	}
-	// Offsets in metres, after the instance transform. The root stays still.
-	// One long wave crosses the farm under a slower swell in wind strength.
-	if (UV2.x > .001 && metres < 130.) {
+	// Positive UV2.y marks the pivot's droplets. The radius and release
+	// time are per drop, the phase per nozzle. Bend the fall downwind.
+	if (UV2.y > .0) {
+		float t = fract(TIME * 1.07 + UV2.x + MODEL_MATRIX[3].x*.21);
+		VERTEX.xz += NORMAL.xz * UV2.y * t + vec2(.34,.19) * t*t;
+		VERTEX.y -= t * (.26 + 4.12*t);
+		VERTEX += mat3(INV_VIEW_MATRIX) * vec3(UV,0.) * (1.-smoothstep(.8,1.,t));
+		NORMAL = vec3(0.,1.,0.);
+	} else if (UV2.x > .001 && metres < 130.) {
+		// Offsets in metres, after the instance transform. The root stays still.
+		// One long wave crosses the farm under a slower swell in wind strength.
 		float phase = dot(VERTEX.xz, vec2(.091, .048));
 		float gust = sin(phase - TIME * 1.18) * (.74 + .26 * sin(.44 * TIME));
 		float free_end = UV2.x * (1. - smoothstep(48., 130., metres));

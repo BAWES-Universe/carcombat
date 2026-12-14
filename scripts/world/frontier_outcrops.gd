@@ -40,7 +40,7 @@ func build(parent: Node3D, map: MapDef, terrain: Callable) -> void:
 			var tile := Vector3i(floori(foot.x / BATCH), kind, floori(foot.z / BATCH))
 			_batches.get_or_add(tile, []).append(transform)
 	if visible:
-		_scatter(parent)
+		_scatter(parent, ground.shape, ground.scale.x)
 
 
 func survey(map: MapDef, terrain: Callable) -> Array:
@@ -137,7 +137,7 @@ func _group(p: Vector2, span: float, angle: float, cliff: bool) -> void:
 		_layout.append([kind, transform])
 
 
-func _scatter(parent: Node3D) -> void:
+func _scatter(parent: Node3D, ground: HeightMapShape3D, cell: float) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://scripts/shaders/frontier_rock.gdshader")
 	material.set_shader_parameter("cliff", load("res://assets/frontier/cliff_side_diff_1k.jpg"))
@@ -146,6 +146,9 @@ func _scatter(parent: Node3D) -> void:
 	var region := "jal" if _jal else "wafra"
 	material.set_shader_parameter("survey", load("res://assets/frontier/" + region + "_light.png"))
 	var lean := PostFX.light_terrain()
+	material.set_shader_parameter("lean", lean)
+	var heights := ground.map_data if _jal else PackedFloat32Array()
+	var n := ground.map_width
 	var scans: Array[Mesh] = []
 	for model in STONE.NAMES:
 		scans.append(load("res://assets/frontier/" + model + ".obj"))
@@ -154,9 +157,20 @@ func _scatter(parent: Node3D) -> void:
 		var group := MultiMesh.new()
 		group.mesh = scans[key.y]
 		group.transform_format = MultiMesh.TRANSFORM_3D
+		group.use_custom_data = _jal
 		group.instance_count = transforms.size()
 		for i in transforms.size():
 			group.set_instance_transform(i, transforms[i])
+			if _jal:
+				# Use the same central differences as FrontierSurface so
+				# embedded scans share the light of the parent cliff.
+				var point: Vector3 = transforms[i].origin
+				var x := roundi(point.x / cell + (n - 1) * .5)
+				var z := roundi(point.z / cell + (n - 1) * .5)
+				var j := z*n + x
+				var normal := Vector3(heights[j-1] - heights[j+1], 2.,
+					heights[j-n] - heights[j+n]).normalized()
+				group.set_instance_custom_data(i, Color(normal.x, normal.y, normal.z, 0.))
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = group
 		instance.material_override = material

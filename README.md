@@ -12,6 +12,12 @@ Choose your driver in the **Garage** for every mode. Two local players can brows
 [![Two players choosing their drivers for offline co-op](docs/evidence/garage/coop.jpg)](docs/ONE-GARAGE.md)
 
 
+## Majlis · 0.14.0
+
+[![Amal, a glass artist from Al Rai, in the driver gallery](docs/evidence/majlis/amal.jpg)](docs/MAJLIS.md)
+
+Open **32 Drivers** with **G / L1 / LB** at the title. Browse with the stick or arrows. Press **Enter / Cross / A** to hear each driver's Arabic signature call. Six drivers are playable. The other 26 join the Dust Crown field as AI rivals. [Meet everyone and see the new finishes](docs/MAJLIS.md).
+
 ## Living Frontiers
 
 Choose **Play → Dust Crown** and pick **Jal Al-Zor** or **Wafra Frontier**. Try the climb northeast of the Quarry or take the eastbound jump south of Glass Farms. Both worlds also support **Dust Duos**. Start a fresh room with [matching clients and server](docs/LIVING-FRONTIERS.md#rollout).
@@ -22,7 +28,7 @@ Choose **Play → Dust Crown** and pick **Jal Al-Zor** or **Wafra Frontier**. Tr
 
 ## Steam playtesting
 
-[Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. The [First Light release checklist](docs/FIRST-LIGHT.md) covers the offline demo, the 32-person illustrated field, authorized online careers and public testing. Steam packages default to original illustrations and radio tones. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.
+[Build the private App 480 edition and test Friends & Party](docs/STEAM.md). Choose **Friends** to invite your crew. The leader hosts a room, everyone follows from the menu and each driver readies up. The [First Light release checklist](docs/FIRST-LIGHT.md) covers the offline demo, the 32-person illustrated field, authorized online careers and public testing. Steam and standalone builds share all 32 painted portraits and 56 recorded lines. [Review the cast, credits and AI disclosure](docs/STEAM_RIGHTS.md) before public release.
 
 [![Junkyard Heat Steam key art](docs/evidence/first-light/capsules.jpg)](docs/STEAM_ART.md)
 

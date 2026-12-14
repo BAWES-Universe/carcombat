@@ -1,5 +1,7 @@
 # First Light · 0.13.0
 
+> This report describes revision `4e52375`. [Majlis](MAJLIS.md) replaces the vector cast, radio policy and special presentation. Use the [current release instructions](STEAM_BUILD.md) and [media review](STEAM_RIGHTS.md) for new builds.
+
 **Release decision** — prepare Coming Soon, hold paid access. An unsigned Windows build, local network rehearsal and software-rendered captures are useful for review. They cannot establish that a customer can install from Steam, play on their Deck and complete an online match on Maincloud.
 
 [![First Light store and library art](evidence/first-light/capsules.jpg)](STEAM_ART.md)

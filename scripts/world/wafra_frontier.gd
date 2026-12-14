@@ -57,7 +57,7 @@ func _new_body(parent: Node3D, p: Vector3, tag: String) -> void:
 	parent.add_child(_body)
 
 
-func _block(p: Vector3, size: Vector3, tint: Color) -> void:
+func _block(p: Vector3, size: Vector3, tint: Color) -> CollisionShape3D:
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -65,11 +65,13 @@ func _block(p: Vector3, size: Vector3, tint: Color) -> void:
 	collision.position = p - _body.position
 	_body.add_child(collision)
 	box(p, size, tint)
+	return collision
 
 
 func _bridge(parent: Node3D, p: Vector3) -> void:
 	_new_body(parent, p, "WadiBridge")
-	ArenaKit.box_body(parent, "Causeway", p + Vector3.DOWN * 0.36, Vector3(128, 0.72, 20), _road)
+	var road := ArenaKit.box_body(parent, "Causeway", p + Vector3.DOWN * 0.36, Vector3(128, 0.72, 20), _road)
+	road.set_meta(&"rival_road", true)
 	for s: int in [-1, 1]:
 		_block(p + Vector3(19 * s, -4.8, 0), Vector3(2.1, 9, 16), CREAM)
 		box(p + Vector3(19 * s, -1.72, 0), Vector3(5.7, 1.3, 19.8), WHITE)
@@ -89,7 +91,10 @@ func _bridge(parent: Node3D, p: Vector3) -> void:
 func _deck(parent: Node3D, p: Vector3) -> void:
 	# A loading dock with a north-south tunnel. The ramps meet flush at
 	# roof level. Corner posts provide cover without sealing off the yard.
-	_block(p + Vector3.UP * 5.56, Vector3(24, 0.88, 22), CREAM)
+	# Only the deck is a road. Its posts and the nearby pallet stacks
+	# share the same StaticBody3D, so mark the individual shape.
+	var deck := _block(p + Vector3.UP * 5.56, Vector3(24, 0.88, 22), CREAM)
+	deck.set_meta(&"rival_road", true)
 	for side: int in [-1, 1]:
 		for z: int in [-1, 1]:
 			_block(p + Vector3(10 * side, 2.57, 9 * z), Vector3(2.2, 5.2, 2.2), INK)
@@ -97,6 +102,7 @@ func _deck(parent: Node3D, p: Vector3) -> void:
 		box(p + Vector3(0, 5.51, 11.01 * side), Vector3(24.2, 0.62, 0.22), RUST)
 		var ramp := StaticBody3D.new()
 		ramp.name = "DockRamp"
+		ramp.set_meta(&"rival_road", true)
 		ramp.position = p + Vector3(24 * side, -0.07, 0)
 		ramp.rotation.y = side * PI / 2.0
 		var mesh := MeshInstance3D.new()

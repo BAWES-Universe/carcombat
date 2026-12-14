@@ -1,7 +1,8 @@
 """Process CC0 Poly Haven scans into small, normalized single-material meshes.
 Download each model's 1k glTF and .bin into one folder (textures aren't used).
 blender -b -t 2 -P tools/blender/frontier_rocks.py -- /path/to/scans
-The collision hulls are generated here too. Nothing depends on Blender at runtime.
+The collision hulls are generated here too. For this offline step only,
+install SciPy in Blender's Python. No runtime dependency.
 """
 from pathlib import Path
 import json
@@ -10,6 +11,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
+from scipy.spatial import ConvexHull
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(sys.argv[-1])
@@ -79,7 +81,12 @@ def make(key, tris):
             f.write("f " + " ".join(f"{i+1}//{i+1}" for i in p.vertices) + "\n")
     print(key, len(mesh.vertices), len(mesh.polygons), flush=True)
     coarse = reduce(mesh.copy(), 44)
-    return ", ".join(point(v.co).replace(" ", ", ") for v in coarse.vertices)
+    # Decimation may leave hundreds of interior vertices on disconnected
+    # scan fragments. Cull only non-extrema of the actual rounded float32
+    # cloud passed to the physics server. Keep the original vertex order.
+    coords = np.array([point(v.co).split() for v in coarse.vertices], dtype=np.float32)
+    hull = ConvexHull(coords)
+    return ", ".join(f"{v:.5f}" for v in coords[hull.vertices].flat)
 
 
 DEST.mkdir(exist_ok=True)

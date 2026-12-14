@@ -15,6 +15,8 @@ var _demo := OS.has_feature("steam_demo")
 var deck := false
 var panel
 var _api
+var _pad_identity := false
+var _pad_poll := 0.0
 var _poll := 0.0
 var _overlay_active := false
 var _transition := false
@@ -32,6 +34,10 @@ func _ready() -> void:
 		if app > 0 and _api.steamInit(app, false):
 			if _api.getAppID() == app and _api.getSteamID() > 0:
 				connected = true
+				# Optional even on Steam. Missing APIs fall back to SDL metadata.
+				if _api.has_method("inputInit") and _api.has_method("inputShutdown") and \
+						_api.has_method("getControllerForGamepadIndex") and _api.has_method("getInputTypeForHandle"):
+					_pad_identity = _api.inputInit(false)
 				deck = OS.get_environment("SteamDeck") == "1" or _api.isRunningOnSteamHardware() == ClassDB.class_get_integer_constant(_api.get_class(), "STEAM_HARDWARE_TYPE_STEAM_DECK")
 				UserSettings.deck = deck
 				if not _demo:
@@ -81,6 +87,8 @@ func _exit_tree() -> void:
 	if connected:
 		if not _demo:
 			social.stop()
+		if _pad_identity:
+			_api.inputShutdown()
 		_api.steamShutdown()
 	DIAG.finish()
 
@@ -89,6 +97,11 @@ func _process(delta: float) -> void:
 	if not connected:
 		return
 	_api.run_callbacks()
+	if _pad_identity:
+		_pad_poll -= delta
+		if _pad_poll <= 0:
+			_pad_poll = 1.0
+			UITheme.PADS.refresh_steam(_api)
 	progress.tick(delta)
 	if _overlay_active and get_tree().current_scene:
 		var menu = get_tree().current_scene.get_node_or_null("MatchMenu")

@@ -76,7 +76,8 @@ func _ready() -> void:
 	if opts == null and get_tree().current_scene == self:
 		opts = {}
 	if opts != null:
-		game = GameMode.create("online" if opts.has("online") else str(opts.get("mode", "deathmatch")))
+		var local_pair: bool = not opts.has("online") and opts.get("seats") in ["duel", "coop"]
+		game = GameMode.create("online" if opts.has("online") else str(opts.get("mode", "deathmatch")), local_pair)
 		game.name = "Game"
 		game.main = self
 		game.player_car = car

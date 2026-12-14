@@ -29,3 +29,10 @@ ssfn*
 config.vdf
 loginusers.vdf
 *.sentry
+
+# Keep past reports working. New review footage goes to CI artifacts.
+/docs/evidence/**/*.mp4
+/docs/evidence/**/*.webm
+/docs/evidence/**/*.mov
+/docs/evidence/**/*.mkv
+/docs/evidence/**/*.avi

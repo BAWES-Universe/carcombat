@@ -162,6 +162,35 @@ func _routes(hub: Playlist) -> void:
 	_check(_local.size() == 5 and _local[4].coop and _local[4].mode == "clash" and _local[0].mode == "clash" and _local[0].bots == 0
 		and _local[1].mode == "clash" and _local[1].bots == 2 and _local[2].seats == "coop"
 		and _local[3].seats == "duel" and _stories == [false, true], "split rivals, bots and Heatball teams")
+	_local.clear()
+	hub.focus_arena("jal")
+	for id in ["royale", "duos"]:
+		_choose(hub, id)
+	hub.open_arenas()
+	_check(hub._picker._ids == ["wafra", "jal"], "local full field stays on a frontier")
+	hub._picker.select_arena("wafra")
+	hub._picker.confirm()
+	for id in ["royale", "duos", "bounty", "rush", "tour"]:
+		_choose(hub, id)
+	_check(_local.size() == 7, "all local competition modes reach Garage")
+	for i in 4:
+		var pair := i % 2 == 1
+		var opts := _local[i]
+		_check(opts.mode == ("duos" if pair else "royale") and opts.seats == ("coop" if pair else "duel")
+			and opts.map == ("jal" if i < 2 else "wafra") and opts.bots == 30 and not opts.has("online"),
+			"full local grid %s %s" % [opts.mode, opts.map])
+	_check(_local[4].bounty and _local[5].mode == "rush" and _local[5].seats == "duel"
+		and _local[6].split_cup == 0, "split Bounty, 965 Rush and Final Call")
+	hub.toggle_split()
+	hub.focus_arena("jal")
+	hub.toggle_split()
+	_check(hub.mode == "royale" and hub.arena_id() == "jal", "adding P2 keeps the selected frontier")
+	_choose(hub, "night_crew")
+	_check(_local.back().get("night_crew", false) and _local.back().coop, "Night Shift co-op beside Driver Duel")
+	hub.toggle_split()
+	_check(hub.mode == "story", "leaving the crew returns to solo Night Shift")
+	hub.toggle_split()
+	_check(hub.mode == "night_crew", "adding P2 brings the story to split screen")
 
 
 ## Preserve the actual title -> hub -> host route. Observe the network

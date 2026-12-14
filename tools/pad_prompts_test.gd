@@ -36,6 +36,7 @@ func _run() -> void:
 	_check(not UITheme.PADS.is_sony("Wireless Controller", 0, ""), "ambiguous names stay generic")
 	UserSettings.load_settings()
 	UserSettings.reset_defaults()
+	_mixed_controllers()
 	UITheme.apply(root)
 	var screen := SettingsMenu.new()
 	root.add_child(screen)
@@ -219,3 +220,63 @@ func _seat_checks(screen: SettingsMenu) -> void:
 	_check(not screen._share.visible and not InputMap.has_action("p2_jump")
 		and UserSettings.action_for("jump", 1) == "jump" and UserSettings.pad_label("jump", 1) == "Y",
 		"Use P1 layout removes aliases and restores shared controls")
+
+
+# These SDL identities are deliberately non-contiguous. Steam's emulated
+# gamepad index and the handle it yields are both different from the IDs.
+class SteamFixture:
+	func getControllerForGamepadIndex(index: int) -> int:
+		return 101 if index == 3 else (151 if index == 0 else 0)
+
+	func getInputTypeForHandle(handle: int) -> int:
+		return 13 if handle == 101 else 14
+
+
+func _mixed_controllers() -> void:
+	var pads := UITheme.PADS
+	var ids := [8, 12]
+	var first := SeatInput.new(0, true)
+	var guest := SeatInput.new(1, true)
+	first._pair = SeatInput.assign(ids, [])
+	guest._pair = first._pair
+	pads._families[8] = pads.native_family("DualSense", "", {"vendor_id": 0x054c})
+	pads._families[12] = pads.native_family("Xbox 360 Controller", "", {"vendor_id": 0x045e})
+	for id in ids:
+		var button := InputEventJoypadButton.new()
+		button.device = id
+		button.button_index = JOY_BUTTON_A
+		button.pressed = true
+		pads.observe(button)
+		first.observe(button)
+		guest.observe(button)
+		_check(pads.join_keys(ids, false) == ["OPTIONS", "START"], "mixed Join is independent of the last pad")
+	var views := [{"seat_controls": first}, {"seat_controls": guest}]
+	_check(UITheme.pair_keys(views, "ENTER", "A") == ["CROSS", "A"]
+		and UITheme.pair_keys(views, "ESC", "START") == ["OPTIONS", "START"], "results show both actual controllers")
+	_check(first.label("jump") == "CROSS" and guest.label("jump") == "A", "split pad faces follow the assigned seat")
+	_check(first.label("field_map") == "CREATE" and guest.label("field_map") == "BACK", "split map keys match the devices")
+	_check(pads.join_keys([12], true) == ["P", "START"] and pads.join_keys([], true) == ["P"],
+		"keyboard and guest can join independently")
+	pads._families[12] = pads.native_family("Xbox Wireless Controller", "", {})
+	_check(pads.join_keys(ids, false) == ["OPTIONS", "MENU"], "modern Xbox Menu")
+	pads._families[12] = pads.native_family("Wireless Controller", "", {"vendor_id": 0x054c, "product_id": 0x09cc})
+	_check(UITheme.pair_keys(views, "ENTER", "A") == ["CROSS"], "matching results keys deduplicate")
+	_check(pads.join_keys(ids, false) == ["OPTIONS"] and guest.label("field_map") == "SHARE",
+		"matching starts deduplicate while PS4 retains Share")
+	var steam := SteamFixture.new()
+	_check(pads.steam_family(steam, {"steam_input_index": 3, "xinput_index": 0}) == "playstation",
+		"Steam Input resolves translated PlayStation using the actual slot")
+	_check(pads.steam_family(steam, {"xinput_index": 0}) == "xbox" and pads.steam_family(steam, {}) == ""
+		and pads.steam_family(steam, {"steam_input_index": 2}) == "", "Deck and missing handle fallbacks")
+	UserSettings.p2_prompt_style = "xbox"
+	_check(guest.label("jump") == "A" and first.label("jump") == "CROSS", "P2 glyph override is independent")
+	UserSettings.save_settings()
+	UserSettings.p2_prompt_style = "auto"
+	UserSettings.load_settings()
+	_check(UserSettings.p2_prompt_style == "xbox", "P2 glyph preference persists")
+	UserSettings.p2_prompt_style = "auto"
+	pads._translated[12] = "ps4"
+	pads._connection(12, false)
+	_check(not pads._families.has(12) and not pads._translated.has(12), "hotplug forgets both native and Steam metadata")
+	pads._connection(8, false)
+	UserSettings.reset_defaults()

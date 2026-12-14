@@ -5,7 +5,9 @@ const RULES := preload("res://scripts/game/storm_rules.gd")
 const FRONT := preload("res://scripts/shaders/shamal.gdshader")
 const OVERLAY := preload("res://scripts/ui/storm_instruments.gd")
 
+const SPECTATOR := preload("res://scripts/ui/spectator_strip.gd")
 var game
+var _split := false
 var frontier := false
 var supply := {}
 var run_left := 0
@@ -35,6 +37,8 @@ var _layer: CanvasLayer
 func _init(owner_game) -> void:
 	game = owner_game
 	name = "Shamal"
+	var views = game.get("cameras")
+	_split = views is Array and views.size() == 2
 	frontier = RULES.is_frontier(game.map.id)
 	if frontier:
 		times = RULES.FRONTIER_TIMES
@@ -76,8 +80,8 @@ func _ready() -> void:
 	_layer.layer = 8
 	_layer.visible = false
 	add_child(_layer)
-	if game is OnlineMode and game.couch_session:
-		# The online split HUD owns the storm clock and both danger strips.
+	if _split:
+		# The split HUD owns the storm clock and both danger strips.
 		for i in 2:
 			_layer.add_child(preload("res://scripts/ui/frontier_chart.gd").new(self, game, i, true))
 	else:
@@ -120,7 +124,9 @@ func reset() -> void:
 	_guest_dead_time = 0.0
 	_dead_time = 0.0
 	if game.cam != null:
-		game.cam.target = game.player_car
+		game.cam.return_to_driver(game.player_car)
+	if _split:
+		game.cameras[1].return_to_driver(game.seats[1].car)
 
 
 func _seed() -> int:
@@ -155,24 +161,22 @@ func _process(delta: float) -> void:
 		_material.set_shader_parameter("elapsed", game.flow.time_in_state)
 		_material.set_shader_parameter("pressure", 0.25 if not closing else 1.0)
 		_material.set_shader_parameter("edge_size", radius)
-	if game is OnlineMode and game.couch_session and not game.seats[1].alive:
+	if _split and not game.seats[1].alive:
 		_guest_dead_time += delta
 		if _guest_dead_time > 1.35 and (not is_instance_valid(watching_guest) or not watching_guest.alive):
 			switch_view(1, 1)
-	elif watching_guest != null:
+	elif _split and (_guest_dead_time > 0.0 or watching_guest != null):
 		watching_guest = null
-		game.cameras[1].target = game.seats[1].car
-		game.cameras[1].snap_to_target()
+		game.cameras[1].return_to_driver(game.seats[1].car)
 		_guest_dead_time = 0.0
 	if not game.player.alive:
 		_dead_time += delta
 		if _dead_time > 1.35 and (not is_instance_valid(watching) or not watching.alive):
 			switch_view(1)
-	elif watching != null:
-		# Covers a reconnect where the server restored a living seat.
+	elif _dead_time > 0.0 or watching != null:
+		# Revives and reconnects can arrive even before the first camera cut.
 		watching = null
-		game.cam.target = game.player_car
-		game.cam.snap_to_target()
+		game.cam.return_to_driver(game.player_car)
 		_dead_time = 0.0
 
 
@@ -195,36 +199,21 @@ func _supply_window(seconds_per_unit: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if (
-		game.state != GameMode.PLAYING
-		or (game.player.alive and not (game is OnlineMode and game.couch_session))
-		or not event.is_pressed()
-		or event.is_echo()
-	):
-		return
-	if event is InputEventJoypadMotion:
-		return
-	var pause = game.main.get_node_or_null("MatchMenu")
-	if pause and pause.visible:
-		return
-	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
-		var index := 0
-		if game is OnlineMode and game.couch_session:
-			if game.seats[1].car.input_source.accepts(event):
-				index = 1
-			elif not game.seats[0].car.input_source.accepts(event):
-				return
-			if game.seats[index].alive:
-				return
-		switch_view(-1 if event.is_action_pressed("ui_left") else 1, index)
+	var seat := SPECTATOR.seat_for(game, event, _split)
+	if seat >= 0:
+		switch_view(-1 if event.is_action_pressed("ui_left") else 1, seat)
 		get_viewport().set_input_as_handled()
 
 
 func switch_view(direction: int, seat := 0) -> void:
+	if seat != 0 and (not _split or seat != 1):
+		return
+	var owner_car = game.player if seat == 0 else game.seats[1]
+	if owner_car.alive:
+		return
 	var seats := survivors()
 	if game.mode_id() == "duos":
 		# Do not let an eliminated player scout opponents for a living ally.
-		var owner_car = game.player if seat == 0 else game.seats[1]
 		var ally = preload("res://scripts/game/duos.gd").partner(game, owner_car)
 		if ally and ally.alive:
 			seats = [ally]
@@ -238,9 +227,8 @@ func switch_view(direction: int, seat := 0) -> void:
 		watching = next
 	else:
 		watching_guest = next
-	camera.target = next.car
-	camera.end_kill_cam(false)
-	camera.snap_to_target()
+	if current != next or camera.target != next.car:
+		camera.watch_car(next.car)
 
 
 func survivors() -> Array:

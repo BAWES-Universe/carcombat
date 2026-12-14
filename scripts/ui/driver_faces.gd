@@ -46,7 +46,7 @@ static var _order := CROPS.keys()
 
 
 static func path_for(id: String) -> String:
-	return "res://assets/%s/%s.png" % ["challengers" if INVITED.guest(id) else "drivers", id]
+	return "res://assets/%s/%s.webp" % ["challengers" if INVITED.guest(id) else "drivers", id]
 
 
 static func cell_for(id: String) -> Rect2i:

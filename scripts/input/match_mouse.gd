@@ -24,10 +24,8 @@ func _init(game: GameMode, menu: MatchMenu) -> void:
 
 func _ready() -> void:
 	_dev = get_parent().get_node_or_null("DevOverlay")
-	var views = _game.get("cameras")
-	if views is Array and views.size() > 1:
-		# Co-op Heatball puts the second driver on car 3.
-		_second_car = views[1].target
+	_second_car = SeatInput.local_car(_game, 1)
+	if _second_car:
 		_second = _second_car.active_input() as LocalCarInput
 	get_window().focus_exited.connect(_lost_focus)
 	get_window().focus_entered.connect(_regained_focus)

@@ -10,6 +10,12 @@ Every build contains the same cast. That includes Windows, Steam, the Playtest a
 | Radio and combat cues | Six synthesized cabin tones, effects and game score | [Asset credits](../assets/CREDITS.md) |
 | Store illustrations | Separate, excluded from game builds | [OpenAI backgrounds based on game renders](STEAM_ART.md) |
 
+## Portrait masters
+
+The six Garage and 26 challenger files are lossless WebP at the same 768 × 768 resolution the gallery used in Majlis. Original PNGs are archived at `593a365`. The HUD atlas remains a separate 2048 × 1024 PNG. Steam and portable exports share mipmapped textures with one lossy encode at 0.96 quality. Recheck the changed names and hashes before a public release. **A signature for the Majlis PNG inventory cannot authorize the new inventory.**
+
+For future changes, keep the original illustration in the private rights record. Prepare a lossless 768 × 768 WebP with transparency and retain the authored import preset. Rebuild the HUD atlas with `tools/branding/grid_faces.gd` when changing the lineup or a portrait, then check the result visually. Re-run the media ledger and worksheet steps for the updated cast.
+
 ## Review the exact submission
 
 From a clean checkout using Python 3.10 or newer, run these checks in PowerShell. The last command creates a blank private worksheet outside Git. Use a new filename for each review.

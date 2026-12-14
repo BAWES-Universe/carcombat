@@ -79,7 +79,7 @@ func _duel(id: String, p, rival, sp: SpecialWeapons) -> void:
 	var skin: CarVisual = p.car.get_node("Visual")
 	var path := "car_%s_body.glb" % id
 	_check(id + " body, decal and portrait", skin.body.scene_file_path.ends_with(path)
-		and skin.pearl and ResourceLoader.exists("res://assets/drivers/%s.png" % id)
+		and skin.pearl and ResourceLoader.exists(preload("res://scripts/ui/driver_faces.gd").path_for(id))
 		and skin._markers.has("MG_L") and skin._markers.has("Rocket_R"))
 	p.shield = 0.0
 	p.car.global_position = Vector3(0, 20, 0)

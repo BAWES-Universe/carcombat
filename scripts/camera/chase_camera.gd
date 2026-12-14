@@ -65,6 +65,151 @@ var _kc_center := Vector3.ZERO
 var _kc_killer: Node3D = null
 var _kc_base := 0.0            ## bearing (radians) of the camera around the blast, killer-opposite side
 
+
+# A broadcast cut owns a camera, never the survivor's input. The unmodified
+# driving FOV, chase arm and target mode are restored when the owner returns.
+var watching := false
+var wide_view := false
+var _crane := 0.0
+var _wide_mix := 0.0
+var _kc_from := 0.0
+var _watched_tag: Label3D
+
+
+# A bot's floating plate would sit right over its roof from above. Keep
+# that plate visible to the other player unless both follow the same bot.
+# The default world layer is 1. Layers 17 and 18 are seat-local exclusions.
+func _subject_plate(subject: Node3D) -> void:
+	var seat := seat_controls.seat if seat_controls else 0
+	var own := 1 << (16 + seat)
+	var other := 1 << (17 - seat)
+	if is_instance_valid(_watched_tag):
+		_watched_tag.layers = other if _watched_tag.layers == 0 else 1
+	var combat := subject.get_node_or_null("Combat") as Combatant if subject else null
+	_watched_tag = combat._tag if combat else null
+	set_cull_mask_value(17 + seat, not is_instance_valid(_watched_tag))
+	if is_instance_valid(_watched_tag):
+		_watched_tag.layers = 0 if _watched_tag.layers == other else own
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_watched_tag):
+		_subject_plate(null)
+
+
+func watch_car(subject: Node3D) -> void:
+	end_kill_cam(false)
+	watching = true
+	target = subject
+	_subject_plate(subject)
+	_hold_until = 0
+	shake = 0.0
+	snap_to_target()
+	_crane = 0.0
+	_wide_mix = float(wide_view)
+	_watch_step(0.0)
+
+
+func return_to_driver(driver: Node3D) -> void:
+	if watching:
+		_subject_plate(null)
+	watching = false
+	wide_view = false
+	_crane = 0.0
+	kc_active = false
+	_kc_killer = null
+	target = driver
+	_speed_fov = fov_base
+	fov = fov_base
+	snap_to_target()
+
+
+func _watch_step(delta: float) -> void:
+	# Keep the subject on the lower third, even when a bot reverses,
+	# teleports between distant spawns or rolls across a ridge. Ease yaw,
+	# never the arm's endpoints, which would swing through the chassis.
+	var forward := -target.global_basis.z
+	forward.y = 0.0
+	if forward.length_squared() > 0.1:
+		var yaw := _heading.signed_angle_to(forward, Vector3.UP)
+		_heading = _heading.rotated(Vector3.UP, yaw * (1.0 - exp(-4.3 * delta))).normalized()
+	_rear = false
+	if delta > 0.0 and controls_enabled and seat_controls and not is_instance_valid(map_focus):
+		_rear = seat_controls.pressed("cam_rear")
+		if seat_controls.tapped("cam_target"):
+			wide_view = not wide_view
+			center_mouse()
+		elif seat_controls.tapped("cam_center"):
+			center_mouse()
+		elif not _rear:
+			_stick_look(seat_controls.look_vector(), delta)
+	_wide_mix = lerpf(_wide_mix, float(wide_view), 1.0 if UserSettings.reduced_motion else 1.0 - exp(-5.0 * delta))
+	var pivot := target.global_position + Vector3.UP * 1.05
+	global_position = pivot - _heading * lerpf(14.5, 21.5, _wide_mix) + Vector3.UP * lerpf(5.2, 13.0, _wide_mix)
+	_apply_orbit(pivot, 0.0, delta)
+	_broadcast_collision(pivot, delta)
+	look_at(pivot, Vector3.UP)
+	rotate_object_local(Vector3.RIGHT, deg_to_rad(5.0))
+	fov = lerpf(58.0, 62.0, _wide_mix)
+
+
+# If the usual boom would retract into the driver, try looking over the
+# obstruction. A tunnel ceiling can still force a short shot. Retain the
+# longer clear boom in that case. The extra ray is only needed near cover.
+func _broadcast_collision(pivot: Vector3, delta: float, driving := false) -> void:
+	if not collide:
+		return
+	var arm := global_position - pivot
+	var length := arm.length()
+	if length < 0.5 or Vector2(arm.x, arm.z).length_squared() < 0.001:
+		return
+	var flat := Vector3(arm.x, 0, arm.z).normalized()
+	var elevation := asin(clampf(arm.y / length, -1.0, 1.0))
+	var previous := _pull
+	_pull = 1.0
+	_resolve_collision(pivot, delta)
+	var obstructed := _pull < (0.43 if driving else 0.63)
+	if driving and not obstructed and _crane <= 0.0 and _pull > previous:
+		_pull = lerpf(previous, _pull, 1.0 - exp(-3.0 * delta))
+		global_position = pivot + arm * _pull
+	if not obstructed and _crane <= 0.0:
+		return
+	# Always probe the normal boom first. Easing down until the ray hits
+	# the very same wall again would cause a repeated, distracting bounce.
+	var clipped := global_position
+	var normal_pull := _pull
+	var high := deg_to_rad(69.0) if obstructed else move_toward(_crane, 0.0, 1.3 * delta)
+	if high <= elevation:
+		_crane = 0.0
+		return
+	global_position = pivot + (flat * cos(high) + Vector3.UP * sin(high)) * length
+	_pull = 1.0
+	_resolve_collision(pivot, delta)
+	if global_position.distance_to(pivot) + 0.01 >= clipped.distance_to(pivot):
+		_crane = high
+	else:
+		global_position = clipped
+		_pull = normal_pull
+		_crane = 0.0
+
+
+# Pan around the wreck without crossing its centre on a head-on KO.
+# Limit the killer's influence so a long-range hit cannot pull the wreck
+# or the surrounding battle out of the shot.
+func _split_kill_step(delta: float) -> void:
+	var eased := smoothstep(0.0, 1.1, _kc_t)
+	var angle := _kc_from if UserSettings.reduced_motion else lerp_angle(_kc_from, _kc_base + 0.3, eased)
+	var origin := _kc_center + Vector3.UP * 1.3
+	var radius := 15.0 if UserSettings.reduced_motion else lerpf(12.0, 16.5, eased)
+	global_position = origin + Vector3(cos(angle) * radius, 0.43 * radius, sin(angle) * radius)
+	_broadcast_collision(origin, delta)
+	var focus := origin
+	if is_instance_valid(_kc_killer):
+		focus += (_kc_killer.global_position - _kc_center).limit_length(13.0) * 0.26
+	look_at(focus, Vector3.UP)
+	fov = 59.0
+
+
 func _ready() -> void:
 	top_level = true
 	add_child(_wake)
@@ -181,6 +326,10 @@ func _physics_process(delta: float) -> void:
 		_wake.clear()
 		return
 
+	if watching:
+		_watch_step(delta)
+		return
+
 	if kc_active:
 		_kill_cam_step(delta)
 		return
@@ -234,7 +383,12 @@ func _physics_process(delta: float) -> void:
 	var pivot := t.origin + Vector3.UP * 1.3
 	_apply_orbit(pivot, speed, delta)
 	if collide:
-		_resolve_collision(pivot, delta)
+		if split:
+			# A low wall against the boot used to put a split camera
+			# inside the car. Carry the view above it until the lane clears.
+			_broadcast_collision(pivot, delta, true)
+		else:
+			_resolve_collision(pivot, delta)
 
 	_look = _look.lerp(look_target, 1.0 - exp(-pos_lerp * 1.4 * delta))
 
@@ -247,7 +401,10 @@ func _physics_process(delta: float) -> void:
 		global_position += n * shake * 0.6
 		shake = maxf(shake - shake_decay * delta, 0.0)
 
-	look_at(_orbit * _look, Vector3.UP)
+	var aim := _orbit * _look
+	if split and _crane > 0.0:
+		aim = aim.lerp(pivot, smoothstep(0.22, 1.15, _crane) * 0.90)
+	look_at(aim, Vector3.UP)
 	if _bank:
 		rotate_object_local(Vector3.BACK, _bank * strength)
 	# A short lift for each shot, local to this seat. The camera spring
@@ -430,6 +587,8 @@ func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
 	_kc_center = center
 	_kc_killer = killer if (killer != null and is_instance_valid(killer)) else null
 	var away := Vector3(global_position.x - center.x, 0.0, global_position.z - center.z)
+	_kc_from = atan2(away.z, away.x)
+	_crane = 0.0
 	if _kc_killer:
 		var k := _kc_killer.global_position
 		var d := Vector3(center.x - k.x, 0.0, center.z - k.z)
@@ -453,6 +612,7 @@ func end_kill_cam(snap := true) -> void:
 
 ## A broadcast cut between survivors must not fly through the arena.
 func snap_to_target() -> void:
+	_crane = 0.0
 	clear_signature_focus()
 	center_mouse()
 	_rear = false
@@ -475,6 +635,9 @@ func _kill_cam_step(delta: float) -> void:
 	_kc_t += delta
 	if _kc_t > KC_MAX_S:
 		end_kill_cam(true)
+		return
+	if seat_controls is SeatInput and seat_controls.split:
+		_split_kill_step(delta)
 		return
 	var k := clampf(_kc_t / 2.0, 0.0, 1.0)
 	# Slow sweep round the wreck, pulling out as it burns.

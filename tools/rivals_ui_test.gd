@@ -327,7 +327,7 @@ func _lobby() -> void:
 			row.identity = NetSession.rival_identity(n - 1)
 			row.name = "Rashed 99"
 			complete = complete and INVITED.name_for(row) == INVITED.info(who).driver.capitalize()
-			complete = complete and ResourceLoader.exists("res://assets/challengers/" + who + ".png")
+			complete = complete and ResourceLoader.exists(preload("res://scripts/ui/driver_faces.gd").path_for(who))
 			lines[INVITED.info(who).line] = true
 		else:
 			who = CarRoster.ORDER[n - 1]

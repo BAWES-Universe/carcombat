@@ -46,6 +46,11 @@ var car                      ## the CarController this skins (set by car.gd)
 var variant := "hero"
 var body: Node3D
 var _loaded_style := ""
+# PackedScene instances keep the meshes, but not their source scene.
+# Keep one reference per live skin so a cold 32-car grid parses seven
+# files once, including when a player skips the Garage prefetch.
+var _body_source: PackedScene
+var _wheel_source: PackedScene
 var pearl := false
 var night := false
 var wheels: Array[Node3D] = []    ## steer pivots
@@ -88,7 +93,7 @@ func _build() -> void:
 		_flake_noise.noise = fn
 	_paint_mat.set_shader_parameter("noise_tex", _flake_noise)
 
-	var wheel_scene: PackedScene = load(WHEEL_PATH)
+	_wheel_source = load(WHEEL_PATH)
 	for i in WHEEL_XZ.size():
 		var pivot := Node3D.new()
 		pivot.name = "Wheel_%d" % i
@@ -97,7 +102,7 @@ func _build() -> void:
 		var spinner := Node3D.new()
 		spinner.name = "Spin"
 		pivot.add_child(spinner)
-		var w: Node3D = wheel_scene.instantiate()
+		var w: Node3D = _wheel_source.instantiate()
 		if WHEEL_XZ[i].x < 0.0:
 			w.rotation_degrees.y = 180.0   # dish faces outward on the left side
 		spinner.add_child(w)
@@ -118,7 +123,8 @@ func _load_skin() -> void:
 		body.hide()
 		body.queue_free()
 		_markers.clear()
-	body = (load(path) as PackedScene).instantiate()
+	_body_source = load(path)
+	body = _body_source.instantiate()
 	body.name = "Body"
 	add_child(body)
 	_reskin(body)

@@ -18,7 +18,7 @@ const POSTER := Rect2(469, 129, 757, 336)
 const MAIN := Rect2(469, 563, 285, 59)
 const SECONDARY := Rect2(766, 563, 209, 59)
 const CUSTOM := Rect2(987, 563, 239, 59)
-const SEAT := Rect2(881, 24, 345, 58)
+const SEAT := Rect2(780, 24, 446, 58)
 const VENUE := Rect2(978, 145, 228, 44)
 const FRONTIERS := [Rect2(429, 650, 248, 49), Rect2(693, 650, 248, 49)]
 const INVITE := Rect2(960, 650, 266, 49)
@@ -29,6 +29,7 @@ var mode := "ffa"
 var weather := 0
 var _road := "safat"
 var _frontier := BRIEF.FRONTIER
+var _split_frontier := BRIEF.FRONTIER
 var _course: String = RUSH.COURSES.keys()[0]
 var _last := ["ffa", "duel", "royale"]
 # A deliberate Sprint must never shrink another playlist's field.
@@ -137,13 +138,14 @@ func _preview(i: int) -> void:
 		AudioDirector.play_sfx("cycle", Vector3.ZERO, -9)
 	mode = _keys[i]
 	_last[_context()] = mode
-	# Host and Find enter the world before showing the online Garage.
-	# Give the selected venue a small dwell time to skip scrolling past.
+	# Start the large map reads while choosing a playlist. Skip scrolling
+	# past a venue and transfer the same jobs to the offline Garage.
+	var warm := arena_id() if online or BRIEF.RULES.is_frontier(arena_id()) else ""
 	if is_instance_valid(_arena_preload) and not _arena_preload.is_queued_for_deletion():
-		_arena_preload.select(arena_id() if online else "", 0.22)
-	elif online and DisplayServer.get_name() != "headless":
+		_arena_preload.select(warm, 0.22)
+	elif warm and DisplayServer.get_name() != "headless":
 		_arena_preload = preload("res://scripts/maps/arena_preload.gd").new()
-		_arena_preload.begin(self, arena_id(), 0.22)
+		_arena_preload.begin(self, warm, 0.22)
 	var path := "res://assets/%s.jpg" % M.ART[mode]
 	if mode in ["duos", "royale"]:
 		path = MapRegistry.get_def(arena_id()).thumbnail
@@ -153,7 +155,7 @@ func _preview(i: int) -> void:
 	_actions[0].accessibility_name = M.action(mode, online, split)
 	_venue.visible = online and mode not in ["heatball", "ball_coop"]
 	_actions[1].visible = online
-	_actions[2].visible = online or mode in ["ffa", "duel", "local_coop", "bounty", "royale", "rush"]
+	_actions[2].visible = online or mode in ["ffa", "duel", "local_coop", "bounty", "royale", "duos", "rush"]
 	_actions[2].accessibility_name = "Match settings" if online else ("Change course" if mode == "rush" else "Change arena")
 	var choices := _actions.filter(func(b): return b.visible)
 	for n in choices.size():
@@ -166,6 +168,12 @@ func _preview(i: int) -> void:
 	_list.queue_redraw()
 
 
+func take_loader():
+	var current = _arena_preload
+	_arena_preload = null
+	return current if is_instance_valid(current) and not current.is_queued_for_deletion() else null
+
+
 func set_online(value: bool) -> void:
 	if online != value:
 		online = value
@@ -174,8 +182,17 @@ func set_online(value: bool) -> void:
 
 
 func toggle_split() -> void:
-	if not online and mode in ["soccer_vs", "soccer_coop"]:
-		_last[1 - int(split)] = mode
+	if not online:
+		if mode in ["soccer_vs", "soccer_coop", "bounty", "rush", "tour"]:
+			_last[1 - int(split)] = mode
+		elif mode in ["story", "night_crew"]:
+			_last[1 - int(split)] = "story" if split else "night_crew"
+		elif mode in ["royale", "duos"] and BRIEF.RULES.is_frontier(arena_id()):
+			# Joining on either frontier must keep the chosen arena. A solo
+			# Sprint stays parked when the party moves to a full local field.
+			_last[1 - int(split)] = "royale"
+			_frontier = arena_id()
+			_split_frontier = _frontier
 	split = not split
 	_pad_alert = 0.0
 	AudioDirector.play_sfx("cycle", Vector3.ZERO, -6)
@@ -197,6 +214,9 @@ func restore_online(id: String, arena: String, pair: bool) -> void:
 func focus_arena(id: String) -> void:
 	if BRIEF.RULES.is_frontier(id):
 		_frontier = id
+		_split_frontier = id
+		if split and not online:
+			_last[1] = "royale"
 		_storm_maps.royale = id
 		_last[0] = "royale"
 	elif MapRegistry.has(id):
@@ -206,7 +226,7 @@ func focus_arena(id: String) -> void:
 
 func arena_id() -> String:
 	match mode:
-		"royale", "duos": return _storm_maps[mode] if online else _frontier
+		"royale", "duos": return _storm_maps[mode] if online else (_split_frontier if split else _frontier)
 		"rush": return _course
 		"heatball", "ball_coop", "soccer_vs", "soccer_coop": return "furnace"
 		"tour": return PASS.CUP[0].map
@@ -252,19 +272,29 @@ func confirm(pads: Array = Input.get_connected_joypads()) -> void:
 		_missing_pad()
 	elif online:
 		_network("host")
+	elif mode == "night_crew":
+		selected.emit({"mode": "clash", "night_crew": true, "coop": true, "career": false})
 	elif mode in ["story", "rivals"]:
 		stories.emit(mode == "rivals")
 	elif mode == "tour":
-		selected.emit(PASS.stage(0))
+		selected.emit(preload("res://scripts/game/split_cup.gd").stage(0) if split else PASS.stage(0))
 	elif mode == "rush":
-		selected.emit({"mode":"rush", "map":_course, "autostart":true})
+		var race := {"mode":"rush", "map":_course, "autostart":true}
+		if split:
+			race.merge({"seats": "duel", "career": false})
+		selected.emit(race)
 	elif mode in ["heatball", "soccer_vs", "soccer_coop"]:
 		var seats := {"heatball":"solo", "soccer_vs":"duel", "soccer_coop":"coop"}
 		selected.emit({"mode":"heatball", "seats":seats[mode]})
 	else:
 		var opts := {"mode": "deathmatch" if mode == "ffa" else mode, "map": arena_id(), "weather": AIR.CHOICES[weather]}
-		if split:
+		if split and mode in ["royale", "duos"]:
+			opts.seats = "coop" if mode == "duos" else "duel"
+			opts.bots = BRIEF.capacity(opts.map, mode) - 2
+		elif split:
 			opts.mode = "clash"
+			if mode == "bounty":
+				opts.merge({"bounty": true, "kill_target": 10, "round_time": 180.0})
 			if mode == "local_coop":
 				opts.coop = true
 			opts.bots = 0 if mode == "duel" else 2
@@ -287,32 +317,35 @@ func open_arenas(from_title := false) -> void:
 	_from_title = from_title
 	var activity := "deathmatch" if mode == "ffa" else mode
 	var current := arena_id()
-	if from_title and not online and not split:
+	if from_title and not online:
 		activity = "browse"
 		current = MapRegistry.active().id
 	elif online and mode in ["coop", "teams"]:
 		activity = "team_deathmatch"
-	elif split and not online:
+	elif split and not online and mode not in ["royale", "duos", "rush", "bounty"]:
 		activity = "clash"
 	elif not _venue.visible and (online or not _actions[2].visible):
 		activity = "deathmatch"
 	_list.hide()
 	_picker = load("res://scripts/ui/play_arenas.gd").new()
 	add_child(_picker)
-	_picker.configure(activity, current, weather, online)
+	_picker.configure(activity, current, weather, online, split and not online and activity in ["royale", "duos"])
 	_picker.picked.connect(_apply_arena)
 	_picker.cancelled.connect(_dismiss_picker.bind(true))
 
 
 func _apply_arena(id: String, sky: int) -> void:
 	if _from_title:
-		if not online and not split:
+		if not online:
 			# A title selection is an explicit destination on either tab.
-			mode = "royale" if BRIEF.RULES.is_frontier(id) else "ffa"
+			if BRIEF.RULES.is_frontier(id):
+				mode = "duos" if split and mode == "duos" else "royale"
+			else:
+				mode = "ffa"
 			_last[2] = mode
-			if mode == "royale":
-				_storm_maps.royale = id
-		elif (online and not _venue.visible) or (not online and not _actions[2].visible):
+			if mode in ["duos", "royale"]:
+				_storm_maps[mode] = id
+		elif not _venue.visible:
 			mode = "ffa"
 		_last[_context()] = mode
 	match mode:
@@ -320,6 +353,8 @@ func _apply_arena(id: String, sky: int) -> void:
 		"royale", "duos":
 			if online:
 				_storm_maps[mode] = id
+			elif split:
+				_split_frontier = id
 			else:
 				_frontier = id
 		_: _road = id
@@ -404,8 +439,7 @@ func _paint() -> void:
 	var blocked := _blocked()
 	var tint := D.HOT if blocked else (D.ICE if split else D.IVORY)
 	D.plate(ci, SEAT, Color("263a50") if _seat.is_hovered() else Color("142332"), 9)
-	var key := D.pad_label("START") if pad else "P"
-	D.PADS.draw_key(ci, Vector2(938, 53), key, tint)
+	D.PADS.draw_join(ci, Rect2(798, 24, 192, 58), tint)
 	D.type(ci, Vector2(999, 51), "REMOVE PLAYER 2" if split else "ADD PLAYER 2", 24, tint, true)
 	D.type(ci, Vector2(999, 71), "SPLIT SCREEN" if not split else _devices(), 15, D.IVORY)
 	D.type(ci, Vector2(52, 118), ("SPLIT SCREEN" if split else "ONE PLAYER") + ("   /   ONLINE" if online else "   /   OFFLINE"), 16, D.SOFT)
@@ -482,14 +516,20 @@ func _details() -> String:
 	match mode:
 		"together": return "ONLINE    /    CO-OP VS BOTS"
 		"story": return "KUWAIT    /    HOME DUELS AND ENDINGS"
+		"night_crew": return "6 HOME DUELS    /    2 VS 2    /    SOLO RECORDS UNCHANGED"
 		"rivals": return "PLAYER 1 CHOOSES THE ARENA"
 		"tour": return "SHUWAIKH PORT    /    SOUQ    /    SAFAT"
 		"rush":
+			if split:
+				return arena.display_name.to_upper() + "    /    THREE COURSES    /    NO SOLO RECORDS"
 			var best := RUSH.best_time(arena.id)
 			return arena.display_name.to_upper() + ("    /    BEST  " + RUSH.stamp(best) if best > 0 else "    /    SET YOUR FIRST TIME")
 		"heatball": return "FURNACE    /    CAR SOCCER"
 		"soccer_coop", "soccer_vs":
 			return "FURNACE    /    SPLIT SCREEN    /    " + ("PLAYER 2 NEEDS A CONTROLLER" if Input.get_connected_joypads().is_empty() else _devices())
+	if split and mode in ["royale", "duos"]:
+		var field := "YOUR PAIR   VS   15 BOT PAIRS" if mode == "duos" else "2 PLAYERS   +   30 BOTS"
+		return "%s    /    %s    /    %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), field]
 	var climate: String = AIR.CHOICES[weather] if weather else AIR.CLIMATE.get(arena.id, "clear")
 	var meta := BRIEF.format_storm(arena.id) if mode == "royale" else ("NO BOTS" if mode == "duel" else ("2 BOTS" if split else "4 BOTS"))
 	return "%s    /    %s    /    %s    /    %s" % [arena.display_name.to_upper(), BRIEF.diameter(arena), climate.to_upper(), meta]
@@ -510,8 +550,8 @@ func _draw_row(i: int) -> void:
 		if _rows[i].is_hovered() and not D.using_pad():
 			ci.draw_rect(r, D.ICE, false, 2)
 	var mid := Vector2(r.position.x, r.get_center().y)
-	HudIcons.draw(ci, M.ICONS[id], mid + Vector2(37, 0), 17, D.IVORY if current else D.ICE)
-	D.type(ci, mid + Vector2(68, 9), M.TITLES[id], 27 if r.size.y < 56 else 29, accent, true)
+	HudIcons.draw(ci, M.ICONS[id], mid + Vector2(37, 0), 14 if split else 17, D.IVORY if current else D.ICE)
+	D.type(ci, mid + Vector2(68, 9), M.TITLES[id], 23 if r.size.y < 40 else (27 if r.size.y < 56 else 29), accent, true)
 	if not split and id in ["soccer_vs", "soccer_coop"]:
 		D.type(ci, mid + Vector2(311, 6), "2P", 18, D.INK if current else D.ICE, true)
 
@@ -533,7 +573,13 @@ func _draw_poster() -> void:
 	if _venue.visible:
 		D.plate(ci, VENUE, Color("284968") if _venue.is_hovered() else Color("08121ef5"), 7)
 		D.prompt(ci, VENUE.position + Vector2(16, 22), "L3" if D.using_pad() else "M", "CHANGE ARENA", D.ICE)
-	D.type(ci, Vector2(493, 379), M.TAGS[mode], 22, D.GOLD, true)
+	var tag: String = M.TAGS[mode]
+	if split and not online:
+		match mode:
+			"royale": tag = "VERSUS    /    LAST CAR STANDING"
+			"duos": tag = "SAME TEAM    /    REVIVES ON"
+			"rush": tag = "VERSUS    /    THREE STAGES"
+	D.type(ci, Vector2(493, 379), tag, 22, D.GOLD, true)
 	D.type(ci, Vector2(490, 447), M.TITLES[mode], 73, D.IVORY, true)
 
 

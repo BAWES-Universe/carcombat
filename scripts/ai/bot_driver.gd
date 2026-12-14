@@ -19,6 +19,7 @@ var reaction := 0.25        ## s from lock to trigger
 var rocket_chance := 0.9    ## per-second chance to fire a rocket when a good shot exists
 
 var storm   ## Only assigned in offline Dust Crown.
+var wing: Combatant   ## Offline Dust Duos only.
 var goal_target = null
 var seek = null              ## Vector3 to drive to instead (online salvage, tests); null = normal
 var state := "hunt"
@@ -152,6 +153,21 @@ func _physics_process(delta: float) -> void:
 		_retarget_t = 0.45 + 0.3 * _weave_phase / TAU
 
 	var pos := car.global_position
+	var helping := wing != null and wing.has_meta(&"duos_stranded")
+	if helping and preload("res://scripts/game/local_rescues.gd").in_range(combat, wing):
+		# Park for the same uninterrupted three seconds as a local player.
+		# A deliberate rescue stop must never trigger stuck recovery.
+		state = "rescue"
+		_anchor = pos
+		_no_progress_t = 0.0
+		_stuck_t = 0.0
+		_jturn_t = 0.0
+		_reverse_t = 0.0
+		_escape_t = 0.0
+		car.override_in = {"throttle": clampf(-car.forward_speed * 0.35, -1, 1),
+			"steer": 0.0, "handbrake": false, "nitro": false}
+		_weapons(delta)
+		return
 	if _progress_watchdog(delta, pos):
 		return
 	var speed := car.linear_velocity.length()
@@ -191,6 +207,14 @@ func _physics_process(delta: float) -> void:
 		var high = _high_ground(delta, pos, dist)
 		if high != null:
 			goal = high
+
+	if helping:
+		goal = wing.car.global_position
+		state = "rescue"
+	elif wing and wing.alive and pos.distance_squared_to(wing.car.global_position) > 120.0 * 120.0 and dist > 40.0:
+		# Don't disappear across the entire map on separate supply runs.
+		goal = wing.car.global_position
+		state = "regroup"
 
 	if _clock < _clear_at and _clock >= _react_at:
 		var outward := (pos - _pulse_at).slide(Vector3.UP).normalized()
@@ -315,6 +339,13 @@ func _physics_process(delta: float) -> void:
 				_reverse_steer = side
 	else:
 		_stuck_t = maxf(_stuck_t - delta * 2.0, 0.0)
+
+	if state == "rescue" and not avoid.hit:
+		# Brake before the beacon, leaving room to drive away together.
+		var gap := pos.distance_to(wing.car.global_position)
+		if gap < 40 and car.forward_speed > clampf((gap - 8.0) * 0.65, 3.0, 20.0):
+			throttle = -0.9
+			handbrake = false
 
 	# Nitro: lined up, far away, Heat to spare (keep a rocket's worth in reserve).
 	var nitro: bool = (state == "hunt" or state == "ram") and ang_err < 0.18 and \

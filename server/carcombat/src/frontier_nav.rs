@@ -19,7 +19,9 @@ pub(super) fn index(map: &str) -> Option<&'static [u8]> {
     }
 }
 
-pub(super) fn steer(f: &Field, data: &[u8], from: Point, goal: Point) -> Option<Point> {
+pub(super) fn steer(
+    f: &Field, data: &[u8], from: Point, goal: Point, wafra: bool,
+) -> Option<Point> {
     let at = f.cell_at(from)?;
     let to = f.cell_at(goal)?;
     let start = road(f, at.0, at.1, from[1] - 0.72)?;
@@ -49,10 +51,18 @@ pub(super) fn steer(f: &Field, data: &[u8], from: Point, goal: Point) -> Option<
     // bounded segment keeps the car from cutting across walls or ramps.
     for _ in 0..3 {
         let p = center(f, ahead);
-        if !f.lane(from, y, p, SIDE * 6 + 3) {
-            break;
+        if f.lane(from, y, p, SIDE * 6 + 3) {
+            aim = Some(p);
+        } else {
+            // Beside a Wafra windbreak, the middle of a crossing can
+            // disappear behind cover on the last cell before the border.
+            // Check the next exit before doubling back. The entire lane
+            // must still be clear, within the same three checks as before.
+            let adjacent = |a: i32, b: i32| (a - b).abs() == 1 && a / SIDE != b / SIDE;
+            if !wafra || ahead != first || !(adjacent(first.0, at.0) || adjacent(first.1, at.1)) {
+                break;
+            }
         }
-        aim = Some(p);
         let next = region(f, data, ahead);
         let Some(step) = exit(f, data, next, b) else {
             break;

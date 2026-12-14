@@ -108,6 +108,7 @@ static var stick_invert_y := false
 static var controls_revision := 0
 const PROMPT_STYLES := ["auto", "playstation", "xbox"]
 static var prompt_style := "auto"
+static var p2_prompt_style := "auto"
 static var rumble := 1.0
 static var pad_light := true
 static var reduced_motion := false
@@ -160,6 +161,8 @@ static func load_settings() -> void:
 		stick_invert_y = bool(cfg.get_value("input", "stick_invert_y", false))
 		var style := str(cfg.get_value("input", "prompt_style", "auto"))
 		prompt_style = style if style in PROMPT_STYLES else "auto"
+		var p2_style := str(cfg.get_value("input", "p2_prompt_style", "auto"))
+		p2_prompt_style = p2_style if p2_style in PROMPT_STYLES else "auto"
 		pad_light = bool(cfg.get_value("input", "pad_light", true))
 		rumble = clampf(float(cfg.get_value("input", "rumble", 1.0)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
@@ -214,6 +217,7 @@ static func save_settings() -> void:
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("input", "mouse_invert_y", mouse_invert_y)
 	cfg.set_value("input", "prompt_style", prompt_style)
+	cfg.set_value("input", "p2_prompt_style", p2_prompt_style)
 	cfg.set_value("input", "rumble", rumble)
 	cfg.set_value("input", "pad_light", pad_light)
 	cfg.set_value("graphics", "show_fps", show_fps)
@@ -251,6 +255,7 @@ static func reset_defaults() -> void:
 	vsync = true
 	fullscreen = OS.has_feature("windows") and not OS.is_debug_build()
 	prompt_style = "auto"
+	p2_prompt_style = "auto"
 	rumble = 1.0
 	pad_light = true
 	save_settings()

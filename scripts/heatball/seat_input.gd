@@ -12,7 +12,7 @@ func _init(index: int, shared: bool, previous: Array = []) -> void:
 	seat = index
 	split = shared
 	if split:
-		_pair = allocate(Input.get_connected_joypads(), previous)
+		_pair = assign(Input.get_connected_joypads(), previous)
 
 
 ## Preserve every connected driver's seat across hotplug and rematches.
@@ -33,14 +33,36 @@ static func allocate(pads: Array, previous: Array) -> Array[int]:
 	return pair
 
 
+static func assign(pads: Array, previous: Array) -> Array[int]:
+	var next := allocate(pads, previous)
+	UITheme.PADS.paired(next)
+	return next
+
+
+## Camera targets can become bots (or the other player) while spectating.
+## Always bind controls, remap previews and haptics to the original car.
+static func local_car(game: GameMode, index: int) -> CarController:
+	if index == 0:
+		return game.player_car
+	var views = game.get("cameras")
+	if not views is Array or index >= views.size():
+		return null
+	if not game.options.has("online"):
+		if game.mode_id() == "heatball":
+			return game.cars[game.seats[index]]
+		if game.mode_id() == "rush":
+			return game.cars[index]
+	return game.seats[index].car
+
+
 static func missing_pad(game: GameMode) -> bool:
-	if game.options.get("player_autopilot", false):
+	if game.options.has("online") or game.options.get("player_autopilot", false):
 		return false
-	if game is HeatballMode and game.seats.size() > 1:
-		return game.cars[game.seats[1]].input_source.device() < 0
-	if game.mode_id() == "clash":
-		return game.seats[1].car.input_source.device() < 0
-	return false
+	var second := local_car(game, 1)
+	if not second:
+		return false
+	var driver := second.input_source as LocalCarInput
+	return driver != null and driver.device() < 0
 
 
 func _on_devices(id: int, connected: bool) -> void:
@@ -48,7 +70,7 @@ func _on_devices(id: int, connected: bool) -> void:
 		super(id, connected)
 		return
 	var old := device()
-	_pair = allocate(Input.get_connected_joypads(), _pair)
+	_pair = assign(Input.get_connected_joypads(), _pair)
 	if old != device():
 		clear_edges()
 

@@ -80,6 +80,7 @@ func _run() -> void:
 		else:
 			g.advance()
 		stage += 1
+	await _split()
 	for id in BOOK.COURSES:
 		var file := BOOK._file(id)
 		if FileAccess.file_exists(file):
@@ -87,3 +88,26 @@ func _run() -> void:
 	DirAccess.remove_absolute(BOOK.directory)
 	print("RUSH_DONE fails=", failures)
 	quit(failures)
+
+
+func _split() -> void:
+	var best := BOOK.best_time("shuwaikh")
+	MatchMenu.launch(self, {"mode": "rush", "seats": "duel", "map": "shuwaikh", "countdown": 0.0})
+	for n in 6:
+		await process_frame
+	var g = current_scene.game
+	_check(g.cameras[0].get_viewport() != g.cameras[1].get_viewport()
+		and g.cameras[0].cull_mask != g.cameras[1].cull_mask, "each driver sees their own gates")
+	for gate in g.gates:
+		g.cars[1].global_position = gate + Vector3.UP
+		g._physics_process(1.0 / 60)
+	_check(g.indexes == [0, g.gates.size()] and g.state == g.PLAYING, "P2 finishes while P1 continues")
+	g._physics_process(21.0)
+	_check(g.state == g.ENDED and g.missed == [true, false] and g.times[0] > g.times[1], "finish grace expires")
+	_check(BOOK.best_time("shuwaikh") == best, "split time leaves solo record untouched")
+	g.advance()
+	for n in 6:
+		await process_frame
+	g = current_scene.game
+	_check(g.tour.size() == 1 and g.indexes == [0, 0] and g.totals()[1] < g.totals()[0],
+		"two independent totals carry into the next stage")

@@ -4,6 +4,11 @@ const PASS := preload("res://scripts/game/driver_pass.gd")
 var game: GameMode
 var receipt: Dictionary = {}
 var _advancing := false
+var _local_podium: ResultsScreen
+
+
+func _split_survival() -> bool:
+	return not game is OnlineMode and game.mode_id() in ["royale", "duos"] and game.get("seats") is Array
 
 
 func _init(g: GameMode) -> void:
@@ -14,8 +19,19 @@ func _init(g: GameMode) -> void:
 func _process(_dt: float) -> void:
 	if game.state != GameMode.ENDED:
 		receipt.clear()
-	elif receipt.is_empty():
+		if _local_podium:
+			_local_podium.queue_free()
+			_local_podium = null
+		return
+	if receipt.is_empty():
 		finish()
+	# This mode uses a shared HUD, so there is no solo CombatHUD to
+	# request the podium. One snapshot covers both drivers and the team.
+	if _split_survival() and not _local_podium:
+		_local_podium = ResultsScreen.new()
+		_local_podium.game = game
+		_local_podium.name = "ResultsScreen"
+		add_child(_local_podium)
 
 
 func finish() -> Dictionary:
@@ -40,6 +56,10 @@ func finish() -> Dictionary:
 			place = pos + 1
 			kills = game.player.kills
 			won = game.winner == game.player
+			if game.mode_id() == "duos" and _split_survival():
+				place = maxi(1, game.score_for(game.player))
+				won = place == 1
+				kills += game.seats[1].kills
 			if game is OnlineMode and game.session:
 				var gm = game.session.game_match()
 				if gm and gm.winner_team.is_some():
@@ -57,6 +77,8 @@ func finish() -> Dictionary:
 			place = 1 if won else 2
 			kills = game.team_score(game.player.team)
 		# Either seat can earn the keepsake for the shared profile.
+		result.pearl_run = game.seats.any(func(c): return c.get_meta("pearl_run", false))
+	elif _split_survival():
 		result.pearl_run = game.seats.any(func(c): return c.get_meta("pearl_run", false))
 	elif game.player and game.player.get_meta("pearl_run", false):
 		result.pearl_run = true

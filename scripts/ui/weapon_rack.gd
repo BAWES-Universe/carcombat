@@ -20,6 +20,7 @@ var selected := "rocket"
 var mg_available := false
 var belt := ["rocket"]
 var _controls: LocalCarInput
+var _bindings: LocalCarInput
 var _inventory: SpecialWeapons
 var rounds := 0
 var rockets := 0
@@ -117,6 +118,8 @@ func update(driver: Combatant, delta: float) -> void:
 			_unlock = 0
 
 	_controls = car.active_input() as LocalCarInput
+	# Scripted takeovers replace the driving source, never the seat's bindings.
+	_bindings = car.input_source as LocalCarInput
 	mg_available = not blocked and label("mg_fire") != "—"
 	var active := _controls.loadout.selected if _controls else (sp.current if sp else "")
 	# Acknowledged depletion may arrive between the input and render ticks.
@@ -201,7 +204,7 @@ func _count(kind: String) -> int:
 
 
 func label(action: String) -> String:
-	return _controls.label(action) if _controls else UITheme.action_label(action)
+	return _bindings.label(action) if _bindings else UITheme.action_label(action)
 
 
 func slot_label(kind: String) -> String:

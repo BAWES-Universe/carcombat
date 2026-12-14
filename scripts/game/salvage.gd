@@ -13,6 +13,7 @@ var drops := {}
 var _next_id := 0
 var _time := 0.0
 var bay: OnlineUpgrades
+var guest_bay: OnlineUpgrades
 static var _mesh: ArrayMesh
 
 
@@ -21,10 +22,24 @@ static func cost(level: int) -> int:
 
 
 func _ready() -> void:
+	if game.get("seats") is Array and game.seats.size() == 2:
+		bay = _seat_bay(0)
+		guest_bay = _seat_bay(1)
+		return
 	bay = OnlineUpgrades.new(null)
 	bay.field = self
 	bay.hide()
 	add_child(bay)
+
+
+func _seat_bay(i: int) -> OnlineUpgrades:
+	var panel := preload("res://scripts/ui/online_seat_upgrades.gd").new(null)
+	panel.field = self
+	panel.driver = game.seats[i]
+	panel.seat_index = i
+	panel.hide()
+	game.add_child(panel)
+	return panel
 
 
 func reset() -> void:
@@ -63,8 +78,9 @@ static func make_drop(amount: int) -> MeshInstance3D:
 
 ## Roll about the bore instead of turning edge-on into a narrow gold dash.
 ## The small tilt catches the bevel without hiding the opening.
-static func pose_drop(nut: Node3D, height: float, t: float) -> void:
-	var camera := nut.get_viewport().get_camera_3d()
+static func pose_drop(nut: Node3D, height: float, t: float, camera: Camera3D = null) -> void:
+	if not camera:
+		camera = nut.get_viewport().get_camera_3d()
 	if not camera:
 		return
 	var to_eye := camera.global_position - nut.global_position
@@ -83,18 +99,30 @@ func remove_drop(id: int) -> void:
 		drops.erase(id)
 
 
-func _physics_process(delta: float) -> void:
-	bay.visible = (
-		game.state == GameMode.PLAYING and (game.storm == null or game.player.alive)
-		and (game.player.salvage > 0 or game.player.upgrades.values().max() > 0)
+func _show_bay(c: Combatant) -> bool:
+	return game.state == GameMode.PLAYING and (game.storm == null or c.alive) and (
+		c.salvage > 0 or c.upgrades.values().max() > 0
 	)
+
+
+func _physics_process(delta: float) -> void:
+	bay.visible = _show_bay(game.player)
+	if guest_bay:
+		guest_bay.visible = _show_bay(guest_bay.driver)
 	if game.state != GameMode.PLAYING:
 		return
 	_time += delta
 	var authority := MatchAuthority.current()
 	for id in drops.keys():
 		var drop: Dictionary = drops[id]
-		pose_drop(drop.node, drop.pos.y, _time + float(id) * 0.31)
+		var camera: Camera3D
+		if guest_bay:
+			# No root camera in split-screen. Face the closest seat.
+			camera = game.cameras[0]
+			var other: Camera3D = game.cameras[1]
+			if other.global_position.distance_squared_to(drop.pos) < camera.global_position.distance_squared_to(drop.pos):
+				camera = other
+		pose_drop(drop.node, drop.pos.y, _time + float(id) * 0.31, camera)
 		if _time < drop.retry:
 			continue
 		for c in game.combatants:
@@ -109,7 +137,7 @@ func apply_collection(id: int, c) -> void:
 		return
 	set_balance(c, c.salvage + drops[id].amount)
 	remove_drop(id)
-	if c != game.player:
+	if not c.is_player:
 		# Rotate spending priorities across the roster. Never consume the match RNG.
 		for i in 3:
 			var stat: String = STATS[(i + c.net_id) % 3]
@@ -119,7 +147,7 @@ func apply_collection(id: int, c) -> void:
 
 
 func set_balance(c, value: int) -> void:
-	if c == game.player and value > c.salvage:
+	if c.is_player and value > c.salvage:
 		AudioDirector.play_sfx("pickup_power", c.car.global_position)
 	c.salvage = value
 
@@ -143,13 +171,17 @@ func apply_purchase(c, stat: String) -> void:
 
 
 func apply_levels(c, armor: int, speed: int, firepower: int) -> void:
-	if c == game.player and game.state == GameMode.PLAYING:
+	if c.is_player and game.state == GameMode.PLAYING:
 		var levels := [armor, speed, firepower]
 		for i in 3:
 			if levels[i] > c.upgrades[STATS[i]]:
 				AudioDirector.play_sfx("pickup", c.car.global_position, 2.0, 1.35)
 				var value: int = OnlineUpgrades.GAINS[i] * levels[i]
-				game.hud.flash_message("%s  +%d%%" % [OnlineUpgrades.NAMES[i], value], GOLD, 0.85, "", ICONS[i])
+				var label := "%s  +%d%%" % [OnlineUpgrades.NAMES[i], value]
+				if guest_bay:
+					game.hud.note("%s   /   %s" % [c.display_name, label])
+				else:
+					game.hud.flash_message(label, GOLD, 0.85, "", ICONS[i])
 	c.set_upgrades(armor, speed, firepower)
 
 

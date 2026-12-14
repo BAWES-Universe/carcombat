@@ -94,7 +94,11 @@ var map: MapDef = null
 
 
 ## New mode instance for `id` (unknown ids fall back to deathmatch with a warning).
-static func create(id: String) -> GameMode:
+static func create(id: String, split := false) -> GameMode:
+	if split and id == "rush":
+		return load("res://scripts/game/modes/split_rush.gd").new()
+	if id == "duos" or (split and id == "royale"):
+		return load("res://scripts/game/modes/split_royale_mode.gd").new()
 	var path: String = MODES.get(id, "")
 	if path == "":
 		push_warning("unknown game mode '%s', using deathmatch" % id)

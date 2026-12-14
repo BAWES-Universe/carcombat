@@ -48,7 +48,7 @@ The Steam demo has four offline choices. **First Drive**, **Dust Crown** with 15
 - Online slots follow the server's confirmed quantities. A reconnect or several new pickups arriving in a single snapshot have no acquisition timestamps, so ties use server inventory order. Only the server can confirm a signature. A rejected activation costs nothing. Once an offensive pulse starts, its ring stays where it was cast for 0.65 seconds. Dodge out, get behind cover or raise a shield before it hits.
 - A pickup shows the key or shortest available direction. An empty shortcut explains what's missing and keeps the existing selection. Pickups and server refills leave the trigger alone.
 - Hold for repeated rockets. Tap once for each limited shot. A switch while holding the selected trigger requires a fresh pull before spending the next round. Exhausting a pickup returns to rockets with the same protection. The MG continues throughout.
-- **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu**.
+- **F / G / H** or **D-pad up / down / left stick click** buy armor, speed and damage. Hold **Alt** to click an upgrade. Live keys no longer restart the round or pause by accident. Pause with **Esc / Options / Menu / Start**.
 
 ### Why these positions?
 
@@ -97,7 +97,9 @@ Throttle, steering, jumps, dodge, boost, drift and assisted takeoff keep the sam
 
 ## Two seats, two layouts
 
-Keyboard and mouse always belong to P1. One pad goes to P2. With two pads each player gets one. Both split-screen combat and two-player Heatball require a second input device. A missing P2 pad pauses play until a replacement is available. Each view listens for its own driver's input and shows keyboard, PlayStation or Xbox hints. A controller translation layer may report a DualSense as an Xbox pad. **Settings → Button Prompts** has a manual override.
+Keyboard and mouse always belong to P1. One pad goes to P2. With two pads each player gets one. Both split-screen combat and two-player Heatball require a second input device. A missing P2 pad pauses an offline match until a replacement is available. Online matches keep running. Each view listens for its own driver's input and shows keyboard, PlayStation or Xbox hints, even when the camera is following a rival.
+
+On the title or Play screen, use **P** or the controller's **Options**, **Menu** or **Start** button to add a player. When two different buttons appear, press either one. In Settings, select **Pad P1** or **Pad P2**, then **Button Prompts** to override the selected pad's legends if a translation layer hides its identity. With one controller the same setting applies to that controller, including when you share the screen with a keyboard player.
 
 ![Xbox controller assignments](evidence/controls/bindings.jpg)
 

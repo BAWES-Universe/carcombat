@@ -14,6 +14,7 @@ signal chosen(variant: String)
 signal cancelled
 
 var options := {}
+var arena_loader: Node
 var split := false
 var online := false
 var pair: Array[int] = [-1, -1]
@@ -49,6 +50,8 @@ func configure(opts: Dictionary, two: bool) -> void:
 			id = ids[seat]
 		elif not seat:
 			id = opts.get("variant", id)
+		if seat == 0 and opts.get("night_crew", false) and not NIGHT.CASES.has(id):
+			id = NIGHT.CASES.keys()[0]
 		if id in CarRoster.ORDER:
 			choices[seat] = CarRoster.ORDER.find(id)
 
@@ -79,8 +82,14 @@ func _ready() -> void:
 			loading.new().begin_grid(self)
 		else:
 			var arena := "furnace" if options.get("mode") == "heatball" else str(options.get("map", ""))
+			if options.get("night_crew", false):
+				arena = NIGHT.CASES[variant()].map
 			if MapRegistry.has(arena):
-				loading.new().begin(self, arena)
+				if is_instance_valid(arena_loader):
+					arena_loader.handoff(self, arena)
+				else:
+					arena_loader = loading.new()
+					arena_loader.begin(self, arena)
 
 
 func _visibility() -> void:
@@ -101,7 +110,7 @@ func _pad_changed(_id: int, _connected: bool) -> void:
 
 
 func connect_pads(pads: Array) -> void:
-	var next := SeatInput.allocate(pads, pair)
+	var next := SeatInput.assign(pads, pair)
 	for i in 2:
 		if next[i] != pair[i]:
 			locked[i] = false
@@ -185,6 +194,12 @@ func select(i: int, seat := 0) -> void:
 	if _launching or not _available(seat) or (not online and locked[seat]):
 		return
 	_dir[seat] = 1 if i > choices[seat] else -1
+	if seat == 0 and options.get("night_crew", false):
+		# The six original drivers have authored home chapters. P2 can
+		# bring any Garage car as backup.
+		i = posmod(i, NIGHT.CASES.size())
+		if is_instance_valid(arena_loader):
+			arena_loader.select(NIGHT.CASES[CarRoster.ORDER[i]].map, 0.22)
 	_present(seat, i)
 	_changed(seat)
 	RADIO.preview(self, variant(seat), seat if split else -1)
@@ -347,7 +362,7 @@ func handle(ev: InputEvent) -> bool:
 		select(choices[i] - 1, i)
 	elif ev.is_action_pressed("ui_right") or key == KEY_D or button == JOY_BUTTON_DPAD_RIGHT:
 		select(choices[i] + 1, i)
-	elif key >= KEY_1 and key <= KEY_9 and key - KEY_1 < CarRoster.ORDER.size():
+	elif key >= KEY_1 and key <= KEY_9 and key - KEY_1 < (NIGHT.CASES.size() if options.get("night_crew", false) else CarRoster.ORDER.size()):
 		select(key - KEY_1)
 	else:
 		return false

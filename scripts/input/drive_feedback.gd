@@ -5,7 +5,6 @@ extends Node
 var game
 var _channels: Array[Channel] = []
 var _celebrating := false
-var _last_gate := 0
 var _focused := true
 
 
@@ -35,6 +34,7 @@ class Channel:
 	var _boost := false
 	var _fall := 0.0
 	var _shots := 0
+	var last_gate := 0
 	var _sequence := 0
 
 	func _init(driver: CarController) -> void:
@@ -167,15 +167,12 @@ func _ready() -> void:
 	if game.options.get("player_autopilot", false):
 		set_physics_process(false)
 		return
+	for i in 2:
+		var car := SeatInput.local_car(game, i)
+		if car:
+			_channels.append(Channel.new(car))
 	if game is HeatballMode:
-		for slot in game.seats:
-			_channels.append(Channel.new(game.cars[slot]))
 		game.ball.struck.connect(_touch)
-	elif (game.mode_id() == "clash" or (game is OnlineMode and game.couch_session)):
-		for seat in game.seats:
-			_channels.append(Channel.new(seat.car))
-	else:
-		_channels.append(Channel.new(game.player_car))
 	Input.joy_connection_changed.connect(_on_pad_change)
 	set_physics_process(not Input.get_connected_joypads().is_empty())
 
@@ -245,7 +242,7 @@ func _physics_process(_delta: float) -> void:
 	_celebrating = game is HeatballMode and game.celebration > 0.0
 	if game is OnlineMode and game.pitch:
 		_celebrating = game.pitch.celebration > 0.0
-	var gate: int = game.index if game.mode_id() == "rush" else 0
+	var race: bool = game.mode_id() == "rush" and not game is OnlineMode
 	for i in _channels.size():
 		var channel := _channels[i]
 		var controls := channel.car.input_source as LocalCarInput
@@ -255,9 +252,11 @@ func _physics_process(_delta: float) -> void:
 			continue
 		if _celebrating and not was_celebrating:
 			channel.pulse(0.65, 0.79, 0.3)
-		if gate > _last_gate:
-			channel.pulse(0.51, 0.14, 0.09)
+		if race:
+			var gate: int = game.indexes[i] if _channels.size() == 2 else game.index
+			if gate > channel.last_gate:
+				channel.pulse(0.51, 0.14, 0.09)
+			channel.last_gate = gate
 		if game.state == GameMode.PLAYING and channel.car.input_enabled:
 			channel.drive()
 		channel.show_light(_color(i, channel))
-	_last_gate = gate

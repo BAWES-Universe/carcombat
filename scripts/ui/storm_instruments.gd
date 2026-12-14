@@ -43,8 +43,8 @@ func _draw() -> void:
 	_header(vp.x * 0.5, DUOS.teams_alive(living) if duos else living.size(), live)
 	if duos and live:
 		DUOS.draw(self, game, player, Vector2(vp.x * 0.5, 151 if storm.exposed else 99))
-	if live and spectating and not player.has_meta(DUOS.DOWN):
-		_observe(vp * Vector2(0.5, 1), subject)
+	if live and spectating:
+		preload("res://scripts/ui/spectator_strip.gd").draw(self, game, 0, vp, player, subject, game.cam)
 
 
 func _header(mid: float, count: int, live: bool) -> void:
@@ -117,28 +117,3 @@ func _arrow(at: Vector2, dir: Vector2, color: Color, s: float) -> void:
 	draw_colored_polygon(pts, color)
 	pts.append(pts[0])
 	draw_polyline(pts, D.INK, 1.2, true)
-
-
-func _observe(foot: Vector2, subject) -> void:
-	var center := foot - Vector2(0, 79)
-	D.field(self, Rect2(center - Vector2(199, 42), Vector2(398, 84)), Color("101a29"))
-	var place: int = game.score_for(game.player)
-	D.label(self, center + Vector2(-120, -13), "#%d" % place if place > 0 else "OUT", 33, D.GOLD)
-	D.label(self, center + Vector2(-120, 16), "YOUR FINISH", 14, D.IVORY, D.SMALL)
-	var p := center + Vector2(49, -1)
-	D.label(self, p - Vector2(0, 21), "ON BOARD", 14, D.CYAN, D.SMALL)
-	D.label(self, p, str(subject.display_name).left(14), 22, D.IVORY, D.SMALL)
-	draw_line(p + Vector2(-62, 20), p + Vector2(62, 20), Color("394450"), 5)
-	draw_line(
-		p + Vector2(-62, 20),
-		p + Vector2(-62 + 124 * subject.health / subject.max_health, 20),
-		SAFE,
-		5
-	)
-	if game.mode_id() == "duos" and subject.team == game.player.team:
-		return
-	for sign_x in [-1, 1]:
-		draw_line(p + Vector2(sign_x * 101, 0), p + Vector2(sign_x * 93, 8), D.IVORY, 3, true)
-		draw_line(p + Vector2(sign_x * 101, 0), p + Vector2(sign_x * 93, -8), D.IVORY, 3, true)
-	var hints := ["D-LEFT", "D-RIGHT"] if UITheme.using_pad() else ["LEFT", "RIGHT"]
-	UITheme.hint_row(self, foot - Vector2(0, 17), hints, ["PREV", "NEXT"], D.IVORY, 15)

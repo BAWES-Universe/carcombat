@@ -90,6 +90,7 @@ func _draw_venue(ci: Control) -> void:
 		"drills": ["FLIGHT SCHOOL", "Complete five runway drills at Safat."],
 		"team_deathmatch": ["TEAM DEATHMATCH", "Work together to outscore the other team."],
 		"royale": ["DUST CROWN", "Stay inside the moving eye. Last car wins."],
+		"duos": ["DUST DUOS", "Stay close to revive. Last pair wins."],
 		"bounty": ["BOUNTY", "Wreck the marked leader for triple points."],
 		"heatball": ["HEATBALL", "Boost into the ball to drive it home."],
 		"clash": ["SPLIT SCREEN", "Race your rival to %d knockouts." % game.kill_target],
@@ -97,6 +98,10 @@ func _draw_venue(ci: Control) -> void:
 	}.get(mode, ["DEATHMATCH", "Hunt down your rivals and lead the field."])
 	if game.options.get("first_drive", false):
 		brief = ["FIRST DRIVE", "Boost, build charge and fire your signature."]
+	if mode == "rush" and game.options.get("seats") == "duel":
+		brief = ["965 RUSH", "Hit every gate. Beat your rival’s time."]
+	if mode == "clash" and game.options.get("bounty", false):
+		brief = ["BOUNTY", "Wreck the marked leader for triple points."]
 	if mode == "clash" and game.coop:
 		brief = ["CO-OP VS AI", "First team to %d KOs wins. Friendly fire is off." % game.kill_target]
 	var art := Rect2(0, 0, 540, 300)
@@ -149,6 +154,9 @@ func _repeat(event: InputEventJoypadMotion) -> bool:
 
 func _input(event: InputEvent) -> void:
 	UITheme.PADS.observe(event)
+	if visible and _settings == null and not _networked and game and event.is_pressed():
+		if not _waiting_for_pad():
+			_resume_hint()
 	if event is InputEventJoypadMotion and (visible or game.state == GameMode.MENU):
 		if not get_viewport().gui_get_focus_owner() is Slider and _repeat(event):
 			get_viewport().set_input_as_handled()

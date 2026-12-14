@@ -17,7 +17,6 @@ func build(parent: Node3D, map: MapDef, terrain: Callable) -> void:
 	_jal = map.id == "jal"
 	var body := StaticBody3D.new()
 	body.name = "Outcrops"
-	parent.add_child(body)
 	# Preserve collider order. Computing thousands of clearance checks
 	# and exact slope probes per match cost more than drawing the map.
 	var ground := parent.get_node("Ground").get_child(0) as CollisionShape3D
@@ -39,6 +38,8 @@ func build(parent: Node3D, map: MapDef, terrain: Callable) -> void:
 		if visible:
 			var tile := Vector3i(floori(foot.x / BATCH), kind, floori(foot.z / BATCH))
 			_batches.get_or_add(tile, []).append(transform)
+	# Submit the complete compound body to the broad phase once.
+	parent.add_child(body)
 	if visible:
 		_scatter(parent, ground.shape, ground.scale.x)
 

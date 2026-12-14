@@ -3,6 +3,7 @@ extends RefCounted
 ## An anchored warning, then a moving crest. World-space bursts never carry
 ## collision layers. Caching the six profiles keeps a 32-car field inexpensive.
 const FX := preload("res://scripts/fx/combat_fx.gd")
+const ECHO := preload("res://scripts/fx/signature_echo.gd")
 const FIELD := preload("res://scripts/shaders/signature_field.gdshader")
 const MOTIFS := {"hero": 1, "police": 2, "desert": 3, "toxic": 4, "scrap": 5, "raider": 6}
 const SEGMENTS := 48
@@ -184,6 +185,7 @@ static func break_wave(world: Node3D, car: Node3D, variant: String, center: Vect
 	if near and motion:
 		FX.flash_light(world, center + Vector3.UP * 1.35, ink, 6.25, 12.0, 0.4)
 		_scatter(world, center, radius, ink, shape)
+		ECHO.play(world, car, center, shape, radius)
 	if shape == 5 or shape == 6:
 		_guard(car, shape, ink, motion)
 		return

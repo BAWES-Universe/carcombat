@@ -384,6 +384,7 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     #[test]
     fn every_arena_is_bounded_with_driveable_ground() {
@@ -568,7 +569,7 @@ mod tests {
                     plans += 1;
                 }
             }
-            println!("{} {}/{plans} routes ({hits} flat budget, {climbs} extended climbs)",
+            let _ = writeln!(std::io::stderr(), "{} {}/{plans} routes ({hits} flat budget, {climbs} extended climbs)",
                 arena.id, hits + climbs);
             // Smaller arenas have jump-only prizes and closed gates.
             assert!(plans > 0 && hits * 100 >= plans * 70, "{}", arena.id);
@@ -581,7 +582,7 @@ mod tests {
             reached += hits + climbs;
             total += plans;
         }
-        println!("RIVAL_NAV {reached}/{total}");
+        let _ = writeln!(std::io::stderr(), "RIVAL_NAV {reached}/{total}");
         assert!(reached * 100 >= total * 90);
     }
 }

@@ -136,12 +136,12 @@ jobs:
       - name: Capture frame (shot)
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" "Godot_v${GODOT_VERSION}_linux.x86_64" \
-            --path . --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/shot.gd
+            --path . --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy -s tools/shot.gd
 
       - name: Capture overview
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24" "Godot_v${GODOT_VERSION}_linux.x86_64" \
-            --path . --rendering-method gl_compatibility --rendering-driver opengl3 -s tools/overview.gd
+            --path . --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy -s tools/overview.gd
 
       - name: Upload frames + logs
         if: always()

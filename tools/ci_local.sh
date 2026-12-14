@@ -82,7 +82,7 @@ grep -E 'BRAWL_SUMMARY|BRAWL_DONE' logs.brawl.txt || true
 for tool in shot overview; do
 	echo "=== $tool ==="
 	xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . \
-		--rendering-method "$CAPTURE_METHOD" --rendering-driver "$CAPTURE_DRIVER" -s "tools/$tool.gd" \
+		--rendering-method "$CAPTURE_METHOD" --rendering-driver "$CAPTURE_DRIVER" --audio-driver Dummy -s "tools/$tool.gd" \
 		> "logs.$tool.txt" 2>&1
 	if grep -qE 'PROBE_SHOT|OVERVIEW_SHOT' "logs.$tool.txt"; then
 		echo "PASS $tool"

@@ -93,6 +93,7 @@ func _run() -> void:
 	await process_frame
 	_check(not is_instance_valid(screen), "Circle closes settings")
 	var menu := MatchMenu.new()
+	root.add_child(menu)  # _ready parents the page so the test releases it along with the menu.
 	var motion := InputEventJoypadMotion.new()
 	motion.axis = JOY_AXIS_LEFT_Y
 	motion.axis_value = 0.9

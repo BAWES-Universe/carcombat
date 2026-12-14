@@ -1,5 +1,7 @@
 # Dust Crown's invitational
 
+> This report describes revision `4e52375`. [Majlis](MAJLIS.md) replaces the vector cast, radio policy and special presentation. Use the [current release instructions](STEAM_BUILD.md) and [media review](STEAM_RIGHTS.md) for new builds.
+
 The Steam field has six playable Garage drivers and 26 additional AI rivals. A human chooses from the six, and each human takes a seat out of the AI pool. For example, a full two-human race on Wafra has 30 AI entrants. The identity pool has 32 members. Multiple friends can still choose the same Garage driver.
 
 ## Meet the field

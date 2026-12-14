@@ -4,6 +4,7 @@ extends DeathmatchMode
 const CHASE := preload("res://scripts/camera/chase_camera.gd")
 const VIEWS := preload("res://scripts/game/local_view.gd")
 const OVERLAY := preload("res://scripts/ui/clash_hud.gd")
+const NIGHT := preload("res://scripts/game/night_shift.gd")
 const CREW := 1
 const RIVALS := 2
 
@@ -12,6 +13,7 @@ var cameras: Array[CHASE] = []
 var series := {}
 var overtime := false
 var coop := false
+var chapter := {}
 var bounty
 var _crown
 var _leaving := false
@@ -25,6 +27,8 @@ func _ready() -> void:
 	NetIds.clear()
 	match_seed = MatchRng.reseed(int(options.get("seed", 0)))
 	coop = options.get("coop", false)
+	if options.get("night_crew", false):
+		chapter = NIGHT.CASES[options.variant]
 	if options.get("bounty", false):
 		bounty = preload("res://scripts/game/bounty_board.gd").new()
 		_crown = preload("res://scripts/ui/bounty_crown.gd").new()
@@ -92,9 +96,13 @@ func _ready() -> void:
 func _spawn_rivals() -> void:
 	# Rotate through the other Night Shift drivers on rematch.
 	var field := CarRoster.ORDER.filter(func(id): return id not in options.rivals)
+	if chapter:
+		field.erase(chapter.rival)
 	for i in 2:
 		var id: String = field[posmod(match_seed + i, field.size())]
-		var model := preload("res://scripts/game/night_shift.gd").rival(id, BOT_DEFS[i])
+		if chapter and i == 0:
+			id = chapter.rival
+		var model := NIGHT.rival(id, BOT_DEFS[i])
 		model.color = Color("ff9147") if i == 0 else Color("ff6056")
 		model.paint = model.color.darkened(0.28)
 		_spawn_bot(model, i)
@@ -123,6 +131,9 @@ func start_round() -> void:
 		_replay(map.id)
 		return
 	super.start_round()
+	if chapter:
+		for c in combatants:
+			_equip_crew(c)
 	if state == COUNTDOWN:
 		pickups.set_physics_process(false)
 		for c in combatants:
@@ -227,7 +238,14 @@ func _on_died(victim, killer, weapon: String) -> void:
 		_on_kill_scored(victim, killer, weapon)
 
 
+func _equip_crew(who: Combatant) -> void:
+	var home: Dictionary = chapter if who in seats else NIGHT.CASES[chapter.rival]
+	SpecialWeapons.of(who).give(home.gift, 1)
+
+
 func _on_respawned(who) -> void:
+	if chapter and state == PLAYING:
+		_equip_crew(who)
 	var i := seats.find(who)
 	if i >= 0:
 		cameras[i].end_kill_cam()
@@ -254,6 +272,8 @@ func _end_round() -> void:
 		c.shield = INF
 	pickups.set_physics_process(false)
 	hud.cue("goal")
+	if chapter and winner in seats:
+		hud.show_chapter()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -261,12 +281,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
+		if chapter and hud.chapter_art:
+			hud.chapter_art = null
+			return
 		start_round()
 	elif (
 		(event is InputEventKey and event.physical_keycode == KEY_TAB)
 		or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y)
 	):
 		get_viewport().set_input_as_handled()
+		if chapter:
+			if winner in seats:
+				hud.show_chapter()
+			return
 		if options.has("split_cup"):
 			_replay(map.id)
 			return

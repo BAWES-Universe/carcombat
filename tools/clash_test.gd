@@ -185,6 +185,7 @@ func _run() -> void:
 	_check(g.combatants.all(func(c): return c.team == 0), "FFA seats remain independent")
 	await _coop()
 	await _cup()
+	await _night_crew()
 	unload_current_scene()
 	await _frames(3)
 	print("CLASH_DONE failures=", failures)
@@ -267,3 +268,37 @@ func _cup() -> void:
 	g = current_scene.game
 	_check(g.options.split_cup == 2 and g.map.id == "safat" and g.seats.size() == 2
 		and g.combatants.size() == 12, "Final Call ends in a split Safat storm")
+
+
+func _night_crew() -> void:
+	const NIGHT := preload("res://scripts/game/night_shift.gd")
+	var garage := CarSelect.new()
+	garage.configure({"mode": "clash", "night_crew": true}, true)
+	garage.connect_pads([8])
+	garage.select(CarRoster.ORDER.size() - 1, 1)
+	for i in NIGHT.CASES.size():
+		garage.select(i)
+		var opts := NIGHT.crew(garage.variant())
+		_check(opts.map == NIGHT.CASES[garage.variant()].map and not opts.career and not opts.has("night_duel"),
+			"co-op chapter tracks P1 only")
+	garage.select(NIGHT.CASES.size())
+	_check(garage.variant() == "hero" and garage.variant(1) == CarRoster.ORDER.back(), "P1 wraps, P2 keeps any driver")
+	garage.free()
+	var wins := CarRoster.PASS.record("hero", "wins")
+	var crew := NIGHT.crew("hero")
+	crew.garage_ids = ["hero", "toxic"]
+	crew.countdown = 0.0
+	MatchMenu.launch(self, crew)
+	await _frames(6)
+	var g = current_scene.game
+	_check(g.coop and g.bots[0].car.get_meta("visual_variant") == "toxic"
+		and g.bots[1].car.get_meta("visual_variant") not in crew.garage_ids, "rival stays even if P2 mirrors them")
+	_check(SpecialWeapons.of(g.seats[1]).count("napalm") == 1, "backup gets the home gift")
+	g.seats[0].kills = g.kill_target - 1
+	g.bots[0].take_hit({"amount": 250.0, "attacker": g.seats[1]})
+	await _frames(32)
+	_check(g.hud.chapter_art != null and CarRoster.PASS.record("hero", "wins") == wins,
+		"shared chapter ending without a solo unlock")
+	_key(KEY_ENTER)
+	_key(KEY_ENTER, false)
+	_check(g.hud.chapter_art == null and g.state == GameMode.ENDED, "chapter leads to podium")

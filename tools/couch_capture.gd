@@ -131,7 +131,6 @@ func _run() -> void:
 		var controls: SeatInput = game.seats[i].car.input_source
 		controls._pair = SeatInput.assign([0, 1], [0, 1])
 		controls._using_keyboard = false
-		game.cameras[i].get_viewport().render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		print("SYNTHETIC ", i, " ", controls.device(), " ", pads.label("START", i))
 	print("OFFLINE ", arena, " ", mode, " seats=2 bots=30 seconds=", game.round_time)
 	var ended := 0

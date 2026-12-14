@@ -470,12 +470,16 @@ func _draw_overlay() -> void:
 		ci.draw_rect(Rect2(mid - 126, y - 4, 256, 8), Color("36495b"))
 		ci.draw_rect(Rect2(mid - 126, y - 4, 256.0 * (current % PASS.TIER) / PASS.TIER, 8), D.GOLD)
 		D.label(ci, Vector2(mid + 204, y), "REP   %02d" % (1 + current / PASS.TIER), 22, D.IVORY)
-	var pad := UITheme.using_pad()
-	UITheme.prompt(ci, Vector2(47, y), "START" if pad else "ESC", "MENU")
 	var btn := Rect2(vp.x - 242, y - 22, 195, 44)
 	_rematch_rect = Rect2(btn.position * scale_ui, btn.size * scale_ui)
 	D.field(ci, btn, Color("233951"))
-	UITheme.prompt(ci, btn.position + Vector2(18, 22), "A" if pad else "ENTER", next, D.GOLD)
+	if _local_places.size() == 2:
+		UITheme.pair_prompt(ci, Vector2(163, y), game.cameras, "ESC", "START", "MENU", D.IVORY)
+		UITheme.pair_prompt(ci, btn.get_center(), game.cameras, "ENTER", "A", next)
+	else:
+		var pad := UITheme.using_pad()
+		UITheme.prompt(ci, Vector2(47, y), "START" if pad else "ESC", "MENU")
+		UITheme.prompt(ci, btn.position + Vector2(18, 22), "A" if pad else "ENTER", next, D.GOLD)
 
 
 func _pages() -> int:

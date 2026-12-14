@@ -165,6 +165,37 @@ static func hint_row(ci: CanvasItem, center: Vector2, keys: Array, titles: Array
 		p.x += widths[i]
 
 
+## Both drivers can operate a shared results screen. Resolve the action
+## for each seat (including a keyboard P1) and draw matching keys once.
+static func pair_keys(views: Array, keyboard: String, button: String) -> Array[String]:
+	var keys: Array[String] = []
+	for view in views:
+		var controls: LocalCarInput = view.seat_controls
+		var id := controls.prompt_device() if controls else -2
+		if id == -2:
+			continue
+		var key := keyboard if id == -1 else pad_label(button, id)
+		if key not in keys:
+			keys.append(key)
+	if keys.is_empty():
+		keys.append(keyboard)
+	return keys
+
+
+static func pair_prompt(ci: CanvasItem, center: Vector2, views: Array, keyboard: String, button: String,
+		caption: String, color := GOLD) -> void:
+	var keys := pair_keys(views, keyboard, button)
+	var w := ThemeDB.fallback_font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	for key in keys:
+		w += PADS.width(key, 25) + 7
+	var p := center - Vector2(w * 0.5, 0)
+	for key in keys:
+		var width := PADS.width(key, 25)
+		PADS.draw_key(ci, p + Vector2(width * 0.5, 0), key, color, 25)
+		p.x += width + 7
+	type(ci, p + Vector2(0, 5), caption, 15, color)
+
+
 static func style_button(button: Button) -> void:
 	var idle := StyleBoxFlat.new()
 	idle.bg_color = Color("26323f")

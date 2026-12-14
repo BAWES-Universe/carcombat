@@ -185,6 +185,12 @@ func _routes(hub: Playlist) -> void:
 	hub.focus_arena("jal")
 	hub.toggle_split()
 	_check(hub.mode == "royale" and hub.arena_id() == "jal", "adding P2 keeps the selected frontier")
+	_choose(hub, "night_crew")
+	_check(_local.back().get("night_crew", false) and _local.back().coop, "Night Shift co-op beside Driver Duel")
+	hub.toggle_split()
+	_check(hub.mode == "story", "leaving the crew returns to solo Night Shift")
+	hub.toggle_split()
+	_check(hub.mode == "night_crew", "adding P2 brings the story to split screen")
 
 
 ## Preserve the actual title -> hub -> host route. Observe the network

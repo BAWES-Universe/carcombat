@@ -8,7 +8,7 @@ Choose **Dust Crown** for two rivals and 30 bots. **Dust Duos** puts you on one 
 
 - A Duos partner disabled in combat has 20 seconds. Pull up within 10 m on the same level with a clear line, slow below 18 km/h and hold the position for three seconds. Stay in the eye. The storm can finish a stranded car.
 - After a KO, cycle with D-pad left and right or the keyboard arrow keys. The rival camera binding (right stick click by default) toggles the high angle. Free look and rear glance stay on your own seat.
-- Bounty, 965 Rush and the three-stop Final Call are available to two drivers. Night Shift is a personal story. Its head-to-head fights are available in Driver Duel.
+- Bounty, 965 Rush and the three-stop Final Call are available to two drivers. Play all six home fights in Night Shift Co-op. P1 chooses the chapter and P2 brings backup. A team win shows the story while keeping solo progression separate. Driver Duel remains head-to-head.
 
 ## Capture and retest
 

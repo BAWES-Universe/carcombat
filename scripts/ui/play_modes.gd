@@ -2,10 +2,11 @@ extends RefCounted
 ## A playlist row describes a player's intent. It never sets game rules.
 ## The same human-readable names lead to different local and network scenes.
 const SOLO := ["ffa", "royale", "bounty", "heatball", "soccer_coop", "soccer_vs", "rush", "tour", "story"]
-const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "royale", "duos", "local_coop", "bounty", "rush", "tour", "rivals", "together"]
+const SPLIT := ["duel", "ffa", "soccer_coop", "soccer_vs", "royale", "duos", "local_coop", "bounty", "rush", "tour", "night_crew", "rivals", "together"]
 const ONLINE := ["royale", "duos", "coop", "teams", "ffa", "bounty", "heatball", "ball_coop"]
 const RULE := {"ffa": 0, "teams": 1, "bounty": 2, "royale": 3, "coop": 4, "duos": 5, "heatball": 6, "ball_coop": 7}
 const TITLES := {
+	"night_crew": "NIGHT SHIFT CO-OP",
 	"ball_coop": "HEATBALL CO-OP",
 	"local_coop": "CO-OP VS BOTS", "duos": "DUST DUOS",
 	"ffa": "FREE FOR ALL", "duel": "DUEL", "bounty": "BOUNTY", "royale": "DUST CROWN",
@@ -15,6 +16,7 @@ const TITLES := {
 	"rivals": "DRIVER DUEL", "together": "ONLINE TOGETHER"
 }
 const ICONS := {
+	"night_crew": "garage",
 	"ball_coop": "handling",
 	"local_coop": "shield", "duos": "crown",
 	"ffa": "skull", "duel": "ram", "bounty": "target", "royale": "crown",
@@ -23,6 +25,7 @@ const ICONS := {
 	"tour": "star", "story": "garage", "rivals": "car", "together": "shield"
 }
 const ART := {
+	"night_crew": "play/hunt",
 	"ball_coop": "maps/heatball",
 	"local_coop": "play/crew", "duos": "maps/jal_thumb",
 	"ffa": "play/duel", "duel": "play/duel", "bounty": "play/hunt",
@@ -32,6 +35,7 @@ const ART := {
 	"rivals": "play/duel", "together": "play/crew"
 }
 const TAGS := {
+	"night_crew": "DRIVER STORIES    /    SAME TEAM",
 	"ball_coop": "SAME TEAM",
 	"local_coop": "SAME TEAM", "duos": "SQUAD ROYALE",
 	"ffa": "EVERY CAR FOR ITSELF", "duel": "HEAD TO HEAD", "bounty": "HUNT THE LEADER",
@@ -41,6 +45,7 @@ const TAGS := {
 	"rivals": "SIGNATURE MOVES", "together": "BRING BOTH PLAYERS"
 }
 const BRIEFS := {
+	"night_crew": "P1 picks a story. P2 rides backup. Beat the home rivals to four KOs.",
 	"ball_coop": "Share a goal with a friend or a bot. Score five against two bots.",
 	"local_coop": "You and player 2 against two bots. First team to ten knockouts wins.",
 	"duos": "Stay within 10 m of a downed partner for 3 seconds to revive them. Last pair wins.",
@@ -88,7 +93,7 @@ static func format(id: String, online: bool, split: bool, frontier: bool) -> Str
 				return "32 CARS" if frontier else "16 CARS"
 			return "16 CARS" if frontier else "UP TO 12 CARS"
 		"coop", "teams", "together": return "4 V 4"
-		"local_coop", "heatball", "ball_coop", "soccer_vs", "soccer_coop": return "2 V 2"
+		"local_coop", "night_crew", "heatball", "ball_coop", "soccer_vs", "soccer_coop": return "2 V 2"
 		"duel", "rivals": return "1 V 1"
 		"story": return "6 STORIES"
 		"tour": return "3 ROUNDS"

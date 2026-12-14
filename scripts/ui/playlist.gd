@@ -185,6 +185,8 @@ func toggle_split() -> void:
 	if not online:
 		if mode in ["soccer_vs", "soccer_coop", "bounty", "rush", "tour"]:
 			_last[1 - int(split)] = mode
+		elif mode in ["story", "night_crew"]:
+			_last[1 - int(split)] = "story" if split else "night_crew"
 		elif mode in ["royale", "duos"] and BRIEF.RULES.is_frontier(arena_id()):
 			# Joining on either frontier must keep the chosen arena. A solo
 			# Sprint stays parked when the party moves to a full local field.
@@ -270,6 +272,8 @@ func confirm(pads: Array = Input.get_connected_joypads()) -> void:
 		_missing_pad()
 	elif online:
 		_network("host")
+	elif mode == "night_crew":
+		selected.emit({"mode": "clash", "night_crew": true, "coop": true, "career": false})
 	elif mode in ["story", "rivals"]:
 		stories.emit(mode == "rivals")
 	elif mode == "tour":
@@ -512,6 +516,7 @@ func _details() -> String:
 	match mode:
 		"together": return "ONLINE    /    CO-OP VS BOTS"
 		"story": return "KUWAIT    /    HOME DUELS AND ENDINGS"
+		"night_crew": return "6 HOME DUELS    /    2 VS 2    /    SOLO RECORDS UNCHANGED"
 		"rivals": return "PLAYER 1 CHOOSES THE ARENA"
 		"tour": return "SHUWAIKH PORT    /    SOUQ    /    SAFAT"
 		"rush":

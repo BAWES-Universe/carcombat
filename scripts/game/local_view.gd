@@ -34,6 +34,12 @@ static func chase(game: GameMode, seat: int, car: CarController) -> CHASE:
 			view.scaling_3d_scale = 0.80
 	camera.snap_to_target()
 	camera.current = true
+	# WHEN_VISIBLE is gated on last frame's container draw. On the very
+	# first frame that would leave the HUD over two flat clear colours.
+	if DisplayServer.get_name() != "headless":
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		RenderingServer.frame_post_draw.connect(
+			view.set.bind(&"render_target_update_mode", SubViewport.UPDATE_WHEN_VISIBLE), Object.CONNECT_ONE_SHOT)
 	return camera
 
 

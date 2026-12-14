@@ -250,6 +250,9 @@ func _mixed_controllers() -> void:
 		first.observe(button)
 		guest.observe(button)
 		_check(pads.join_keys(ids, false) == ["OPTIONS", "START"], "mixed Join is independent of the last pad")
+	var views := [{"seat_controls": first}, {"seat_controls": guest}]
+	_check(UITheme.pair_keys(views, "ENTER", "A") == ["CROSS", "A"]
+		and UITheme.pair_keys(views, "ESC", "START") == ["OPTIONS", "START"], "results show both actual controllers")
 	_check(first.label("jump") == "CROSS" and guest.label("jump") == "A", "split pad faces follow the assigned seat")
 	_check(first.label("field_map") == "CREATE" and guest.label("field_map") == "BACK", "split map keys match the devices")
 	_check(pads.join_keys([12], true) == ["P", "START"] and pads.join_keys([], true) == ["P"],
@@ -257,6 +260,7 @@ func _mixed_controllers() -> void:
 	pads._families[12] = pads.native_family("Xbox Wireless Controller", "", {})
 	_check(pads.join_keys(ids, false) == ["OPTIONS", "MENU"], "modern Xbox Menu")
 	pads._families[12] = pads.native_family("Wireless Controller", "", {"vendor_id": 0x054c, "product_id": 0x09cc})
+	_check(UITheme.pair_keys(views, "ENTER", "A") == ["CROSS"], "matching results keys deduplicate")
 	_check(pads.join_keys(ids, false) == ["OPTIONS"] and guest.label("field_map") == "SHARE",
 		"matching starts deduplicate while PS4 retains Share")
 	var steam := SteamFixture.new()

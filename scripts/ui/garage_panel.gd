@@ -39,6 +39,9 @@ static func context(bay) -> Array:
 			arena = CarRoster.PASS.checkpoint(bay.variant()).map
 	elif o.get("drills", false):
 		name = "FIRST DRIVE" if o.get("first_drive", false) else "FLIGHT SCHOOL"
+	elif o.get("night_crew", false):
+		name = "NIGHT SHIFT CO-OP"
+		arena = bay.NIGHT.CASES[bay.variant()].map
 	elif o.get("driver_duel", false) or o.get("night_duel", false):
 		name = "DRIVER DUEL" if bay.split else "NIGHT SHIFT"
 		arena = bay.NIGHT.CASES.get(bay.variant(), {}).get("map", arena)
@@ -60,7 +63,9 @@ static func header(ci: Control, bay) -> void:
 	text(ci, Vector2(293, 57), labels[1], 15, D.IVORY, 315, false)
 	if not bay.online:
 		var info := "TWO DRIVERS" if bay.split else "SHUWAIKH    /    %02d OF %02d" % [bay.index + 1, CarRoster.ORDER.size()]
-		if bay.split and bay.options.get("mode") == "royale":
+		if bay.options.get("night_crew", false):
+			info = "P1    /    STORY      +      P2    /    BACKUP"
+		elif bay.split and bay.options.get("mode") == "royale":
 			info = "VERSUS    /    2 PLAYERS + 30 BOTS"
 		elif bay.split and bay.options.get("mode") == "duos":
 			info = "SAME TEAM    /    16 PAIRS"
@@ -173,7 +178,11 @@ static func _half(ci: Control, bay, i: int) -> void:
 	D.fade(ci, Rect2(x, 265, 640, 75), CLEAR, D.INK, false)
 	ci.draw_rect(Rect2(x, 334, 640, 118), D.INK)
 	ci.draw_rect(Rect2(x + 28, 333, 585, 3), col)
-	ci.draw_multiline_string(ThemeDB.fallback_font, Vector2(x + 32, 358), bio.story, HORIZONTAL_ALIGNMENT_LEFT, 570, 17, 2, D.IVORY)
+	var story: String = bio.story
+	if i == 0 and bay.options.get("night_crew", false):
+		story = bay.NIGHT.CASES[id].pitch
+	ci.draw_multiline_string(ThemeDB.fallback_font, Vector2(x + 32, 358), story, HORIZONTAL_ALIGNMENT_LEFT, 570, 17, 2, D.IVORY,
+		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_TRIM_START_EDGE_SPACES)
 	_bars(ci, bay, i, Vector2(x + 44, 409), 194)
 	var special: bool = bay.signatures()
 	var label: String = bio.signature if special else "STOCK TUNING"
@@ -191,7 +200,12 @@ static func _local_hint(ci: Control, bay) -> void:
 		HudIcons.draw_emblem(ci, bio.emblem, Vector2(x + 62, 476), 20, col)
 		var title: String = "SIGNATURE    /    CHARGE WITH 65 DAMAGE" if bay.signatures() else bio.signature + "    /    OFF IN THIS MODE"
 		var detail: String = bio.effect
-		if bay.options.get("mode") == "rush":
+		if bay.options.get("night_crew", false):
+			var job: Dictionary = bay.NIGHT.CASES[bay.variant()]
+			var rival: String = CarRoster.info(job.rival).driver
+			title = job.title if i == 0 else "BACKUP    /    FIRST TEAM TO FOUR KOS"
+			detail = rival + "    /    " + job.quip if i == 0 else "Every life starts with " + SpecialWeapons.WEAPONS[job.gift].name + "."
+		elif bay.options.get("mode") == "rush":
 			title = "965 RUSH    /    NO WEAPONS"
 			detail = "Gates refill boost. Finish within 20 s of your rival."
 		elif bay.options.get("mode") == "heatball":
@@ -204,8 +218,11 @@ static func _local_hint(ci: Control, bay) -> void:
 static func _rail(ci: Control, bay, seat: int) -> void:
 	var split: bool = bay.split
 	var current: int = bay.choices[seat]
-	var count := mini(CarRoster.ORDER.size(), 6)
-	var first := clampi(current - 2, 0, CarRoster.ORDER.size() - count)
+	var roster_size := CarRoster.ORDER.size()
+	if seat == 0 and bay.options.get("night_crew", false):
+		roster_size = bay.NIGHT.CASES.size()
+	var count := mini(roster_size, 6)
+	var first := clampi(current - 2, 0, roster_size - count)
 	var x := seat * 640
 	for j in count:
 		var i := j + first

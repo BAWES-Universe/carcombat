@@ -18,6 +18,7 @@ var _racks := [RACK.new(), RACK.new()]
 var _reticles: Array = [null, null]
 var _lock_voices: Array = []
 var _marked
+var chapter_art: Texture2D
 
 
 func _ready() -> void:
@@ -145,6 +146,10 @@ func _update_reticles(delta: float) -> void:
 				_lock_voices[i].play()
 
 
+func show_chapter() -> void:
+	chapter_art = load("res://assets/night/%s.webp" % game.options.variant)
+
+
 func _draw() -> void:
 	var factor := minf(_ui.size.x / 1280, _ui.size.y / 720)
 	if factor <= 0:
@@ -154,7 +159,12 @@ func _draw() -> void:
 	var mid := screen * 0.5
 	if game.state == GameMode.ENDED:
 		_ui.draw_set_transform(Vector2.ZERO, 0, scale)
-		_results(mid)
+		if chapter_art:
+			_ui.draw_set_transform(mid * factor - Vector2(640, 360) * factor, 0, scale)
+			preload("res://scripts/ui/night_album.gd").read(_ui, chapter_art, game.options.variant,
+				"win", game.flow.time_in_state, "NIGHT SHIFT    /    CREW VICTORY", game.cameras)
+		else:
+			_results(mid)
 		return
 	for seat in 2:
 		_ui.draw_set_transform(Vector2(0, seat * _ui.size.y * 0.5), 0, scale)
@@ -372,6 +382,9 @@ func _results(mid: Vector2) -> void:
 		D.plate(_ui, Rect2(mid + Vector2(-463, -96), Vector2(240, 33)), bio.accent, bio.accent.darkened(0.17))
 		D.label(_ui, mid + Vector2(-343, -80), bio.driver + "    /    " + bio.name, 21, D.INK)
 	var title := "CO-OP VS AI" if game.coop else ("BOUNTY" if game.bounty else "SPLIT SCREEN")
+	var night: bool = game.options.get("night_crew", false)
+	if night:
+		title = game.chapter.title
 	var cup: bool = game.options.has("split_cup")
 	var totals: Array = []
 	if cup:
@@ -413,10 +426,18 @@ func _results(mid: Vector2) -> void:
 				26,
 				D.IVORY
 			)
-	var keys := ["ENTER", "TAB", "ESC"]
-	if UITheme.using_pad():
-		keys = [UITheme.pad_label("A"), UITheme.pad_label("Y"), UITheme.pad_label("START")]
 	var alternate := "DEMO HOME" if game.options.get("demo", false) else "NEXT ARENA"
+	var primary := "REMATCH"
+	if night:
+		alternate = "READ STORY" if win in game.seats else ""
+		if not alternate:
+			primary = "RETRY"
 	if cup:
 		alternate = "RETRY"
-	UITheme.hint_row(_ui, mid + Vector2(0, 249), keys, ["NEXT STAGE" if cup else "REMATCH", alternate, "MENU"], D.GOLD, 17)
+		primary = "NEXT STAGE"
+	var center := mid + Vector2(0, 249)
+	var gap := 282.0 if alternate else 150.0
+	UITheme.pair_prompt(_ui, center - Vector2(gap, 0), game.cameras, "ENTER", "A", primary)
+	if alternate:
+		UITheme.pair_prompt(_ui, center, game.cameras, "TAB", "Y", alternate)
+	UITheme.pair_prompt(_ui, center + Vector2(gap, 0), game.cameras, "ESC", "START", "MENU")

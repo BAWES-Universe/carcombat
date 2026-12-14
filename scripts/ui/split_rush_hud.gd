@@ -88,7 +88,6 @@ func _podium() -> void:
 		var caption: String = "TIME LIMIT" if game.missed[i] else BOOK.NAMES[BOOK.medal(game.map.id, game.times[i])]
 		_center(Vector2(x, 413), caption, 20, D.GOLD)
 		_center(Vector2(x, 474), "TOTAL    " + BOOK.stamp(totals[i]), 25, color)
-	var pad := D.using_pad()
-	D.prompt(ui, Vector2(269, 581), "Y" if pad else "R", "RETRY")
-	D.prompt(ui, Vector2(492, 581), "A" if pad else "ENTER", "NEW TOUR" if done else "NEXT STAGE", D.GOLD)
-	D.prompt(ui, Vector2(850, 581), "START" if pad else "ESC", "MENU")
+	D.pair_prompt(ui, Vector2(359, 581), game.cameras, "R", "Y", "RETRY", D.IVORY)
+	D.pair_prompt(ui, Vector2(640, 581), game.cameras, "ENTER", "A", "NEW TOUR" if done else "NEXT STAGE")
+	D.pair_prompt(ui, Vector2(921, 581), game.cameras, "ESC", "START", "MENU", D.IVORY)

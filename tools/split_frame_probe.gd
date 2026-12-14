@@ -19,6 +19,18 @@ func _frame() -> Image:
 	return root.get_texture().get_image()
 
 
+# A clear-colour target plus a live HUD used to pass a non-empty image
+# check. Sample the road and car in each centre, outside the instrument strips.
+func _visible_road(image: Image, seat: int) -> bool:
+	var size := image.get_size()
+	var sample := image.get_pixel(size.x / 2, size.y * (1 + seat * 2) / 4)
+	for y in range(4, 7):
+		for x in range(4, 7):
+			if image.get_pixel(size.x * x / 10, size.y * (y + seat * 10) / 20) != sample:
+				return true
+	return false
+
+
 func _run() -> void:
 	var area := "wafra"
 	var mode := "royale"
@@ -94,6 +106,11 @@ func _run() -> void:
 			quit(1)
 			return
 		size = last.get_size()
+		for i in 2:
+			if not _visible_road(first, i):
+				push_error("Seat %d has a clear-only first frame" % (i + 1))
+				quit(1)
+				return
 		if out:
 			var stem := out.path_join("%s_%s_%s" % [area, mode, quality])
 			if first.save_jpg(stem + "_first.jpg", 0.96) != OK or last.save_jpg(stem + "_last.jpg", 0.96) != OK:

@@ -72,6 +72,14 @@ static func duel(id: String) -> Dictionary:
 		"kill_target": 2, "round_time": 105.0, "countdown": 3.0}
 
 
+## A shared home fight, independent of the solo time trial and its rewards.
+static func crew(id: String) -> Dictionary:
+	var job: Dictionary = CASES[id]
+	return {"mode": "clash", "night_crew": true, "coop": true, "map": job.map, "variant": id,
+		"weather": job.weather, "autostart": true, "career": false, "bots": 2,
+		"kill_target": 4, "round_time": 105.0, "countdown": 3.0}
+
+
 static func time_label(ms: int) -> String:
 	return "%d:%02d.%02d" % [ms / 60000, ms / 1000 % 60, ms / 10 % 100]
 

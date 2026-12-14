@@ -1,11 +1,11 @@
 name: Split-screen recordings
 
-# Expensive software rendering runs once when a new capture fixture is
-# proposed, or on demand. No credentials or platform services required.
+# Software rendering runs only on pull requests changing a capture
+# fixture, or on demand. No credentials or platform services required.
 on:
   pull_request:
     branches: [feat/integration]
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize]
     paths: [tools/couch_capture.gd, tools/spectate_capture.gd]
   workflow_dispatch:
 

@@ -183,7 +183,7 @@ static func _body(ci: Control, pos: Vector2, text: String, width: float, px: int
 		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_TRIM_START_EDGE_SPACES)
 
 
-static func read(ci: Control, image: Texture2D, id: String, page: String, age_s: float, reward := "") -> void:
+static func read(ci: Control, image: Texture2D, id: String, page: String, age_s: float, reward := "", views := []) -> void:
 	var bio := CarRoster.info(id)
 	var job: Dictionary = NIGHT.CASES[id]
 	var tint: Color = bio.accent
@@ -200,7 +200,10 @@ static func read(ci: Control, image: Texture2D, id: String, page: String, age_s:
 	_body(ci, Vector2(66, 319), job[page], 462, 23)
 	D.type(ci, Vector2(66, 598), "KUWAIT     /     " + bio.district, 20, tint, true)
 	D.type(ci, Vector2(66, 686), reward if reward else "NIGHT SHIFT     /     DRIVER ARCHIVE", 23, D.GOLD, true)
-	D.prompt(ci, Vector2(1020, 677), "A" if D.using_pad() else "ENTER", "CONTINUE", D.IVORY)
+	if views:
+		D.pair_prompt(ci, Vector2(1100, 677), views, "ENTER", "A", "CONTINUE", D.IVORY)
+	else:
+		D.prompt(ci, Vector2(1020, 677), "A" if D.using_pad() else "ENTER", "CONTINUE", D.IVORY)
 
 
 func _draw() -> void:

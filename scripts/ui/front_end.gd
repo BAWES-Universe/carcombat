@@ -482,7 +482,9 @@ func _on_car_chosen(v: String) -> void:
 	var finish := _select.finish_name()
 	var ids: Array[String] = [v]
 	var finishes: Array[String] = [finish]
-	if opts.get("night_duel", false):
+	if opts.get("night_crew", false):
+		opts = NIGHT.crew(v)
+	elif opts.get("night_duel", false):
 		opts = NIGHT.duel(v)
 	elif opts.has("tour") and _panel:
 		opts = PASS.checkpoint(v)

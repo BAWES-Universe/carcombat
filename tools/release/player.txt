@@ -43,8 +43,10 @@ Right click or R1 / RB fires the selection. Hold for repeated Heat rockets
 or tap once per shot with limited ammo. Q recalls the last selection.
 1 selects Heat rockets. New pickups take the first open slot in 2-6.
 Extra ammo stays in the same slot. Other weapons never shift.
-In offline modes with signatures, deal 65 damage and press R or cycle
-to the gold star, then fire. From rockets, tap D-pad left to select it.
+Deal 65 damage in combat to charge your signature, online or offline.
+A Power pickup adds 25 charge. Press R or cycle to the gold star,
+then fire. From rockets, tap D-pad left to select it. Drive out of a
+rival's warning ring before it erupts. Wrecks lose their charge.
 Freeze holds two shots. After a 1.3 second stun, you have 4.5 seconds
 of protection against repeat stuns. Hits can still damage you.
 
@@ -62,7 +64,8 @@ Dust Crown opens on Wafra Frontier. Press M for a map. Drive for 20 seconds
 before weapons and pickups unlock together. Find gear in the farm towns
 and outrun the storm. Pick a smaller Sprint arena for a quick match.
 Switch to Jal Al-Zor for a longer drive. The gold salvage markers on
-both big maps lead to timed supply runs. Arrive first for two salvage.
+both big maps lead to timed supply runs. Arrive first for
+two salvage and a full signature charge.
 In Online, Dust Duos pairs you up. To revive your partner, stop within
 10 m for 3 seconds before 20 seconds pass or the dust reaches them.
 Other combat openings give you 12 seconds to get into position.

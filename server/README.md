@@ -60,11 +60,53 @@ break existing data need a reviewed migration. Additive columns with `#[default]
 For a self-hosted server, run `spacetimedb-standalone` on a VPS (for example in the Gulf) behind TLS, then
 `spacetime server add`. See "Open decisions" below.
 
+## High Tide combat
+
+Finish active matches, publish once with `--delete-data=never`, then ship the
+matching Godot client and bindings. These changes add tables and reducers.
+They leave profiles, unlocks, existing table layouts and reducer arguments
+intact. Refresh the server navigation bake included in the binary by deploying
+this build even if the old module already supports the Garage.
+
+Each combat seat gets its own [signature](carcombat/src/signatures.rs),
+including both local seats when connected online. The server resolves the
+driver from the Garage choice or AI slot. Heatball has no signatures.
+One life holds 65 points. Enemy health lost earns charge up to the remaining
+health, excluding signature damage. A successful Power pickup adds 25.
+Winning the rotating supply pad fills the meter. Ordinary Heat pads do not.
+
+Subscribe to `signature_state` filtered by match. Send the next sequence
+number to activate. The server checks ownership, life, opening truce, freeze,
+charge, shared weapon recovery and the driver-specific preconditions.
+A rejected request leaves charge intact. A new life resets charge and
+cancels any pending pulse but retains the sequence number.
+
+| Signature | Server effect at base stats |
+|---|---|
+| Red Tide | 34 damage within 16 m |
+| Ghost Run | Refill Heat and guard for 2 s |
+| Drydock | Recover up to 30 health and guard for 1 s when missing at least 20 health |
+| Sirocco | 14 damage and a stronger push within 20 m |
+| Whiteout | 8 damage and a 1.15 s stun within 17 m, respecting freeze immunity |
+| Black Rain | 19 damage within 18 m, recovering up to 25 health from actual damage |
+
+Guards apply immediately. An offensive cast needs an exposed rival. It
+marks a fixed point for 650 ms. A private one-shot timer checks occupants,
+teams, shields and static cover again at resolution. A driver can leave the
+area, break sight or shield before impact. Wrecking the caster interrupts it.
+The server applies damage and emits `damage_event` rows with weapon
+`special`. No client hit report can name a target or claim this damage.
+Server pilots predict travel over the warning interval and use the same
+activation path as humans. The server moves AI cars during knockback.
+Human drivers still simulate their own movement and apply the impulse on
+damage delivery. The cover test uses the baked navigation layers, so it
+cannot reproduce every dynamic Godot collision.
+
 ## Shared Garage
 
-Republish this module once before updating players. It uses the same tables and reducer
-arguments as Ridge Run. No bindings or profile migration are needed for the Garage.
-Older clients only know the first three factory choices and can display the wrong driver.
+The original Garage update kept the Ridge Run schema. High Tide needs the new
+bindings above. Clients predating the Garage know only the first three factory
+choices and can display the wrong driver.
 
 Each local player calls `choose_car` on their own session while the match is in the lobby.
 The server checks the complete identifier against [the generated roster](carcombat/src/roster.rs),
@@ -186,6 +228,7 @@ All tables are `public` unless marked private. They are readable by every client
 | `game_match` | id | map_id, mode_id, state `Lobby → Countdown → Live → Results → Finished`, host, seed, kill_target, time_limit_s, min/max_players, state_changed_at, phase_ends_at, winner_mp, winner_team |
 | `match_player` | id ("mp id") | match_id, identity, name, team (0 FFA, 1/2), car_variant, ready, connected, alive, health, heat, kills, deaths, score, salvage, ammo_{homing,napalm,power,mines,freeze}, shield_until, frozen_until, respawn_at, spawn_id, last_*_at cooldowns |
 | `car_state` | mp_id | match_id, owner, pos x/y/z, rot quaternion qx/qy/qz/qw, vel vx/vy/vz, client_tick, updated_at, **spawn_seq**, **correction_seq** |
+| `signature_state` | mp_id | match_id, charge, variant, cast_seq, fixed origin x/y/z, cast_at, resolves_at, pending |
 | `pickup_pad` | id | match_id, pad_id (map id such as `power_1`), kind, pos, respawn_s, ready, respawn_at, last_taken_by |
 | `fire_event` | id | match_id, shooter_mp, shot_id (client-chosen), weapon, origin, dir, target_mp, fired_at. Kept 60 s |
 | `damage_event` | id | match_id, attacker_mp, victim_mp, weapon, amount, at. Kept 10 s, for hit markers and damage numbers |
@@ -194,9 +237,10 @@ All tables are `public` unless marked private. They are readable by every client
 | `car_upgrade` | mp_id | match_id, armor, speed, firepower (0–3). Per match, so it resets every match |
 | `mg_pose` *(private)* | id | Accepted poses from the last 775 ms of updates under an active MG burst, indexed by shooter and sample time. Up to 26 rows per driver, cleared at respawn and match cleanup |
 | `hit_ledger` *(private)* | id | fire_id, victim_mp, dealt. Enforces the per-shot damage cap |
+| `oil_exposure` *(private)* | id | fire_id, victim_mp, first_at, paid. Limits Napalm ignition and burn cadence per pool and driver |
 
 **Schedules** (private): `match_timer` (CountdownDone / TimeLimit / ResultsDone, one-shot), `pad_timer`
-(pad re-arm), `respawn_timer`, `housekeeping_timer` (every 5 s, prunes old events and disconnected lobby seats). Scheduled reducers
+(pad re-arm), `respawn_timer`, `signature_timer` (one per offensive cast), `housekeeping_timer` (every 5 s, prunes old events and disconnected lobby seats). Scheduled reducers
 refuse to run unless the caller is the database itself.
 
 ## Reducers
@@ -215,6 +259,7 @@ refuse to run unless the caller is the database itself.
 | `set_ready` | match_id, ready | when at least 2 players are seated and all are ready: everyone spawns, state → Countdown (3 s) → Live |
 | `update_car_state` | match_id, x,y,z, qx,qy,qz,qw, vx,vy,vz, client_tick | movement validation (below) |
 | `fire_weapon` | match_id, shot_id, weapon, ox,oy,oz, dx,dy,dz, target_mp? | Live, alive, not frozen, unique shot_id, muzzle within 8 m of your car, cooldown, ammo (specials) / heat 20 (rocket) |
+| `activate_signature` | match_id, cast_seq | Request a [driver signature](#high-tide-combat) with the current seat's cast_seq + 1. No aim, origin, damage or target arguments. |
 | `report_hit` | match_id, shot_id, victim_mp, damage | the shot is yours, the victim is alive and not shielded, no team kill in TDM, hit validation (below), then damage → kill → score → respawn → win check |
 | `report_ram` | match_id, victim_mp, closing_speed | cars within 9 m, horizontal closing speed > 10 m/s, attacker thrust ≥ 6 m/s, cap 30, 1 s cooldown |
 | `report_self_destruct` | match_id | your car died to the arena. Counts as a suicide (−1 in DM) |
@@ -247,14 +292,14 @@ See `src/rules.rs` and `src/mg_history.rs` for validation constants and unit tes
   - Velocity is clamped to the cap. Positions are kept inside the arena wall (+6 m) and above the kill floor (−10 m). NaN is rejected.
   - During the countdown pose updates are ignored. A frozen car gets 30 % of the cap.
 - **Rams** use the horizontal line from attacker to victim. The server clamps the claimed closing speed to their relative velocity along that axis plus 3 m/s. Damage is `0.62 × (closing − 10)` times the attacker's share of closing speed, adjusted by the square root of the base-health ratio (0.8–1.25) and up to a 25% side-impact bonus. Equal cars closing head-on at 44 m/s each take 24.18 damage. Physics mass and driving stay unchanged.
-- **Shots:** cooldowns use 85 % of the game's values to allow for jitter (MG burst 0.9 s, rocket 0.7 s, specials 0.45–1 s). Specials need ammo and rockets cost heat; the server credits 10 heat/s of regen.
+- **Shots:** cooldowns use 85 % of the game's values to allow for jitter (MG burst 0.9 s, rocket 0.7 s, pickups 0.45–1 s). Pickups need ammo. Rockets cost Heat and the server credits 10 Heat/s of regen. A signature starts a shared 0.8 s pickup recovery.
 - **Hits** are checked against the shot's origin and direction and the victim's **last server-accepted** position:
   - The shot is at most the weapon's flight/fuse time old, plus 0.6 s.
   - The victim is within range plus 12 m.
   - Aim depends on the weapon type:
     - Ray weapons: the victim is within a cone around the ray (MG 8°, rocket 12°), with a minimum lateral margin for splash. MG rounds later in a burst may instead be within 30° of the shooter's current nose, from its current position (the game's own MG aim assist locks at 26°).
     - A sharp turn may also put a legitimate mid-burst hit outside the current cone. If both aim checks fail, the server retries the same 30° check once from the accepted pose closest to the estimated emission time. It matches the shooter's burst timestamp and spawn sequence, accounts for the projectile's 200 m/s speed and inherited car velocity, and allows a 75 ms timing error. It does not search for a favourable angle. The existing age, range and shared damage limits apply. Only accepted movements within a 0.95 s MG burst produce samples. This adds a private table with no changes to the Godot protocol.
-    - Napalm uses the recorded direction, 54 m/s launch speed, 32 m/s² gravity and 1.45 s flight limit. The server samples the arc up to the elapsed time plus clock allowance, accepting a short spill to the floor within 12 m below impact. This bounds plausible hits on slopes and decks without a server-side replica of Godot physics. The shared cap covers both the splash and the pool.
+    - Napalm uses the recorded direction, 54 m/s launch speed, 32 m/s² gravity and 1.45 s flight limit. The server samples the arc up to the elapsed time plus clock allowance, accepting a short spill to the floor within 12 m below impact. This bounds plausible hits on slopes and decks without a server-side replica of Godot physics. The shared cap covers both the splash and the pool. A private exposure ledger limits ignition to once per pool and enforces the burn cadence. See [napalm.rs](carcombat/src/napalm.rs) for amounts and jitter allowance.
     - Guided weapons (homing, power, freeze): the victim is within a 60–75° cone beyond 15 m.
     - Mines: the victim is within 10.5 m of where the mine was dropped.
   - Damage is clamped to the weapon's **per-victim cap per shot**: MG burst 17, rocket 48, homing 26, power 72, napalm 57, mine 32, freeze 6.
@@ -333,6 +378,7 @@ SELECT * FROM game_match WHERE id = M              -- known invite ID. Open sear
 SELECT * FROM rival_room WHERE match_id = M
 SELECT * FROM match_player WHERE match_id = M
 SELECT * FROM car_state    WHERE match_id = M
+SELECT * FROM signature_state WHERE match_id = M
 SELECT * FROM pickup_pad   WHERE match_id = M
 SELECT * FROM fire_event   WHERE match_id = M
 SELECT * FROM damage_event WHERE match_id = M
@@ -351,6 +397,7 @@ SELECT * FROM map_object   WHERE match_id = M
 3. **Firing:** pick a `shot_id` (a counter, unique per match) and call `fire_weapon` with the muzzle position and aim direction. Simulate the projectile locally right away.
    - Other clients spawn a cosmetic projectile from each new `fire_event` row and never apply damage themselves.
    - **Only the shooter** calls `report_hit(shot_id, victim_mp, damage)` when its local projectile, splash or burn touches an enemy, with the splash falloff already applied.
+   - **Signatures** use `activate_signature` instead. The server publishes the charge, cast and pending warning. On reconnect, restore an active warning using the remaining server time. Skip completed effects and old one-shot rewards.
 4. **Health, kills and score come only from `match_player`.** Show hit markers from `damage_event` and the kill feed and kill-cam from `kill_event`. Use `game_match.phase_ends_at` for the countdown or match timer, and `state` for the HUD/results screen (`winner_mp` / `winner_team`).
 5. **Pickups:** a pad is shown armed when `pickup_pad.ready`. Its countdown is `respawn_at`. Driving over an armed pad calls `claim_pickup(pad_id)`. Apply the effect only when your `match_player` row changes; don't predict it. This maps directly onto `PickupField.set_pad_ready(id, ready, seconds_left)`.
 6. **Death and respawn:** when `alive` goes false, run the wreck and kill-cam. The server respawns you after 2 s (watch `spawn_seq`) except in Dust Crown, where you spectate until Results. Read `shield_until` for the 1.5 s or extended 4 s shield.
@@ -368,6 +415,7 @@ SELECT * FROM map_object   WHERE match_id = M
 
 - `cargo test` covers Dust Crown storm geometry, timing, scoring, map spawn spacing, movement accept, clamp and reject, speed upgrades, hit range, line, age and cap, splash, guided weapons, mines, firepower, cooldowns, rams, DM and TDM scoring and wins, team balance, XP levels and unlocks, and spawn choice.
 - `server/smoke_test.sh` checks two players on a real local server through the `spacetime` CLI.
+  - Signature checks cover the Garage choice, opening truce, partial charge, Power and damage credit, death and cleanup.
   - Players: lobby, ready, parked countdown, movement-only rollout and live combat.
   - Movement: driving at about 15 Hz, and a teleport being rejected.
   - Pickups: a concurrent pickup race with exactly one winner (the loser gets `pad not ready`), the pad re-arming, and the power missile pickup.

@@ -3,6 +3,7 @@ class_name NetworkAuthority
 
 ## Online authority (server/README.md client contract). The SpacetimeDB module decides hits,
 ## damage, kills, score, pickups and respawns; this client only proposes:
+##   own signature -> activate_signature (match and next sequence only)
 ##   own shots   -> fire_weapon (MG rounds grouped into ~0.95 s bursts, one shot_id each)
 ##   own hits    -> report_hit(shot_id, victim_mp, damage) — only the shooter reports
 ##   own rams    -> report_ram(victim_mp, closing_speed)
@@ -35,6 +36,17 @@ func _discard_shot(id: int, _weapon: String) -> void:
 
 
 func is_networked() -> bool:
+	return true
+
+
+func request_signature(driver, seq: int) -> bool:
+	if session.resyncing or session._leaving:
+		return false
+	if guest and driver == guest.local:
+		return guest.request_signature(driver, seq)
+	if not local or driver != local or not session.match_id or not session.mp_id:
+		return false
+	session.activate_signature(seq)
 	return true
 
 

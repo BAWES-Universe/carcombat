@@ -315,7 +315,7 @@ fn yaw_limit(speed: f32, slide: bool) -> f32 {
     (u * curve * if slide { 1.45 } else { 1. }).clamp(0., 3.2)
 }
 
-fn travel(map: &str, start: Vec3, motion: Vec3, dt: f32, bound: f32) -> (Vec3, bool) {
+pub(super) fn travel(map: &str, start: Vec3, motion: Vec3, dt: f32, bound: f32) -> (Vec3, bool) {
     let mut pos = start;
     // Subdivide in metres, even at 5 Hz. Never step through a thin wall
     // or switch from a tunnel to its roof because a destination was clear.

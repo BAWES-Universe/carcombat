@@ -60,6 +60,11 @@ func _run() -> void:
 		var camera := Camera3D.new()
 		world.add_child(camera)
 		PostFX.apply(env, camera)
+		var edges: bool = id in ["wafra", "jal"] and preset == "balanced"
+		var msaa := Viewport.MSAA_DISABLED if lean or edges else Viewport.MSAA_2X
+		_check(camera.get_viewport().msaa_3d == msaa, id + " per-world anti-aliasing")
+		if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			_check(camera.has_node("FrontierEdges") == edges, id + " edge pass")
 		_check(env.glow_enabled == (not lean) and env.ssao_enabled == (forward and not lean), id + " preset")
 		_check(env.volumetric_fog_enabled == (forward and preset == "cinematic"), id + " fog budget")
 		world.free()

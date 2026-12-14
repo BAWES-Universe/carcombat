@@ -160,7 +160,7 @@ static func _half(ci: Control, bay, i: int) -> void:
 	text(ci, Vector2(x + 262, 118), bio.name, 27, col, 171)
 	text(ci, Vector2(x + 35, 150), "#%02d   /   %s" % [bio.number, bio.district], 15, D.IVORY, 173, false)
 	if bay.online:
-		text(ci, Vector2(x + 216, 150), bio.signature + "   /   OFF", 15, D.IVORY, 211, false)
+		text(ci, Vector2(x + 216, 150), bio.signature + ("   /   65 DMG" if bay.signatures() else "   /   OFF"), 15, D.IVORY, 211, false)
 	FACES.figure(ci, id, Rect2(x + 398, 99, 235, 235), bay._clock - bay._switch[i])
 	D.fade(ci, Rect2(x, 265, 640, 75), CLEAR, D.INK, false)
 	ci.draw_rect(Rect2(x, 334, 640, 118), D.INK)

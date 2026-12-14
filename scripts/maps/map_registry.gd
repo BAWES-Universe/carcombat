@@ -17,55 +17,49 @@ class_name MapRegistry
 ##   MapRegistry.current / MapRegistry.active()  the loaded MapDef (game mode, bots, pickups read it)
 
 const DEFAULT_ID := "junkyard"
-## Add a map: write scripts/maps/<id>_map.gd (extends MapDef) and list it here.
+## Each entry maps to res://scripts/maps/<id>_map.gd in menu order.
+## Only allow these IDs when loading scripts, including network requests.
 const MAPS := [
-	"res://scripts/maps/junkyard_map.gd",
-	"res://scripts/maps/canyon_map.gd",
-	"res://scripts/maps/flare_field_map.gd",
-	"res://scripts/maps/corniche_map.gd",
-	"res://scripts/maps/desal_map.gd",
-	"res://scripts/maps/furnace_map.gd",
-	"res://scripts/maps/shuwaikh_map.gd",
-	"res://scripts/maps/souq_map.gd",
-	"res://scripts/maps/mutla_map.gd",
-	"res://scripts/maps/safat_map.gd",
-	"res://scripts/maps/wafra_map.gd",
-	"res://scripts/maps/jal_map.gd",
+	"junkyard", "canyon", "flare_field", "corniche", "desal", "furnace",
+	"shuwaikh", "souq", "mutla", "safat", "wafra", "jal",
 ]
 
 static var current: MapDef = null
 static var selected_id := ""
 static var _defs: Array = []
+static var _by_id: Dictionary = {}
 
 
 static func list() -> Array:
 	if _defs.is_empty():
-		for path in MAPS:
-			var d: MapDef = load(path).new()
-			if d.supports("deathmatch"):
-				d.modes.append_array(PackedStringArray(["bounty", "clash", "royale"]))
-			if d.id in preload("res://scripts/game/rush_records.gd").COURSES:
-				d.modes.append("rush")
-			_defs.append(d)
+		for id in MAPS:
+			_defs.append(get_def(id))
 	return _defs
 
 
 static func ids() -> PackedStringArray:
-	var out := PackedStringArray()
-	for d in list():
-		out.append(d.id)
-	return out
+	return PackedStringArray(MAPS)
 
 
+## Loading terrain for a joined room or replay used to pull in the art,
+## geometry scripts and dependencies of all eleven other arenas. Share
+## the instance with list() so mode additions and resource identity persist.
 static func get_def(map_id: String) -> MapDef:
-	for d in list():
-		if d.id == map_id:
-			return d
-	return null
+	if _by_id.has(map_id):
+		return _by_id[map_id]
+	if not has(map_id):
+		return null
+	var d: MapDef = load("res://scripts/maps/%s_map.gd" % map_id).new()
+	if d.supports("deathmatch"):
+		d.modes.append_array(PackedStringArray(["bounty", "clash", "royale"]))
+	if d.id in preload("res://scripts/game/rush_records.gd").COURSES:
+		d.modes.append("rush")
+	_by_id[map_id] = d
+	return d
 
 
 static func has(map_id: String) -> bool:
-	return get_def(map_id) != null
+	return map_id in MAPS
 
 
 static func select(map_id: String) -> bool:

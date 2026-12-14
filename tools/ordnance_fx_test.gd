@@ -208,14 +208,14 @@ func _napalm() -> void:
 		and pool.kind == SpecialOrdnance.FIRE_POOL and pool.shot_id == launch_id and pool.life == 4.5,
 		"one 4.5 second pool retains the launch ID")
 	await physics_frame
-	_check(is_equal_approx(after_splash - rival.health, 2.5) and rival.car.has_node("BurnWake"),
-		"pool deals its first tick and lights the car")
+	_check(is_equal_approx(after_splash - rival.health, 14.0) and rival.car.has_node("BurnWake"),
+		"pool ignites the car immediately")
 	var flame := rival.car.get_node_or_null("BurnWake")
 	for i in 16:
 		await physics_frame
 	_check(is_instance_valid(flame) and flame == rival.car.get_node_or_null("BurnWake")
-		and is_equal_approx(after_splash - rival.health, 5.0), "next tick reuses the car flame")
-	# The driver stays in the pool for its full 4.5 s at 10 HP/s.
+		and is_equal_approx(after_splash - rival.health, 18.5), "next tick reuses the car flame")
+	# The driver stays in the pool for its full 4.5 s.
 	for i in 259:
 		await physics_frame
 	_check(not is_instance_valid(pool) and driver.hits_landed == 19
@@ -279,11 +279,54 @@ func _crossing() -> void:
 	for x in [-7, -3, 2, 7, 2, 7]:
 		rival.car.position = center + Vector3(x, 0.75, 5.0)
 		await physics_frame
-	_check(rival.health == 97.5 and driver.hits_landed == 1 and rival.car.has_node("BurnWake"),
+	_check(rival.health == 86 and driver.hits_landed == 1 and rival.car.has_node("BurnWake"),
 		"boost graze pays immediately and re-entry cannot reset the cooldown")
-	_check(outgoing._burns.get(false, {}).get("amount") == 2.5
-			and incoming._burns.get(true, {}).get("amount") == 2.5,
+	_check(outgoing._burns.get(false, {}).get("amount") == 14.0
+			and incoming._burns.get(true, {}).get("amount") == 14.0,
 		"both seats see exactly the applied burn")
+	outgoing.on_hit_dealt(rival, 14.0, rival.car.global_position, "NAPALM")
+	_check(outgoing._numbers.is_empty(), "one oil receipt, no duplicate number on the target")
+	for tick in 18:
+		await physics_frame
+	rival.car.position = center + Vector3.UP * 0.75
+	await physics_frame
+	_check(rival.health == 81.5 and driver.hits_landed == 2,
+		"returning after the cooldown cannot trigger a second ignition")
+	scene.queue_free()
+	await process_frame
+	await _lane_denial()
+
+
+## Move two chassis through the same pool at 60 Hz. Stagger entry so
+## damage is counted from each driver's first contact, never a global beat.
+func _lane_denial() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var shooter := _park(scene, 0.0)
+	var slow := _park(scene, -30.0)
+	var fast := _park(scene, -30.0)
+	var center := Vector3(0, -0.7, -30)
+	_road(scene, center, 0.0)
+	await physics_frame
+	var pool := SpecialOrdnance.spawn(SpecialOrdnance.FIRE_POOL, shooter, center, Vector3.ZERO)
+	scene.add_child(pool)
+	var incoming := TargetReticle.new(fast)
+	fast.car.position.x = -32.0
+	fast.car.linear_velocity = Vector3.RIGHT * (140.0 / 3.6)
+	_check(incoming.oil_warning() == "HOLD JUMP", "fast approach offers a jump")
+	fast.shield = 1.5
+	_check(incoming.oil_warning().is_empty(), "no oil warning under cover of a shield")
+	fast.shield = 0.0
+	fast.car.linear_velocity = Vector3.LEFT * (140.0 / 3.6)
+	_check(incoming.oil_warning().is_empty(), "no oil warning when leaving")
+	fast.car.linear_velocity = Vector3.ZERO
+	for tick in 130:
+		slow.car.position.x = -8.0 + tick * (41.0 / 3.6 / 60.0)
+		fast.car.position.x = -8.0 + (tick - 85) * (140.0 / 3.6 / 60.0)
+		await physics_frame
+	_check(slow.health == 68.0, "41 km/h incurs 32 HP across a 12 m oil patch")
+	_check(fast.health == 81.5, "140 km/h incurs 18.5 HP and the driver escapes")
+	_check(shooter.health == 100.0 and shooter.hits_landed == 7, "one pool tracks drivers independently")
 	scene.queue_free()
 	await process_frame
 

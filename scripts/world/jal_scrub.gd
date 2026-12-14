@@ -11,7 +11,9 @@ func plant(parent: Node3D, districts: Array) -> void:
 			for end: int in [-1, 1]:
 				var x := 56 if i in [0, 5, 7] else 39
 				var z := 56 if i in [0, 5, 7] else 83
-				var edge := 6 if i == 5 else 14
+				# Gate 80 sits on two diagonals. Put its shade palms on
+				# the inside of the entry lanes, away from the flyover.
+				var edge := 33 if i == 0 else (6 if i == 5 else 14)
 				for j in [-1, 0, 1]:
 					var q := Vector2(d[1] + (x - edge) * side, d[2] + z * end + j * 9)
 					_plant("palm", q, _rng.randf_range(0.84, 1.45), 1.04)
@@ -27,6 +29,7 @@ func plant(parent: Node3D, districts: Array) -> void:
 			var q := Vector2(164 + i * 130, -_rng.randf_range(40, 76))
 			_oasis(q * Vector2(side, 1), 31, 8)
 	_steppe(2940, 1388)
+	_ravine()
 	if _detail == "low":
 		_finish(parent)
 		return
@@ -51,6 +54,30 @@ func plant(parent: Node3D, districts: Array) -> void:
 			continue
 		_drift(q, false)
 	_finish(parent)
+
+
+func _ravine() -> void:
+	# The quarry's district exclusion swallows two natural catchments.
+	# Follow the 0–4 m contour at the foot of each wall. Leave a break
+	# straight through the middle for the run towards the ridge.
+	_rng.seed = 528
+	for root: Vector2 in [
+		Vector2(667, -31), Vector2(692, -38), Vector2(707, -45),
+		Vector2(716, -55), Vector2(723, -49), Vector2(721, -62),
+		Vector2(732, -72), Vector2(725, -78),
+		Vector2(733, -87), Vector2(745, -96), Vector2(751, -106),
+	]:
+		var tall := int(root.x) in [707, 716, 732, 745]
+		var size := _rng.randf_range(.79, 1.22)
+		_plant("palm" if tall else "acacia", root, size, .96)
+		var scrub := root + _offset(2) + Vector2(3, -1.3)
+		_plant("tamarisk", scrub, _rng.randf_range(.61, 1.16), .87)
+		if _detail != "low":
+			var saved := _rng.state
+			_drift(root + _offset(1.5), true)
+			_drift(scrub + _offset(2.2), true)
+			_drift(scrub + _offset(4.2), false)
+			_rng.state = saved
 
 
 func _works(districts: Array) -> void:

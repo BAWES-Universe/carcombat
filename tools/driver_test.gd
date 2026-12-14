@@ -42,9 +42,14 @@ func _run() -> void:
 	var player = game.player
 	var victim = game.bots[0]
 	var specials := SpecialWeapons.of(player)
-	_check("signature cannot be picked up", specials.give("special") == 0 and not SpecialWeapons.is_weapon("special"))
+	player.read_player_input = false
+	victim.car.get_node("Brain").enabled = false
+	for person in [player, victim]:
+		person.car.freeze = true
+	_check("no fabricated signature ammo", specials.give("special") == 0 and not SpecialWeapons.is_weapon("special"))
 	for id in CarRoster.ORDER:
-		_duel(id, player, victim, specials)
+		await _duel(id, player, victim, specials)
+	await _counterplay(player, victim, specials)
 	specials.clear()
 	_check("round resets charge", specials.count("special") == 0 and specials.signature.charge == 0)
 	# Let short-lived pulses and guards expire before checking for leaked effects.
@@ -58,6 +63,7 @@ func _run() -> void:
 	_check("mine selected", specials.current == "mines" and specials.count("mines") == 1)
 	_check("airborne mine retained outside server range", not specials.fire() and specials.count("mines") == 1)
 	MatchAuthority.install(local)
+	await _claim_and_end(game, player, victim, specials)
 	m.queue_free()
 	await process_frame
 	await process_frame
@@ -101,7 +107,7 @@ func _duel(id: String, p, rival, sp: SpecialWeapons) -> void:
 	var local := MatchAuthority.current()
 	MatchAuthority.install(RemoteAuthority.new())
 	CarRoster.equip_signature(p, "hero" if id != "hero" else "raider")
-	_check(id + " barred online", sp.signature.variant == id and not sp.fire())
+	_check(id + " rejected without server authority", sp.signature.variant == id and not sp.fire())
 	MatchAuthority.install(local)
 	if id in DAMAGE:
 		rival.car.global_position = Vector3(0, 20, -35)
@@ -110,7 +116,15 @@ func _duel(id: String, p, rival, sp: SpecialWeapons) -> void:
 	var before: float = rival.health
 	_check(id + " fires, no feedback charge", sp.fire() and sp.signature.charge == 0 and sp.current == "homing")
 	if id in DAMAGE:
+		var launch: Vector3 = p.car.global_position
+		p.car.global_position += Vector3.RIGHT * 40.0
+		for i in 38:
+			await physics_frame
+		_check(id + " 650ms warning, no early damage", rival.health == before and sp.signature.windup > 0.0)
+		for i in 4:
+			await physics_frame
 		_check(id + " pulse damage", before - rival.health == DAMAGE[id])
+		_check(id + " pays once at original position", sp.signature.origin == launch and sp.signature.windup == 0.0 and sp.signature.charge == 0.0)
 	match id:
 		"raider":
 			_check("ghost run", p.car.heat == p.car.heat_max and p.shield == 2.0)
@@ -120,3 +134,51 @@ func _duel(id: String, p, rival, sp: SpecialWeapons) -> void:
 			_check("whiteout", SpecialWeapons.of(rival).frozen > 1.0)
 		"toxic":
 			_check("black rain", p.health == 59)
+
+
+func _counterplay(p, victim, sp: SpecialWeapons) -> void:
+	sp.equip_signature("hero")
+	p.car.global_position = Vector3.UP * 20.0
+	for answer in ["dodge", "shield", "cancel"]:
+		sp.reset_for_round()
+		victim.car.global_position = p.car.global_position + Vector3.LEFT * 10.0
+		victim.shield = 0.0
+		var hp: float = victim.health
+		sp.collected_charge(false)
+		_check("Power grants partial charge", sp.signature.charge == 25 and sp.count("special") == 0)
+		sp.collected_charge(true)
+		_check("single supply charge, cast " + answer, sp.count("special") == 1 and sp.fire())
+		match answer:
+			"dodge": victim.car.global_position += Vector3.LEFT * 15.0
+			"shield": victim.shield = 1.0
+			"cancel": sp.reset_for_round()
+		for i in 42:
+			await physics_frame
+		_check(answer + " avoids a telegraphed pulse", victim.health == hp and sp.signature.windup == 0.0)
+
+
+func _claim_and_end(game, p, victim, sp: SpecialWeapons) -> void:
+	sp.reset_for_round()
+	sp.equip_signature("hero")
+	p.car.global_position = Vector3.UP * 20.0
+	victim.car.global_position = p.car.global_position + Vector3.LEFT * 8.0
+	victim.shield = 0.0
+	var field := game.pickups as PickupField
+	var pad: Dictionary = field.slots.filter(func(s): return s.kind == "power").front()
+	field.apply_pickup(pad, p.car)
+	_check("Power claim also grants 25 charge", sp.count("power") == 1 and sp.signature.charge == 25)
+	field.set_pad_ready(pad.id, true)
+	field.apply_pickup(pad, p.car)
+	_check("full magazine leaves the pad and cannot farm charge", pad.ready and sp.signature.charge == 25)
+	p.hit_dealt.emit({"weapon": "MG", "amount": 40.0})
+	sp.select("special")
+	p.team = 1
+	victim.team = 1
+	_check("no friendly launch or payment", not sp.fire() and sp.count("special") == 1)
+	victim.team = 2
+	var hp: float = victim.health
+	_check("hostile launch", sp.fire() and sp.signature.windup > 0.0)
+	game._end_round()
+	for i in 42:
+		await physics_frame
+	_check("no late pulse on the podium", victim.health == hp and sp.signature.windup == 0.0)

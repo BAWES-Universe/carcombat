@@ -145,9 +145,32 @@ func _died(victim, killer, _weapon: String) -> void:
 
 
 func _fired(kind: String, rack: SpecialWeapons) -> void:
+	# A staged cast has its own card, even in captions-only mode.
 	if kind == "special" and _game.state == MatchState.LIVE and rack.signature:
+		if get_tree().has_group(&"signature_stages"):
+			return
 		if rack.signature.variant == _driver(rack.combat):
 			_offer(rack.combat, "skill", 0.04)
+
+
+## Cast identity comes from the confirmed roster variant, never a user
+## name or client-supplied line. The viewport owns all cast captions.
+## Drop simultaneous background voices instead of queuing stale warnings.
+func signature_call(driver: Combatant, variant: String, distance: float, priority: int) -> bool:
+	if _game.state != MatchState.LIVE or variant not in CarRoster.ORDER:
+		return false
+	if _current.get("cast", false) and _voice.playing and priority <= _current.rank:
+		return false
+	_silence()
+	_last.gap = _game.flow.time_in_state + 2.1
+	if not UserSettings.driver_voices or FACE.field_cast \
+			or UserSettings.volumes.sfx <= 0 or UserSettings.volumes.master <= 0:
+		return false
+	_pending = {"id": variant, "cue": "skill", "seat": _seat(driver), "rank": priority,
+		"driver": driver, "cast": true, "level": 1.0 - 12.0 * smoothstep(12.0, 90.0, distance)}
+	set_process(true)
+	_play()
+	return _voice.playing
 
 
 func _seat(c: Combatant) -> int:
@@ -203,6 +226,8 @@ func _offer(c: Combatant, cue: String, wait: float, listener := -1) -> void:
 
 
 func _valid(event: Dictionary) -> bool:
+	if event.get("cast", false):
+		return _game.state == MatchState.LIVE
 	if event.cue == "pick":
 		if not is_instance_valid(_menu) or not _menu.is_inside_tree() or _menu.is_queued_for_deletion():
 			return false
@@ -253,7 +278,7 @@ func _play() -> void:
 		var sound := "cabin_" + id if FACE.field_cast else "drivers/%s_%s" % [id, cue]
 		_voice.stream = AudioDirector.load_stream(sound)
 		if _voice.stream:
-			_voice.volume_db = -6.0 if FACE.field_cast else 0.0
+			_voice.volume_db = -6.0 if FACE.field_cast else _current.get("level", 0.0)
 			_remaining = maxf(_remaining, _voice.stream.get_length() + 0.24)
 			_voice.play()
 			if not FACE.field_cast:
@@ -289,6 +314,8 @@ func _line(id: String, cue: String) -> String:
 
 
 func _show_caption() -> bool:
+	if _current.get("cast", false):
+		return false
 	# The full cast sheet typesets the same line next to the selected face.
 	if _current.cue == "pick" and ((_menu is CarSelect and _menu._roll_call) or _menu.get("lineup") == true):
 		return false

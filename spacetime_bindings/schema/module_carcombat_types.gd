@@ -31,4 +31,5 @@ const Player = preload('res://spacetime_bindings/schema/types/carcombat_player.g
 const RivalPoint = preload('res://spacetime_bindings/schema/types/carcombat_rival_point.gd')
 const RivalRoom = preload('res://spacetime_bindings/schema/types/carcombat_rival_room.gd')
 const SalvageDrop = preload('res://spacetime_bindings/schema/types/carcombat_salvage_drop.gd')
+const SignatureState = preload('res://spacetime_bindings/schema/types/carcombat_signature_state.gd')
 const Unlock = preload('res://spacetime_bindings/schema/types/carcombat_unlock.gd')

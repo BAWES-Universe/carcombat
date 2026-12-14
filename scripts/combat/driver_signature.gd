@@ -1,12 +1,21 @@
 extends RefCounted
 
-## Offline garage loadouts only. Hits against an enemy's actual armor charge one
-## gold slot in the usual carousel. A signature cannot pay for its next use.
+## One charge per life at a time. Only the offline authority simulates a
+## pulse here. Networked play uses the same staging and contact effects
+## with the verdicts sent by the match server.
 const FX := preload("res://scripts/fx/combat_fx.gd")
+const SHOW := preload("res://scripts/ui/signature_show.gd")
+const TELEGRAPH := 0.65
+const POWER_CHARGE := 25.0
+const DAMAGE := {"hero": 34.0, "desert": 14.0, "police": 8.0, "toxic": 19.0}
 const THRESHOLD := 65.0
 const RANGES := {"hero": 16.0, "desert": 20.0, "police": 17.0, "toxic": 18.0}
 var variant: String
 var charge := 0.0
+var windup := 0.0
+var origin := Vector3.ZERO
+var _arcs := 0
+var _started := -1
 
 
 func _init(car_id: String) -> void:
@@ -14,7 +23,7 @@ func _init(car_id: String) -> void:
 
 
 func add_hit(info: Dictionary) -> bool:
-	if charge >= THRESHOLD or info.get("weapon") == "special":
+	if charge >= THRESHOLD or str(info.get("weapon", "")).to_lower() == "special":
 		return false
 	var dealt := float(info.get("amount", 0))
 	# Overkill should only pay for the armor the target had left.
@@ -24,7 +33,7 @@ func add_hit(info: Dictionary) -> bool:
 	return charge >= THRESHOLD
 
 
-func targets(driver) -> Array:
+func targets(driver, center: Vector3) -> Array:
 	var victims := []
 	var radius: float = RANGES.get(variant, 0.0)
 	if radius <= 0.0:
@@ -32,61 +41,145 @@ func targets(driver) -> Array:
 	for other in driver.get_tree().get_nodes_in_group("combatant"):
 		if other == driver or not other.alive or other.shield > 0 or Combatant.allied(driver, other):
 			continue
-		if driver.car.global_position.distance_squared_to(other.car.global_position) <= radius * radius:
-			if driver.has_line_of_sight(other):
-				victims.append(other)
+		var at: Vector3 = other.car.global_position
+		if center.distance_squared_to(at) > radius * radius:
+			continue
+		# Resolve at the painted danger zone even if the caster has boosted away.
+		var ray := PhysicsRayQueryParameters3D.create(center + Vector3.UP * 0.7, at + Vector3.UP * 0.5, 1)
+		ray.exclude = [driver.car.get_rid(), other.car.get_rid()]
+		if driver.car.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			victims.append(other)
 	return victims
 
 
 func can_use(driver) -> bool:
+	return _eligible(driver, targets(driver, driver.car.global_position))
+
+
+func _eligible(driver, exposed: Array) -> bool:
 	if variant == "raider":
-		return driver.car.heat < driver.car.heat_max * 0.6
+		# Players may spend the shield at full Heat. Bots wait for a useful refill.
+		return driver.is_player or driver.car.heat < driver.car.heat_max * 0.6
 	if variant == "scrap":
 		return driver.health <= driver.max_health - 20
-	return not targets(driver).is_empty()
+	var center: Vector3 = driver.car.global_position
+	for foe in exposed:
+		if driver.is_player:
+			return true
+		# AI should set the trap on a crossing line, not on a car
+		# already accelerating out of reach.
+		var predicted: Vector3 = foe.car.global_position + foe.car.linear_velocity * TELEGRAPH
+		if predicted.distance_to(center) <= RANGES[variant]:
+			return true
+	return false
 
 
 func activate(driver) -> bool:
-	if MatchAuthority.current().is_networked() or not driver.alive or charge < THRESHOLD:
+	if MatchAuthority.current().is_networked() or not driver.alive or driver.ceasefire or driver.stunned > 0.0:
 		return false
-	var car: RigidBody3D = driver.car
-	var origin := car.global_position
-	var ink: Color = CarRoster.info(variant).accent
-	match variant:
-		"raider":
-			car.add_heat(car.heat_max)
-			driver.shield = maxf(driver.shield, 2.0)
-			_guard(car, ink, 2.0)
-		"scrap":
-			driver.heal(30.0)
-			driver.shield = maxf(driver.shield, 1.0)
-			_guard(car, ink, 1.0)
-		_:
-			var rivals := targets(driver)
-			if rivals.is_empty():
-				return false   # Obstacles block the pulse. Keep the charge.
-			var drained := 0.0
-			var streamed := 0
-			for target in rivals:
-				var at: Vector3 = target.car.global_position
-				var out := (at - origin).normalized()
-				var force := 14500.0 if variant == "desert" else 4000.0
-				var damage: float = {"hero": 34.0, "desert": 14.0, "police": 8.0, "toxic": 19.0}[variant]
-				var before: float = target.health
-				target.take_hit({"attacker": driver, "amount": damage, "weapon": "special",
-					"point": at, "normal": -out, "central": true, "impulse": (out + Vector3.UP * 0.34) * force})
-				var loss := maxf(0.0, before - maxf(0.0, target.health))
-				drained += loss
-				if variant == "police" and target.alive and loss > 0.0:
-					SpecialWeapons.of(target).apply_freeze(1.15)
-				if streamed < 4:
-					_impact(car.get_parent(), origin, at, ink)
-					streamed += 1
-			if variant == "toxic":
-				driver.heal(minf(drained, 25))
+	if charge < THRESHOLD or windup > 0.0:
+		return false
+	var exposed := targets(driver, driver.car.global_position)
+	if not _eligible(driver, exposed):
+		return false
 	charge = 0.0
-	_pulse(car, ink)
+	windup = TELEGRAPH if variant in RANGES else 0.0
+	_started = Engine.get_physics_frames()
+	announce(driver, driver.car.global_position, windup)
+	if windup > 0.0:
+		for foe in exposed:
+			var brain := foe.car.get_node_or_null("Brain") as BotDriver
+			if brain:
+				brain.warn_pulse(origin, windup)
+		return true
+	if variant == "raider":
+		driver.car.add_heat(driver.car.heat_max)
+		driver.shield = maxf(driver.shield, 2.0)
+	else:
+		driver.heal(30.0)
+		driver.shield = maxf(driver.shield, 1.0)
+	payoff(driver)
 	return true
+
+
+## The physical clock pauses with the match. A wreck or a round reset
+## cancels its windup. No tween or HUD callback ever deals damage.
+func advance(driver, delta: float) -> void:
+	if windup <= 0.0 or _started == Engine.get_physics_frames():
+		return
+	if not driver.alive or driver.ceasefire or MatchAuthority.current().is_networked():
+		windup = 0.0
+		return
+	windup = maxf(0.0, windup - delta)
+	if windup > 0.00001:
+		return
+	windup = 0.0
+	payoff(driver)
+	var drained := 0.0
+	for victim in targets(driver, origin):
+		var at: Vector3 = victim.car.global_position
+		var before: float = victim.health
+		victim.take_hit({"attacker": driver, "amount": DAMAGE[variant], "weapon": "special",
+			"point": at, "normal": (origin - at).normalized(), "central": true, "impulse": impulse(at)})
+		var loss := maxf(0.0, before - maxf(0.0, victim.health))
+		drained += loss
+		if variant == "police" and victim.alive and loss > 0.0:
+			SpecialWeapons.of(victim).apply_freeze(1.15)
+		contact(driver, at)
+	if variant == "toxic":
+		driver.heal(minf(drained, 25))
+
+
+func impulse(at: Vector3) -> Vector3:
+	var force := 14500.0 if variant == "desert" else 4000.0
+	return ((at - origin).normalized() + Vector3.UP * 0.34) * force
+
+
+func announce(driver, where: Vector3, seconds: float) -> void:
+	origin = where
+	_arcs = 0
+	SHOW.cue(driver, variant, origin, RANGES.get(variant, 0.0), seconds)
+
+
+func payoff(driver) -> void:
+	SHOW.resolve(driver, variant, origin, RANGES.get(variant, 0.0))
+	if variant in ["raider", "scrap"] and SHOW.nearby(driver, origin):
+		_guard(driver.car, CarRoster.info(variant).accent, 2.0 if variant == "raider" else 1.0)
+
+
+func contact(driver, at: Vector3) -> void:
+	if _arcs < 4 and SHOW.nearby(driver, origin):
+		_arcs += 1
+		_impact(driver.car.get_parent(), origin, at, CarRoster.info(variant).accent)
+
+
+## A full charge pulls the pad's woven pattern up the car. The contracting
+## gold ring reads as a catch, distinct from the outgoing danger perimeter.
+## Nearby drivers get a tell, even when the charge came from a distant hit.
+func received(driver: Combatant) -> void:
+	var car := driver.car
+	if UserSettings.reduced_motion or DisplayServer.get_name() == "headless" or not SHOW.nearby(driver, car.global_position):
+		return
+	var lace := MeshInstance3D.new()
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(5.5, 7.6)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/shaders/pickup_ring.gdshader")
+	var gold := Color("ffcf56")
+	mat.set_shader_parameter("tint", gold)
+	disc.material = mat
+	lace.mesh = disc
+	lace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lace.position.y = -0.29
+	car.add_child(lace)
+	var rise := lace.create_tween().set_parallel()
+	rise.tween_property(lace, "position:y", 1.18, 0.56)
+	rise.tween_property(lace, "scale", Vector3(0.04, 1.0, 0.04), 0.56).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	rise.chain().tween_callback(lace.queue_free)
+	var tint: Color = CarRoster.info(variant).accent
+	FX.burst(car, car.global_position, {"amount": 21, "lifetime": 0.55, "radius": 1.68,
+		"spread": 8.0, "stretch": 0.36, "width": 0.045, "vel_min": 1.7, "vel_max": 4.0,
+		"ramp": FX._ramp([[0.0, gold], [0.45, Color.WHITE], [0.72, tint], [1.0, Color(tint, 0.0)]])})
 
 
 ## Project a hex lattice around the body for the lifetime of a guard.
@@ -126,7 +219,8 @@ func _guard(car: RigidBody3D, ink: Color, duration: float) -> void:
 func _impact(world: Node, from: Vector3, to: Vector3, ink: Color) -> void:
 	if variant == "hero":
 		FX.burst(world, to, {"amount": 7, "cloud": 1, "size": 2.5, "lifetime": 0.7,
-			"direction": Vector3.UP, "spread": 72, "gravity": Vector3.UP * 5.0, "vel_max": 5.0})
+			"direction": Vector3.UP, "spread": 72, "gravity": Vector3.UP * 5.0, "vel_max": 5.0,
+			"ramp": FX._ramp([[0, Color("ff5724")], [1, Color(1, 0.24, 0.06, 0)]])})
 	elif variant == "police" or variant == "toxic":
 		var siphon := variant == "toxic"
 		var path := from - to if siphon else to - from
@@ -142,30 +236,6 @@ func _impact(world: Node, from: Vector3, to: Vector3, ink: Color) -> void:
 			"direction": (to - from).normalized(), "spread": 38, "vel_min": 5, "vel_max": 17,
 			"gravity": Vector3.UP * 4.0, "ramp": FX._ramp([[0.0, ink], [1.0, Color(0.65, 0.4, 0.16, 0)]])})
 	FX.sparks(world, to, Vector3.UP, ink)
-
-
-func _pulse(car: RigidBody3D, ink: Color) -> void:
-	var at := car.global_position
-	var world := car.get_parent()
-	var radius: float = RANGES.get(variant, 4.0)
-	var blast := Node3D.new()
-	world.add_child(blast)
-	blast.global_position = at
-	if variant == "desert":
-		FX._shockwave(blast, at, 2.0)
-	elif variant == "hero":
-		var ignition := FX.burst(blast, at, {"amount": 24, "cloud": 1, "size": 2.62, "lifetime": 0.69,
-			"radius": 1.75, "direction": Vector3.RIGHT, "spread": 180,
-			"gravity": Vector3.ZERO, "vel_min": 18, "vel_max": 30, "damping": 17})
-		ignition.rotation.x = PI * 0.5
-		ignition.particle_flag_disable_z = true
-	_wave(blast, radius, ink)
-	FX.flash_light(blast, at + Vector3.UP, ink, 7.5, 12.0, 0.55)
-	FX.burst(blast, at, {"amount": 28, "lifetime": 0.68, "vel_min": 6.0,
-		"vel_max": 14.0, "radius": 1.75, "stretch": 0.57, "width": 0.055,
-		"spread": 85.0, "ramp": FX._ramp([[0.0,Color.WHITE],[0.2,ink],[1.0,Color(ink,0.0)]]), "gravity": Vector3.DOWN * 9.0})
-	FX._free_after(blast, 1.3)
-	AudioDirector.play_sfx("sig_" + variant, at, 0.0)
 
 
 ## Crossed strips show both the driver's and the rival's view. The siphon winds
@@ -213,28 +283,3 @@ func _arc(world: Node, start: Vector3, finish: Vector3, tint: Color, siphon: boo
 	var tw := arc.create_tween()
 	tw.tween_method(func(phase): mat.set_shader_parameter("phase", phase), 0.0, 1.0, 0.37)
 	tw.tween_callback(arc.queue_free)
-
-
-func _wave(parent: Node3D, radius: float, ink: Color) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scripts/shaders/sadu_wave.gdshader")
-	mat.set_shader_parameter("tint", ink)
-	mat.set_shader_parameter("count", radius * 3.0)
-	var ring := CylinderMesh.new()
-	ring.cap_top = false
-	ring.cap_bottom = false
-	ring.radial_segments = 72
-	ring.rings = 1
-	ring.top_radius = 0.93
-	ring.bottom_radius = 1.0
-	ring.height = 1.14
-	ring.material = mat
-	var front := MeshInstance3D.new()
-	front.mesh = ring
-	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(front)
-	front.position.y = 0.23
-	var tw := front.create_tween().set_parallel()
-	tw.tween_property(front, "scale", Vector3(radius, 0.58, radius), 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_method(func(phase): mat.set_shader_parameter("phase", phase), 0.0, 1.0, 0.54)
-	tw.chain().tween_callback(front.queue_free)

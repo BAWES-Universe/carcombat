@@ -4,6 +4,12 @@ extends SceneTree
 var failures := 0
 
 
+class TestLink extends NetSession:
+	var requests := []
+	func activate_signature(seq: int) -> void:
+		requests.append(seq)
+
+
 class Meter extends Node:
 	var hits := 0
 	var rockets := 0
@@ -25,7 +31,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var mode := OnlineMode.new()
-	var session := NetSession.new()
+	var session := TestLink.new()
 	session.match_id = 7
 	session.mp_id = 10
 	session.match_state = CarcombatTypes.MatchState.Live
@@ -116,9 +122,65 @@ func _run() -> void:
 	hit.weapon = "napalm"
 	session._on_row(&"damage_event", hit, true)
 	_check(other.car.has_node("BurnWake"), "confirmed napalm lights the victim")
+	_signatures(mode, authority, session, other)
 	MatchAuthority.install(null)
 	mode.main.free()
 	meter.free()
 	session.free()
 	mode.free()
 	quit(failures)
+
+
+func _signatures(mode: OnlineMode, authority: NetworkAuthority, link: TestLink, mate: Combatant) -> void:
+	# Player two owns their own socket. Like a live split match, both
+	# authoritative rows arrive once, through the primary subscription.
+	var guest := TestLink.new()
+	guest.match_id = link.match_id
+	guest.mp_id = mate.net_id
+	authority.guest = NetworkAuthority.new(guest, mate)
+	mode.couch_session = guest
+	mode.seats.assign([mode.player, mate])
+	mode.remotes.erase(mate.net_id)
+	mate.is_player = true
+	var rack := SpecialWeapons.of(mate)
+	var events := []
+	rack.fired.connect(func(kind): events.append(kind))
+	guest.signature_refused.connect(mode._on_signature_refused.bind(mate))
+	link.signature_row.connect(mode._on_signature_row)
+	var state := CarcombatSignatureState.create(mate.net_id, 8, 65, "raider", 2, 11, 1, 0, 0, 0, false)
+	link._on_row(&"signature_state", state, false)
+	_check(rack.count("special") == 0, "foreign-room signature ignored")
+	state.match_id = link.match_id
+	link._on_row(&"signature_state", state, false)
+	var hp := mate.health
+	mate.car.heat = 0
+	_check(rack.fire() and guest.requests == [3] and link.requests.is_empty(), "P2 requests next cast on own connection")
+	_check(not rack.fire() and rack.count("special") == 1 and events.is_empty() and mate.car.heat == 0,
+		"duplicate trigger blocked, no speculative spend or reward")
+	guest.signature_refused.emit(3)
+	_check(rack.fire() and guest.requests == [3, 3], "retry after denial retains charge and sequence")
+	state.cast_seq = 3
+	state.cast_at = mode._now_us()
+	state.resolves_at = state.cast_at
+	state.charge = 0
+	link._on_row(&"signature_state", state, false)
+	_check(events == ["special"] and rack.count("special") == 0 and mate.car.heat == mate.car.heat_max
+		and mate.health == hp and mate.shield == 0, "one confirmed Ghost Run, shield and HP remain server-owned")
+	mate.car.heat = 0
+	link._on_row(&"signature_state", state, false)
+	state.cast_seq = 5
+	link.signature_row.emit(state, true)
+	_check(events == ["special"] and mate.car.heat == 0 and rack.cast_seq == 5, "no replay from extra updates or reconnect")
+	state.cast_seq = 4
+	state.charge = 65
+	link._on_row(&"signature_state", state, false)
+	_check(rack.count("special") == 0 and rack.cast_seq == 5, "stale ready row cannot roll back a cast")
+	var primary := SpecialWeapons.of(mode.player)
+	var pulse := CarcombatSignatureState.create(link.mp_id, link.match_id, 0, "hero", 1, 10, 1, 0,
+		state.cast_at, state.cast_at + 650000, true)
+	link._on_row(&"signature_state", pulse, false)
+	pulse.pending = false
+	link._on_row(&"signature_state", pulse, false)
+	_check(primary.signature.origin == Vector3(10, 1, 0) and primary.signature.windup == 0.0
+		and mate.health == hp, "replicated warning and impact never run local damage simulation")
+	guest.free()

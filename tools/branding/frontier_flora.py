@@ -158,34 +158,75 @@ def scrub(x0, reed):
 
 
 def boot_scars():
-    """Cut leaf bases, frayed fibers and sun-bleached scars on the older bole."""
+    """A date palm after pruning. Stringy leaf sheaths beneath old cut fans."""
     start(512, 192)
-    shape([(0, 0), (512, 0), (512, 192), (0, 192)], (73, 51, 39))
-    # Six staggered courses. Draw the upper boots over their older neighbours.
-    for row in range(7, -2, -1):
-        for i in range(-1, 12):
-            x = 51.2 * (i + .5 * (row % 2)) + rand(-4, 4)
-            y = row*32 + rand(-6, 6)
-            w = rand(23, 32)
-            tip = x + rand(-9, 8)
-            base = y + rand(15, 24)
-            left, right = (x-w, y-7), (x+w, y-7)
-            col = shade((156, 123, 89), rand(.75, 1.18))
-            # Dark undercut, then a bevel around the blade that was trimmed.
-            shape([left, right, (tip, base+5)], shade(col, .39))
-            shape([left, (x, y-22), right, (tip, base)], col)
-            shape([left, (x, y-15), (tip, base)], shade(col, .78))
-            center = (x + rand(-3, 3), y + rand(-5, 1))
-            shape([left, (x, y-22), right, center], shade(col, 1.25))
-            line([left, center, right], shade(col, 1.5), 2)
-            for k in range(84):
-                t = rand(-.91, .91)
+    pen.rectangle((0, 0, 512*S, 192*S), (72, 58, 47))
+    state = rng.getstate()
+    rng.seed(40394)
+    for _ in range(2400):
+        x, y = rand(0, 512), rand(-24, 192)
+        line([(x, y), (x+rand(-6, 6), y+rand(13, 35))],
+             shade((125, 97, 72), rand(.39, 1.12)), rand(.42, 1.34))
+    # Pruned fans overlap in a shallow spiral. Fibres bunch towards the
+    # bottom of each boot. A thin backlit lip outlines the saw cut.
+    # UV inset is three pixels for filtering. Wrap the courses across
+    # the inner 506 × 186 so no horizontal seams circle the stem.
+    for row in range(13, -3, -1):
+        for i in range(-1, 15):
+            rng.seed(975 + 13*(row % 12) + i % 13)
+            x = 3 + 506 * (i + .5*(row % 2)) / 13 + rand(-5, 5)
+            y = 3 + row*15.5 + rand(-2, 2) + 2*math.sin((x/506 + row/12)*math.tau)
+            w = rand(16, 24)
+            tip = x + rand(-5, 5)
+            base = y + rand(10, 17)
+            left, right = (x-w, y-4), (x+w, y-4)
+            col = shade((146, 121, 99), rand(.73, 1.11))
+            shape([left, right, (tip, base+3)], shade(col, .4))
+            shape([left, right, (tip+5, base), (tip-5, base-2)], shade(col, .75))
+            for j in range(58):
+                t = rand(-1, 1)
                 a = x + w*t
-                b = y + rand(-5, 7) - abs(t)*9
-                end = b + rand(3, 20) * (1-abs(t))
-                line([(a, b), (a + rand(-3, 3) - t*3, end)],
-                     shade(col, rand(.41, 1.36)), rand(.4, 1.6))
+                u = (1-abs(t))
+                b = y + u*2 - abs(t)*5
+                end = b + rand(3, 6) + rand(8, 12)*u
+                if j % 9 == 0:
+                    end += rand(3, 12)
+                line([(a, b), (a - 2*t, .28*b+.72*end),
+                      (a + rand(-2, 2) - 4*t, end)],
+                     shade(col, rand(.53, 1.18)), rand(.36, 1.22))
+            skew = rand(-.5, .5)
+            rim = [(x+w*t/7, y+2-.12*t*t+skew*t+rand(-2.1, .9)) for t in range(-7, 8)]
+            shape(rim + [(x+.68*w, y-9), (x-.65*w, y-9)], shade(col, .99))
+            line(rim, shade(col, 1.37), .95)
+            for j in range(36):
+                a = rand(-w*.79, w*.79)
+                b = y + rand(-5, -.04) - abs(a)*.19
+                line([(x+a, b), (x+a+rand(-1, 1), b-rand(.4, 5.1))],
+                     shade(col, rand(.53, 1.31)), rand(.59, 1.35))
+    # Keep the other atlas slots independent of the counts above.
+    rng.setstate(state)
     save(512, 832)
+
+
+def lucerne():
+    """Dense sprays of blue-green trefoil leaves in the irrigated beds."""
+    start(256, 192)
+    for j in range(145):
+        x = rand(14, 242)
+        y = rand(40, 158) + 13 * math.cos(.088*x) + .0017 * (x-128)**2
+        base = (x+rand(-24, 24), 190)
+        line([base, (x, y)], (78, 98, 55), 2.1)
+        for k in range(6):
+            a = x + rand(-12, 12)
+            b = y + rand(-16, 16)
+            tint = shade(pick([(77,122,67), (74,111,56), (98,134,72), (102,139,85)]),
+                         rand(.74, 1.11)*(.56 + (195-b)/246))
+            for turn in [-1, 0, 1]:
+                angle = turn*1.1 + rand(-.58, .58)
+                length = rand(5, 11)
+                blade(a, b, length*math.sin(angle), -length*math.cos(angle),
+                      rand(2.6, 4.7), shade(tint, rand(.82,1.17)))
+    save(512, 640)
 
 
 def berm():
@@ -201,23 +242,23 @@ def berm():
     save(384, 768)
 
 
-def stubble(x0, crop):
+def stubble():
     start(256, 192)
-    for j in range(79 if crop else 62):
+    for j in range(62):
         u = rand(-1, 1)
         x = 128 + u*36
         y = 192 - rand(4, 18)
         dx = u*256*rand(.07, .33)
         dy = -192*rand(.22, .87)*(1-.51*abs(u))
-        tint = (123, 147, 78) if crop else (189, 159, 104)
+        tint = (189, 159, 104)
         blade(x, y, dx, dy, rand(2, 5.4), shade(tint, rand(.69, 1.24)), u*rand(2, 16))
     for i in range(29):
         x = 128 + rand(-100, 100)
         y = rand(17, 106)
-        col = (111, 143, 81) if crop else (203, 179, 121)
+        col = (203, 179, 121)
         line([(128, 180), ((x+128)*.5, .43*(192+y)), (x, y)], shade(col, rand(.69, 1.3)), 1.4)
         blade(x, y+8, rand(-8, 8), -20, 3, shade((218, 194, 127), rand(.74, 1.12)))
-    save(x0, 640)
+    save(768, 640)
 
 
 if __name__ == "__main__":
@@ -229,6 +270,6 @@ if __name__ == "__main__":
     scrub(768, False)
     boot_scars()
     berm()
-    stubble(512, True)
-    stubble(768, False)
+    stubble()
+    lucerne()
     atlas.save(Path(__file__).resolve().parents[2] / "assets/textures/frontier_flora.png")

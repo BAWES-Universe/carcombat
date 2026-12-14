@@ -10,6 +10,7 @@ pub mod maps;
 pub mod objects;
 pub mod rules;
 mod roster;
+mod signatures;
 mod royale;
 mod duos;
 mod grid;
@@ -17,6 +18,7 @@ mod mg_history;
 mod rivals;
 mod rival_brain;
 mod rival_combat;
+mod napalm;
 mod rival_nav;
 mod rival_hazards;
 mod traffic;
@@ -716,6 +718,7 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
             apply_damage_raw(ctx, &m, MatchPlayer { connected: false, ..mp }, None, "forfeit", hp);
         } else {
             // keep the row for the scoreboard; the car is gone
+            signatures::unseat(ctx, mp.id);
             ctx.db.match_player().id().update(MatchPlayer { connected: false, alive: false, respawn_at: None, ..mp });
         }
     }
@@ -733,6 +736,7 @@ pub fn leave_match(ctx: &ReducerContext) -> Result<(), String> {
 }
 
 fn remove_seat(ctx: &ReducerContext, mp_id: u64) {
+    signatures::unseat(ctx, mp_id);
     rival_combat::unseat(ctx, mp_id);
     rivals::unseat(ctx, mp_id);
     duos::unseat(ctx, mp_id);
@@ -917,6 +921,7 @@ fn end_match(ctx: &ReducerContext, m: GameMatch, outcome: Outcome) {
 fn finish_match(ctx: &ReducerContext, m: GameMatch) {
     let mid = m.id;
     rivals::close(ctx, mid);
+    signatures::clear(ctx, mid);
     if m.mode_id == duos::ID { duos::clear(ctx, mid); }
     if m.mode_id == heatball::ID { heatball::close(ctx, mid); }
     let unplayed = matches!(m.state, MatchState::Lobby | MatchState::Countdown);
@@ -941,13 +946,15 @@ fn finish_match(ctx: &ReducerContext, m: GameMatch) {
     ctx.db.damage_event().match_id().delete(mid);
     ctx.db.car_upgrade().match_id().delete(mid);
     for f in ctx.db.fire_event().match_id().filter(mid).collect::<Vec<_>>() {
-        delete_fire(ctx, f.id);
+        delete_fire(ctx, f);
     }
 }
 
-fn delete_fire(ctx: &ReducerContext, fire_id: u64) {
+fn delete_fire(ctx: &ReducerContext, fire: FireEvent) {
+    let fire_id = fire.id;
     ctx.db.fire_event().id().delete(fire_id);
     ctx.db.hit_ledger().by_fire_victim().delete(fire_id);
+    if fire.weapon == "napalm" { napalm::forget(ctx, fire_id); }
 }
 
 const LOBBY_GRACE_S: f32 = 180.0;
@@ -998,7 +1005,7 @@ pub fn housekeeping(ctx: &ReducerContext, _t: HousekeepingTimer) -> Result<(), S
     rivals::expire(ctx);
     let cutoff = Timestamp::from_micros_since_unix_epoch(us(ctx.timestamp) - 60_000_000);
     for f in ctx.db.fire_event().fired_at().filter(..cutoff).collect::<Vec<_>>() {
-        delete_fire(ctx, f.id);
+        delete_fire(ctx, f);
     }
     let cutoff = Timestamp::from_micros_since_unix_epoch(us(ctx.timestamp) - 10_000_000);
     ctx.db.damage_event().at().delete(..cutoff);
@@ -1057,6 +1064,7 @@ fn spawn(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer) {
 
 fn place_car(ctx: &ReducerContext, m: &GameMatch, mp: MatchPlayer, s: &maps::SpawnInfo, yaw: f32, shield: f32) {
     rivals::reset(ctx, mp.id);
+    if m.mode_id != heatball::ID { signatures::reset(ctx, &mp); }
     if mp.deaths > 0 { mg_history::clear(ctx, mp.id); }
     let (qy, qw) = ((yaw * 0.5).sin(), (yaw * 0.5).cos());
     if let Some(c) = ctx.db.car_state().mp_id().find(mp.id) {
@@ -1214,16 +1222,9 @@ fn record_fire(ctx: &ReducerContext, match_id: u64, mp: MatchPlayer, shot_id: u3
                spec: &rules::WeaponSpec, [ox, oy, oz]: Vec3, dir: Vec3,
                target_mp: Option<u64>) -> Result<FireEvent, String> {
     let last = match spec.id { "mg" => mp.last_mg_at, "rocket" => mp.last_rocket_at, _ => mp.last_special_at };
-    // Shared rack recovery belongs to the launch, even after switching.
-    // Look up the exact timestamp only inside the longest recovery window.
-    let elapsed = secs_between(last, ctx.timestamp);
-    let recovery = if spec.uses_ammo && elapsed < 1.0 {
-        ctx.db.fire_event().fired_at().filter(last)
-            .filter(|f| f.shooter_mp == mp.id)
-            .filter_map(|f| rules::weapon(&f.weapon))
-            .find(|s| s.uses_ammo).unwrap_or(spec)
-    } else { spec };
-    if !rules::cooldown_ok(recovery, elapsed) {
+    if spec.uses_ammo {
+        signatures::rack_ready(ctx, &mp)?;
+    } else if !rules::cooldown_ok(spec, secs_between(last, ctx.timestamp)) {
         return Err("weapon cooling down".into());
     }
     let mut mp = match spec.id {
@@ -1338,6 +1339,9 @@ pub fn report_hit(ctx: &ReducerContext, match_id: u64, shot_id: u32, victim_mp: 
                     spec.id, (d * d - along * along).max(0.0).sqrt(), secs_between(fire.fired_at, ctx.timestamp),
                     fire.target_mp == Some(victim.id))
         })?;
+    if spec.id == "napalm" {
+        napalm::check_report(ctx, &fire, victim.id, ledger.is_none(), damage / fp)?;
+    }
     // Even a shield consumes a valid bolt. A delayed repeat cannot steal
     // control once the shield drops or redirect the bolt to another car.
     if shielded {
@@ -1413,7 +1417,10 @@ fn apply_damage(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, attack
 }
 
 fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, attacker: Option<u64>, weapon: &str, amount: f32) {
-    if let Some(id) = attacker { rivals::grudge(ctx, victim.id, id); }
+    if let Some(id) = attacker {
+        rivals::grudge(ctx, victim.id, id);
+        signatures::damage(ctx, &victim, id, weapon, amount);
+    }
     let health = victim.health - amount;
     ctx.db.damage_event().insert(DamageEvent {
         id: 0, match_id: m.id, attacker_mp: attacker, victim_mp: victim.id, weapon: weapon.into(), amount, at: ctx.timestamp,
@@ -1422,6 +1429,7 @@ fn apply_damage_raw(ctx: &ReducerContext, m: &GameMatch, victim: MatchPlayer, at
         ctx.db.match_player().id().update(MatchPlayer { health, ..victim });
         return;
     }
+    signatures::reset(ctx, &victim);
     if m.mode_id == duos::ID {
         duos::lethal(ctx, m, victim, attacker, weapon);
         return;
@@ -1522,12 +1530,16 @@ fn take_pad(ctx: &ReducerContext, mp: MatchPlayer, pad: PickupPad) -> Result<(),
             with_ammo(mp, k, n)
         }
     };
+    // A blocked pickup returned above. Only the winner of the pad can
+    // collect charge. Ordinary Heat, including Heatball, never pays out.
+    if pad.kind == "power" { signatures::power(ctx, &mp); }
     let mut cooldown = pad.respawn_s;
     if pad.kind == "heat" {
         let m = get_match(ctx, pad.match_id)?;
         if let Some((id, remaining)) = royale::supply_run(&m, secs_between(m.state_changed_at, ctx.timestamp)) {
             if id == pad.pad_id {
                 mp.salvage += 2;
+                signatures::supply(ctx, &mp);
                 cooldown = cooldown.max(remaining + 0.1);
             }
         }

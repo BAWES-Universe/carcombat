@@ -37,14 +37,14 @@ const CARDS := [
 	["rocket", "Each launch costs 20 Heat.", "Save some for a getaway."],
 	["heat", "Fuels boost and rockets.", "Drifting also builds Heat."],
 	["homing", "Carry up to 8 seekers.", "Dodge across their path."],
-	["power", "One shot. Lead your mark.", "Cover stops blast damage."],
+	["power", "One shot. Lead your mark.", "Pickup gives +25 charge."],
 	["freeze", "Stop a car for 1.3 s.", "Then 4.5 s stun immunity."],
-	["napalm", "Ignite an escape route.", "Jump over burning oil."],
+	["napalm", "14 on entry, then burns.", "Swerve or jump at speed."],
 	["mines", "Arm behind you in 0.8 s.", "Jump clear or swerve."],
 	["shield", "Blocks hits and Freeze.", "Storm damage still gets in."],
 	["repair", "Patch up lost armor.", "Drive over it while hurt."],
 	["salvage", "Wrecks drop brass nuts.", "Buy armor, speed or damage."],
-	["special", "Deal 65 damage to charge", "your driver's skill offline."]
+	["special", "Deal 65 damage to charge.", "Escape the warning ring."]
 ]
 var _guide := false
 var _toggle: Button

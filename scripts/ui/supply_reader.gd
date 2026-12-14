@@ -77,6 +77,8 @@ func benefit(driver: Combatant) -> String:
 		var cap := SpecialWeapons.ammo_cap(kind)
 		if sp and sp.count(kind) >= cap:
 			return "AMMO FULL"
+		if kind == "power" and sp and sp.signature and not sp.count("special"):
+			return "+25 CHARGE"
 	return LABELS.TIPS.get(kind, "")
 
 
@@ -128,8 +130,9 @@ func draw(ci: CanvasItem, camera: Camera3D, size: Vector2, driver: Combatant, sp
 	if not split:
 		var radar := c.x + width * 0.5 > size.x - 218
 		c.y = maxf(229.0 if radar else 158.0, c.y)
-	var tint := D.GOLD if kind == "salvage" else HudIcons.color_for(kind)
-	var tip := "+2 SALVAGE" if _anchor.has_meta(&"supply_run") else benefit(driver)
+	var supply := _anchor.has_meta(&"supply_run")
+	var tint := D.GOLD if supply or kind == "salvage" else HudIcons.color_for(kind)
+	var tip := "HEAT  +2 SALVAGE" if supply and not driver.ceasefire else benefit(driver)
 	var value := int(_anchor.get_meta("amount", 0))
 	var elbow := c + Vector2(-side * (width * 0.5 - 11), h * 0.5 - 2)
 	var tail := p.move_toward(elbow, minf(42, size.y / near))
@@ -139,6 +142,6 @@ func draw(ci: CanvasItem, camera: Camera3D, size: Vector2, driver: Combatant, sp
 	var rect := Rect2(c - Vector2(width, h) * 0.5, Vector2(width, h))
 	D.field(ci, rect, Color(D.INK, 0.92))
 	D.plate(ci, Rect2(rect.position, Vector2(11, h)), tint, tint.darkened(0.3))
-	LABELS.draw(ci, kind, rect.position + Vector2(30, h * 0.5), 18 if split else 21)
-	D.label(ci, c + Vector2(21, -8), LABELS.title(kind, value), 16 if split else 18, D.IVORY)
+	LABELS.draw(ci, "special" if supply else kind, rect.position + Vector2(30, h * 0.5), 18 if split else 21)
+	D.label(ci, c + Vector2(21, -8), "FULL CHARGE" if supply else LABELS.title(kind, value), 16 if split else 18, D.IVORY)
 	D.label(ci, c + Vector2(21, 10), tip, 14 if split else 16, D.GOLD if driver.ceasefire else tint.lightened(0.25))

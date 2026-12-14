@@ -18,7 +18,6 @@ func _ready() -> void:
 func _spawn_bot(model: Dictionary, i: int) -> void:
 	super._spawn_bot(NIGHT.rival(job.rival, model), i)
 	var rival: Combatant = bots.back()
-	CarRoster.equip_signature(rival, job.rival)
 	var visual = rival.car.get_node_or_null("Visual")
 	if visual and visual.has_method("set_night"):
 		visual.set_night(true)

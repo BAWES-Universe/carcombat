@@ -198,3 +198,23 @@ The two 22-second Godot 4.6.3 takes measured −18.7 LUFS integrated,
 −3.8 dBTP for `768173c`, and −18.9 LUFS, −5.6 dBTP here. This measures the
 fixture only. The live score, radio, overlapping drivers and user volume
 settings all affect the full game mix.
+
+## High Tide
+
+Run `python3 tools/audio/gen_pickup_audio.py /tmp/cues` to rebuild the four
+`tell_*.wav` clips in context. Each has three accelerating plucks over a
+different texture and stops 45 ms before the nominal impact. Keep the
+pitched cues at 1×. The sound director reserves heavy-effect channels for
+these and the spatial releases. Signature speech uses one radio per machine.
+See [High Tide](../../docs/HIGH-TIDE.md) for the split-screen priority rule.
+
+For the engine A/B, run both revisions with the latest fixture and the same
+Movie Maker settings. All three cars use fixed telemetry. The run contains
+no music or other mix stems. Use stereo RMS over 1.8–3.9 s for settled idle
+and 6–7.4 s for the moving comparison.
+
+```sh
+godot --path . --windowed --resolution 128x72 --rendering-method gl_compatibility \
+  --fixed-fps 60 --write-movie /tmp/idle.avi -s tools/idle_reel.gd
+ffmpeg -i /tmp/idle.avi -ss 1.8 -t 2.1 -vn -af astats -f null -
+```

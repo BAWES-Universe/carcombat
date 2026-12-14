@@ -46,7 +46,7 @@ func on_burn(info: Dictionary) -> void:
 func on_hit_dealt(seat: int, victim, info: Dictionary) -> void:
 	if seat >= 0 and _reticles[seat] != null:
 		_reticles[seat].on_hit_dealt(victim, float(info.get("amount", 0.0)),
-			info.get("point", victim.car.global_position))
+			info.get("point", victim.car.global_position), info.get("weapon", ""))
 
 
 func on_kill(victim, killer) -> void:
@@ -217,7 +217,7 @@ func _view(i: int, size: Vector2) -> void:
 	if game.state == GameMode.COUNTDOWN:
 		if driver_id:
 			var bio := CarRoster.info(driver_id)
-			var detail: String = bio.signature if game.options.has("rivals") else bio.name
+			var detail: String = bio.signature
 			D.field(_ui, Rect2(22, 40, 285, 44))
 			D.label(_ui, Vector2(164, 62), bio.driver + "    /    " + detail, 20, accent)
 		D.label(_ui, center - Vector2(0, 48), str(ceili(game.countdown_left)), 70, accent, null, 6)

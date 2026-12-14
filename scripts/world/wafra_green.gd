@@ -1,10 +1,12 @@
 extends RefCounted
-## The original date plantation supplies collision and keeps its own random
-## stream. Every additional stem is decorative. Nothing is spawned per frame.
+## The plantation and the survey's windbreaks supply collision and keep
+## their own random stream. Every additional stem is decorative.
 const LAND := preload("res://scripts/world/wafra_land.gd")
 const PLANTS := preload("res://scripts/world/frontier_plants.gd")
 const STOPS := preload("res://scripts/world/frontier_stops.gd")
 const TILE := 192.0
+const ROAD_APRON := 14.0  # 10 m of pavement + 4 m of gravel
+const ROOT_MARGIN := ROAD_APRON + 2.0
 var _rng := RandomNumberGenerator.new()
 var _tree_cells := {}
 var _parcels := {}
@@ -19,6 +21,7 @@ var _jal := false
 
 
 func build(parent: Node3D, districts: Array, starts: Array) -> void:
+	_read_ground(parent)
 	_rng.seed = 947
 	for d in districts:
 		var centre := Vector3(d[1], 0, d[2])
@@ -37,8 +40,8 @@ func build(parent: Node3D, districts: Array, starts: Array) -> void:
 	for i in 6:
 		for j in 5:
 			_palm(Vector3(-480 + 37 + i * 14, 0, 34 + j * 15), 15.0)
-	# Same road and floodplain trunk colliders. These hardy windbreak
-	# trees have narrow trunks with high crowns instead of orchard fruit.
+	# Shelter belts run down the edge of the floodplain and access roads.
+	# The perimeter highway crosses these lines in several places.
 	for s: int in [-1, 1]:
 		for i in range(7, 39):
 			if i % 6 == 0 or i in [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]:
@@ -57,12 +60,18 @@ func build(parent: Node3D, districts: Array, starts: Array) -> void:
 		var sign_z := signf(home.z)
 		for i in 4:
 			var v := home + Vector3((18 + i * 8) * sign_x, 0, (19 + i * 5) * sign_z)
-			if absf(Vector2(v.x, v.z).length() - 792) > 14:
-				_palm(v)
+			var q := Vector2(v.x, v.z)
+			# Keep the original random stream even where a shoulder
+			# has been widened. Reserve fruiting dates for dry uplands.
+			if absf(q.length() - 792) > 14:
+				if _road_gap(q) < 28 or absf(absf(v.x) - LAND.wadi(v.z)) < 64:
+					_windbreak(v)
+				else:
+					_palm(v)
 	for cell in _tree_cells:
 		var points: Array = _tree_cells[cell]
 		var trunks := StaticBody3D.new()
-		trunks.name = "DatePalms"
+		trunks.name = "DatePalms_%d_%d" % [cell.x, cell.y]
 		for xf: Transform3D in points:
 			var h := xf.basis.y.length() * 8.9
 			var col := CollisionShape3D.new()
@@ -79,10 +88,8 @@ func build(parent: Node3D, districts: Array, starts: Array) -> void:
 	for points: Array in _tree_cells.values():
 		for palm: Transform3D in points:
 			var q := Vector2(palm.origin.x, palm.origin.z)
-			# Seat the visible stem on the actual triangle. Keep the original
-			# authoritative collider and generator stream above unchanged.
 			var kind := "shelter" if _shelter.has(q) else "palm"
-			_add(kind, Transform3D(palm.basis, _at(q)))
+			_add(kind, palm)
 	_wadi()
 	_steppe(1810, 1045)
 	_date_farm()
@@ -97,28 +104,43 @@ func _windbreak(p: Vector3) -> void:
 	_palm(p)
 
 
+func _road_gap(q: Vector2) -> float:
+	var m := q.abs()
+	var near := m.min((m - Vector2.ONE * 480.0).abs())
+	return minf(minf(near.x, near.y), absf(q.length() - 792))
+
+
 func _palm(p: Vector3, pitch := 0.0) -> void:
-	if pitch > 0:
-		_basins[Vector2(p.x, p.z)] = pitch
 	var h := _rng.randf_range(0.74, 1.48)
+	var rot := Basis(Vector3.UP, _rng.randf() * TAU)
+	var q := Vector2(p.x, p.z)
+	# Reject the *whole* tree at a crossing, including its collider. Consume
+	# both random values first so downstream trees keep their sizes and yaw.
+	if _road_gap(q) < ROOT_MARGIN:
+		return
+	if pitch > 0:
+		_basins[q] = pitch
 	var tile := Vector2i(floori(p.x / TILE), floori(p.z / TILE))
 	if not _tree_cells.has(tile):
 		_tree_cells[tile] = []
-	var rot := Basis(Vector3.UP, _rng.randf() * TAU)
-	p.y = LAND.height(p.x, p.z)
-	_tree_cells[tile].append(Transform3D(rot.scaled_local(Vector3(1, h, 1)), p))
+	_tree_cells[tile].append(Transform3D(rot.scaled_local(Vector3(1, h, 1)), _at(q)))
+
+
+func _read_ground(parent: Node3D) -> void:
+	# Use the same triangle for collision, shadow and stem even on headless
+	# navigation bakes. Analytic noise can differ by nearly a metre mid-cell.
+	var ground := parent.get_node("Ground")
+	var shape: HeightMapShape3D = ground.get_child(0).shape
+	_heights = shape.map_data
+	_width = shape.map_width
 
 
 func _begin_garden(parent: Node3D, jal: bool) -> void:
 	_detail = PostFX.foliage()
 	_jal = jal
 	_rng.seed = 254 if jal else 1976
-	# Use the exact triangles loaded into the heightmap. This both anchors
-	# roots between the terrain samples and avoids repeating expensive noise.
-	var ground := parent.get_node("Ground")
-	var shape: HeightMapShape3D = ground.get_child(0).shape
-	_heights = shape.map_data
-	_width = shape.map_width
+	if jal:
+		_read_ground(parent)
 	_material.shader = preload("res://scripts/shaders/wafra_green.gdshader")
 	_material.set_shader_parameter("foliage", load("res://assets/textures/frontier_flora.png"))
 	# A shallow survey slope can still have a freestanding outcrop on it.
@@ -297,21 +319,35 @@ func _oasis(center: Vector2, radius: float, count: int, irrigated := true) -> vo
 
 
 func _irrigation() -> void:
-	# Harvested rows under the four travelling pivots, with breaks of fallow
-	# ground and blunt ends. Align to the survey's 4 m furrows.
+	# Four-metre wide beds with a cut row every 24 m. Leave the tyre
+	# tracks of the travelling sprinklers clear. The lighter preset keeps
+	# the same planted strips in the ground material without the leaf fans.
+	_rng.seed = 312
 	for s: int in [-1, 1]:
 		for t: int in [-1, 1]:
 			var pivot := Vector2(640 * s, 356 * t)
-			for z in range(-56, 57, 4):
-				if _rng.randf() < 0.37:
+			for row in range(-14, 15):
+				if posmod(row, 6) == 3:
 					continue
-				var extent := int(sqrt(60.0 * 60.0 - z*z))
-				var first := _rng.randi_range(-extent, 0)
-				var last := _rng.randi_range(0, extent)
-				for x in range(first, last, 2):
-					var at := pivot + Vector2(x, z + _rng.randf_range(-0.23, 0.23))
-					if _clear(at, 18):
-						_plant("meadow", at, _rng.randf_range(0.47, 0.76), 1.62, PLANTS.CROP)
+				var z := row * 4
+				var extent := int(sqrt(58.0 * 58.0 - z*z))
+				for x in range(-extent, extent+1, 3):
+					var r := Vector2(x, z).length()
+					# The A-frames in WafraFrontier._pivot are spaced
+					# Vector2(19, 6).length() ≈ 20 m along the boom.
+					if absf(r - roundf(r / 20.0) * 20.0) < 2.05:
+						continue
+					var q := pivot + Vector2(x, z + _rng.randf_range(-.15, .15))
+					if _road_gap(q) < ROOT_MARGIN:
+						continue
+					var y := _at(q)
+					# Shear each row along the ground in both directions,
+					# preserving crop height and narrow irrigation alleys.
+					var dx := _at(q + Vector2.RIGHT).y - y.y
+					var dz := _at(q + Vector2.DOWN).y - y.y
+					var basis := Basis(Vector3(1, dx, 0), Vector3.UP * _rng.randf_range(.73, 1.23),
+						Vector3(0, dz, 1) * _rng.randf_range(.84, 1.08))
+					_add("lucerne", Transform3D(basis, y))
 
 
 func _date_farm() -> void:
@@ -340,13 +376,12 @@ func _finish(parent: Node3D) -> void:
 		mat.set_shader_parameter("reach", reach)
 		# Fade individual plants before the *nearest* corner of their parcel
 		# reaches the limit, even from two cameras. No near/far mesh swap.
-		var limit := reach + TILE * 0.76 + 18.0
 		for batch: Array in _parcels[kind].values():
-			_batch(parent, kind, batch, mesh, mat, limit, tree)
+			_batch(parent, kind, batch, mesh, mat, reach, tree)
 
 
 func _batch(parent: Node3D, kind: String, plants: Array, mesh: Mesh, mat: Material,
-		limit: float, shadows: bool) -> void:
+		reach: float, shadows: bool) -> void:
 	var cards := kind == "meadow"
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -364,7 +399,9 @@ func _batch(parent: Node3D, kind: String, plants: Array, mesh: Mesh, mat: Materi
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
 	node.material_override = mat
-	node.visibility_range_end = limit
+	# Sparse parcels often contain a single plant. Use their actual
+	# bounds so the GPU skips instances beyond the shader fade distance.
+	node.visibility_range_end = reach + batch.get_aabb().size.length() * .5 + 1.
 	node.extra_cull_margin = 0.25
 	if not shadows:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -39,6 +39,7 @@ func _check(label: String, ok: bool) -> void:
 
 func _initialize() -> void:
 	seed(20261211)
+	var cache_size := MapRegistry._by_id.size()
 	_ids = MapRegistry.ids()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
@@ -50,6 +51,8 @@ func _initialize() -> void:
 	_check("default map is registered", MapRegistry.has(MapRegistry.DEFAULT_ID))
 	_check("select() rejects an unknown id", not MapRegistry.select("no_such_map"))
 	_check("ids are unique", _unique(MapRegistry.ids()))
+	_check("registered ids reject paths", MapRegistry.get_def("../maps/jal") == null)
+	_check("enumeration does not load world assets", MapRegistry._by_id.size() == cache_size)
 	_next()
 
 
@@ -73,11 +76,14 @@ func _next() -> void:
 		return
 	var id := _ids[_i]
 	print("== map: ", id)
+	var expected_size := MapRegistry._by_id.size() + int(not MapRegistry._by_id.has(id))
 	var def := MapRegistry.get_def(id)
+	_check("[%s] loads only the requested map" % id, MapRegistry._by_id.size() == expected_size)
 	_check("[%s] registered" % id, def != null)
 	if def == null:
 		_next()
 		return
+	_check("[%s] canonical map id and instance" % id, def.id == id and def == MapRegistry.get_def(id))
 	var errs := def.validate(PickupField.KINDS.keys())
 	for e in errs:
 		print("    ", e)

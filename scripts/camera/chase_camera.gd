@@ -42,6 +42,10 @@ var _orbit := Transform3D.IDENTITY
 
 var _wake := preload("res://scripts/camera/speed_wake.gd").new()
 var _speed_fov := 0.0
+var _call_in := 0.0
+var _call_delay := 0.0
+var _call_out := 0.0
+var _call_target := 0
 var shake := 0.0
 var _hold_until := 0
 var _look := Vector3.ZERO
@@ -245,7 +249,37 @@ func _physics_process(delta: float) -> void:
 	var gain := 0.0 if UserSettings.reduced_motion else speed * fov_per_ms
 	_speed_fov = lerpf(_speed_fov, minf(fov_base + gain, fov_max), 1.0 - exp(-3.0 * delta))
 	var split: bool = seat_controls is SeatInput and seat_controls.split
-	fov = minf(fov_max, _speed_fov + extra * (0.7 if split else 1.0))
+	var base_fov := minf(fov_max, _speed_fov + extra * (0.7 if split else 1.0))
+	fov = base_fov + _focus_offset(delta) * (0.62 if split else 1.0)
+
+
+## A short push toward the car, then release with the blast. Use the
+## individual camera lens only. Steering, ballistics and time never change.
+func signature_focus(delay: float) -> void:
+	if not target or kc_active or UserSettings.reduced_motion:
+		return
+	_call_target = target.get_instance_id()
+	_call_in = delay
+	_call_delay = delay
+	_call_out = 0.0 if delay > 0 else 0.42
+	if delay <= 0:
+		add_shake(0.42)
+
+
+func _focus_offset(delta: float) -> float:
+	if _call_target == 0:
+		return 0.0
+	if UserSettings.reduced_motion or _call_target != target.get_instance_id() or _rear:
+		_call_target = 0
+	elif _call_in > 0:
+		_call_in -= delta
+		return -4.8 * sin(PI * clampf(_call_in / _call_delay, 0.0, 1.0))
+	elif _call_out > 0:
+		_call_out -= delta
+		return 6.5 * pow(maxf(0.0, _call_out / 0.42), 2.0)
+	else:
+		_call_target = 0
+	return 0.0
 
 
 ## Project the normal chase sight from before the orbit. Free look must not
@@ -319,6 +353,7 @@ func add_shake(amount: float) -> void:
 ## Start the death shot: orbit the blast from the far side so the fireball sits in front of the
 ## killer. `killer` may be null (fell out of the world / self-inflicted): then it just orbits.
 func start_kill_cam(center: Vector3, killer: Node3D = null) -> void:
+	_call_target = 0
 	center_mouse()
 	_rear = false
 	_boom = Vector3.INF

@@ -26,6 +26,7 @@ func mesh(kind: String, detail: String) -> Mesh:
 		"acacia": _crown(detail != "high", false)
 		"tamarisk": _crown(detail != "high", true)
 		"meadow": _clump(Rect2(0, 0, 1024, 1024), 1.23, 1.1)
+		"lucerne": _lucerne(detail)
 		"basin": _basin(detail)
 		"windfall":
 			_basin(detail)
@@ -68,38 +69,52 @@ func _limb(a: Vector3, b: Vector3, r0: float, r1: float, sides: int, tint: Color
 			(v + w).normalized(), tint.darkened(0.08), tint, 0, 0, uv)
 
 
-func _bole(detail: String, tint: Color) -> void:
-	# Curved normals across the stem, compressed scales around the base and
-	# a slight outward flare below a mature crown. Ten leaf bases around
-	# the trunk alternate weathered boots with freshly trimmed scars.
+func _bole(detail: String, tint: Color, shelter := false) -> void:
+	# Fluted root flare, a narrow waist and the swelling leaf boots under
+	# the crown. Rings are shared at the seams. Match the trunk to its
+	# 47 cm collision radius at the height of a door. Neighbouring faces
+	# have continuous normals instead of one normal per facet.
 	var lean := detail == "low"
-	var sides := 10 if lean else (20 if detail == "high" else 16)
-	var heights := [-1.2, 0.15, 1.37, 2.96, 4.83, 6.76, 8.58, 9.52]
-	var girth := [0.68, 0.61, 0.46, 0.43, 0.41, 0.4, 0.5, 0.73]
-	if detail == "medium":
-		heights = [-1.2, 0.25, 2.27, 4.75, 7.18, 9.52]
-		girth = [0.66, 0.59, 0.45, 0.41, 0.42, 0.65]
-	if lean:
-		heights = [-1.2, 2.85, 6.82, 9.52]
-		girth = [0.59, 0.44, 0.4, 0.59]
+	var sides := 26 if detail == "high" else 18
+	var heights := [-0.9, 0.38, 2.24, 4.61, 7.11, 9.52]
+	var girth: Array[float] = [0.69, 0.51, 0.436, 0.417, 0.45, 0.65]
+	if detail == "high":
+		heights = [-0.9, 0.08, 0.6, 1.85, 3.39, 5.25, 6.84, 8.5, 9.52]
+		girth = [0.69, 0.585, 0.46, 0.43, 0.415, 0.42, 0.45, 0.54, 0.66]
+	if lean or shelter:
+		sides = 8 if shelter and lean else 12
+		heights = [-0.9, 1.7, 6.62, 9.52]
+		girth = [0.62, 0.44, 0.42, 0.56]
+	var strip := SCARS if shelter else BOOTS
+	# Alternate lighter and darker grooves around the wrinkled stem.
+	var axes := PackedVector3Array()
+	for i in sides:
+		var theta := i * TAU / sides
+		var gain := 1.0 + 0.036 * sin(theta*5.0) + 0.013 * sin(theta*8.)
+		axes.append(_axis(theta)*gain)
+	var step := 1.0 / sides
 	for j in range(1, heights.size()):
-		var a := Vector3.UP * float(heights[j-1])
-		var b := Vector3.UP * float(heights[j])
-		var lower := tint.darkened(0.48 if j == 1 else 0.13)
-		var upper := tint.darkened(0.31 if j == heights.size()-1 else 0.05)
-		var strip := BOOTS if lean or j % 2 else SCARS
-		var step := (2.0 if strip == SCARS else 1.0) / sides
+		var bottom := Vector3.UP * float(heights[j-1])
+		var top := Vector3.UP * float(heights[j])
+		var lower := tint.darkened(0.66 if j == 1 else 0.05)
+		var upper := tint.darkened(0.29 if j == heights.size()-1 else 0.05)
 		for i in sides:
-			var n := _axis(i * TAU / sides)
-			var m := _axis((i+1) * TAU / sides)
-			var u := fposmod(i * step, 1.0)
+			var n := axes[i]
+			var m := axes[(i+1)%sides]
+			var a := bottom + n*girth[j-1]
+			var b := bottom + m*girth[j-1]
+			var c := top + m*girth[j]
+			var d := top + n*girth[j]
+			var u := float(i) * step
 			var v := u + step
-			_point(a + n*girth[j-1], n, strip, u, 1, lower, 0)
-			_point(a + m*girth[j-1], m, strip, v, 1, lower, 0)
-			_point(b + m*girth[j], m, strip, v, 0, upper, 0)
-			_point(b + m*girth[j], m, strip, v, 0, upper, 0)
-			_point(b + n*girth[j], n, strip, u, 0, upper, 0)
-			_point(a + n*girth[j-1], n, strip, u, 1, lower, 0)
+			var l := n.normalized()
+			var r := m.normalized()
+			_point(a, l, strip, u, 1, lower, 0)
+			_point(b, r, strip, v, 1, lower, 0)
+			_point(c, r, strip, v, 0, upper, 0)
+			_point(c, r, strip, v, 0, upper, 0)
+			_point(d, l, strip, u, 0, upper, 0)
+			_point(a, l, strip, u, 1, lower, 0)
 
 
 func _date_palm(detail: String) -> void:
@@ -121,8 +136,8 @@ func _date_palm(detail: String) -> void:
 	# Three staggered tiers. The oldest fronds hook down, fresh spears reach
 	# for the sun, and each folded blade has two independently lit halves.
 	_r.seed = 3011
-	var rings := 3 if lean else (5 if folded else 4)
-	var blades := 16 if lean else (29 if folded else 22)
+	var rings := 5 if folded else 3
+	var blades := 14 if lean else (29 if folded else 21)
 	for i in blades:
 		var age := float(i) / (blades - 1)
 		var radial := _axis(2.39996 * i + _r.randf_range(-0.08, 0.08))
@@ -208,15 +223,15 @@ func _shelter(detail: String) -> void:
 	# breaks the skyline without obscuring the road below the 5 m fork.
 	var lean := detail == "low"
 	var bark := Color("ad9b83")
-	_bole(detail, bark)
-	var tips := 6 if lean else (12 if detail == "high" else 9)
+	_bole(detail, bark, true)
+	var tips := 6 if lean else (12 if detail == "high" else 8)
 	for j in tips:
 		var axis := _axis(2.4*j)
 		var stem := Vector3.UP * (5.3 + 3.65 * j/tips)
 		var extension := axis * _r.randf_range(1.46, 3.26)
 		var top := stem + extension + Vector3.UP * _r.randf_range(1.62, 2.73)
-		_limb(stem, top, 0.27, 0.085, 3 if lean else 5, bark)
-		for k in (2 if lean else 4):
+		_limb(stem, top, 0.27, 0.085, 5 if detail == "high" else 3, bark)
+		for k in (2 if lean else (4 if detail == "high" else 3)):
 			var facing := _axis(k * 1.79 + j)
 			var side := facing.cross(Vector3.UP)
 			var fan := side * _r.randf_range(2.1, 3.3)
@@ -224,6 +239,28 @@ func _shelter(detail: String) -> void:
 			var tip := foot + facing * 1.28 + Vector3.UP * _r.randf_range(2.6, 4.21)
 			_strip(CROWN, foot-fan, foot+fan, tip+fan, tip-fan,
 				(facing*0.76 + Vector3.UP).normalized(), Color("564331"), Color("c5c6ac"), 0, 0.73)
+
+
+func _lucerne(detail: String) -> void:
+	# A canopy of leaning shoots over the darker irrigated bed.
+	# Overlap the spray tips and stagger their silhouettes along a row.
+	var side := Vector3.RIGHT * 1.89
+	var root := Color("504630")
+	var tip := Color("adc1ac")
+	for s: int in [-1, 1]:
+		var normal := Vector3(0, 0.77, 0.43*s).normalized()
+		var a := Vector3(0, -0.21, 0.27*s)
+		var b := Vector3(.12*s, 0.66, 0.95*s)
+		_strip(CROP, a-side, a+side, b+side, b-side, normal, root, tip, 0, .36)
+		var c := Vector3(0, 0.16, 0.68*s)
+		var d := Vector3(-.27*s, 0.8, -0.46*s)
+		_strip(CROP, c-side, c+side, d+side, d-side, Vector3.UP,
+			tip.darkened(.41), tip, .1, .47)
+	for j in (5 if detail == "high" else 2):
+		var stalk := Vector3(fmod(j*1.63, 3.14)-1.12, 0, _r.randf_range(-.17, .17))
+		var edge := Vector3(.44 if j%2 else -.57, 0, .71)
+		var top := stalk + Vector3(.83, _r.randf_range(.59, .74), -.18)
+		_strip(CROP, stalk-edge, stalk+edge, top+edge, top-edge, Vector3.UP, root, tip, 0, .51)
 
 
 func _basin(detail: String) -> void:

@@ -211,6 +211,33 @@ def signatures(out):
         write(out, "sig_" + name, outside(np.tanh(1.12 * knock + .83 * body)), .86)
 
 
+def tells(out):
+    """Three accelerating strokes answer the driver before the 650 ms payoff.
+    Each lead-in leaves a 45 ms cut for the transient. Original CC0 sounds.
+    """
+    t = time(.605)
+    for name, note, step in [
+        ("hero", -5, 12), ("police", 12, 7), ("desert", -12, 13), ("toxic", 0, 4)
+    ]:
+        taps = np.zeros_like(t)
+        for beat, jump in [(0, 0), (.26, 1), (.433, step)]:
+            k = time(.21)
+            skin = .41 * thump(k, 93, .042) + grit(k, 380, 2400) * env(k, .022)
+            pluck = string(k, D * 2 ** ((note + jump) / 12), .065)
+            put(taps, beat, skin + .83 * pluck)
+        # Motor spin, singing ice, sand gust and a reverse voltage drop.
+        if name == "hero":
+            body = sweep(t, 66, 368, .43) + .62 * texture(t, 134, 710)
+        elif name == "police":
+            body = wave(851, t, 6 * wave(9, t)) + chips(t, 60, .54, 1460, 3610)
+        elif name == "desert":
+            body = 1.25 * texture(t, 112, 608) + .15 * texture(t, 1300, 4410)
+        else:
+            body = sweep(t, 741, 110, .28) + .52 * sweep(t, 96, 920, .34)
+        wake = (t / t[-1]) ** 2 * np.clip((t[-1] - t) * 24, 0, 1)
+        write(out, "tell_" + name, np.tanh(taps + body * wake * .77), .80)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, default=Path("assets/audio"), nargs="?")
@@ -221,3 +248,4 @@ if __name__ == "__main__":
     specials(args.out)
     signatures(args.out)
     rewards(args.out)
+    tells(args.out)

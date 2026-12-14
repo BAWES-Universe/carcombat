@@ -87,6 +87,7 @@ func _ready() -> void:
 		add_child(preload("res://scripts/game/intermission.gd").new(game))
 		add_child(preload("res://scripts/input/drive_feedback.gd").new(game))
 		add_child(preload("res://scripts/audio/driver_radio.gd").new(game))
+		add_child(preload("res://scripts/ui/signature_show.gd").new(game))
 		var menu := MatchMenu.new()
 		menu.name = "MatchMenu"
 		menu.game = game

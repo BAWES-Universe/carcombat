@@ -130,8 +130,8 @@ func _burn(host: NetSession, guest: NetSession, rival: NetSession,
 	var drive_through := crossing_hp - cross
 	_check(dealt > 45.0 and dealt <= 57.0 and impacts.size() > 1,
 		"parked rival takes splash plus burn inside one shot budget")
-	_check(drive_through > 0.0 and drive_through < 10.0,
-		"brief crossing registers burn then stops beyond the pool")
+	_check(drive_through >= 14.0 and drive_through <= 23.0,
+		"brief crossing ignites once and stops beyond the pool")
 	await _until(func(): return drivers.all(func(link):
 		return link.player(host.mp_id).ammo_napalm == 2 and link.player(rival.mp_id).health == burn \
 			and link.player(guest.mp_id).health == cross),
@@ -170,3 +170,12 @@ func _spill(host: NetSession, guest: NetSession, rival: NetSession) -> void:
 		await _until(func(): return drivers.all(func(link):
 			return link.player(rival.mp_id).health == hp - 2.5 and link.player(guest.mp_id).health == side_hp),
 			"all three seats see exactly one downhill tick")
+	var ignition := calls.report_hit(host.match_id, 2, rival.mp_id, 14.0)
+	await ignition.wait_for_response(3.0)
+	_check(ignition.is_ok(), "first exposure can ignite after splash")
+	var repeat := calls.report_hit(host.match_id, 2, rival.mp_id, 14.0)
+	await repeat.wait_for_response(3.0)
+	_check(repeat.error_message == "invalid oil exposure", "second ignition is rejected")
+	await _until(func(): return drivers.all(func(link):
+		return link.player(rival.mp_id).health == hp - 16.5),
+		"one ignition on all seats, duplicate claim did not count")

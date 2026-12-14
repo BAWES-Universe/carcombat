@@ -64,7 +64,7 @@ Press **N / Triangle / Y** at the title. Ghalia has until sunrise to save her fa
 | Field map / hold while open to pin | M | Create | View |
 | Glance behind | Hold C | Hold Triangle | Hold Y |
 
-**1** selects Heat rockets. **2–6** fill from left to right as you collect weapons. Empty a slot and the next new weapon fills the gap. **R** selects your earned signature in supported offline modes. From rockets, one step back also selects a charged signature. [How the rack works](docs/CONTROLS.md#what-changes-in-a-fight)
+**1** selects Heat rockets. **2–6** fill from left to right as you collect weapons. Empty a slot and the next new weapon fills the gap. **R** selects your [driver’s signature](docs/HIGH-TIDE.md) in online and local combat. Deal 65 damage to charge it. Power pickups add 25. From rockets, one step back also selects a charged signature. [How the rack works](docs/CONTROLS.md#what-changes-in-a-fight)
 
 Choose **Controls** on the title screen for your live layout or **Settings** to rebind. [Read the design notes and compare recordings](docs/CONTROLS.md).
 
@@ -82,7 +82,7 @@ Choose **Controls** on the title screen for your live layout or **Settings** to 
 
 Choose **Play → Offline → Dust Crown** for a 16-car field, or **Play → Online → Dust Crown → Host Room** for 2–32 drivers. Take the first 20 seconds to drive and scout. Weapons and loot unlock together. Cross under the wadi bridges, raid a rooftop and stay inside the moving eye. One life per driver. **M** opens the district map.
 
-Select **Jal Al-Zor** for a 2.8 km run along Kuwait Bay. Both large maps offer four timed supply runs. Follow the gold salvage marker to a Heat pad and arrive first for two salvage. Play **Online → Dust Duos** to share your fight with a partner. Stop within 10 m for three seconds to revive them before the storm arrives or the 20-second window expires.
+Select **Jal Al-Zor** for a 2.8 km run along Kuwait Bay. Both large maps offer four timed supply runs. Follow the gold salvage marker to a Heat pad and arrive first for two salvage and a full signature charge. Play **Online → Dust Duos** to share your fight with a partner. Stop within 10 m for three seconds to revive them before the storm arrives or the 20-second window expires.
 
 For a short match, choose one of the **Sprint** arenas. Safat Airfield has a 150-second storm and room for up to 16 online. The compact arenas have a 12-second drive-only opening.
 

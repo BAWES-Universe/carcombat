@@ -49,6 +49,8 @@ var _bank := 0
 var _surface := 0.0
 var _scraping := 0.0
 var _last_speed := 0.0
+var _settled := 0.0
+var _passing := 0.0
 var _pulse := 0.0
 var cover := 0.0
 var _roof := false
@@ -92,6 +94,8 @@ func set_listener(director, seat: int) -> void:
 	if role == seat:
 		return
 	role = seat
+	_settled = 0.0
+	_passing = 0.0
 	_director = director
 	set_physics_process(role != -2)
 	_last_pos = car.global_position
@@ -180,7 +184,7 @@ func signature_ready() -> void:
 	_director.sound_played.emit("signature_ready", car.global_position)
 
 
-func burn_tick(victim: bool) -> void:
+func burn_tick(victim: bool, amount := 0.0) -> void:
 	# If two drivers ignite one another, let the urgent warning replace
 	# the outgoing tick. An outgoing tick can never replace that warning.
 	if _director._clock < _next_burn and (not victim or _burn.stream == _director._streams.burn_taken):
@@ -192,7 +196,11 @@ func burn_tick(victim: bool) -> void:
 	var id := "burn_taken" if victim else "burn_dealt"
 	_burn.bus = _readout.bus
 	_burn.stream = _director._streams[id]
-	_burn.volume_db = -8.0 if victim else -11.0
+	# Weight the first catch, then keep the smoulder out of the way of
+	# voice lines and engine detail. Reuse the same per-seat voice.
+	var weight := clampf(amount / 14.0, 0.0, 1.0)
+	_burn.pitch_scale = lerpf(1.09, 0.84, weight)
+	_burn.volume_db = (-11.0 if victim else -14.0) + 5.5 * weight
 	_burn.play()
 	_director.sound_played.emit(id, car.global_position)
 
@@ -310,12 +318,14 @@ func _physics_process(delta: float) -> void:
 	_load = lerpf(_load, load_target, 1.0 - exp(-19.0 * delta))
 	var tone: Array = TONE.get(car.get_meta("visual_variant", "hero"), TONE.hero)
 	var pitch: float = tone[0]
+	var game = _director._game
+	var parked: bool = is_instance_valid(game) and game.state in [MatchState.LOBBY, MatchState.RESULTS]
 	if role == -1:
-		_traffic(pitch, alive)
+		_traffic(pitch, speed, alive and not parked, delta)
 		return
 	_underpass(delta)
 	var gain := 0.0
-	if alive and car.visible:
+	if alive and car.is_visible_in_tree() and not parked:
 		gain = .42 if role == 0 else .31
 		if not car.input_enabled:
 			gain *= .49
@@ -340,7 +350,16 @@ func _physics_process(delta: float) -> void:
 	var cut := smoothstep(.961, .995, rpm / RPM_HIGH) * (1.0 - smoothstep(.0, .32, _pulse))
 	var motor := gain * (.53 + _load * .45) * (1.0 - .3 * cut) * db_to_linear(-.38 * _director._duck)
 	var rev := rpm * pitch * (1.0 - .017 * cut)
-	_mix(0, sqrt(idle) * gain * .56, rev / RPM_IDLE, delta)
+	# Let the engine catch as the wheels stop, then settle into a quiet,
+	# irregular burble. Avoid a held note under the music at the grid.
+	var resting := throttle < .06 and speed < 4.0 and not boost
+	_settled = move_toward(_settled, float(resting), delta * (.7 if resting else 12.0))
+	var age: float = _director._clock + role * 1.37
+	var breath := .027 * sin(2.8 * age) + .016 * sin(5.15 * age)
+	var idle_level := lerpf(.37, .138, smoothstep(.1, 1.0, _settled))
+	var focus := db_to_linear(-3.0 * _director.signature_focus)
+	_mix(0, sqrt(idle) * gain * idle_level * focus, (rev / RPM_IDLE) * (1.0 + breath), delta)
+	motor *= focus
 	_mix(1, sqrt(1.0 - idle - high) * motor, rev / 2400.0, delta)
 	_mix(2, sqrt(high) * motor * tone[1], rev / 4800.0, delta)
 	var boost_pitch := .61 + .22 * _spool + speed / 431.0
@@ -366,13 +385,19 @@ func _underpass(delta: float) -> void:
 		cover = amount
 
 
-func _traffic(pitch: float, alive: bool) -> void:
-	if not alive or not car.visible:
-		_pass_by.stop()
+func _traffic(pitch: float, speed: float, alive: bool, delta: float) -> void:
+	# This voice is a pass-by, not an extra idling engine. The old
+	# three always-on 0.52x loops could sustain one note indefinitely.
+	var moving := smoothstep(4.0, 26.0, speed)
+	var level := maxf(moving, _load * .5) if alive and car.is_visible_in_tree() else 0.0
+	_passing = move_toward(_passing, level, delta * 6.5)
+	if _passing <= .001:
+		if _pass_by.playing:
+			_pass_by.stop()
 		return
 	_pass_by.global_position = _director.listener_position(car.global_position)
 	_pass_by.pitch_scale = clampf(rpm * pitch / 2400.0, .52, 2.36)
-	_pass_by.volume_db = -17.0 + 5.0 * _load
+	_pass_by.volume_db = -17.0 + 5.0 * _load + linear_to_db(_passing) - 5.0 * _director.signature_focus
 	if not _pass_by.playing:
 		_pass_by.play()
 
@@ -445,6 +470,7 @@ func _mix(index: int, level: float, pitch: float, delta: float) -> void:
 		return
 	var smooth := lerpf(p.volume_linear, level, 1.0 - exp(-29.0 * delta))
 	if smooth < .002 and level < .002:
+		p.volume_db = -80.0
 		if p.playing:
 			p.stop()
 		return

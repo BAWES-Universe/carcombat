@@ -361,9 +361,7 @@ func ratings(seat: int) -> Dictionary:
 
 
 func signatures() -> bool:
-	if online or options.get("mode") in ["rush", "heatball"] or options.get("drills", false):
-		return false
-	return not split or options.get("coop", false) or options.get("driver_duel", false)
+	return options.get("mode") not in ["rush", "heatball"] and not options.get("drills", false)
 
 
 func _draw_overlay() -> void:

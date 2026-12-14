@@ -173,8 +173,6 @@ func _ready() -> void:
 		if i < field.size():
 			model = preload("res://scripts/game/night_shift.gd").rival(field[i], model)
 		_spawn_bot(model, i)
-		if i < field.size():
-			CarRoster.equip_signature(bots.back(), field[i])
 
 	hud = HUD.new()
 	hud.name = "CombatHUD"
@@ -190,6 +188,8 @@ func _ready() -> void:
 			dress_seat(player_car, 0)
 		elif options.has("variant"):
 			CarRoster.apply(player_car, player, options.variant, local_finish(0, options.variant))
+		else:
+			CarRoster.equip_signature(player, "hero")
 		salvage = SalvageField.new()
 		salvage.game = self
 		main.add_child(salvage)
@@ -221,6 +221,8 @@ func _spawn_bot(def: Dictionary, i: int) -> void:
 	brain.reaction = def.reaction
 	car.add_child(brain)
 	_wire(c)
+	if not options.get("drills", false):
+		CarRoster.equip_signature(c, def.variant)
 	bots.append(c)
 
 
@@ -432,6 +434,9 @@ func _end_round() -> void:
 	for c in combatants:
 		c.want_mg = false
 		c.want_rocket = false
+		var rack := c.car.get_node_or_null("Specials") as SpecialWeapons
+		if rack:
+			rack.cancel_signature()
 		var brain = c.car.get_node_or_null("Brain")
 		if brain:
 			brain.enabled = false

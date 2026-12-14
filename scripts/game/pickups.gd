@@ -125,20 +125,28 @@ func set_pad_ready(pad_id: String, is_ready: bool, seconds_left: float = 0.0) ->
 	return true
 
 
-## Tag an existing Heat pad. Only local authority calls apply_pickup. The
-## replicated pad timer and salvage rows are authoritative for online play.
+## A rotating supply run reuses the existing Heat collider, badge atlas
+## and claim. No synthetic pad, extra draw call or client-awarded prize.
+func _supply_badge(slot: Dictionary, live: bool) -> void:
+	var tone: Color = SpecialWeapons.WEAPONS.special.color if live else KINDS[slot.kind].color
+	slot.icon.frame = BADGES.KINDS.find("special" if live else slot.kind)
+	slot.icon.scale = Vector3.ONE * (1.65 if live else 1.0)
+	slot.node.get_node("Rim").material_override.set_shader_parameter("tint", tone)
+	slot.node.get_node("Beam").material_override.set_shader_parameter("signal_color", tone)
+	if live:
+		slot.icon.set_meta(&"supply_run", true)
+	else:
+		slot.icon.remove_meta(&"supply_run")
+
+
 func supply_run(id: String, seconds: float, bank) -> void:
 	if _run_pad in _by_id:
-		var old: Dictionary = _by_id[_run_pad]
-		old.icon.scale = Vector3.ONE
-		old.icon.remove_meta(&"supply_run")
+		_supply_badge(_by_id[_run_pad], false)
 	_run_pad = id
 	_run_end = _clock + seconds
 	_salvage = bank
 	if id in _by_id:
-		var slot: Dictionary = _by_id[id]
-		slot.icon.scale = Vector3.ONE * 1.65
-		slot.icon.set_meta(&"supply_run", true)
+		_supply_badge(_by_id[id], true)
 
 
 func _make_pad(kind: String) -> Node3D:
@@ -414,7 +422,14 @@ func apply_pickup(s: Dictionary, car: RigidBody3D) -> void:
 	if not applied:
 		return
 	s.ready_at = _clock + float(def.get("respawn", RESPAWN_S))
-	if _salvage and s.id == _run_pad and _clock < _run_end:
+	# Only a completed claim can add charge. Failed drive-throughs at
+	# full ammo and scripted round gifts never pay for a signature.
+	var supply: bool = s.id == _run_pad and _clock < _run_end
+	if s.kind == "power" or supply:
+		var rack := car.get_node_or_null("Specials") as SpecialWeapons
+		if rack:
+			rack.collected_charge(supply)
+	if _salvage and supply:
 		_salvage.set_balance(combat, combat.salvage + 2)
 		s.ready_at = maxf(s.ready_at, _run_end + 0.1)
 	_set_armed(s, false)

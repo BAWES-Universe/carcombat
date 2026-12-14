@@ -32,7 +32,7 @@ func _run() -> void:
 	var def := MapRegistry.get_def("jal")
 	var root3d := Node3D.new()
 	root.add_child(root3d)
-	MapRegistry.load_map("jal", root3d)
+	var world := MapRegistry.load_map("jal", root3d)
 	await physics_frame
 	await physics_frame
 	_space = root3d.get_world_3d().direct_space_state
@@ -65,5 +65,29 @@ func _run() -> void:
 			_floor(center + Vector3(0, 0, side * 128), "run-up")
 	_floor(Vector3(0, -12, 352), "southern salt basin")
 	_floor(Vector3(0, 26, -512), "north plateau")
+	_check_shade(world)
 	print("JAL_TEST_DONE fails=", _failures, " seats=", grid.size(), " pads=", def.pads.size())
 	quit(_failures)
+
+
+func _check_shade(world: Node3D) -> void:
+	# Headless play omits visual-only plants. Exercise the placement pass
+	# against the same survey and outcrops to catch an empty canyon.
+	var garden := preload("res://scripts/world/jal_scrub.gd").new()
+	garden.plant(world, preload("res://scripts/maps/jal_map.gd").DISTRICTS)
+	var wash := Rect2(655, -110, 102, 85)
+	var dates := 0
+	var shade := 0
+	for kind in ["palm", "acacia", "tamarisk"]:
+		for batch: Array in garden._parcels.get(kind, {}).values():
+			for pose: Transform3D in batch:
+				var p := Vector2(pose.origin.x, pose.origin.z)
+				if kind == "palm":
+					var a := p.abs()
+					var gap := minf(minf(a.x, a.y), minf(absf(a.x - a.y)*.7071, absf(a.length() - 832)))
+					_check(gap >= 16, "palm on highway at %s" % p)
+				if wash.has_point(p):
+					_floor(pose.origin, "catchment " + kind)
+					dates += int(kind == "palm")
+					shade += 1
+	_check(dates >= 3 and shade >= 16, "quarry catchments retained")

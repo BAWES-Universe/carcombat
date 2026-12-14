@@ -31,6 +31,20 @@ Left is 340bfe2 and right is First Light. The first three pairs are Performance.
 
 [Balanced Wafra gallery](evidence/first-light/crops.jpg)
 
+### Performance preset measurements
+
+The three views use Godot 4.6.3, GL Compatibility on a shared four-CPU llvmpipe host at 640 × 360. After a warm-up per build, rotate build order three times. Use the median of the three run medians for each view, with 13 forced draws and readbacks per run. The first Wafra readback includes loading the orchard and crops together.
+
+| Time in ms, lower is better | Gulf Shift | High Tide | First Light |
+|---|---:|---:|---:|
+| Orchard frame | 136.5 | 127.9 | 127.4 |
+| Crop frame | 85.2 | 91.9 | 79.6 |
+| Canyon frame | 110.3 | 105.8 | 108.1 |
+| Wafra first readback | 3,077 | 1,797 | 2,042 |
+| Jal first readback | 3,298 | 2,367 | 2,333 |
+
+The crop view improved most. The canyon took 2.3 ms longer than High Tide and Wafra's first readback took 245 ms longer. Run times varied substantially. These static views include synchronization and exclude bots, combat and network work. Use the [hardware checklist](GPU-CHECKLIST.md) before setting system requirements.
+
 ## Evidence and its limits
 
 | Exercise | Observation | Remaining risk |

@@ -173,9 +173,10 @@ func _notify(message: String) -> void:
 		_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		# Keep the sampler’s OFFLINE / DEMO badge unobscured on recovery.
-		_alert.position = Vector2(300 if _demo else 210, 14)
-		_alert.size = Vector2(680 if _demo else 860, 52)
+		# The sampler has room beside its badge. The full title has a
+		# wider First Drive card, so use the strip above it instead.
+		_alert.position = Vector2(300, 14) if _demo else Vector2(210, 0)
+		_alert.size = Vector2(680, 52) if _demo else Vector2(860, 36)
 		_alert.add_theme_font_size_override("font_size", 20)
 		_alert.add_theme_color_override("font_color", UITheme.GOLD)
 		var bg := StyleBoxFlat.new()

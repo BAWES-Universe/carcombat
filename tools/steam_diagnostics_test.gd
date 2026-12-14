@@ -46,6 +46,7 @@ func _run() -> void:
 	_diagnostics()
 	_benchmark()
 	await _menu()
+	await _title_alerts()
 	DIAG.finish()
 	_check(not FileAccess.file_exists(DIAG.MARKER) and DIAG.has_previous(), "clean exit removes marker and keeps last incident")
 	DIAG.start()
@@ -60,6 +61,28 @@ func _run() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("STEAM_DIAGNOSTICS_DONE fails=", _failures)
 	quit(_failures)
+
+
+func _title_alerts() -> void:
+	const FIRST := preload("res://scripts/game/first_drive.gd")
+	const DEMO := preload("res://scripts/ui/demo_sampler.gd")
+	# Both title variants see the same interrupted session. Removing either
+	# hub ends it, so keep both alive through the four-second notice.
+	var hubs := Node.new()
+	root.add_child(hubs)
+	for demo in [false, true]:
+		var hub := preload("res://scripts/steam/steam_hub.gd").new()
+		hub._demo = demo
+		hubs.add_child(hub)
+		await process_frame
+		var card := DEMO.BADGE if demo else FIRST.INVITE
+		var target := "demo badge" if demo else "First Drive"
+		_check(is_instance_valid(hub._alert) and hub._alert.visible
+			and not hub._alert.get_rect().intersects(card), "recovery banner clears " + target)
+	await create_timer(4.1).timeout
+	for hub in hubs.get_children():
+		_check(is_instance_valid(hub._alert) and not hub._alert.visible, "recovery banner clears itself")
+	hubs.free()
 
 
 func _test_storage_failure() -> void:

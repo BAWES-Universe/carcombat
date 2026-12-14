@@ -8,6 +8,7 @@ signal quit
 
 const D := preload("res://scripts/ui/ui_theme.gd")
 const FIRST := preload("res://scripts/game/first_drive.gd")
+const BADGE := Rect2(984, 40, 229, 51)
 const MAPS := ["safat", "wafra", "safat", "furnace"]
 const TITLES := ["FIRST DRIVE", "DUST CROWN", "FREE FOR ALL", "HEATBALL"]
 const TAGS := ["LEARN COMBAT", "16-CAR ROYALE", "4 RIVALS", "CAR SOCCER"]
@@ -156,7 +157,7 @@ func _pick(i: int) -> void:
 
 
 func _draw() -> void:
-	D.plate(self, Rect2(984, 40, 229, 51), D.GOLD, 11)
+	D.plate(self, BADGE, D.GOLD, 11)
 	D.type(self, Vector2(1009, 76), "OFFLINE  /  DEMO", 29, D.INK, true)
 	for i in tickets.size():
 		var b := tickets[i]

@@ -160,10 +160,17 @@ def configure(project, plan, archive):
         features.append("steam_demo")
     preset = project / "export_presets.cfg"
     original = preset.read_text(encoding="utf-8")
-    if original.count('custom_features=""') != 1:
+    # Stamp only the Windows preset. Other presets, such as macOS, stay feature-free
+    # so public non-Steam downloads never carry the Steam channel.
+    sections = re.split(r"(?m)^(?=\[)", original)
+    windows = [i for i, s in enumerate(sections)
+               if s.startswith("[preset.") and '.options]' not in s.split("\n", 1)[0]
+               and 'platform="Windows Desktop"' in s]
+    if len(windows) != 1 or sections[windows[0]].count('custom_features=""') != 1:
         raise ValueError("Expected one Windows preset without custom features")
-    preset.write_text(original.replace('custom_features=""', 'custom_features="' + ",".join(features) + '"'),
-                      encoding="utf-8")
+    sections[windows[0]] = sections[windows[0]].replace(
+        'custom_features=""', 'custom_features="' + ",".join(features) + '"')
+    preset.write_text("".join(sections), encoding="utf-8")
     config = project / "project.godot"
     if "[steam]" in config.read_text(encoding="utf-8"):
         raise ValueError("Keep Steam settings isolated to the Steam build")

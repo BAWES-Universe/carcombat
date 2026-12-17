@@ -1,0 +1,65 @@
+name: Game website
+
+on:
+  pull_request:
+    branches: [feat/integration]
+    paths:
+      - website/**
+      - tools/website/**
+      - .github/workflows/website.yml
+  push:
+    branches: [feat/integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            website
+            tools/website
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check platform choice and release routing
+        run: node --test tools/website/*.test.mjs
+      - name: Prepare public files
+        if: github.ref == 'refs/heads/feat/integration' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api repos/BAWES-Universe/carcombat/releases/latest > "$RUNNER_TEMP/latest.json"; then
+            node tools/website/snapshot.mjs < "$RUNNER_TEMP/latest.json" > website/release.json
+          else
+            echo "::warning::Release lookup unavailable. Visitors will still check GitHub directly."
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/feat/integration' && github.event_name != 'pull_request'
+        with:
+          path: website
+
+  deploy:
+    if: github.ref == 'refs/heads/feat/integration' && github.event_name != 'pull_request'
+    needs: site
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

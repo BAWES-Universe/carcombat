@@ -1,6 +1,8 @@
 # Junkyard Heat
 
-Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3. [Install or build for Windows, set up DualSense and play with friends](docs/WINDOWS.md).
+Arcade car combat, rooftop time trials and 2v2 car soccer in Godot 4.6.3.
+
+[Download the latest Windows or Mac build](https://github.com/BAWES-Universe/carcombat/releases/latest) · [Windows and DualSense guide](docs/WINDOWS.md) · [Game website and Pages setup](docs/WEBSITE.md)
 
 For development, open `project.godot` and press **F5**.
 Choose **Play** and switch between **Offline** and **Online**. Use **Add Player 2** for split screen in either tab. Already have a friend's invite? Select **Join by Code** right on the title screen.

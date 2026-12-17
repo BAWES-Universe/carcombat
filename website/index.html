@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d11">
+  <title>Junkyard Heat — Free car combat for Windows &amp; Mac</title>
+  <meta name="description" content="Race across Kuwait in the free arcade car combat game Junkyard Heat. Battle up to 31 rivals, team up online or share a split screen. Download for Windows and Mac.">
+  <link rel="canonical" href="https://junkyardheat.bawes.net/">
+  <link rel="icon" href="media/mark.svg" type="image/svg+xml">
+  <meta property="og:title" content="Junkyard Heat — Car combat in Kuwait">
+  <meta property="og:description" content="Six drivers. Twelve arenas. One last car standing. Play free on Windows and macOS.">
+  <meta property="og:url" content="https://junkyardheat.bawes.net/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://junkyardheat.bawes.net/media/share.jpg">
+  <meta property="og:image:alt" content="Junkyard Heat. Ghalia's armored number 27 races past the Kuwait Towers.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="fonts/BarlowCondensed-Bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <noscript>
+    <style>
+      .commands :is(button,.lang),.rides,.hero-foot,.modes,.drivers,.arenas,.feature,nav a:not(:first-child,:last-child){display:none}
+    </style>
+  </noscript>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6" stroke="currentColor" stroke-width="2.4" fill="none"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M5 2.5 22 12 5 21.5Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m8 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m4 4 16 16M20 4 4 20" stroke="currentColor" stroke-width="2.5"/></symbol>
+    <symbol id="windows" viewBox="0 0 24 24"><path d="M1 3.5 10 2.3V11H1ZM11.5 2 23 .5V11H11.5ZM1 12.5H10V21L1 19.7ZM11.5 12.5H23V23L11.5 21.3Z"/></symbol>
+    <symbol id="apple" viewBox="0 0 24 24"><path d="M16.9.6c.3 2.7-2.1 5.3-4.7 5.1-.2-2.4 2.1-4.9 4.7-5.1M20 8.1c-3.3 2.1-3.1 6.5.7 8.2-.5 2.1-3.2 6.8-5.4 6.8-1.4 0-2.2-1-3.9-1-1.6 0-2.7 1-4 1-2.3.1-6.6-6.4-6.1-11.2.3-3.9 2.9-6.3 5.8-6.3 1.8 0 3.4 1.3 4.4 1.3 1.1 0 2.7-1.4 4.7-1.3 1.6.1 2.9.8 3.8 2.5Z" transform="translate(1)"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path d="M12 .7C5.6.7.5 5.9.5 12.3c0 5.1 3.3 9.5 7.9 11 .6.1.8-.2.8-.5v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.4-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.5-.3-5.2-1.3-5.2-5.7 0-1.3.4-2.3 1.2-3.1-.1-.3-.6-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.1-1.2 3.1-1.2.7 1.6.3 2.8.2 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.6.8.5a11.6 11.6 0 0 0-3.9-22.6"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a8 8 0 0 0-8 8c0 5 8 14 8 14s8-9 8-14a8 8 0 0 0-8-8Zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  </svg>
+  <a class="skip" href="#overview" data-ar="تخطَّ القائمة">Skip navigation</a>
+  <header id="header">
+    <div class="bar wrap">
+      <a class="emblem" href="#overview" aria-label="Junkyard Heat"><img width="116" height="80" src="media/mark.svg" alt=""></a>
+      <nav id="nav" aria-label="Main">
+        <a href="#overview" aria-current="location" data-ar="الرئيسية">Overview</a>
+        <a href="#modes" data-ar="أنماط اللعب">Game modes</a>
+        <a href="#drivers" data-ar="السائقون">Drivers</a>
+        <a href="#arenas" data-ar="الحلبات">Arenas</a>
+        <a href="#faq" data-ar="الأسئلة">FAQ</a>
+      </nav>
+      <div class="commands">
+        <button class="sound" aria-pressed="false" aria-label="Sound" data-label="الصوت">
+          <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="sound-copy" data-ar="الصوت مغلق">Sound off</span>
+        </button>
+        <button class="lang" lang="ar" aria-label="العربية">عربي</button>
+        <a class="source" href="https://github.com/BAWES-Universe/carcombat" target="_blank" rel="noopener" aria-label="GitHub">
+          <svg aria-hidden="true"><use href="#github"/></svg><span>GitHub</span><svg class="external" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+        <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu" data-label="القائمة"><i></i><i></i></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="overview" class="hero" aria-label="Junkyard Heat">
+      <div class="stage" dir="ltr">
+        <div class="art">
+          <img id="keyart" src="media/cars/hero.webp" srcset="media/cars/hero-small.webp 1080w, media/cars/hero.webp 1920w" sizes="(max-width: 760px) 150vw, 100vw" fetchpriority="high" width="1920" height="960" alt="Inferno, Ghalia’s red number 27, by Kuwait Towers">
+          <div class="exposure"></div>
+        </div>
+        <canvas aria-hidden="true"></canvas>
+      </div>
+      <div class="hero-content wrap">
+        <h1><img src="media/wordmark.svg" width="904" height="483" alt="Junkyard Heat"></h1>
+        <p data-ar="قتال سيارات في قلب الكويت. العب بروحك، أو على شاشة مقسّمة، أو أونلاين في معارك توصل إلى ٣٢ سيارة.">Car combat across Kuwait. Play solo, share a screen or go online in battles of up to 32 cars.</p>
+        <div class="hero-actions">
+          <a class="cta" href="https://github.com/BAWES-Universe/carcombat/releases/latest" data-get>
+            <svg aria-hidden="true"><use href="#download"/></svg><span data-ar="حمّل مجانًا">Download free</span>
+          </a>
+          <a class="cta outline" href="media/trailer.mp4" data-film><svg aria-hidden="true"><use href="#play"/></svg><span data-ar="شاهد الإعلان">Watch trailer</span></a>
+        </div>
+        <div class="availability" dir="ltr">
+          <a href="https://github.com/BAWES-Universe/carcombat/releases/latest" data-get="windows"><svg aria-hidden="true"><use href="#windows"/></svg>Windows</a>
+          <a href="https://github.com/BAWES-Universe/carcombat/releases/latest" data-get="mac"><svg aria-hidden="true"><use href="#apple"/></svg>macOS</a>
+          <a class="version" href="https://github.com/BAWES-Universe/carcombat/releases/latest" data-version>Latest release</a>
+        </div>
+      </div>
+      <div class="hero-foot wrap">
+        <a href="#modes" class="scroll">
+          <span class="down"><svg aria-hidden="true"><use href="#arrow"/></svg></span><span data-ar="اكتشف اللعبة">Scroll to explore</span>
+        </a>
+        <div class="feature">
+          <a class="profile-link" href="#drivers"><img alt="" width="62" height="62"><span id="car-name" aria-live="polite"></span></a>
+          <button class="scene-link"><svg aria-hidden="true"><use href="#pin"/></svg><span></span></button>
+        </div>
+        <div class="rides" role="group" aria-label="Choose a car" data-label="اختر سيارة" dir="ltr">
+          <button class="arrow prev" aria-label="Previous car" data-label="السيارة السابقة"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          <div id="rides"></div>
+          <button class="arrow next" aria-label="Next car" data-label="السيارة التالية"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <section class="modes wrap block" id="modes">
+      <div class="kicker" data-ar="أنماط اللعب">Game modes</div>
+      <h2 data-ar="اختر معركتك">Pick your fight</h2>
+      <div class="mode-layout">
+        <div id="mode-list" class="mode-list"></div>
+        <button class="still" aria-label="View gameplay screenshots" data-label="كبّر صور اللعب">
+          <img src="media/game/sky-array.webp" loading="lazy" width="1344" height="756" alt="">
+          <span class="tag"><i></i><span data-ar="داخل اللعبة">In-game</span></span>
+          <svg aria-hidden="true"><use href="#expand"/></svg>
+        </button>
+      </div>
+    </section>
+    <section class="drivers" id="drivers">
+      <div class="driver-layout wrap block">
+        <div class="driver-picture">
+          <span class="number" aria-hidden="true"></span>
+          <img alt="" loading="lazy" width="640" height="640">
+        </div>
+        <div class="profile">
+          <div class="kicker" data-ar="السائقون">Drivers</div>
+          <div aria-live="polite" aria-atomic="true" id="profile"></div>
+          <div id="faces" dir="ltr" role="group" aria-label="Pick your driver" data-label="اختر سائقك"></div>
+          <div class="profile-actions">
+            <button class="chapter-link" data-ar="قصة السائق">Driver story</button>
+            <a class="see-car" href="#overview"><span></span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+          <button class="field-link">
+            <span class="guests" dir="ltr">
+              <img loading="lazy" width="36" height="36" src="media/rivals/amal-small.webp" alt="">
+              <img loading="lazy" width="36" height="36" src="media/rivals/hamad-small.webp" alt="">
+              <img loading="lazy" width="36" height="36" src="media/rivals/lulwa-small.webp" alt="">
+            </span>
+            <span data-ar="تعرّف على ٢٦ منافسًا">Meet the 26 rivals</span><svg aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+    <section id="arenas" class="arenas block">
+      <div class="wrap">
+        <div class="kicker" data-ar="١٢ حلبة">12 arenas</div>
+        <div class="section-heading">
+          <h2 data-ar="ساحات الكويت">Kuwait battlegrounds</h2>
+          <div class="controls" dir="ltr">
+            <button class="arrow prev" aria-label="Previous arena" data-label="الحلبة السابقة"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+            <button class="arrow next" aria-label="Next arena" data-label="الحلبة التالية"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="tracks" id="tracks" dir="ltr"></div>
+    </section>
+    <section class="faq wrap block" id="faq">
+      <div><div class="kicker" data-ar="الأسئلة الشائعة">FAQ</div><h2 data-ar="قبل الانطلاق">Before you play</h2></div>
+      <div class="questions">
+        <details open>
+          <summary data-ar="هل اللعبة مجانية؟">Is it free?</summary>
+          <p data-ar="نعم. حمّل النسخة الكاملة مجانًا لويندوز أو ماك من إصدارات اللعبة الرسمية على GitHub. لا تحتاج إلى مشغّل إضافي.">Yes. Download the full game for Windows or Mac from our official GitHub releases. No launcher needed.</p>
+        </details>
+        <details>
+          <summary data-ar="كيف أشغّل اللعبة لأول مرة؟">How do I launch the game?</summary>
+          <p data-ar="فك ضغط الملف أولًا. في ويندوز افتح مجلد اللعبة وشغّل Junkyard Heat.exe. على ماك انقل التطبيق إلى التطبيقات. قد يعرض النظام تحذيرًا لأن النسخة غير موقّعة.">Extract the ZIP first. On Windows, run Junkyard Heat.exe inside its folder. On Mac, drag the app into Applications. The current builds are unsigned, so you may see a security prompt.</p>
+          <a data-get href="https://github.com/BAWES-Universe/carcombat/releases/latest" data-ar="دليل التشغيل لأول مرة">First launch guide</a>
+        </details>
+        <details>
+          <summary data-ar="هل أقدر ألعب مع صديق على نفس الجهاز؟">Can two people play on one computer?</summary>
+          <p data-ar="نعم. افتح Play ثم Add Player 2. استخدموا يدَي تحكم، أو لوحة مفاتيح وفأرة مع يد تحكم. اختاروا Dust Duos لتكونوا في فريق واحد أو Dust Crown لتتنافسوا.">Yes. Open Play and choose Add Player 2. Use two controllers, or one controller with a keyboard and mouse. Team up in Dust Duos or face off in Dust Crown.</p>
+        </details>
+        <details>
+          <summary data-ar="هل يمكن اللعب بين الماك وويندوز؟">Can Mac and Windows players team up?</summary>
+          <p data-ar="نعم. حمّلوا نفس الإصدار، ثم افتحوا Play واختاروا Online. أنشئ غرفة وشارك الرمز مع أصدقائك ليدخلوا عبر Join by Code في الشاشة الرئيسية.">Yes. Get the same release, open Play, then Online. Host a room and send your friends the room code. They can choose Join by Code on the title screen.</p>
+        </details>
+        <details>
+          <summary data-ar="هل أحتاج إلى اتصال بالإنترنت؟">Can I play offline?</summary>
+          <p data-ar="العب Dust Crown بروحك مع ١٥ خصم آلي، أو اختار Add Player 2 والعبوا مع ٣٠ خصم على شاشة مقسّمة.">Yes. Choose Play → Offline. Solo Dust Crown fields 16 cars. Add Player 2 to face 30 bots on a split screen.</p>
+        </details>
+        <details>
+          <summary data-ar="بأي لغة ألعب؟">What language is the game in?</summary>
+          <p data-ar="قوائم اللعبة والترجمة بالإنجليزية، وأصوات السوّاق بالعربي.">The drivers speak Arabic. The game menus and captions are in English.</p>
+        </details>
+        <details>
+          <summary data-ar="كيف أحصل على التحديثات؟">How do I get updates?</summary>
+          <p data-ar="ارجع إلى هنا وحمّل أحدث إصدار. فك ضغط الملف في مجلد جديد. ملفات الحفظ والإعدادات خارج مجلد اللعبة.">Come back here for the latest release. Extract a fresh copy in its own folder. Saves and settings live separately from the game files.</p>
+          <a href="https://github.com/BAWES-Universe/carcombat/releases" data-ar="جميع الإصدارات">All releases</a>
+        </details>
+      </div>
+    </section>
+    <section class="last-call">
+      <div class="wrap">
+        <h2 data-ar="جاهز للتحدّي؟">Ready to roll?</h2>
+        <a data-get class="cta" href="https://github.com/BAWES-Universe/carcombat/releases/latest"><svg aria-hidden="true"><use href="#download"/></svg><span data-ar="حمّل مجانًا">Download free</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="emblem" href="#overview" aria-label="Junkyard Heat"><img width="116" height="80" src="media/mark.svg" alt=""></a>
+    <span>Junkyard Heat &nbsp; / &nbsp; BAWES Universe</span>
+    <a href="https://github.com/BAWES-Universe/carcombat">GitHub</a>
+    <a href="https://github.com/BAWES-Universe/carcombat/issues" data-ar="أبلغ عن مشكلة">Report an issue</a>
+    <a href="https://github.com/BAWES-Universe/carcombat/blob/feat/integration/assets/CREDITS.md" data-ar="المساهمون">Credits</a>
+  </footer>
+  <dialog id="film" aria-labelledby="film-title">
+    <div class="dialog-bar">
+      <h3 id="film-title" data-ar="إعلان اللعبة">Gameplay trailer</h3>
+      <button data-close aria-label="Close" data-label="إغلاق"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <video controls playsinline preload="none" width="1024" height="576">
+      <track src="media/trailer.vtt" kind="captions" srclang="en" label="English">
+      <track src="media/ar.vtt" kind="captions" srclang="ar" label="العربية">
+    </video>
+    <a class="fallback" href="media/trailer.mp4" data-ar="افتح ملف الفيديو">Open video file</a>
+  </dialog>
+  <dialog id="viewer" aria-labelledby="view-title">
+    <div class="dialog-bar">
+      <h3 id="view-title" aria-live="polite"></h3>
+      <button data-close aria-label="Close" data-label="إغلاق"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <img alt="">
+    <div class="view-nav" dir="ltr">
+      <button class="share" data-ar="مشاركة">Share</button>
+      <button class="arrow prev" aria-label="Previous image" data-label="الصورة السابقة"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+      <output></output>
+      <button class="arrow next" aria-label="Next image" data-label="الصورة التالية"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </div>
+  </dialog>
+  <dialog id="duel" aria-labelledby="story-title">
+    <div class="dialog-bar">
+      <h3 class="kicker">Night Shift</h3>
+      <button data-close aria-label="Close" data-label="إغلاق"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="duel-frame" dir="ltr">
+      <img class="opponent" alt="">
+      <img class="lead" alt="">
+      <div class="duel-title">
+        <div class="venue"></div>
+        <h2 id="story-title" aria-live="polite"></h2>
+      </div>
+    </div>
+    <div class="exchange"></div>
+    <div class="view-nav" dir="ltr">
+      <button class="share" data-ar="مشاركة">Share</button>
+      <button class="arrow prev" aria-label="Previous story" data-label="القصة السابقة"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+      <output></output>
+      <button class="arrow next" aria-label="Next story" data-label="القصة التالية"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </div>
+  </dialog>
+  <dialog id="field" aria-labelledby="field-title">
+    <div class="dialog-bar">
+      <h3 id="field-title" data-ar="خصوم دست كراون الآليون">Dust Crown · AI rivals</h3>
+      <button data-close aria-label="Close" data-label="إغلاق"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div class="rival-body">
+      <div class="rival-art"><img width="444" height="444" alt=""></div>
+      <div class="rival-info" aria-live="polite">
+        <h2></h2>
+        <div class="rival-id"></div>
+        <p></p>
+      </div>
+    </div>
+    <div class="rival-grid" dir="ltr" role="group" aria-label="AI drivers" data-label="السائقون الآليون"></div>
+    <div class="view-nav" dir="ltr">
+      <button class="share" data-ar="مشاركة">Share</button>
+      <button class="arrow prev" aria-label="Previous rival" data-label="المنافس السابق"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+      <output></output>
+      <button class="arrow next" aria-label="Next rival" data-label="المنافس التالي"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </div>
+  </dialog>
+  <dialog id="get" aria-labelledby="get-title">
+    <div class="dialog-bar">
+      <div class="kicker">Junkyard Heat</div>
+      <button data-close aria-label="Close" data-label="إغلاق"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <h2 id="get-title" data-ar="حمّل اللعبة">Get the game</h2>
+    <p class="device-note" hidden data-ar="اللعبة لأجهزة ويندوز وماك. أرسل الرابط لجهازك لتبدأ اللعب.">This game runs on Windows and Mac. Send the link to your computer to play.</p>
+    <div class="systems" role="group" aria-label="Choose your system" data-label="اختر نظام التشغيل" dir="ltr">
+      <button data-platform="windows"><svg aria-hidden="true"><use href="#windows"/></svg>Windows</button>
+      <button data-platform="mac"><svg aria-hidden="true"><use href="#apple"/></svg>macOS</button>
+    </div>
+    <div class="file-info" dir="ltr" aria-live="polite"></div>
+    <a class="cta" id="file" href="https://github.com/BAWES-Universe/carcombat/releases/latest"><svg aria-hidden="true"><use href="#download"/></svg><span>GitHub Releases</span></a>
+    <button id="copy" data-ar="انسخ رابط اللعبة">Copy game link</button>
+    <input id="link" aria-label="Game link" data-label="رابط اللعبة" hidden readonly>
+    <h3 data-ar="أول تشغيل">First launch</h3>
+    <div class="guide windows">
+      <ol>
+        <li data-ar="انقر بزر الفأرة الأيمن على الملف المضغوط ثم اختر Extract All.">Right-click the ZIP and choose <b>Extract All</b>.</li>
+        <li data-ar="افتح المجلد وشغّل Junkyard Heat.exe. اترك باقي الملفات بجانبه.">Open the folder and launch <b>Junkyard Heat.exe</b>. Keep the other files beside it.</li>
+        <li data-ar="إذا ظهر تنبيه SmartScreen، تأكد أولًا من مصدر التحميل. إذا كنت تثق بالملف، اختر More info ثم Run anyway.">If SmartScreen appears, verify the source. Only if you trust the file, choose <b>More info → Run anyway</b>.</li>
+      </ol>
+    </div>
+    <div class="guide mac" hidden>
+      <ol>
+        <li data-ar="فك الضغط وانقل Junkyard Heat.app إلى مجلد التطبيقات.">Unzip and drag <b>Junkyard Heat.app</b> into Applications.</li>
+        <li data-ar="افتح التطبيق مرة واحدة ثم أغلق التنبيه إذا ظهر.">Open the app once. If macOS blocks it, dismiss the warning.</li>
+        <li data-ar="بعد التأكد من المصدر والثقة بالملف، افتح إعدادات النظام ثم الخصوصية والأمن، واختر فتح على أي حال بجانب اللعبة.">Verify the source. Only if you trust the file, open <b>System Settings → Privacy &amp; Security</b> and choose <b>Open Anyway</b> beside the game.</li>
+      </ol>
+      <p data-ar="لم تُختبر النسخة بعد على جهاز ماك فعلي.">This build is still awaiting testing on Mac hardware.</p>
+    </div>
+    <p class="safety" data-ar="النسخ الحالية غير موقّعة. استخدم الإصدار الرسمي فقط وتحقّق من سلامة الملف إذا لزم الأمر.">Current builds are unsigned. Use the official release and check the file if in doubt.</p>
+    <div class="file-links">
+      <a href="https://github.com/BAWES-Universe/carcombat/releases/latest" target="_blank" rel="noopener" data-ar="ملاحظات الإصدار والمساعدة">Release notes &amp; help</a>
+      <a href="https://github.com/BAWES-Universe/carcombat/releases/latest" class="checksum" hidden>SHA-256</a>
+    </div>
+  </dialog>
+</body>
+</html>

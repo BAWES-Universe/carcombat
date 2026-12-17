@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 483" role="img" aria-labelledby="name">
+  <title id="name">Junkyard Heat</title>
+  <defs>
+    <linearGradient id="fire" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ff801e"/><stop offset=".5" stop-color="#ff5c11"/><stop offset="1" stop-color="#ff4008"/>
+    </linearGradient>
+    <path id="junkyard" fill-rule="evenodd" d="
+      M16 0H103V142L85 159H17L0 142V94H40V124H60V35H16Z
+      M112 0H155V124H174V0H217V142L199 159H130L112 142Z
+      M226 0H268L300 78L297 0H336V159H295L263 81L266 159H226Z
+      M345 0H388V62L411 0H456L421 75L457 159H410L388 96V159H345Z
+      M451 0H496L510 55L526 0H569L531 102V159H488V103Z
+      M580 0H640L669 159H625L622 133H595L592 159H550ZM608 31L599 101H618Z
+      M676 0H765L782 17V81L765 97L785 159H741L726 104H718V159H676ZM718 33V74H739V33Z
+      M791 0H878L896 18V141L878 159H791ZM833 34V125H854V34Z"/>
+    <path id="heat" fill-rule="evenodd" d="
+      M0 172H80V265H126V172H206V426H126V326H80V426H0Z
+      M221 172H416V231H301V269H400V325H301V366H417V426H221Z
+      M490 172H612L676 426H588L581 384H511L503 426H420ZM546 212L522 330H570Z
+      M627 172H896V234H807V426H723V234H643Z"/>
+  </defs>
+  <g transform="matrix(.906 -.058 -.14 1 71 54)">
+    <g fill="#07090a" stroke="#07090a" stroke-linejoin="bevel" stroke-width="11">
+      <use href="#junkyard" y="6"/><use href="#heat" y="6"/>
+    </g>
+    <use href="#junkyard" fill="#fff5df"/>
+    <use href="#heat" fill="url(#fire)"/>
+  </g>
+</svg>

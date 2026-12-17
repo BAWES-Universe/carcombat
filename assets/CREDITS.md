@@ -4,6 +4,14 @@ These credits cover the listed works. CC0 dedications apply only to rights held 
 contributors making them. They grant no rights in trademarks, identities, voice models or
 other third-party material. See [Steam editions and disclosure](../docs/STEAM_RIGHTS.md).
 
+## Junkyard Heat website
+
+- The [web edition](../website) uses this project's own six Garage vehicles, arena geometry, gameplay captures, driver stories and painted portraits. The six leads and 26 Majlis guests retain the credits and AI disclosures below. Their web versions are resized WebPs.
+- Godot 4.6.3 rendered the actual `CarVisual` meshes and the 12 `MapRegistry` environments. The six opening posters combine those renders with staged lighting, colour grading, headlamp bloom, shadows and a tyre spray element created with OpenAI image generation. The Corniche photograph uses the project's sunset sky and the cars use the Rogland panorama for reflections. The posters and social card are promotional composites. Gameplay images are marked in-game.
+- The site lettering, winged skull, grit texture, spark animation, dialogue layout and website compositions are original. The project dedicates its rights in the new art to [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) to the extent permitted. Generated art can be non-exclusive. The Windows, Apple and GitHub marks identify platforms and services and belong to their respective owners.
+- **+965** is a 30-second promotional edit of the project's in-engine shots and match footage from First Light, Majlis and Listen to Her. Some shots use slow motion. Its poster is a frame from that film. Its score and the optional site audio reuse original CC0 Redline / +965 music and synthesized game effects, including the boost cue. No third-party music samples or voice recordings are distributed on the site. Production tools include FFmpeg, x264, sharp, FontTools, NumPy and SciPy.
+- [Barlow and Barlow Condensed](https://github.com/jpt/barlow) by the Barlow Project Authors and [Cairo](https://github.com/Gue3bara/Cairo) by the Cairo Project Authors are web subsets sourced from [Google Fonts](https://github.com/google/fonts). Both use SIL Open Font License 1.1. See the bundled [Barlow](../website/fonts/barlow-OFL.txt) and [Cairo](../website/fonts/cairo-OFL.txt) licenses.
+
 ## Gulf Shift
 
 - Original [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) synthesis in `assets/audio` includes the updated engine, surface, collision, boost, weather, weapon and signature takes, `signature_ready`, `burn_taken`, `burn_dealt` and both frontier wind loops. No recordings were added. See the [audio tools and listening test](../tools/audio/README.md). The generators use Python, NumPy and SciPy (BSD), FFmpeg and libvorbis.

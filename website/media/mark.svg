@@ -1,0 +1,14 @@
+<svg viewBox="0 0 116 80" xmlns="http://www.w3.org/2000/svg" fill="#fff6e5">
+  <title>Junkyard Heat</title>
+  <defs>
+    <g id="wing">
+      <path fill="#ff601c" d="M1 9L35 20 29 9 43 17 31 30 9 21ZM11 26L31 34 33 43 20 37ZM22 42L36 49 41 58 32 53Z"/>
+      <path d="M33 36L38 19 52 12H58V55L51 57 48 66 46 54 37 51 39 44Z"/>
+      <path fill="#0a1015" d="M38 32L55 38 51 44 42 41Z"/>
+    </g>
+  </defs>
+  <path fill="#ff601c" d="M49 10L60 0 68 10 58 8Z"/>
+  <use href="#wing"/><use href="#wing" transform="translate(116 0) scale(-1 1)"/>
+  <path d="M48 50H68L64 65 60 69 58 62 56 69 52 65Z"/>
+  <path fill="#0a1015" d="M58 43L62 52 58 50 54 52ZM51 56H53V67H51ZM63 56H65V67H63Z"/>
+</svg>

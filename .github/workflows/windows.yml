@@ -49,6 +49,9 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag") { $options += @("--tag", $env:GITHUB_REF_NAME) }
           if ($env:DATABASE) { $options += @("--database", $env:DATABASE) }
           python -B tools/release/build.py @options
+      - name: Record the portable ZIP checksum
+        working-directory: build/dist
+        run: python -c "import hashlib,glob;open('SHA256SUMS-win64.txt','w').writelines(hashlib.sha256(open(f,'rb').read()).hexdigest()+'  '+f+'\\n' for f in glob.glob('*-win64.zip'))"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -59,6 +62,39 @@ jobs:
         with:
           name: export-diagnostics
           path: build/*.log
+
+  macos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: .release-cache
+          key: godot-mac-${{ hashFiles('tools/release/build.py') }}
+      - name: Export the universal Mac app, check its signature and boot the shipped pack
+        env:
+          DATABASE: ${{ inputs.database }}
+        run: |
+          options=()
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then options+=(--tag "$GITHUB_REF_NAME"); fi
+          if [ -n "$DATABASE" ]; then options+=(--database "$DATABASE"); fi
+          python3 -B tools/release/macos.py "${options[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/dist-macos/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macos-export-diagnostics
+          path: build/macos-*.log
 
   server:
     runs-on: ubuntu-24.04
@@ -80,25 +116,25 @@ jobs:
           path: build/dist/*-Maincloud.zip
           if-no-files-found: error
 
-  draft:
+  release:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [windows, server]
+    needs: [windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
           path: dist
-      - name: Prepare a draft for maintainer review
-        working-directory: dist
+      - name: Publish the Windows and Mac downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c SHA256SUMS.txt
-          sha256sum *-Maincloud.zip >> SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --draft --title "Junkyard Heat $GITHUB_REF_NAME" --generate-notes \
-            --notes "Windows x64 players can run Setup or extract the win64 ZIP. The Maincloud kit is only for the server owner." \
-            ./*-Setup.exe ./*-win64.zip ./*-Maincloud.zip SHA256SUMS.txt
+          VERSION="${GITHUB_REF_NAME#v}"
+          export VERSION
+          cp tools/release/release-notes.md dist/notes-template.md
+          bash tools/release/publish_release.sh

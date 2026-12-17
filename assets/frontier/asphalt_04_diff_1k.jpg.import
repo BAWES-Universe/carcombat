@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://hubg5mc2d00n"
 path.s3tc="res://.godot/imported/asphalt_04_diff_1k.jpg-67b9fbc0f6166efe9bc246e15a69690d.s3tc.ctex"
+path.etc2="res://.godot/imported/asphalt_04_diff_1k.jpg-67b9fbc0f6166efe9bc246e15a69690d.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/frontier/asphalt_04_diff_1k.jpg"
-dest_files=["res://.godot/imported/asphalt_04_diff_1k.jpg-67b9fbc0f6166efe9bc246e15a69690d.s3tc.ctex"]
+dest_files=["res://.godot/imported/asphalt_04_diff_1k.jpg-67b9fbc0f6166efe9bc246e15a69690d.s3tc.ctex", "res://.godot/imported/asphalt_04_diff_1k.jpg-67b9fbc0f6166efe9bc246e15a69690d.etc2.ctex"]
 
 [params]
 

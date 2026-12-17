@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bkypyvs2l8fja"
 path.s3tc="res://.godot/imported/aerial_sand_diff_1k.jpg-a57697e111e6fbcf8d948a854c7699a8.s3tc.ctex"
+path.etc2="res://.godot/imported/aerial_sand_diff_1k.jpg-a57697e111e6fbcf8d948a854c7699a8.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/frontier/aerial_sand_diff_1k.jpg"
-dest_files=["res://.godot/imported/aerial_sand_diff_1k.jpg-a57697e111e6fbcf8d948a854c7699a8.s3tc.ctex"]
+dest_files=["res://.godot/imported/aerial_sand_diff_1k.jpg-a57697e111e6fbcf8d948a854c7699a8.s3tc.ctex", "res://.godot/imported/aerial_sand_diff_1k.jpg-a57697e111e6fbcf8d948a854c7699a8.etc2.ctex"]
 
 [params]
 

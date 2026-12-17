@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cj22futa46w8u"
 path.s3tc="res://.godot/imported/dry_ground_rocks_diff_1k.jpg-68752c49f4f721dd59f0ff5b8c28cb25.s3tc.ctex"
+path.etc2="res://.godot/imported/dry_ground_rocks_diff_1k.jpg-68752c49f4f721dd59f0ff5b8c28cb25.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/frontier/dry_ground_rocks_diff_1k.jpg"
-dest_files=["res://.godot/imported/dry_ground_rocks_diff_1k.jpg-68752c49f4f721dd59f0ff5b8c28cb25.s3tc.ctex"]
+dest_files=["res://.godot/imported/dry_ground_rocks_diff_1k.jpg-68752c49f4f721dd59f0ff5b8c28cb25.s3tc.ctex", "res://.godot/imported/dry_ground_rocks_diff_1k.jpg-68752c49f4f721dd59f0ff5b8c28cb25.etc2.ctex"]
 
 [params]
 

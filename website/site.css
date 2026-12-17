@@ -464,3 +464,9 @@ video,#viewer img{display:block;width:100%;max-height:70svh;object-fit:contain;b
   .rival-id{top:clamp(30px,6svh,56px);margin-top:13vw;font-size:14px}
   .view-nav{gap:7px}
 }
+@media(max-width:380px) and (max-height:600px){
+  /* Keep both actions inside a compact phone's first viewport. */
+  .hero{padding-top:calc(91vw + 25px)}
+  h1{width:68vw}
+  .hero-content p{margin:9px auto 14px}
+}
